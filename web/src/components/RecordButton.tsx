@@ -131,25 +131,25 @@ export function RecordButton({
       </button>
 
       {blocked && (
-        <div style={{ fontSize: 12, color: 'var(--tx3)', maxWidth: 320, textAlign: 'right' }}>
+        <div style={{ fontSize: 12, color: 'var(--tx3)', maxWidth: 320, textAlign: 'end' }}>
           {capability?.reason ?? 'Recording is not available on this camera.'}
         </div>
       )}
 
       {!blocked && !running && note && (
-        <div style={{ fontSize: 12, color: 'var(--tx3)', maxWidth: 320, textAlign: 'right' }}>
+        <div style={{ fontSize: 12, color: 'var(--tx3)', maxWidth: 320, textAlign: 'end' }}>
           {note}
         </div>
       )}
 
       {running && (
-        <div style={{ fontSize: 12, color: 'var(--tx3)', maxWidth: 320, textAlign: 'right' }}>
+        <div style={{ fontSize: 12, color: 'var(--tx3)', maxWidth: 320, textAlign: 'end' }}>
           Stops on its own after {Math.round(limit / 60)} minutes.
         </div>
       )}
 
       {message && (
-        <div style={{ fontSize: 12, color: 'var(--tx2)', maxWidth: 320, textAlign: 'right' }}>
+        <div style={{ fontSize: 12, color: 'var(--tx2)', maxWidth: 320, textAlign: 'end' }}>
           {message}
         </div>
       )}

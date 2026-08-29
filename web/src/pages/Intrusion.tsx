@@ -5,8 +5,10 @@ import { getBreaches, getIntrusionCameras, getZones, setZoneEnabled } from '@/se
 import type { Breach, Camera, IntrusionWindow, Zone } from '@/types';
 import { useCapability } from '@/app/CapabilityContext';
 import { useAsync } from '@/app/useAsync';
+import { useLanguage, useT } from '@/app/LanguageContext';
+import type { MessageKey } from '@/i18n';
 
-const WINDOWS: IntrusionWindow[] = ['Today', 'Last 7 days', 'Last 30 days'];
+const WINDOWS: IntrusionWindow[] = ['today', 'last7', 'last30'];
 
 /** A scene becomes watchable the moment the person leaves frame, which is a
  *  thing that happens while somebody is looking at this page rather than
@@ -23,8 +25,10 @@ const NO_BREACHES: Breach[] = [];
 const NO_CAMERAS: Camera[] = [];
 
 export function Intrusion() {
+  const { language } = useLanguage();
   const capability = useCapability('breaches');
-  const [when, setWhen] = useState<IntrusionWindow>('Today');
+  const t = useT();
+  const [when, setWhen] = useState<IntrusionWindow>('today');
 
   const {
     data: loadedZones, error: zonesError, loading: zonesLoading, reload: reloadZones,
@@ -33,7 +37,7 @@ export function Intrusion() {
     data: breaches, error: breachError, loading: breachLoading, reload: reloadBreaches,
   } = useAsync(() => getBreaches(when), [when], NO_BREACHES, LOG_REFRESH_MS);
   const { data: cameras } = useAsync(
-    () => getIntrusionCameras(), [], NO_CAMERAS, ZONE_REFRESH_MS);
+    () => getIntrusionCameras(language), [language], NO_CAMERAS, ZONE_REFRESH_MS);
 
   // Pending toggles, laid over what the engine last told us. A camera is only
   // drawn as restricted once the engine has agreed it is.
@@ -95,8 +99,8 @@ export function Intrusion() {
           A camera switched on here is restricted around the clock. Switch one off during
           maintenance, then back on — pauses are visible to everyone.
         </div>
-        <LoadError error={zonesError} onRetry={reloadZones} what="the camera list" />
-        <LoadError error={toggleError} what="that change" />
+        <LoadError error={zonesError} onRetry={reloadZones} what="load.cameraList" />
+        <LoadError error={toggleError} what="load.change" />
         {zonesLoading && <Empty>Loading cameras…</Empty>}
         {!zonesLoading && !zonesError && zones.length === 0 && (
           // Never demo cameras. An empty roster is an empty list.
@@ -150,8 +154,8 @@ export function Intrusion() {
           <div>
             <div style={{ fontWeight: 700, fontSize: 19, letterSpacing: '-.01em' }}>
               {counted
-                ? `${clips} ${clips === 1 ? 'clip' : 'clips'} · ${when.toLowerCase()}`
-                : `Clips · ${when.toLowerCase()}`}
+                ? `${clips} ${clips === 1 ? 'clip' : 'clips'} · ${t(`window.${when}` as MessageKey)}`
+                : `Clips · ${t(`window.${when}` as MessageKey)}`}
             </div>
             <div style={{ fontSize: 13.5, color: 'var(--tx2)', marginTop: 2 }}>
               {counted
@@ -168,6 +172,7 @@ export function Intrusion() {
               value={when}
               onChange={(v) => setWhen(v as IntrusionWindow)}
               options={WINDOWS}
+              label={(o) => t(`window.${o}` as MessageKey)}
             />
           </Field>
         </div>
@@ -177,7 +182,7 @@ export function Intrusion() {
             it just has nothing left to watch. */}
         {counted && anyRestricted && (
           <div style={{ fontSize: 12.5, color: 'var(--tx2)', marginBottom: 10 }}>
-            {when === 'Today' && detectionsToday > 0
+            {when === 'today' && detectionsToday > 0
               ? `${detectionsToday} ${detectionsToday === 1 ? 'detection' : 'detections'} today. `
               : ''}
             Each camera keeps its last 3 clips — older entries drop off this list once
@@ -185,7 +190,7 @@ export function Intrusion() {
           </div>
         )}
 
-        <LoadError error={breachError} onRetry={reloadBreaches} what="the detection log" />
+        <LoadError error={breachError} onRetry={reloadBreaches} what="load.detectionLog" />
         {breachLoading && <Empty>Loading detections…</Empty>}
         {/* Two different empty states, because they mean different things. An
             empty log with nothing switched on is not the same claim as an
@@ -256,8 +261,8 @@ export function Intrusion() {
       </Card>
 
       <CamGrid
-        title="Cameras watching restricted areas"
-        note="The whole camera view is the restricted area — there is no outline, because there is no line. Boxes mark the people detected."
+        title={t('intrusion.gridTitle')}
+        note={t('intrusion.gridNote')}
         cameras={cameras}
       />
     </>

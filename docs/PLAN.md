@@ -291,6 +291,15 @@ Alert rules + delivery log · in-app delivery · email/SMS only if required · m
 
 Operations runbook · failure drills · on-site calibration · parallel-run attendance against a manual roll call for 5 days · residual-risk review · constitution compliance review.
 
+### P11 — Arabic console · 1.5–2 wk · `specs/008-arabic-console`
+
+The school is Arabic-speaking and every word in the console is English — including the sentences that explain why a figure is incomplete. A guard who cannot read "no exit camera, so cars leaving are not being counted" is looking at a number that is wrong in a way the screen already told him about.
+
+Message catalogue with an English and an Arabic column · right-to-left layout · dates and numbers through `Intl` · language held per account. The load-bearing half is a **contract change**: the engine writes 65 English sentences into `reason` / `detail` / `note` fields and ships them to the screen. Those become a code plus its facts, and the console builds the sentence — which is also what would let an Ask-bar agent reason about them.
+
+**Done when:** a guard who reads no English can work a full shift, every engine explanation appears in Arabic with its consequence intact, and the camera picture is never mirrored.
+
+
 ---
 
 ## 6. Honesty acceptance tests
