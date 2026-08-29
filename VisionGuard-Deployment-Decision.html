@@ -1,0 +1,187 @@
+<title>VisionGuard Deployment Decision</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --panel:#ffffff; --ink:#14181f; --muted:#5b6472; --line:#e2e6ec;
+    --accent:#2f6df6; --accent-soft:#eaf1ff; --good:#1f9d57; --good-soft:#e6f6ee;
+    --warn:#c9781a; --warn-soft:#fdf1e2; --bad:#d0453b; --bad-soft:#fdecea;
+    --mono:"SF Mono",ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;
+    --sans:"Inter",system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  }
+  :root:not([data-theme="light"]){ }
+  @media (prefers-color-scheme:dark){
+    :root:not([data-theme="light"]){
+      --bg:#0e1116; --panel:#161b22; --ink:#e6e9ef; --muted:#9aa4b2; --line:#242c37;
+      --accent:#5b8bff; --accent-soft:#16233f; --good:#3ecf7f; --good-soft:#123023;
+      --warn:#e0954a; --warn-soft:#33260f; --bad:#f2685c; --bad-soft:#361713;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#0e1116; --panel:#161b22; --ink:#e6e9ef; --muted:#9aa4b2; --line:#242c37;
+    --accent:#5b8bff; --accent-soft:#16233f; --good:#3ecf7f; --good-soft:#123023;
+    --warn:#e0954a; --warn-soft:#33260f; --bad:#f2685c; --bad-soft:#361713;
+  }
+  *{box-sizing:border-box}
+  body{background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.55;margin:0;
+       -webkit-font-smoothing:antialiased;font-size:15px}
+  .wrap{max-width:940px;margin:0 auto;padding:40px 22px 80px}
+  header{border-bottom:1px solid var(--line);padding-bottom:22px;margin-bottom:8px}
+  .kick{font-family:var(--mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin:0 0 8px}
+  h1{font-size:30px;line-height:1.15;margin:0 0 10px;letter-spacing:-.02em}
+  .sub{color:var(--muted);font-size:15px;margin:0}
+  .meta{font-family:var(--mono);font-size:11.5px;color:var(--muted);margin-top:14px}
+  h2{font-size:19px;margin:44px 0 6px;letter-spacing:-.01em}
+  h2 .n{font-family:var(--mono);color:var(--accent);font-size:14px;margin-right:10px}
+  h3{font-size:15px;margin:22px 0 6px}
+  p{margin:10px 0}
+  .lead{font-size:16px}
+  strong{font-weight:650}
+  .verdict{background:var(--accent-soft);border:1px solid var(--line);border-left:3px solid var(--accent);
+           border-radius:12px;padding:20px 22px;margin:22px 0}
+  .verdict h2{margin:0 0 8px;font-size:17px}
+  .verdict p{margin:6px 0}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin:20px 0}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+  .stat .big{font-family:var(--mono);font-size:26px;font-weight:600;letter-spacing:-.02em;line-height:1}
+  .stat .lbl{color:var(--muted);font-size:12.5px;margin-top:8px}
+  .stat.good .big{color:var(--good)} .stat.warn .big{color:var(--warn)} .stat.bad .big{color:var(--bad)}
+  .twrap{overflow-x:auto;margin:16px 0;border:1px solid var(--line);border-radius:12px}
+  table{border-collapse:collapse;width:100%;font-size:13.5px;min-width:520px}
+  th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line)}
+  th{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;background:var(--panel)}
+  tr:last-child td{border-bottom:none}
+  td.num,th.num{text-align:right;font-family:var(--mono)}
+  .tag{display:inline-block;font-family:var(--mono);font-size:11px;padding:2px 8px;border-radius:20px;font-weight:600}
+  .tag.g{background:var(--good-soft);color:var(--good)} .tag.w{background:var(--warn-soft);color:var(--warn)} .tag.b{background:var(--bad-soft);color:var(--bad)}
+  .callout{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:16px 0}
+  .callout.warn{border-left:3px solid var(--warn)}
+  .callout.good{border-left:3px solid var(--good)}
+  ul{margin:10px 0;padding-left:20px} li{margin:6px 0}
+  .steps{counter-reset:s;list-style:none;padding:0;margin:16px 0}
+  .steps li{position:relative;padding:12px 12px 12px 46px;border:1px solid var(--line);border-radius:10px;margin:8px 0;background:var(--panel)}
+  .steps li::before{counter-increment:s;content:counter(s);position:absolute;left:12px;top:12px;width:24px;height:24px;
+       background:var(--accent);color:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;
+       font-family:var(--mono);font-size:12px;font-weight:600}
+  .foot{margin-top:40px;padding-top:18px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px}
+  code{font-family:var(--mono);font-size:12.5px;background:var(--panel);border:1px solid var(--line);padding:1px 5px;border-radius:5px}
+  .em{color:var(--muted);font-size:13.5px}
+</style>
+
+<div class="wrap">
+<header>
+  <p class="kick">VisionGuard · Production Readiness</p>
+  <h1>Local box or cloud? The measured answer.</h1>
+  <p class="sub">An independent hardware-sizing and cost review of the local-workstation vs. cloud decision, with the models re-benchmarked rather than taken from the plan.</p>
+  <p class="meta">Prepared 29 Aug 2026 · models measured on 2-core i7-9750H (CPU, no GPU) · GPU figures triangulated from the project's own RTX 2080 measurement + published TensorRT throughput</p>
+</header>
+
+<div class="verdict">
+  <h2>Bottom line</h2>
+  <p><strong>Own the hardware. Don't rent the cloud for inference.</strong> This is a 24/7/365 workload, and at that duty cycle a single cloud GPU costs <strong>$4,600–8,800/year</strong> and pays for a whole workstation in <strong>7–14 months</strong>. Cloud's one advantage — elastic scaling — is worthless when the load never drops.</p>
+  <p><strong>The sizing is far smaller than the plan implies.</strong> A realistic 200-camera school needs <strong>~2 modern inference GPUs (L4/A10-class)</strong>, not the "18× this machine" the plan's worst-case table suggests. That gap is entirely software choices you control — not a hardware wall.</p>
+  <p><strong>Your instinct isn't wrong, your framing is.</strong> The right architecture is neither "one big PC" nor "pure cloud." It is <strong>inference at the edge + management in the cloud</strong> — which gives you "connect from anywhere" without a single child's face ever leaving the building.</p>
+</div>
+
+<h2><span class="n">1</span>What VisionGuard actually is</h2>
+<p>Before sizing anything: this is a <strong>real-time biometric surveillance system for schools</strong> — face recognition of minors, knife detection, people-counting, restricted zones, Egyptian licence-plate reading. The plan targets <strong>~200 cameras per site</strong>, fed from DVRs/NVRs over the network, using low-res sub-streams. That biometric-of-minors fact is the hinge the whole cloud question turns on later.</p>
+<p class="em">Engine: Python + FastAPI + OpenCV/YOLO, SQLite, per-site <code>engine.yaml</code>. The codebase is already built site-local: one engine per site, 3-day local footage retention, sub-stream ingest. It is <em>shaped</em> for edge deployment already.</p>
+
+<h2><span class="n">2</span>What I measured (independently)</h2>
+<p>I re-ran the actual model weights rather than trusting the plan. My sandbox has no GPU, so these are CPU numbers on a 2-core laptop chip — useful as a <strong>cross-check that the plan's GPU figures are real</strong>, not fabricated.</p>
+<div class="twrap">
+<table>
+<thead><tr><th>Model (role)</th><th class="num">My CPU, 2 cores</th><th class="num">Ultralytics ref CPU</th><th>Cross-check</th></tr></thead>
+<tbody>
+<tr><td>yolov8s — person</td><td class="num">244 ms</td><td class="num">~128 ms</td><td>1.9× slower on 2 cores w/o AVX-512 — <span class="tag g">consistent</span></td></tr>
+<tr><td>knifebest — weapons</td><td class="num">274 ms</td><td class="num">~s-class</td><td>matches person cost <span class="tag g">as plan says</span></td></tr>
+<tr><td>plate + char (ALPR pair)</td><td class="num">701 + 712 ms</td><td class="num">~m-class</td><td>2.9× person ≈ FLOP ratio 2.75× <span class="tag g">= m-model</span></td></tr>
+<tr><td>SFace — face embed</td><td class="num">21 ms</td><td class="num">tiny</td><td>runs on <strong>CPU</strong> by design — off the GPU budget</td></tr>
+</tbody>
+</table>
+</div>
+<p><strong>Conclusion:</strong> the plan's measured RTX 2080 figure (person detection <strong>22 ms p95, 57.5 fps, FP16</strong>) is credible. My CPU is ~11× slower, exactly what a power-limited laptop GPU-vs-CPU gap should look like. Nobody invented that number. <strong>But it is a floor, not the answer</strong> — and that's where the plan's sizing overshoots.</p>
+
+<h2><span class="n">3</span>Why "18× this machine" is wrong for a real deployment</h2>
+<p>The plan's own table says 208 cameras at 5 Hz needs 18× the laptop GPU. The arithmetic is correct; the <em>assumptions</em> stack four worst cases on top of each other:</p>
+<ul>
+<li><strong>Every camera at 5 Hz.</strong> A school doesn't need 5 analytics-passes/second. Counting, intrusion and tracking are fine at <strong>1–2 Hz</strong>. (Live <em>viewing</em> stays smooth regardless — fps here only throttles the AI, per the config's own note.)</li>
+<li><strong>Every camera running person detection.</strong> In reality face runs on ~8 entrance cams (and on CPU), knife on high-risk cams only and only on frames that contain a person, plates on ~4 gate cams. Most cameras run one shared person pass.</li>
+<li><strong>No TensorRT.</strong> The measurement was on a laptop GPU with TensorRT off. TensorRT + FP16 on a proper inference card is a <strong>3–5× per-stream speedup</strong>, before batching.</li>
+<li><strong>A throttled laptop chip</strong> as the unit of measure, not a datacenter inference GPU.</li>
+</ul>
+<p>Relax those to a realistic feature mix and re-run the same arithmetic:</p>
+<div class="grid">
+  <div class="stat bad"><div class="big">~9</div><div class="lbl">RTX 2080 laptop GPUs — the plan's floor case (no TensorRT)</div></div>
+  <div class="stat good"><div class="big">~2</div><div class="lbl">Modern L4/A10 GPUs with TensorRT — realistic production</div></div>
+  <div class="stat"><div class="big">442</div><div class="lbl">inferences/sec total demand at the realistic mix (person 360 + knife 42 + plates 40)</div></div>
+</div>
+<p class="em">The 2-vs-9 spread <em>is</em> the finding: your hardware bill is set by software optimisation (TensorRT, feature gating, sensible fps) far more than by camera count. Two GPUs gives you failover headroom too — lose one, degrade rather than go dark.</p>
+
+<h2><span class="n">4</span>Cost — the part that actually decides it</h2>
+<p>Surveillance runs continuously: <strong>730 hours/month, 8,760 hours/year</strong>. Plug the real duty cycle into cloud rates and owning wins decisively.</p>
+<div class="twrap">
+<table>
+<thead><tr><th>Cloud GPU (on-demand)</th><th class="num">$/hour</th><th class="num">$/month</th><th class="num">$/year</th><th class="num">Break-even vs a $5.5k box</th></tr></thead>
+<tbody>
+<tr><td>T4 — AWS g4dn.xlarge</td><td class="num">0.53</td><td class="num">384</td><td class="num">4,608</td><td class="num">14.3 mo</td></tr>
+<tr><td>L4 — AWS g6.xlarge</td><td class="num">0.70</td><td class="num">511</td><td class="num">6,132</td><td class="num">10.8 mo</td></tr>
+<tr><td>A10G — AWS g5.xlarge</td><td class="num">1.01</td><td class="num">734</td><td class="num">8,813</td><td class="num">7.5 mo</td></tr>
+</tbody>
+</table>
+</div>
+<div class="twrap">
+<table>
+<thead><tr><th>Buy once</th><th class="num">Approx. all-in</th><th>Handles</th></tr></thead>
+<tbody>
+<tr><td>Single RTX 4090 workstation (24 GB)</td><td class="num">$4,500–6,000</td><td>a full 200-cam site at the realistic mix</td></tr>
+<tr><td>Single L4 server card (24 GB, 72 W)</td><td class="num">$2,000–3,000</td><td>same, lower power, rack-friendly</td></tr>
+<tr><td>Dual-GPU box (4090×2 or L4+A10)</td><td class="num">$8,000–12,000</td><td>200-cams + failover + growth</td></tr>
+</tbody>
+</table>
+</div>
+<p class="em">Two or three years of one rented cloud GPU buys the whole machine several times over. Cloud only wins on cost when the workload is bursty — this one is a flat line.</p>
+
+<h2><span class="n">5</span>The privacy problem with "just borrow their GPUs"</h2>
+<div class="callout warn">
+<p style="margin-top:0"><strong>You can't separate the pixels from the GPU.</strong> Your note said "use their GPUs and RAM but don't share people's data." For real-time video inference that isn't possible — the GPU has to <em>see</em> the frames to run detection on them. Sending the compute to the cloud <strong>is</strong> sending the video: faces of children, in a country with data-protection law. There is no "rent the GPU without the data" mode.</p>
+</div>
+<p>So the meaningful privacy-preserving patterns are narrow, and only one is a real product architecture:</p>
+<div class="twrap">
+<table>
+<thead><tr><th>Pattern</th><th>Data that leaves site</th><th>Verdict</th></tr></thead>
+<tbody>
+<tr><td><strong>Edge inference + cloud management</strong></td><td>Events + thumbnails only, no raw video/biometrics</td><td><span class="tag g">recommended</span></td></tr>
+<tr><td>Private cloud in-country (VPC, encrypted, data-residency)</td><td>Full video, but contractually contained</td><td><span class="tag w">viable, heavy</span></td></tr>
+<tr><td>Public cloud GPU rental, raw streams</td><td>Everything, off-shore</td><td><span class="tag b">don't</span></td></tr>
+</tbody>
+</table>
+</div>
+
+<h2><span class="n">6</span>The architecture you actually want</h2>
+<div class="callout good">
+<p style="margin-top:0"><strong>Inference at the edge, management in the cloud.</strong> A small GPU box sits next to the cameras at each site and does all the AI locally. A cloud service holds only the <em>management plane</em> — the dashboard you log into from anywhere, config, model rollout, cross-site rollups, alerts. Raw footage and face data never leave the building; only events and the occasional evidence thumbnail sync up.</p>
+</div>
+<p>This is how the serious commercial systems (Verkada, Avigilon, Genetec, and open tools like Frigate) are built, and it resolves your exact dilemma:</p>
+<ul>
+<li><strong>"Connect from anywhere"</strong> — yes, via the cloud dashboard. ✔</li>
+<li><strong>"Scalable, camera count can vary"</strong> — yes, add a site = add an edge box; the cloud plane already aggregates them. ✔</li>
+<li><strong>"No children's data shared"</strong> — yes, biometrics stay on-prem by construction. ✔</li>
+<li><strong>"No huge up-front spend"</strong> — the edge box scales with each site's real camera count, not a guessed maximum. ✔</li>
+</ul>
+<p class="em">Your codebase is already 80% of the way here: one engine per site, local SQLite, per-site <code>engine.yaml</code>, 3-day local retention. What's missing is the thin cloud management layer — and that's cheap CPU hosting, not GPU rental.</p>
+
+<h2><span class="n">7</span>What to do now (stakeholder is waiting)</h2>
+<ol class="steps">
+<li><strong>Pilot on the RTX 2080 you already own.</strong> It comfortably runs <strong>15–25 cameras</strong> at 1–2 Hz today. That unblocks your stakeholder <em>this week</em> with zero spend and proves the system on real cameras.</li>
+<li><strong>If the pilot needs more than the 2080, rent ONE cloud GPU as a short-term bridge</strong> — not as the production plan. Weeks of L4 at $0.70/hr is cheap; it buys time while you spec the real box. Use an in-country region and treat it as temporary.</li>
+<li><strong>Before buying, get the two numbers that actually size the box:</strong> the real camera count for site #1, and the per-camera analytics rate + feature list. Then re-run <code>engine/tools/benchmark.py</code> <em>on the candidate GPU</em> — the plan itself says to.</li>
+<li><strong>Buy for production: one dual-GPU edge box per site</strong> (RTX 4090 or L4-class), TensorRT enabled. Add the thin cloud management layer for remote access. Own the inference, rent nothing that runs 24/7.</li>
+</ol>
+
+<div class="callout warn">
+<p style="margin-top:0"><strong>Still blocking a firm hardware number</strong> (from <code>STATUS.md</code> / <code>PLAN.md §9</code>): target hardware is formally undecided (D2), and per-site camera count and the per-camera fps/feature mix aren't fixed. Those three inputs move the GPU count more than any pricing choice — pin them before purchase.</p>
+</div>
+
+<div class="foot">
+Method: model compute verified against Ultralytics official figures (yolov8s 28.8 GFLOPs / 11.2 M params); latency re-measured locally via onnxruntime on CPU; GPU throughput triangulated from the project's own RTX 2080 Max-Q measurement (22 ms p95, FP16) plus published TensorRT / DeepStream throughput and 2026 AWS/market GPU pricing. All arithmetic is reproducible in <code>engine/tools/benchmark.py</code> plus the sizing script used here. Figures are order-of-magnitude for a decision, not a procurement quote.
+</div>
+</div>
