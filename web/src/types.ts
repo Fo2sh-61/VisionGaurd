@@ -206,18 +206,23 @@ export interface Breach {
   clipReason?: string;
 }
 
-export type IntrusionWindow = 'Today' | 'Last 7 days' | 'Last 30 days';
+/** Window tokens, not the words on the button.
+ *
+ *  These go to the engine as `?window=last30`. The wording lives in
+ *  `web/src/i18n/` under `window.*`, so a rewording - or an Arabic one -
+ *  never touches the API. */
+export type IntrusionWindow = 'today' | 'last7' | 'last30';
 
 /* ---------- weapons ---------- */
 
 export type WeaponWindow =
-  | 'Today'
-  | 'Yesterday'
-  | 'Last 7 days'
-  | 'Last 30 days'
-  | 'Last 90 days'
-  | 'This school year'
-  | 'All';
+  | 'today'
+  | 'yesterday'
+  | 'last7'
+  | 'last30'
+  | 'last90'
+  | 'schoolYear'
+  | 'all';
 
 /** Where a detection has got to. Nothing moves back out of the last two.
  *

@@ -234,7 +234,7 @@ export function VehicleRegisterTab({ isAdmin, prefillPlate }: {
                   && ` · ${imported.problems.length} not loaded`}
               </div>
               {imported.problems.length > 0 && (
-                <ul style={{ margin: '8px 0 0', paddingLeft: 18, color: 'var(--am)' }}>
+                <ul style={{ margin: '8px 0 0', paddingInlineStart: 18, color: 'var(--am)' }}>
                   {imported.problems.map((p) => <li key={p}>{p}</li>)}
                 </ul>
               )}

@@ -19,7 +19,7 @@ import threading
 from pathlib import Path
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -45,13 +45,22 @@ log = logging.getLogger(__name__)
 
 # Windows for the three history endpoints, mapped to days. The UI sends its
 # own label strings; translating them here keeps that vocabulary out of the store.
+#: A window token to a rolling number of days.
+#:
+#: Tokens, not the words on the button. Until 28 Aug 2026 these keys were the
+#: English labels themselves - `?window=Last 30 days` - which meant the console
+#: could not reword a button without breaking the API, and an Arabic console
+#: would have had to send English behind the user's back. The wording now lives
+#: in `web/src/i18n/`, where changing it costs nothing.
 WINDOW_DAYS = {
-    "Today": 1,
-    "Last 7 days": 7,
-    "Last 30 days": 30,
-    "Last 90 days": 90,
-    "This school year": 365,
+    "today": 1,
+    "last7": 7,
+    "last30": 30,
+    "last90": 90,
+    "schoolYear": 365,
 }
+
+WindowToken = Literal["today", "last7", "last30", "last90", "schoolYear"]
 
 #: The knife page's periods. Seven, not the five in `WINDOW_DAYS`, and three
 #: of them are not "N days ago" at all: Today and Yesterday are calendar days
@@ -59,14 +68,18 @@ WINDOW_DAYS = {
 #: than widening it, because every other page's window genuinely is a rolling
 #: number of days and would have to grow a clock to use this.
 WEAPON_WINDOWS: tuple[str, ...] = (
-    "Today",
-    "Yesterday",
-    "Last 7 days",
-    "Last 30 days",
-    "Last 90 days",
-    "This school year",
-    "All",
+    "today",
+    "yesterday",
+    "last7",
+    "last30",
+    "last90",
+    "schoolYear",
+    "all",
 )
+
+WeaponWindowToken = Literal[
+    "today", "yesterday", "last7", "last30", "last90", "schoolYear", "all",
+]
 
 
 def weapon_window(label: str, clock, term_from: str | None) -> tuple:
@@ -89,19 +102,19 @@ def weapon_window(label: str, clock, term_from: str | None) -> tuple:
         )
 
     now = datetime.now(timezone.utc)
-    if label == "All":
+    if label == "all":
         return None, None
 
     midnight = _local_midnight(now, clock)
-    if label == "Today":
+    if label == "today":
         return midnight, None
-    if label == "Yesterday":
+    if label == "yesterday":
         return midnight - timedelta(days=1), midnight
-    if label == "This school year":
+    if label == "schoolYear":
         start = _term_start(term_from, clock)
         return (start if start is not None else now - timedelta(days=365)), None
 
-    days = {"Last 7 days": 7, "Last 30 days": 30, "Last 90 days": 90}[label]
+    days = {"last7": 7, "last30": 30, "last90": 90}[label]
     return now - timedelta(days=days), None
 
 
@@ -1572,7 +1585,8 @@ def _issue_session(store, user, response: Response) -> S.LoginResult:
             tz_offset_minutes=getattr(get_store(), "_offset", 0),
         ),
         user=S.Account(id=user.id, name=user.name, email=user.email,
-                       role=user.role, initials=user.initials),
+                       role=user.role, initials=user.initials,
+                         language=user.language),
     )
 
 
@@ -1701,7 +1715,35 @@ def _mount(app: FastAPI) -> None:
         edit it; this is the answer that counts.
         """
         return S.Account(id=user.id, name=user.name, email=user.email,
-                         role=user.role, initials=user.initials)
+                         role=user.role, initials=user.initials,
+                         language=user.language)
+
+    @app.post("/auth/language", tags=["auth"], summary="Set your language")
+    async def set_language(
+        request: Request,
+        body: S.LanguageRequest,
+        user: auth_deps.CurrentUser,
+    ) -> S.Account:
+        """Change the language of the account that is asking. Only that one.
+
+        There is no `user_id` parameter and there will not be one: this is a
+        display preference, so keeping it to "yourself" keeps it out of
+        `ADMIN_PREFIXES` and out of the permission surface altogether.
+
+        Not audited. The trail records decisions about people and evidence -
+        a track search, a dismissed alert, a deleted pass. Filling it with
+        appearance settings makes the entries that matter harder to find.
+        """
+        store = getattr(request.app.state, "users", None)
+        if store is None:
+            raise HTTPException(
+                status_code=503,
+                detail="Sign-in is unavailable. See System Health.",
+            )
+        store.set_language(user.id, body.language)
+        return S.Account(id=user.id, name=user.name, email=user.email,
+                         role=user.role, initials=user.initials,
+                         language=body.language)
 
     @app.get("/site", response_model=S.SiteInfo, tags=["meta"])
     async def get_site(store: StoreDep) -> S.SiteInfo:
@@ -1986,7 +2028,7 @@ def _mount(app: FastAPI) -> None:
     @app.get("/breaches", response_model=list[S.Breach], tags=["intrusion"])
     async def get_breaches(
         store: StoreDep,
-        window: Annotated[str, Query(description="Today | Last 7 days | Last 30 days")] = "Today",
+        window: Annotated[WindowToken, Query()] = "today",
     ) -> list[S.Breach]:
         return store.breaches(window_days(window))
 
@@ -2018,7 +2060,7 @@ def _mount(app: FastAPI) -> None:
              tags=["weapons"])
     async def get_weapons(
         store: StoreDep,
-        window: Annotated[str, Query()] = "Last 30 days",
+        window: Annotated[WeaponWindowToken, Query()] = "last30",
     ) -> list[S.WeaponDetection]:
         """Detection history, dismissed ones included.
 

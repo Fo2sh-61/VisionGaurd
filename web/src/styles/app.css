@@ -124,7 +124,7 @@ textarea {
   color: var(--tx2);
   background: transparent;
   border: none;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   width: 100%;
   font-weight: 400;
@@ -504,7 +504,7 @@ select.input {
   cursor: pointer;
   border: 1px solid var(--line);
   padding: 0;
-  text-align: left;
+  text-align: start;
   display: block;
   width: 100%;
 }
@@ -528,6 +528,12 @@ select.input {
   opacity: 0.6;
 }
 
+/* Everything under `.camframe__` positions with PHYSICAL left/right, and must
+   keep doing so. The picture is evidence: a box has to sit over the thing it
+   describes, in Arabic exactly as in English. `CameraFrame` pins the picture
+   container to `dir="ltr"` for the same reason. Reaching for a logical
+   property here would move every overlay to the wrong side of the frame and
+   turn a true picture into a false one. P11-FR-009. */
 .camframe__floor {
   position: absolute;
   left: 0;
@@ -775,11 +781,10 @@ select.input {
   border-bottom: 1px solid var(--line);
   cursor: pointer;
   background: none;
-  border-left: none;
-  border-right: none;
+  border-inline: none;
   border-top: none;
   width: 100%;
-  text-align: left;
+  text-align: start;
   font: inherit;
   color: inherit;
 }

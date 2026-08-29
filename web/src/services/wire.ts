@@ -30,6 +30,19 @@ export interface Instant {
   tzOffsetMinutes: number;
 }
 
+/** An explanation the console says in whichever language is active.
+ *
+ *  The engine sends the `code` and the facts; every word comes from
+ *  `web/src/i18n/`. That is what lets "no exit camera, so cars leaving are not
+ *  being counted" appear in Arabic without the engine knowing Arabic exists.
+ *
+ *  `args` are facts — a camera name, a count — never phrases. The codes are
+ *  declared in `engine/vg/api/notes.py` and mirrored as `NoteCode`. */
+export interface Note {
+  code: string;
+  args: Record<string, string | number>;
+}
+
 /** Fractions of the frame, origin top-left. Multiply by 100 for the UI. */
 export interface Box {
   x: number;
@@ -844,6 +857,7 @@ export interface Account {
   email: string;
   role: string;
   initials: string;
+  language: 'en' | 'ar';
 }
 
 export interface LoginResult {

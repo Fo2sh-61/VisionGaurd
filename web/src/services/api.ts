@@ -45,6 +45,7 @@ import * as W from './wire';
 export type CameraFeature = 'attendance' | 'track' | 'counting' | 'intrusion' | 'weapons' | 'lost' | 'vehicles';
 import { ApiError, apiBase, assetUrl, del, download, get, patch, post, postFile, request, setSessionToken } from './http';
 import type { Account } from '@/app/AuthContext';
+import type { Language } from '@/i18n';
 import type { Role, Tone } from '@/types';
 import {
   attendanceLabel,
@@ -1248,5 +1249,14 @@ function toAccount(wire: W.Account): Account {
     email: wire.email,
     role: wire.role as Role,
     initials: wire.initials,
+    language: wire.language,
   };
+}
+
+/** Change the signed-in account's language.
+ *
+ *  Only ever your own — the endpoint takes no account id, which is what keeps
+ *  a display preference out of the permission surface. */
+export async function setAccountLanguage(language: Language): Promise<Account> {
+  return toAccount(await post<W.Account>('/auth/language', { language }));
 }

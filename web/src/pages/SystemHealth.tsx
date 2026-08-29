@@ -21,7 +21,7 @@ export function SystemHealth() {
     return (
       <>
         <PageHeader title="System health" lead="Cameras, recorders and the AI server." />
-        <LoadError error={error} onRetry={reload} what="system health" />
+        <LoadError error={error} onRetry={reload} what="load.systemHealth" />
         <Card>
           {loading ? (
             <Empty>Checking the system…</Empty>
@@ -39,7 +39,7 @@ export function SystemHealth() {
   return (
     <>
       <PageHeader title="System health" lead="Cameras, recorders and the AI server." />
-      <LoadError error={error} onRetry={reload} what="the latest system health" />
+      <LoadError error={error} onRetry={reload} what="load.latestSystemHealth" />
 
       <Card>
         <CardHeader

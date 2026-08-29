@@ -451,7 +451,7 @@ function FollowBanner({ follow }: { follow: W.FollowView }) {
         borderRadius: 10,
         marginBottom: 12,
         background: 'var(--panel)',
-        borderLeft: `3px solid ${tone}`,
+        borderInlineStart: `3px solid ${tone}`,
       }}
     >
       <div style={{ minWidth: 0, flex: 1 }}>
@@ -908,7 +908,7 @@ function AnchorRow({
       <span style={{ fontWeight: 600, minWidth: 62 }}>{formatTime(anchor.at)}</span>
       <span style={{ fontWeight: 600 }}>{anchor.place}</span>
       <span style={{ color: 'var(--tx3)' }}>{anchor.cameraName}</span>
-      <span style={{ color: 'var(--tx3)', fontSize: 11.5, marginLeft: 'auto' }}>{why}</span>
+      <span style={{ color: 'var(--tx3)', fontSize: 11.5, marginInlineStart: 'auto' }}>{why}</span>
       <button type="button" className="linkbtn" disabled={busy} onClick={onWatch}>
         {busy ? 'Fetching…' : 'Watch'}
       </button>
@@ -1495,7 +1495,7 @@ function SweepPanel({
                   <span style={{ fontWeight: 600, minWidth: 62 }}>{formatTime(hit.at)}</span>
                   <span style={{ fontWeight: 600 }}>{hit.place}</span>
                   <span style={{ color: 'var(--tx3)' }}>{hit.cameraName}</span>
-                  <span style={{ color: 'var(--tx3)', fontSize: 11.5, marginLeft: 'auto' }}>
+                  <span style={{ color: 'var(--tx3)', fontSize: 11.5, marginInlineStart: 'auto' }}>
                     {hit.match === 'face'
                       ? `${hit.matches} matches · best ${hit.score.toFixed(2)}`
                       : `same body · ${hit.matches} looks`}

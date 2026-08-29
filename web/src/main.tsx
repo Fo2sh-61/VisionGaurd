@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { AuthProvider } from '@/app/AuthContext';
 import { CameraProvider } from '@/app/CameraContext';
 import { CapabilityProvider } from '@/app/CapabilityContext';
+import { LanguageProvider } from '@/app/LanguageContext';
 import { SiteProvider } from '@/app/SiteContext';
 import { ThemeProvider } from '@/app/ThemeContext';
 import { AppRoutes } from '@/app/routes';
@@ -26,9 +27,16 @@ createRoot(document.getElementById('root')!).render(
               looking identical. */}
           <CapabilityProvider>
             <AuthProvider>
-              <BrowserRouter>
-                <AppRoutes />
-              </BrowserRouter>
+              {/* Inside AuthProvider because the account is what decides the
+                  language — the gate station is shared, and a browser-wide
+                  setting would give the next guard on shift the previous
+                  guard's language. Outside the router so the sign-in page is
+                  readable before there is an account to ask. */}
+              <LanguageProvider>
+                <BrowserRouter>
+                  <AppRoutes />
+                </BrowserRouter>
+              </LanguageProvider>
             </AuthProvider>
           </CapabilityProvider>
         </CameraProvider>

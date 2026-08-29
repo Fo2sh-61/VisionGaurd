@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/AuthContext';
+import { useLanguage } from '@/app/LanguageContext';
 import { Logo } from '@/components/Logo';
 import { useSiteName } from '@/app/SiteContext';
+import { LANGUAGES } from '@/i18n';
 
 /** Shortest password the engine will hash — `auth/passwords.MIN_LENGTH`.
  *
@@ -44,6 +46,7 @@ const hintStyle = {
 export function Login() {
   const siteName = useSiteName();
   const { signIn, register } = useAuth();
+  const { language, setLanguage, t } = useLanguage();
   const navigate = useNavigate();
   // Signing in is the common case, so it is the one the page opens on.
   const [mode, setMode] = useState<Mode>('in');
@@ -131,6 +134,30 @@ export function Login() {
       }}
     >
       <div style={{ width: '100%', maxWidth: 410 }}>
+        {/* Before anybody signs in there is no account to hold a language, so
+            this reads the browser copy instead. Without it an Arabic-reading
+            guard would have to get through an English sign-in form to reach
+            the setting that would have made it Arabic (P11-FR-016). */}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'center',
+            gap: 6,
+            marginBottom: 18,
+          }}
+        >
+          {LANGUAGES.map((k) => (
+            <button
+              key={k}
+              type="button"
+              className={`chip-btn ${language === k ? 'chip-btn--on' : 'chip-btn--off'}`}
+              onClick={() => setLanguage(k)}
+            >
+              {t(`settings.language.${k}`)}
+            </button>
+          ))}
+        </div>
+
         <div
           style={{
             display: 'flex',
