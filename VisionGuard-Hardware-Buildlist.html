@@ -1,0 +1,148 @@
+<title>VisionGuard Build List</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --panel:#ffffff; --ink:#14181f; --muted:#5b6472; --line:#e2e6ec;
+    --accent:#2f6df6; --accent-soft:#eaf1ff; --good:#1f9d57; --good-soft:#e6f6ee;
+    --warn:#c9781a; --warn-soft:#fdf1e2; --bad:#d0453b; --bad-soft:#fdecea;
+    --mono:"SF Mono",ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;
+    --sans:"Inter",system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  }
+  @media (prefers-color-scheme:dark){
+    :root:not([data-theme="light"]){
+      --bg:#0e1116; --panel:#161b22; --ink:#e6e9ef; --muted:#9aa4b2; --line:#242c37;
+      --accent:#5b8bff; --accent-soft:#16233f; --good:#3ecf7f; --good-soft:#123023;
+      --warn:#e0954a; --warn-soft:#33260f; --bad:#f2685c; --bad-soft:#361713;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#0e1116; --panel:#161b22; --ink:#e6e9ef; --muted:#9aa4b2; --line:#242c37;
+    --accent:#5b8bff; --accent-soft:#16233f; --good:#3ecf7f; --good-soft:#123023;
+    --warn:#e0954a; --warn-soft:#33260f; --bad:#f2685c; --bad-soft:#361713;
+  }
+  *{box-sizing:border-box}
+  body{background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.55;margin:0;-webkit-font-smoothing:antialiased;font-size:15px}
+  .wrap{max-width:960px;margin:0 auto;padding:40px 22px 80px}
+  header{border-bottom:1px solid var(--line);padding-bottom:22px}
+  .kick{font-family:var(--mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin:0 0 8px}
+  h1{font-size:29px;line-height:1.15;margin:0 0 10px;letter-spacing:-.02em}
+  .sub{color:var(--muted);font-size:15px;margin:0}
+  h2{font-size:19px;margin:44px 0 6px;letter-spacing:-.01em}
+  h2 .n{font-family:var(--mono);color:var(--accent);font-size:14px;margin-right:10px}
+  p{margin:10px 0} .lead{font-size:16px}
+  strong{font-weight:650}
+  .idea{background:var(--accent-soft);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:12px;padding:18px 22px;margin:22px 0}
+  .idea p{margin:6px 0}
+  .twrap{overflow-x:auto;margin:16px 0;border:1px solid var(--line);border-radius:12px}
+  table{border-collapse:collapse;width:100%;font-size:13.5px;min-width:560px}
+  th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;background:var(--panel)}
+  tr:last-child td{border-bottom:none}
+  td.num,th.num{text-align:right;font-family:var(--mono);white-space:nowrap}
+  .big-total{font-family:var(--mono);font-weight:600}
+  .tag{display:inline-block;font-family:var(--mono);font-size:10.5px;padding:2px 8px;border-radius:20px;font-weight:600}
+  .tag.a{background:var(--accent-soft);color:var(--accent)} .tag.g{background:var(--good-soft);color:var(--good)}
+  .tag.w{background:var(--warn-soft);color:var(--warn)} .tag.b{background:var(--bad-soft);color:var(--bad)}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin:18px 0}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+  .card h4{margin:0 0 4px;font-size:15px}
+  .card .cost{font-family:var(--mono);font-size:13px;color:var(--accent);font-weight:600}
+  .card p{font-size:13px;color:var(--muted);margin:8px 0 0}
+  .callout{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:16px 0}
+  .callout.warn{border-left:3px solid var(--warn)} .callout.good{border-left:3px solid var(--good)}
+  ul{margin:10px 0;padding-left:20px} li{margin:7px 0}
+  .foot{margin-top:40px;padding-top:18px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px}
+  code{font-family:var(--mono);font-size:12.5px;background:var(--panel);border:1px solid var(--line);padding:1px 5px;border-radius:5px}
+  .em{color:var(--muted);font-size:13.5px}
+  .pick{font-family:var(--mono);font-size:12px;color:var(--good);font-weight:600}
+</style>
+
+<div class="wrap">
+<header>
+  <p class="kick">VisionGuard · Local Hardware</p>
+  <h1>What to buy, by camera count</h1>
+  <p class="sub">A simple build list for the on-site box — priced for the Egyptian market (EGP), sized to how many cameras you have and what each one does.</p>
+</header>
+
+<div class="idea">
+  <p style="margin-top:0"><strong>Two things decide the cost:</strong></p>
+  <p><strong>1. How many cameras.</strong> More cameras = more GPU work.</p>
+  <p><strong>2. What each camera does.</strong> A camera that just counts people is cheap. A camera reading car plates is <strong>10× heavier</strong>. So the mix matters as much as the number.</p>
+  <p class="em" style="margin-bottom:0">The GPU is 60–70% of the bill. Everything else (CPU, RAM, disk, UPS) is a fixed supporting cast.</p>
+</div>
+
+<h2><span class="n">1</span>What each camera "costs" the GPU</h2>
+<p>Think of GPU work in <strong>work-units per second</strong>. Every camera runs the AI a few times per second (2×/sec is plenty — the live picture you watch stays smooth regardless). Here's what one camera adds, by its job:</p>
+<div class="twrap">
+<table>
+<thead><tr><th>Camera job</th><th>What it runs</th><th class="num">GPU work</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><span class="tag a">Type A</span> Counting / intrusion</td><td>Person detection (shared)</td><td class="num">2 units</td><td>The cheap default. Most cameras.</td></tr>
+<tr><td><span class="tag a">Type B</span> Entrance / attendance</td><td>Person + face recognition</td><td class="num">2 units</td><td>Face runs on the <strong>CPU</strong>, so it adds ~0 GPU.</td></tr>
+<tr><td><span class="tag w">Type C</span> Weapon watch (knife)</td><td>Person + knife pass</td><td class="num">2.7 units</td><td>Knife only runs when a person is in view.</td></tr>
+<tr><td><span class="tag b">Type D</span> Gate / licence plates</td><td>Plate finder + character reader</td><td class="num">20 units</td><td><strong>The expensive one.</strong> Heavier model, runs faster (5×/sec). Use only at real gates.</td></tr>
+</tbody>
+</table>
+</div>
+<p class="em">The lesson: put Type D (plates) and Type C (knife) only where you actually need them. A site of mostly Type-A cameras stays cheap even at high camera counts.</p>
+
+<h2><span class="n">2</span>Pick your size — the full build</h2>
+<p>Assuming a typical school/campus mix (about 70% counting, 15% entrance, 12% weapon-watch, plus a few gates). Every box is kept under 70% GPU load, so it has headroom and won't choke at peak.</p>
+<div class="twrap">
+<table>
+<thead><tr><th>Cameras</th><th>GPU (the key part)</th><th class="num">GPU load</th><th>Boxes</th><th class="num">Total (EGP)</th><th class="num">≈ USD</th></tr></thead>
+<tbody>
+<tr><td><strong>25</strong></td><td>1× RTX 4060 Ti 16GB</td><td class="num">64%</td><td>1</td><td class="num big-total">89,000</td><td class="num">1,800</td></tr>
+<tr><td><strong>50</strong></td><td>1× RTX 4090 24GB <span class="em">(or 2× 4070 Ti)</span></td><td class="num">47%</td><td>1</td><td class="num big-total">170,000</td><td class="num">3,500</td></tr>
+<tr><td><strong>100</strong></td><td>2× RTX 4090 24GB</td><td class="num">41%</td><td>1</td><td class="num big-total">317,000</td><td class="num">6,500</td></tr>
+<tr><td><strong>200</strong></td><td>2 boxes × (2× RTX 4090)</td><td class="num">41%</td><td>2</td><td class="num big-total">634,000</td><td class="num">12,900</td></tr>
+</tbody>
+</table>
+</div>
+<p class="em">Above ~100 cameras, use <strong>two boxes</strong> instead of one giant machine — cheaper parts, and if one box fails you lose half the site, not all of it.</p>
+
+<h2><span class="n">3</span>What's inside one box</h2>
+<p>The GPU does the AI; the rest just feeds and protects it. Example for a <strong>50-camera box</strong> (EGP):</p>
+<div class="twrap">
+<table>
+<thead><tr><th>Part</th><th>Pick</th><th>Why</th><th class="num">EGP</th></tr></thead>
+<tbody>
+<tr><td>GPU</td><td>RTX 4090 24GB</td><td>Runs all the detection. The one part that matters.</td><td class="num">105,000</td></tr>
+<tr><td>CPU + board + PSU + case</td><td>Ryzen 7 / Core i7, 850W</td><td>Feeds video to the GPU; runs face recognition.</td><td class="num">45,000</td></tr>
+<tr><td>RAM</td><td>32 GB</td><td>64 GB once you pass 100 cameras.</td><td class="num">5,000</td></tr>
+<tr><td>Storage</td><td>2 TB NVMe + HDD</td><td>3 days of footage + database + evidence clips.</td><td class="num">8,000</td></tr>
+<tr><td>UPS</td><td>battery backup</td><td><strong>Essential in Egypt</strong> — a power cut mid-write corrupts the database.</td><td class="num">7,000</td></tr>
+<tr><td colspan="3"><strong>Per box total</strong></td><td class="num big-total">170,000</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2><span class="n">4</span>Buying in Egypt — practical notes</h2>
+<div class="callout warn">
+<p style="margin-top:0"><strong>The RTX 4090 is scarce and pricey here</strong> (~97,000–150,000 EGP, often backordered at Compumarts / Sigma / EG-PC). Two good moves: buy it while a store has stock, or replace <em>one 4090</em> with <strong>two RTX 4070 Ti</strong> (~42,000 each, more available) — similar total power, easier to find.</p>
+</div>
+<ul>
+<li><strong>Cheapest entry that's still real:</strong> RTX 4060 Ti <strong>16GB</strong> (~24,000 EGP). Get the 16GB, not the 8GB — you run several models at once and need the memory.</li>
+<li><strong>Where to buy:</strong> Compumarts, Sigma Computer, EG-PC, Elnekhely, Elnour Tech — all stock these cards and sell full workstation builds.</li>
+<li><strong>Buy from one integrator</strong> as a complete workstation with warranty, rather than loose parts — easier to get support if a card fails.</li>
+<li><strong>Add the UPS.</strong> Non-negotiable for a 24/7 machine on the Egyptian grid.</li>
+</ul>
+
+<h2><span class="n">5</span>How to spend less</h2>
+<div class="callout good">
+<p style="margin-top:0">Your GPU bill is driven by the <strong>heavy cameras</strong>, not the total. To cut cost:</p>
+</div>
+<ul>
+<li><strong>Limit plate cameras (Type D).</strong> Four gates = 80 work-units — as much as 40 counting cameras. Only put plate-reading at genuine vehicle entrances.</li>
+<li><strong>Limit knife cameras (Type C)</strong> to real risk zones (halls, entrances), not every corridor.</li>
+<li><strong>Run at 2×/sec, not 5×.</strong> For counting and attendance it's invisible to the operator and cuts GPU work by more than half.</li>
+<li><strong>Start smaller.</strong> A 50-camera box has spare room for ~75 — grow into it before buying the next box.</li>
+</ul>
+
+<div class="callout warn">
+<p style="margin-top:0"><strong>One check before you buy in bulk:</strong> these GPU numbers are careful <em>estimates</em> (I couldn't run a real GPU to measure). Buy <strong>one</strong> card first, run the project's own <code>engine/tools/benchmark.py</code> on it with your real cameras, and confirm the load before ordering the rest. The plan tells you to do exactly this.</p>
+</div>
+
+<div class="foot">
+Prices: Egyptian retailers (Compumarts, EGprices, Sigma, EG-PC), 2026 — GPU street prices, EGP, fluctuate with stock and the pound. GPU throughput: conservative desktop estimates for YOLOv8s at TensorRT FP16, anchored to the project's measured RTX 2080 figure and published desktop benchmarks; verify on the actual card. USD at ~49 EGP. Camera-mix assumption is a typical school/campus — your real mix changes the totals, and the per-camera table above lets you recompute.
+</div>
+</div>
