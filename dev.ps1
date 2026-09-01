@@ -4,6 +4,8 @@
 
 .DESCRIPTION
     .\dev.ps1 up            engine + web together, colour-tagged, Ctrl-C stops both
+    .\dev.ps1 up -OpenBrowser
+                             start both, then open the console when Vite is ready
     .\dev.ps1 up -Mock      VG_MOCK=1 - instant start, no models, no camera. UI work
     .\dev.ps1 up -Clip      the recorded clip instead of the webcam. Pipeline work
     .\dev.ps1 engine        engine only
@@ -29,7 +31,10 @@ param(
     [switch]$Clip,
 
     # Run even without a project venv, on whatever `python` resolves to.
-    [switch]$AllowSystemPython
+    [switch]$AllowSystemPython,
+
+    # Open the console only after the newly started web server owns its port.
+    [switch]$OpenBrowser
 )
 
 $ErrorActionPreference = 'Stop'
@@ -93,6 +98,20 @@ function Get-PortOwners([int]$Port) {
             Select-Object -ExpandProperty OwningProcess -Unique
     } catch {
         @()
+    }
+}
+
+function Test-LocalPort([int]$Port) {
+    $client = [System.Net.Sockets.TcpClient]::new()
+    try {
+        $attempt = $client.BeginConnect('127.0.0.1', $Port, $null, $null)
+        if (-not $attempt.AsyncWaitHandle.WaitOne(100)) { return $false }
+        $client.EndConnect($attempt)
+        return $true
+    } catch {
+        return $false
+    } finally {
+        $client.Dispose()
     }
 }
 
@@ -340,6 +359,8 @@ function Invoke-Up([bool]$WithEngine, [bool]$WithWeb) {
     Write-Host ''
 
     $colours = @{ engine = 'Cyan'; web = 'Magenta' }
+    $browserPending = $OpenBrowser -and $WithWeb
+    $browserDeadline = (Get-Date).AddSeconds(60)
 
     try {
         while ($true) {
@@ -351,6 +372,24 @@ function Invoke-Up([bool]$WithEngine, [bool]$WithWeb) {
                 }
                 if ($job.State -eq 'Running') { $running = $true }
             }
+
+            if ($browserPending) {
+                if (Test-LocalPort $WebPort) {
+                    $consoleUrl = "http://localhost:$WebPort"
+                    try {
+                        Start-Process $consoleUrl
+                        Write-Ok "browser       $consoleUrl"
+                    } catch {
+                        Write-Warn "browser could not open automatically: $($_.Exception.Message)"
+                        Write-Info "open $consoleUrl manually"
+                    }
+                    $browserPending = $false
+                } elseif ((Get-Date) -ge $browserDeadline) {
+                    Write-Warn "web did not become ready on port $WebPort within 60 seconds"
+                    $browserPending = $false
+                }
+            }
+
             if (-not $running) {
                 Write-Warn 'every job has exited'
                 break
@@ -448,6 +487,8 @@ function Show-Help {
     Write-Head 'VisionGuard'
     Write-Host @'
   .\dev.ps1 up            engine + web, one window, Ctrl-C stops both
+  .\dev.ps1 up -OpenBrowser
+                           start both, then open http://localhost:5173
   .\dev.ps1 up -Mock      instant start, fixtures only. UI work
   .\dev.ps1 up -Clip      the labelled recording instead of the webcam
   .\dev.ps1 engine        engine only
@@ -457,6 +498,7 @@ function Show-Help {
   .\dev.ps1 test          pyflakes + pytest + smoke + tsc (the four CI gates)
 
   -AllowSystemPython      run without the project venv (not yet built)
+  -OpenBrowser            open the console after its port is ready
 '@
 }
 
