@@ -1,13 +1,12 @@
 import { useState } from 'react';
-import { Card } from '@/components/ui';
+import { Plate } from '@/components/Plate';
+import { LoadError } from '@/components/ui';
 import { dismissVehicleAlert, getVehicleAlerts } from '@/services/api';
-import {
-  alertAction, alertDismissLabel, alertMessage, formatClock,
-} from '@/services/format';
+import { formatClock } from '@/services/format';
 import type * as W from '@/services/wire';
 import { useAsync } from '@/app/useAsync';
 import { LINKED_STYLE, useLinkedItem } from '@/app/useLinkedItem';
-import { useLanguage, useT } from '@/app/LanguageContext';
+import { useT } from '@/app/LanguageContext';
 import { useToast } from '@/app/ToastContext';
 
 /** Alerts change when a car passes, not frame by frame. */
@@ -15,71 +14,75 @@ const REFRESH_MS = 4_000;
 
 const NONE: W.GateAlert[] = [];
 
-const TONE: Record<W.GateAlert['kind'], { bg: string; fg: string }> = {
-  blacklist: { bg: 'var(--rd-bg)', fg: 'var(--rd)' },
-  unknown: { bg: 'var(--am-bg)', fg: 'var(--am)' },
-  expired: { bg: 'var(--am-bg)', fg: 'var(--am)' },
+const TONE: Record<W.GateAlert['kind'], 'rd' | 'am'> = {
+  blacklist: 'rd',
+  unknown: 'am',
+  expired: 'am',
 };
 
-function AlertRow({ alert, isAdmin, onResolve, onDismiss, linkedRef }: {
+function AlertRow({ alert, isAdmin, onOpen, onResolve, onDismiss, linkedRef }: {
   alert: W.GateAlert;
   isAdmin: boolean;
+  onOpen: (alert: W.GateAlert) => void;
   onResolve: (alert: W.GateAlert) => void;
-  onDismiss: (alert: W.GateAlert) => void;
+  onDismiss: (alert: W.GateAlert) => Promise<void>;
   /** Set on the one row an alert elsewhere linked to. */
   linkedRef?: (element: HTMLElement | null) => void;
 }) {
-  const { language } = useLanguage();
+  const t = useT();
   const [busy, setBusy] = useState(false);
-  const tone = TONE[alert.kind];
-  const action = alertAction(alert.kind);
+  const kind = alert.kind;
+
+  // The design's one short sentence. A near match is the engine's own fact and
+  // is phrased as a question, never as a claim the two are the same car.
+  const base = t(
+    kind === 'blacklist' ? 'v2.plates.aBlack'
+      : kind === 'expired' ? 'v2.plates.aExpired' : 'v2.plates.aUnknown',
+    { gate: alert.gateName });
+  const near = kind === 'unknown' && alert.nearMatchDisplay
+    ? ` ${alert.nearMatchOwner
+      ? t('v2.plates.nearMatchOwner', {
+        plate: alert.nearMatchDisplay, owner: alert.nearMatchOwner,
+      })
+      : t('v2.plates.nearMatch', { plate: alert.nearMatchDisplay })}`
+    : '';
 
   return (
     <div
       ref={linkedRef}
       aria-current={linkedRef ? true : undefined}
-      style={{
-        ...(linkedRef ? LINKED_STYLE : null),
-        display: 'flex', alignItems: 'center', gap: 14, padding: '13px 16px',
-        borderRadius: 10, background: tone.bg,
-        borderInlineStart: `4px solid ${tone.fg}`, flexWrap: 'wrap',
-      }}
+      className={`v2-pl__alert v2-pl__alert--${TONE[kind]}`}
+      style={linkedRef ? LINKED_STYLE : undefined}
     >
-      <span style={{
-        flex: 1, minWidth: 220, fontSize: 13.5, fontWeight: 600,
-        color: tone.fg, lineHeight: 1.4,
-      }}>
-        {alertMessage(alert, language)}
-      </span>
+      <Plate display={alert.plateDisplay} compact />
 
-      <span style={{
-        fontSize: 12.5, color: 'var(--tx2)',
-        fontFamily: 'ui-monospace, Menlo, monospace', whiteSpace: 'nowrap',
-      }}>
-        {formatClock(alert.at)}
-      </span>
+      <button
+        type="button"
+        className="v2-pl__alert-msg"
+        title={t('v2.plates.alertOpen')}
+        onClick={() => onOpen(alert)}
+      >
+        {base}{near}
+      </button>
+
+      <span className="v2-pl__alert-time">{formatClock(alert.at)}</span>
 
       {/* A blacklisted car has the dismissal and nothing else: there is
           nothing the console can do about a car that has already driven in,
           and a button that implied otherwise would be a dead control. Acting
           on the other two means writing the register, which stays
           admin-only — the server refuses it regardless of what this draws. */}
-      {action && isAdmin && (
+      {kind !== 'blacklist' && isAdmin && (
         <button
           type="button"
-          className="chip-btn"
+          className="v2-pl__alert-act"
           disabled={busy}
           // Only opens the register form. The alert stays until the form
           // has actually saved: dismissing here recorded "acted on" for
           // somebody who then closed the form and did nothing.
           onClick={() => onResolve(alert)}
-          style={{
-            fontSize: 12.5, fontWeight: 600, color: 'var(--on-ac)',
-            cursor: 'pointer', padding: '8px 14px', borderRadius: 9,
-            background: tone.fg, border: 'none', whiteSpace: 'nowrap',
-          }}
         >
-          {action}
+          {t(kind === 'expired' ? 'v2.plates.doRenew' : 'v2.plates.doAdd')}
         </button>
       )}
 
@@ -88,23 +91,23 @@ function AlertRow({ alert, isAdmin, onResolve, onDismiss, linkedRef }: {
           can clear piles up all shift until nobody reads it. */}
       <button
         type="button"
-        className="chip-btn"
+        className="v2-pl__alert-dismiss"
         disabled={busy}
-        onClick={() => { setBusy(true); onDismiss(alert); }}
-        style={{
-          fontSize: 12.5, fontWeight: 600, color: 'var(--tx2)',
-          cursor: busy ? 'default' : 'pointer', padding: '8px 12px',
-          borderRadius: 9, background: 'var(--card)', border: 'none',
-          whiteSpace: 'nowrap', opacity: busy ? 0.6 : 1,
+        onClick={() => {
+          setBusy(true);
+          void onDismiss(alert).finally(() => setBusy(false));
         }}
       >
-        {busy ? 'Clearing…' : alertDismissLabel(alert.kind)}
+        {busy ? t('v2.plates.clearing')
+          : t(kind === 'blacklist' ? 'v2.plates.dDealt'
+            : kind === 'expired' ? 'v2.plates.dLeave' : 'v2.plates.dOneOff')}
       </button>
     </div>
   );
 }
 
-/** The alerts strip at the top of the Live tab.
+/** The alerts strip at the top of the Live tab: compact rows, no card around
+ *  them.
  *
  *  **Every one of these waits for a person, and clearing one is recorded
  *  under their name.** That is the promise the page makes, so the dismissal
@@ -116,8 +119,10 @@ function AlertRow({ alert, isAdmin, onResolve, onDismiss, linkedRef }: {
  *  passing again raises a fresh alert, which is deliberate: silencing a car
  *  would be a filter somebody set at 8am and then stopped seeing a
  *  blacklisted vehicle for the rest of the day. */
-export function VehicleAlerts({ isAdmin, onRegister }: {
+export function VehicleAlerts({ isAdmin, onOpen, onRegister }: {
   isAdmin: boolean;
+  /** The message was pressed: show that read in the docked panel. */
+  onOpen: (alert: W.GateAlert) => void;
   onRegister: (alert: W.GateAlert) => void;
 }) {
   const t = useT();
@@ -130,14 +135,13 @@ export function VehicleAlerts({ isAdmin, onRegister }: {
   // is a pass nobody is waiting on any more. A list that failed says nothing.
   const linkedMissing = linked.id !== null && !loading && !error
     && !alerts.some((a) => a.passId === linked.id);
-  const missingNote = linkedMissing && (
-    <div className="linked-missing" role="status">{t('gate.linkedNotWaiting')}</div>
-  );
 
   async function clear(alert: W.GateAlert, actionTaken: boolean) {
     try {
       await dismissVehicleAlert(alert.passId, actionTaken);
-      toast.show(t('gate.dismissedToast'));
+      toast.show(t('v2.plates.cleared'));
+    } catch (err) {
+      toast.show(err instanceof Error && err.message ? err.message : t('v2.plates.notSaved'));
     } finally {
       // Reload either way. A dismissal that raced another screen comes back
       // 409, and the honest response to that is to show what is actually
@@ -146,38 +150,29 @@ export function VehicleAlerts({ isAdmin, onRegister }: {
     }
   }
 
-  if (alerts.length === 0) return missingNote || null;
-
   return (
-    <Card>
-      {missingNote}
-      <div style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        gap: 12, flexWrap: 'wrap', marginBottom: 12,
-      }}>
-        <div>
-          <div style={{ fontWeight: 700, fontSize: 15.5 }}>
-            {alerts.length} {alerts.length === 1 ? 'alert' : 'alerts'} waiting
-          </div>
-          <div style={{ fontSize: 12.5, color: 'var(--tx2)', marginTop: 2 }}>
-            Each one names the thing that clears it. Dismissing without doing
-            it is recorded too, under your name.
-          </div>
+    <>
+      <LoadError error={error} onRetry={reload} />
+      {linkedMissing && (
+        <div className="linked-missing" role="status">
+          {t('v2.plates.linkedNotWaiting')}
         </div>
-      </div>
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {alerts.map((alert) => (
-          <AlertRow
-            key={alert.passId}
-            alert={alert}
-            isAdmin={isAdmin}
-            onResolve={(a) => onRegister(a)}
-            onDismiss={(a) => { void clear(a, false); }}
-            linkedRef={alert.passId === linked.id ? linked.ref : undefined}
-          />
-        ))}
-      </div>
-    </Card>
+      )}
+      {alerts.length > 0 && (
+        <div className="v2-pl__stack">
+          {alerts.map((alert) => (
+            <AlertRow
+              key={alert.passId}
+              alert={alert}
+              isAdmin={isAdmin}
+              onOpen={onOpen}
+              onResolve={onRegister}
+              onDismiss={(a) => clear(a, false)}
+              linkedRef={alert.passId === linked.id ? linked.ref : undefined}
+            />
+          ))}
+        </div>
+      )}
+    </>
   );
 }

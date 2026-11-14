@@ -10,33 +10,37 @@
  *    With entries only, every car that ever drove in is still "inside" for
  *    ever. That is not a number this engine can produce, so where
  *    `pairingAvailable` is false the tab prints the sentence instead of the
- *    figure. P6-FR-012.
+ *    figure. P6-FR-012. The same goes for "out": a gate with no exit camera
+ *    sends no figure, and the row shows a dash, never a measured-looking 0.
  *  - **An exit nobody saw is labelled, never presented as observed.** A visit
  *    closed because the car was seen entering *again* is marked estimated.
  *    The car did leave; the engine did not watch it go, and the difference
- *    matters to anybody using this to answer "is that car still here?".
+ *    matters to anybody using this to answer "is that car still here?". A
+ *    visit somebody ended by hand says so too.
  *  - **"Inside now" ignores the day picker.** Now is only ever now. Asking who
  *    was inside last Tuesday is asking about a moment that has passed, which
  *    the pass log cannot answer and this must not pretend to.
- *  - **The day scopes the tables; the search scopes them further.** The chart
- *    and the gate totals stay on the whole picked day, because a chart that
- *    silently redrew itself around a search would be a different question
- *    wearing the same title. The scope line says which is which.
+ *  - **The day scopes the lists; the search scopes them further.** The chart
+ *    stays on the whole picked day, because a chart that silently redrew
+ *    itself around a search would be a different question wearing the same
+ *    title. The scope line says which is which.
  */
 
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useLanguage, useT } from '@/app/LanguageContext';
 import { useToast } from '@/app/ToastContext';
+import { useAsync } from '@/app/useAsync';
 import { Plate } from '@/components/Plate';
-import { Badge, Card, CardHeader, Empty, LoadError } from '@/components/ui';
+import { LoadError } from '@/components/ui';
 import {
   exportVehiclePasses, getVehicleGates, getVehicleTraffic, getVehicleVisits,
-  getVehiclesInside, markVehicleGone, vehiclePassSnapshotUrl,
+  getVehiclesInside, markVehicleGone,
 } from '@/services/api';
-import { foldDigits, formatDuration, formatTime } from '@/services/format';
+import {
+  foldDigits, formatCount, formatDuration, formatShortDate, formatTime,
+} from '@/services/format';
 import type * as W from '@/services/wire';
-import { useAsync } from '@/app/useAsync';
 
 /** Cars pass in seconds; these lists are read by somebody standing at a
  *  screen asking "is it here yet?". */
@@ -46,127 +50,71 @@ const NO_GATES: W.GateTotals[] = [];
 const NO_VISITS: W.VehicleVisit[] = [];
 const NO_HOURS: W.TrafficHour[] = [];
 
-const inputStyle = {
-  height: 40, border: '1px solid var(--line)', borderRadius: 10,
-  padding: '0 12px', fontSize: 13.5, background: 'var(--card)',
-  color: 'var(--tx)', outline: 'none', boxSizing: 'border-box' as const,
-};
-
-/** How long a car has been here, or was. `null` when the engine did not
- *  compute one — rendered as a dash, never as "0 minutes". */
-function length(minutes: number | null): string {
-  const { language } = useLanguage();
-  return minutes === null ? '—' : formatDuration(minutes * 60, language);
-}
-
-/** "8am" · "12pm" — the hour labels under the traffic chart. */
+/** "8" · "12" · "15" — the hour labels under the traffic bars. */
 function hourLabel(hour: number): string {
-  if (hour === 0) return '12a';
-  if (hour === 12) return '12p';
-  return hour < 12 ? `${hour}a` : `${hour - 12}p`;
+  return String(hour);
 }
 
-/** The photograph kept with a pass, as a thumbnail that opens the full frame.
- *
- *  Only rendered where the visit says the image still exists. A pass row is
- *  kept for ever and its picture is deleted at thirty days, so a thumbnail
- *  drawn on faith would become a broken image on every old row. */
-function Shot({ passId, hasSnapshot, label }: {
-  passId: string | null;
-  hasSnapshot: boolean;
-  label: string;
-}) {
-  if (!passId || !hasSnapshot) {
-    return (
-      <span style={{
-        display: 'block', width: 56, height: 38, borderRadius: 5,
-        border: '1px dashed var(--line)',
-      }} />
-    );
-  }
-  const href = vehiclePassSnapshotUrl(passId);
-  return (
-    <a href={href} target="_blank" rel="noreferrer" title={label}>
-      <img
-        src={href}
-        alt={label}
-        loading="lazy"
-        style={{
-          display: 'block', width: 56, height: 38, objectFit: 'cover',
-          borderRadius: 5, border: '1px solid var(--line)', cursor: 'pointer',
-        }}
-      />
-    </a>
-  );
+/** The height of one half of a bar, in pixels, out of the 62 the design draws. */
+function barHeight(n: number, tallest: number): string {
+  return `${Math.round((n / tallest) * 62)}px`;
 }
 
 /** In above the line, out below it.
  *
  *  Bars are drawn only for hours that have something in them. A flat bar at
- *  3am would be a drawing of data that does not exist. */
-function TrafficChart({ hours }: { hours: W.TrafficHour[] }) {
-  const tallest = Math.max(1, ...hours.map((h) => Math.max(h.entered, h.left)));
+ *  3am would be a drawing of data that does not exist. Where no gate has an
+ *  exit camera there is no "out" to draw, and the lower half is left off. */
+function TrafficBars({ hours, exits }: { hours: W.TrafficHour[]; exits: boolean }) {
+  const t = useT();
+  const tallest = Math.max(1, ...hours.map((h) => Math.max(h.entered, exits ? h.left : 0)));
 
   return (
     <>
-      <div style={{ display: 'flex', alignItems: 'stretch', gap: 4, height: 170 }}>
+      <div dir="ltr" className="v2-pl__bars">
         {hours.map((h) => (
           <div
             key={h.hour}
-            title={`${hourLabel(h.hour)} — ${h.entered} in, ${h.left} out`}
-            style={{
-              flex: 1, display: 'flex', flexDirection: 'column',
-              alignItems: 'center', justifyContent: 'flex-end', gap: 2,
-            }}
+            className="v2-pl__bar"
+            title={exits
+              ? t('v2.plates.tipHour', {
+                hour: hourLabel(h.hour), in: h.entered, out: h.left,
+              })
+              : `${hourLabel(h.hour)} · ${h.entered} ${t('v2.plates.mIn')}`}
           >
-            <div style={{
-              flex: 1, display: 'flex', flexDirection: 'column',
-              justifyContent: 'flex-end', width: '100%',
-            }}>
-              <div style={{
-                width: '100%', background: 'var(--ac)', borderRadius: '3px 3px 0 0',
-                height: `${Math.round((h.entered / tallest) * 100)}%`,
-              }} />
+            <div className="v2-pl__bar-up">
+              <span>{h.entered || ''}</span>
+              <div className="v2-pl__bar-in" style={{ height: barHeight(h.entered, tallest) }} />
             </div>
-            <div style={{
-              flex: 1, display: 'flex', flexDirection: 'column',
-              justifyContent: 'flex-start', width: '100%',
-            }}>
-              <div style={{
-                width: '100%', background: 'var(--tx3)', borderRadius: '0 0 3px 3px',
-                height: `${Math.round((h.left / tallest) * 100)}%`,
-              }} />
-            </div>
-            <div style={{
-              fontSize: 10, color: 'var(--tx3)',
-              fontFamily: 'ui-monospace, Menlo, monospace',
-            }}>
-              {hourLabel(h.hour)}
-            </div>
+            <div className="v2-pl__bar-axis" />
+            {exits && (
+              <div className="v2-pl__bar-down">
+                <div className="v2-pl__bar-out" style={{ height: barHeight(h.left, tallest) }} />
+                <span>{h.left || ''}</span>
+              </div>
+            )}
+            <span className="v2-pl__bar-label">{hourLabel(h.hour)}</span>
           </div>
         ))}
       </div>
-      <div style={{ display: 'flex', gap: 18, marginTop: 14, fontSize: 12.5, color: 'var(--tx2)' }}>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ width: 11, height: 11, borderRadius: 3, background: 'var(--ac)' }} />
-          In
-        </span>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ width: 11, height: 11, borderRadius: 3, background: 'var(--tx3)' }} />
-          Out
-        </span>
+      <div className="v2-pl__legend">
+        <span><i style={{ background: 'var(--ac)' }} />{t('v2.plates.inLbl')}</span>
+        {exits && (
+          <span><i style={{ background: 'var(--am)' }} />{t('v2.plates.outLbl')}</span>
+        )}
       </div>
     </>
   );
 }
 
-function VisitRow({ visit, showLeft, onGone }: {
+/** One car in one of the two lists. `onGone` is only on "inside now": with no
+ *  exit camera nobody is ever seen leaving, so saying a car has gone is a
+ *  manual job. Gone closes the visit as "ended by hand" and deletes nothing:
+ *  the passes and photos stay. Open to a guard as well as an administrator
+ *  (the server allows it). */
+function VisitRow({ visit, gateName, onGone }: {
   visit: W.VehicleVisit;
-  showLeft: boolean;
-  /** Only on "inside now". With no exit camera nobody is ever seen leaving,
-   *  so saying a car has gone is a manual job. Gone closes the visit as
-   *  "ended by hand" and deletes nothing: the passes and photos stay. Open
-   *  to a guard as well as an administrator (the server allows it). */
+  gateName: (gate: number) => string;
   onGone?: () => void;
 }) {
   const { language } = useLanguage();
@@ -180,84 +128,67 @@ function VisitRow({ visit, showLeft, onGone }: {
     try {
       // `changed: false` means somebody already closed it: not an error.
       await markVehicleGone(visit.entryPassId);
-      toast.show(t('moves.goneToast'));
+      toast.show(t('v2.plates.goneDone'));
       onGone?.();
     } catch (err) {
       toast.show(err instanceof Error && err.message
-        ? err.message : t('moves.goneFailed'));
+        ? err.message : t('v2.plates.goneFailed'));
     } finally {
       setBusy(false);
     }
   }
 
+  const owner = visit.owner ?? t('v2.plates.noOwner');
+
+  if (onGone) {
+    return (
+      <div className="v2-pl__mrow v2-pl__mrow--inside">
+        <Plate display={visit.plateDisplay} compact latin />
+        <span className="v2-pl__name">{owner}</span>
+        <span className="v2-pl__small">
+          {t('v2.plates.insideLine', {
+            time: formatTime(visit.entered, language), gate: gateName(visit.entryGate),
+          })}
+        </span>
+        {visit.entryPassId ? (
+          <button
+            type="button"
+            className="v2-pl__gone"
+            disabled={busy}
+            title={t('v2.plates.goneT')}
+            onClick={() => { void gone(); }}
+          >
+            {t(busy ? 'v2.plates.goneBusy' : 'v2.plates.gone')}
+          </button>
+        ) : <span />}
+      </div>
+    );
+  }
+
   return (
-    <div
-      className="row"
-      style={{
-        gridTemplateColumns: showLeft
-          ? '68px 120px 1fr .8fr .8fr .9fr'
-          : '68px 120px 1fr .8fr .9fr',
-        gap: 14, alignItems: 'center', padding: '12px 0',
-        borderTop: '1px solid var(--line)',
-      }}
-    >
-      <Shot
-        passId={visit.entryPassId}
-        hasSnapshot={visit.entryHasSnapshot}
-        label={`${visit.plateDisplay} arriving`}
-      />
-      <Plate display={visit.plateDisplay} />
-      <span style={{ minWidth: 0 }}>
-        <span style={{ fontWeight: 600, fontSize: 14, display: 'block' }}>
-          {visit.owner ?? t('passes.notInRegister')}
-        </span>
-        <span style={{ fontSize: 12.5, color: 'var(--tx3)' }}>
-          {visit.unit ?? '—'}
-        </span>
-      </span>
-      <span style={{ fontSize: 13, color: 'var(--tx2)' }}>
-        in at {formatTime(visit.entered, language)}
-        <span style={{ display: 'block', fontSize: 12, color: 'var(--tx3)' }}>
-          gate {visit.entryGate}
-        </span>
-      </span>
-      {showLeft && (
-        <span style={{ fontSize: 13, color: 'var(--tx2)' }}>
-          out at {formatTime(visit.leftAt, language)}
-          <span style={{ display: 'block', fontSize: 12, color: 'var(--tx3)' }}>
-            {visit.endedBy
-              ? t('moves.endedByHandBy', { name: visit.endedBy })
-              : visit.exitGate === null ? 'gate not observed' : `gate ${visit.exitGate}`}
+    <div className="v2-pl__mrow v2-pl__mrow--visits">
+      <Plate display={visit.plateDisplay} compact latin />
+      <span className="v2-pl__name">{owner}</span>
+      <span className="v2-pl__small">
+        {formatTime(visit.entered, language)} {language === 'ar' ? '←' : '→'} {formatTime(visit.leftAt, language)}
+        {visit.minutes !== null && (
+          <span style={{ color: 'var(--tx3)' }}>
+            {' · '}{formatDuration(visit.minutes * 60, language)}
           </span>
-        </span>
-      )}
-      <span style={{
-        display: 'flex', alignItems: 'center', gap: 10,
-        justifyContent: 'flex-end', flexWrap: 'wrap',
-      }}>
+        )}
+      </span>
+      <span className="v2-pl__tags">
         {/* An exit nobody watched. Said out loud rather than folded into the
-            same badge as an observed one. */}
-        {visit.inferred && (
-          <Badge tone="warn">{t('moves.exitEstimated')}</Badge>
+            same label as an observed one. */}
+        {visit.inferred && !visit.endedBy && (
+          <span className="v2-pl__chip v2-pl__chip--am">{t('v2.plates.exitEst')}</span>
         )}
         {/* A third, separate closing: a person said so. Never the same
             label as an estimate, which is the engine's own guess. */}
         {visit.endedBy && (
-          <Badge tone="neutral">{t('moves.endedByHand')}</Badge>
-        )}
-        <span style={{ fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap' }}>
-          {length(visit.minutes)}
-        </span>
-        {onGone && visit.entryPassId && (
-          <button
-            type="button"
-            className="linkbtn"
-            disabled={busy}
-            onClick={() => { void gone(); }}
-            title={t('moves.goneMarkTitle')}
-          >
-            {t(busy ? 'moves.goneBusy' : 'moves.gone')}
-          </button>
+          <span className="v2-pl__chip v2-pl__chip--mute">
+            {t('v2.plates.endedByHand', { name: visit.endedBy })}
+          </span>
         )}
       </span>
     </div>
@@ -268,6 +199,7 @@ export function VehicleMovementsTab({ isAdmin, summary }: {
   isAdmin: boolean;
   summary: W.GateSummary | null;
 }) {
+  const { language } = useLanguage();
   const t = useT();
   // Empty means today. Kept empty rather than filled with today's date so the
   // engine decides what "today" is — the site's midnight, not the browser's.
@@ -295,6 +227,10 @@ export function VehicleMovementsTab({ isAdmin, summary }: {
   // and the answer to "who is inside" is a sentence, not a number.
   const paired = summary?.pairingAvailable ?? false;
   const notReading = summary?.reason ?? null;
+  const exitsSeen = gates.some((g) => g.pairingAvailable);
+
+  const gateName = (number: number) =>
+    gates.find((g) => g.gate === number)?.name ?? String(number);
 
   const needle = query.trim().toLowerCase();
   const matches = (visit: W.VehicleVisit) =>
@@ -309,24 +245,21 @@ export function VehicleMovementsTab({ isAdmin, summary }: {
   const visitsShown = visits.filter(matches);
   const filtering = Boolean(needle || gate);
 
-  // Three different closings, counted apart: seen leaving, the car came in
-  // again (an estimate), and somebody pressed Gone.
-  const byHand = visitsShown.filter((v) => v.endedBy).length;
-  const estimated = visitsShown.filter((v) => !v.endedBy && v.inferred).length;
-  const seen = visitsShown.length - byHand - estimated;
-
-  // **One unpairable gate makes the total unknowable, not smaller.** Summing
+  const gatesShown = gates.filter((g) => !gate || String(g.gate) === gate);
+  // **One unpairable gate makes a total unknowable, not smaller.** Summing
   // the gates that can be paired and printing that as "all gates" would be a
   // partial sum wearing the name of a total — the reader has no way to tell
   // it is missing a gate, and it is wrong in the reassuring direction.
-  const everyGatePairs = gates.length > 0 && gates.every((r) => r.inside !== null);
+  const everyGatePairs = gatesShown.length > 0 && gatesShown.every((g) => g.inside !== null);
   const totals = {
-    entered: gates.reduce((n, r) => n + r.entered, 0),
-    left: gates.reduce((n, r) => n + r.left, 0),
+    entered: gatesShown.reduce((n, g) => n + g.entered, 0),
+    left: gatesShown.every((g) => g.left !== null)
+      ? gatesShown.reduce((n, g) => n + (g.left ?? 0), 0) : null,
     inside: everyGatePairs
-      ? gates.reduce((n, r) => n + (r.inside ?? 0), 0)
-      : null,
+      ? gatesShown.reduce((n, g) => n + (g.inside ?? 0), 0) : null,
   };
+
+  const figure = (n: number | null) => (n === null ? '—' : formatCount(n, language));
 
   async function download() {
     setExporting(true);
@@ -337,7 +270,7 @@ export function VehicleMovementsTab({ isAdmin, summary }: {
         q: query.trim() || undefined,
       });
     } catch (err) {
-      setProblem(err instanceof Error ? err.message : t('moves.exportFailed'));
+      setProblem(err instanceof Error ? err.message : t('v2.plates.exportFailed'));
     } finally {
       setExporting(false);
     }
@@ -345,44 +278,36 @@ export function VehicleMovementsTab({ isAdmin, summary }: {
 
   return (
     <>
-      <Card>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--tx2)' }}>
-              Day
-            </span>
+      <div className="v2-pl__card v2-pl__card--tight">
+        <div className="v2-pl__filters">
+          <label className="v2-pl__field">
+            {t('v2.plates.mDay')}
             <input
               type="date"
+              className="v2-pl__input"
               value={day}
               onChange={(e) => setDay(e.target.value)}
-              style={inputStyle}
             />
           </label>
 
-          <label style={{
-            display: 'flex', flexDirection: 'column', gap: 6, flex: 1, minWidth: 190,
-          }}>
-            <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--tx2)' }}>
-              {t('moves.search')}
-            </span>
+          <label className="v2-pl__field v2-pl__field--grow">
+            {t('v2.plates.mSearch')}
             <input
+              className="v2-pl__input"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="ب ج د ١٢٣٤ or a name"
-              style={inputStyle}
+              placeholder={t('v2.plates.mSearchPh')}
             />
           </label>
 
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--tx2)' }}>
-              Gate
-            </span>
+          <label className="v2-pl__field">
+            {t('v2.plates.colGate')}
             <select
+              className="v2-pl__input v2-pl__select"
               value={gate}
               onChange={(e) => setGate(e.target.value)}
-              style={inputStyle}
             >
-              <option value="">{t('moves.allGates')}</option>
+              <option value="">{t('v2.plates.allGates')}</option>
               {gates.map((row) => (
                 <option key={row.gate} value={String(row.gate)}>{row.name}</option>
               ))}
@@ -394,145 +319,96 @@ export function VehicleMovementsTab({ isAdmin, summary }: {
           {isAdmin && (
             <button
               type="button"
-              className="chip-btn chip-btn--on"
+              className="v2-pl__btn v2-pl__btn--fill"
               onClick={() => { void download(); }}
               disabled={exporting}
-              style={{ height: 40, padding: '0 18px', borderRadius: 10 }}
             >
-              {t(exporting ? 'moves.preparing' : 'moves.exportThisDay')}
+              {t(exporting ? 'v2.plates.preparing' : 'v2.plates.exportDay')}
             </button>
           )}
         </div>
 
-        {!isAdmin && (
-          <div style={{ fontSize: 12.5, color: 'var(--tx3)', marginTop: 10 }}>
-            {t('gate.adminOnlyNote')}
-          </div>
-        )}
-
-        {problem && (
-          <div style={{ fontSize: 13, color: 'var(--rd)', marginTop: 10 }}>
-            {problem}
-          </div>
-        )}
+        {problem && <div className="v2-pl__problem" style={{ marginTop: 10 }}>{problem}</div>}
 
         {/* Which numbers the filters moved and which they did not. Without
-            this line a filtered visit list beside unfiltered totals reads as
-            an arithmetic error. */}
-        <div style={{ fontSize: 13, color: 'var(--tx3)', marginTop: 12 }}>
-          {filtering
-            ? `Filtered — ${insideShown.length} inside, ${visitsShown.length} `
-              + 'completed visits. The chart and the gate totals stay on the '
-              + 'whole day.'
-            : day
-              ? t('moves.everythingIsThatDay')
-              : t('moves.everythingIsToday')}
+            this line a filtered visit list beside an unfiltered chart reads
+            as an arithmetic error. */}
+        <div className="v2-pl__dayline">
+          {day
+            ? t('v2.plates.dayPast', { date: formatShortDate(day, language) })
+            : t('v2.plates.dayToday')}
+          {filtering && ` ${t('v2.plates.filtered', {
+            inside: formatCount(insideShown.length, language),
+            visits: formatCount(visitsShown.length, language),
+          })}`}
         </div>
-      </Card>
+      </div>
 
-      <Card>
-        <CardHeader
-          title={t('moves.traffic')}
-          sub={t('moves.trafficNote')}
-        />
-        {hours.length === 0 ? (
-          <Empty>
-            {notReading ?? t('moves.nothingPassed')}
-          </Empty>
-        ) : (
-          <TrafficChart hours={hours} />
-        )}
-      </Card>
-
-      <Card>
-        <CardHeader
-          title={t('moves.gateByGate')}
-          sub={t('moves.gateByGateNote')}
-        />
-
-        {gates.length === 0 && (
-          <Empty>
-            {notReading
-              ?? t('moves.noGateRecorded')}
-          </Empty>
-        )}
-
-        <div style={{
-          display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))',
-          gap: 12,
-        }}>
-          {gates.map((row) => (
-            <div
-              key={row.gate}
-              style={{
-                border: '1px solid var(--line)', borderRadius: 12,
-                padding: '14px 16px',
-              }}
-            >
-              <div style={{ fontWeight: 700, fontSize: 15 }}>{row.name}</div>
-              <div style={{ display: 'flex', gap: 18, margin: '10px 0 6px' }}>
-                <span>
-                  <span style={{ fontSize: 22, fontWeight: 700 }}>{row.entered}</span>
-                  <span style={{ fontSize: 12, color: 'var(--tx3)', display: 'block' }}>
-                    in
-                  </span>
-                </span>
-                <span>
-                  <span style={{ fontSize: 22, fontWeight: 700 }}>{row.left}</span>
-                  <span style={{ fontSize: 12, color: 'var(--tx3)', display: 'block' }}>
-                    out
-                  </span>
-                </span>
-                <span>
-                  {/* Absent, not zero. There is nothing to pair against. */}
-                  <span style={{
-                    fontSize: 22, fontWeight: 700,
-                    color: row.inside === null ? 'var(--tx3)' : 'var(--ac)',
-                  }}>
-                    {row.inside === null ? '—' : row.inside}
-                  </span>
-                  <span style={{ fontSize: 12, color: 'var(--tx3)', display: 'block' }}>
-                    inside
-                  </span>
-                </span>
-              </div>
-              {!row.pairingAvailable && (
-                <div style={{ fontSize: 12, color: 'var(--am)', lineHeight: 1.4 }}>
-                  This gate has no exit camera, so a car leaving is not seen and
-                  nothing can be matched to its entry.
+      <div className="v2-pl__twocol">
+        <div className="v2-pl__card">
+          <div className="v2-pl__h">{t('v2.plates.traffic')}</div>
+          <div className="v2-pl__sub">{t('v2.plates.trafficNote')}</div>
+          {hours.length === 0 ? (
+            <div className="v2-pl__empty">{notReading ?? t('v2.plates.trafficNone')}</div>
+          ) : (
+            <>
+              <TrafficBars hours={hours} exits={exitsSeen} />
+              {!exitsSeen && (
+                <div className="v2-pl__muted" style={{ marginTop: 8 }}>
+                  {t('v2.plates.trafficNoExit')}
                 </div>
+              )}
+            </>
+          )}
+        </div>
+
+        <div className="v2-pl__card">
+          <div className="v2-pl__h">{t('v2.plates.gateByGate')}</div>
+          <div className="v2-pl__sub" style={{ marginBottom: 8 }}>
+            {t('v2.plates.gateByGateNote')}
+          </div>
+
+          {gates.length === 0 && (
+            <div className="v2-pl__empty">{notReading ?? t('v2.plates.gatesNone')}</div>
+          )}
+
+          {gatesShown.map((row) => (
+            <div key={row.gate} className="v2-pl__gate">
+              <span>{row.name}</span>
+              <span><b>{figure(row.entered)}</b> <small>{t('v2.plates.mIn')}</small></span>
+              {/* Absent, not zero. With no exit camera nobody is seen leaving
+                  and there is nothing to pair against. */}
+              <span><b>{figure(row.left)}</b> <small>{t('v2.plates.mOut')}</small></span>
+              <span className="v2-pl__gate-inside">
+                <b>{figure(row.inside)}</b> {t('v2.plates.mInside')}
+              </span>
+              {!row.pairingAvailable && (
+                <span className="v2-pl__gate-note">{t('v2.plates.gateNoExit')}</span>
               )}
             </div>
           ))}
+
+          {gatesShown.length > 1 && (
+            <div className="v2-pl__gate v2-pl__gate--total">
+              <span>{t('v2.plates.allGates')}</span>
+              <span><b>{figure(totals.entered)}</b> <small>{t('v2.plates.mIn')}</small></span>
+              <span><b>{figure(totals.left)}</b> <small>{t('v2.plates.mOut')}</small></span>
+              <span className="v2-pl__gate-inside">
+                <b>{figure(totals.inside)}</b> {t('v2.plates.mInside')}
+              </span>
+            </div>
+          )}
         </div>
+      </div>
 
-        {gates.length > 1 && (
-          <div style={{
-            display: 'flex', gap: 24, alignItems: 'baseline', marginTop: 16,
-            paddingTop: 14, borderTop: '2px solid var(--line)', fontSize: 14,
-          }}>
-            <span style={{ fontWeight: 700 }}>{t('moves.allGates')}</span>
-            <span><b>{totals.entered}</b> {t('moves.in')}</span>
-            <span><b>{totals.left}</b> {t('moves.out')}</span>
-            <span>
-              {/* One gate without an exit camera makes the total unknowable,
-                  not smaller — so it is a dash, not a partial sum. */}
-              <b style={{ color: totals.inside === null ? 'var(--tx3)' : 'var(--ac)' }}>
-                {totals.inside === null ? '—' : totals.inside}
-              </b>
-              {' '}{t('moves.inside')}
-            </span>
-          </div>
-        )}
-      </Card>
+      <div className="v2-pl__card">
+        <div className="v2-pl__h">
+          {t('v2.plates.tInside')}
+          {' '}<small>· {formatCount(insideShown.length, language)}</small>
+        </div>
+        <div className="v2-pl__sub v2-pl__sub--tight">{t('v2.plates.insideNote')}</div>
 
-      <Card>
-        <CardHeader
-          title={t('moves.insideNow')}
-          sub={t('moves.insideRightNow')}
-        />
-
-        {insideError && <LoadError error={insideError} />}
+        <LoadError error={insideError} onRetry={reloadInside} />
 
         {/* With no exit camera nobody is ever *seen* leaving, so this list is
             every car that came in — an over-count, and said so in words above
@@ -544,66 +420,60 @@ export function VehicleMovementsTab({ isAdmin, summary }: {
             labelled as one is honest; an empty page is not more honest for
             being emptier. The *number* on the Live tile is still absent,
             because a tile has nowhere to carry the caveat. */}
-        {!paired && insideShown.length > 0 && (
-          <div style={{
-            fontSize: 12.5, color: 'var(--am)', lineHeight: 1.45,
-            padding: '10px 12px', borderRadius: 10,
-            background: 'var(--am-bg)', marginBottom: 12,
-          }}>
-            {t('moves.noExitFigure')}{' '}
-            Adding a second camera with <code>direction: exit</code> at this
-            gate is what turns it into an answer. Until then, press Gone on a
-            row once you know the car has left.
+        {summary !== null && !paired && insideShown.length > 0 && (
+          <div className="v2-pl__notice" style={{ margin: '6px 0' }}>
+            {t('v2.plates.insideNoExitCam')}
           </div>
-        )}
-
-        {insideShown.length === 0 && !insideError && (
-          <Empty>
-            {filtering
-              ? t('moves.noInsideMatch')
-              : notReading ?? t(paired
-                ? 'moves.noCarInside' : 'moves.noCarCameIn')}
-          </Empty>
         )}
 
         {insideShown.map((visit) => (
           <VisitRow
             key={`${visit.plate}-${visit.entered.utc}`}
             visit={visit}
-            showLeft={false}
+            gateName={gateName}
             onGone={reloadInside}
           />
         ))}
-      </Card>
 
-      <Card>
-        <CardHeader
-          title={t('moves.completedVisits')}
-          sub={t('moves.completedVisitsNote')}
-        />
-
-        {visitsShown.length > 0 && (
-          <div style={{ fontSize: 13, color: 'var(--tx2)', marginBottom: 6 }}>
-            {t('moves.visitSplit', {
-              seen: String(seen), estimated: String(estimated),
-              byHand: String(byHand),
-            })}
+        {insideShown.length === 0 && !insideError && (
+          <div className="v2-pl__empty">
+            {filtering
+              ? t('v2.plates.insideNoneMatch')
+              : notReading ?? (summary === null ? '' : t(paired
+                ? 'v2.plates.insideNoneNow' : 'v2.plates.insideNoneCameIn'))}
           </div>
         )}
 
-        {visitsShown.length === 0 && (
-          <Empty>
-            {filtering
-              ? t('moves.noVisitMatch')
-              : notReading ?? t('moves.noVisitCompleted')}
-          </Empty>
+        {filtering && inside.length > 0 && (
+          <div className="v2-pl__muted" style={{ marginTop: 10 }}>
+            {t('v2.plates.insideShown', {
+              n: formatCount(insideShown.length, language),
+              m: formatCount(inside.length, language),
+            })}
+          </div>
         )}
+      </div>
+
+      <div className="v2-pl__card">
+        <div className="v2-pl__h">{t('v2.plates.visitsT')}</div>
+        <div className="v2-pl__sub v2-pl__sub--tight">{t('v2.plates.visitsNote')}</div>
 
         {visitsShown.map((visit) => (
-          <VisitRow key={`${visit.plate}-${visit.entered.utc}`} visit={visit}
-                    showLeft />
+          <VisitRow
+            key={`${visit.plate}-${visit.entered.utc}`}
+            visit={visit}
+            gateName={gateName}
+          />
         ))}
-      </Card>
+
+        {visitsShown.length === 0 && (
+          <div className="v2-pl__empty">
+            {filtering
+              ? t('v2.plates.visitsNoneMatch')
+              : notReading ?? t('v2.plates.visitsNoneDay')}
+          </div>
+        )}
+      </div>
     </>
   );
 }

@@ -216,6 +216,16 @@ class Box(Wire):
     #: cannot answer that without the capture resolution — which the console
     #: does not have and should not have to learn.
     plate_width_px: int | None = None
+    #: The restricted zones this body's FEET are inside right now. Restricted-
+    #: zone overlay only, and only zones that are being watched at this moment:
+    #: a paused zone, or one outside its hours, never appears. `None` means this
+    #: overlay does not say; an empty list means the engine looked and the body
+    #: is outside every zone.
+    zone_ids: list[str] | None = None
+    #: When this body stepped into the first of those zones, on the frame's own
+    #: clock - the same clock as `CameraDetections.at`, so the console can tell
+    #: "just entered" from "still inside" without trusting the viewer's clock.
+    entered_at: Instant | None = None
 
 
 class Point(Wire):
@@ -288,6 +298,81 @@ OVERLAY_FEATURES = (
 )
 
 OVERLAY_FEATURE_PATTERN = f"^({'|'.join(OVERLAY_FEATURES)})$"
+
+
+# -- the camera wall (spec 027) ---------------------------------------------
+#
+# One read for every camera: signal, picture age, features, one reading per
+# feature and a ring. **No field here can hold a name, an attendance value or
+# an identity-based count** - a test walks the model to keep it that way - so
+# the read is safe for an IT account by construction.
+
+WallFeature = Literal["attendance", "counting", "vehicles", "intrusion", "stations"]
+WallSignal = Literal["ok", "down", "off"]
+
+
+class WallPlate(Wire):
+    """The last plate a gate camera read today. No owner name."""
+
+    plate_display: str
+    at: Instant
+    status: Literal["known", "unknown", "blacklist", "expired"]
+
+
+class WallReading(Wire):
+    """What one feature reads on one camera right now.
+
+    `unavailable` always carries a coded `reason`; the console words it. A
+    reading the engine cannot give is never a zero (rule 4).
+    """
+
+    feature: WallFeature
+    kind: Literal["count", "plate", "zone", "station", "unavailable"]
+    #: kind == "count": bodies in frame now (the person detector).
+    count: int | None = None
+    plate: WallPlate | None = None
+    #: kind == "zone": a person is inside a watched zone right now.
+    zone_active: bool | None = None
+    #: kind == "zone": how many bodies have their feet inside.
+    in_zone: int | None = None
+    station_state: Literal["on", "away", "absent", "notStarted", "closed"] | None = None
+    reason: Literal["camera_down", "subsystem_off", "not_measured",
+                    "none_today", "not_watched"] | None = None
+    #: The subsystem's own start-up error, already plain text.
+    detail: str | None = None
+
+
+class WallRing(Wire):
+    level: Literal["amber", "red"]
+    cause: Literal["unknown_plate", "zone_breach", "station_away",
+                   "station_absent"]
+    since: Instant | None = None
+
+
+class CameraWallEntry(Wire):
+    id: str
+    name: str
+    area: str = ""
+    features: list[WallFeature] = Field(default_factory=list)
+    signal: WallSignal
+    #: Seconds since the last picture arrived. None = never one (or switched off).
+    age_seconds: float | None = None
+    last_picture_at: Instant | None = None
+    #: 1 / the camera's own picture rate, so a slow camera is not called Stale.
+    picture_every_seconds: float
+    readings: list[WallReading] = Field(default_factory=list)
+    ring: WallRing | None = None
+    #: Why a camera that should be up is not (auth, down), when the engine knows.
+    offline_reason: Literal["down", "auth", "disabled"] | None = None
+
+
+class CameraWall(Wire):
+    cameras: list[CameraWallEntry] = Field(default_factory=list)
+    #: Entries with signal "ok".
+    up: int = 0
+    #: Enabled entries (signal is not "off"): the same total as the top bar.
+    total: int = 0
+    at: Instant | None = None
 
 
 class CameraDetections(Wire):
@@ -2296,14 +2381,15 @@ class GateTotals(Wire):
     """One gate's day.
 
     `pairing_available` is false where no exit camera is configured, and
-    `inside` is then **absent** rather than zero — with nothing to pair
-    against, "0 inside" would be a number the engine cannot stand behind.
+    `inside` and `left` are then **absent** rather than zero — with nothing
+    to pair against and no camera watching the exit, "0 inside" and "0 left"
+    would be numbers the engine cannot stand behind.
     """
 
     gate: int
     name: str
     entered: int
-    left: int
+    left: int | None = None
     inside: int | None = None
     pairing_available: bool = False
 

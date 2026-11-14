@@ -516,8 +516,34 @@ class CameraConfig:
 
     def redacted_source(self) -> str:
         """The source with any password masked, safe to log or return over the API."""
-        return re.sub(r"://([^:/@]+):([^@]+)@", r"://\1:****@", self.source)
+        return redact_source(self.source)
 
+
+
+_SECRET_QUERY = re.compile(
+    r"(?i)([?&;](?:pass(?:word|wd)?|pwd|token|key|secret|auth|sig(?:nature)?|"
+    r"access_token|api_?key)=)[^&;#\s]*")
+
+_USERINFO = re.compile(r"^([A-Za-z][A-Za-z0-9+.\-]*://)([^/?#]*)@")
+
+
+def redact_source(source: str) -> str:
+    """A camera address with every secret in it hidden (spec 027, P14-FR-613).
+
+    Hides the password in the user-and-password part, a bare token used as the
+    user (`rtsp://token@host`), and the value of a secret-looking query
+    parameter (`?password=...`, `&token=...`), which is where a camera that
+    wants no userinfo carries it. The user name stays when there is a
+    password, as it always did: it is how an operator tells two logins apart.
+    """
+    def userinfo(match: re.Match[str]) -> str:
+        scheme, info = match.group(1), match.group(2)
+        if ":" in info:
+            return f"{scheme}{info.split(':', 1)[0]}:****@"
+        return f"{scheme}****@"
+
+    masked = _USERINFO.sub(userinfo, source)
+    return _SECRET_QUERY.sub(r"\1****", masked)
 
 
 @dataclass(frozen=True)

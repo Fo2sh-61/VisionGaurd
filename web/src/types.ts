@@ -41,6 +41,12 @@ export interface DetectionBox {
    *  only. Drawn beside the box, coloured by whether it clears the
    *  comfortable-read line. Absent on every other kind of box. */
   plateWidthPx?: number;
+  /** Restricted-zone overlay: the watched zones this body's FEET are inside,
+   *  decided by the engine. Absent when the overlay does not say. */
+  zoneIds?: string[];
+  /** UTC instant this body stepped into its zone, on the frame's own clock:
+   *  compare it with `CameraDetections.at`, never with the viewer's clock. */
+  enteredAtUtc?: string;
 }
 
 /** A restricted-area polygon drawn on the frame (percentages). */
@@ -73,6 +79,9 @@ export interface Camera {
   streamUrl?: string;
   /** Why it is offline, in words, when it is and the engine knows. */
   offlineReason?: string;
+  /** Switched off on purpose. Off is not down: such a camera is left out of
+   *  "N of M cameras up" and is never drawn as a fault. */
+  switchedOff?: boolean;
   /** UTC instant of its last good picture, so a page can say how long ago. */
   lastPictureUtc?: string;
 }
@@ -265,6 +274,11 @@ export interface Breach {
   people: number;
   /** How long they were there, e.g. "12 seconds". */
   duration: string;
+  /** The same length in seconds, for pages that write their own short form. */
+  dwellSeconds?: number;
+  /** True while the person is still there: the engine's own flag, so no page
+   *  has to compare the wording in `status`. */
+  open?: boolean;
   /** Playable clip, present only when one was actually saved. */
   clipUrl?: string;
   /** Why there is no clip. Shown beside the disabled button, never on its own. */
@@ -591,6 +605,7 @@ export interface SystemHealth {
 /* ---------- home ---------- */
 
 export type ToolId =
+  | 'cameras'
   | 'attendance'
   | 'counting'
   | 'intrusion'
@@ -612,6 +627,11 @@ export interface AttentionItem {
   tone: Tone;
   title: string;
   sub: string;
+  /** The clock time alone, for a row that shows it beside the title (the
+   *  console's bell). `sub` still carries it for the rows that do not. */
+  time?: string;
+  /** What happened, without the time; empty when the engine said nothing more. */
+  said?: string;
   action: string;
   to: ToolId;
   /** Where opening it goes: the page, and the one thing on it when the engine

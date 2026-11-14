@@ -100,14 +100,23 @@ export async function getCameraDetections(
   cameraId: string,
   feature?: CameraFeature,
   colour?: string,
-): Promise<{ boxes: DetectionBox[]; peopleCount: number | null }> {
+  boost = true,
+): Promise<{ boxes: DetectionBox[]; peopleCount: number | null; at?: string }> {
+  const query = {
+    ...(feature ? { feature } : {}),
+    ...(feature && colour ? { colour } : {}),
+    // Only said when it is off: a grid or wall tile looks without making the
+    // camera's analysis work harder (spec 027, P14-FR-622).
+    ...(boost ? {} : { boost: 'false' }),
+  };
   const result = await get<W.CameraDetections>(
     `/cameras/${encodeURIComponent(cameraId)}/detections`,
-    feature ? { feature, ...(colour ? { colour } : {}) } : undefined,
+    Object.keys(query).length ? query : undefined,
   );
   return {
     boxes: result.boxes.map(toDetectionBox),
     peopleCount: result.peopleCount ?? null,
+    at: result.at?.utc,
   };
 }
 
@@ -174,6 +183,11 @@ export async function removeCamera(id: string): Promise<void> {
  *  grow with the number of cameras on screen. `null` for a camera means no
  *  recent measurement — not zero. */
 export const getCameraCounts = () => get<Record<string, number | null>>('/cameras/counts');
+
+/** Every camera, its picture state and what each of its features reads, in one
+ *  request however many tiles show it (spec 027). Carries no name or
+ *  attendance value, so an IT account may ask. */
+export const getCameraWall = () => get<W.CameraWall>('/cameras/wall');
 
 /* ---------- attendance ---------- */
 
@@ -418,6 +432,8 @@ export async function getBreaches(
     tone: severityToNeutralTone(b.severity),
     people: b.people ?? 1,
     duration: formatDuration(b.dwellSeconds, lang),
+    dwellSeconds: b.dwellSeconds,
+    open: b.status === 'open',
     // Same-origin, through the same helper the camera streams use. A <video>
     // cannot send an Authorization header, so an absolute engine URL would
     // play for nobody — that is the trap that once blacked out every stream.

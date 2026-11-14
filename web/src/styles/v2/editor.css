@@ -1,0 +1,321 @@
+/* Console v2 look for the "editor" area, from design/console-v2
+   (zone / station editor: back link, two columns, form card). */
+
+.ed {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ed__back {
+  align-self: flex-start;
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--ac);
+  font-weight: 600;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.ed__title {
+  margin: 0;
+  font-size: var(--h1, 26px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+[dir='rtl'] .ed__title {
+  letter-spacing: 0;
+}
+
+.ed__lead {
+  color: var(--tx2);
+  margin-top: 2px;
+  max-width: 760px;
+}
+
+.ed__cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .ed__cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ed__left {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ed__pic {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  background: var(--frame);
+  overflow: hidden;
+  cursor: crosshair;
+}
+
+.ed__stage {
+  position: absolute;
+  inset: 0;
+}
+
+.ed__pic-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  inset: 0;
+  padding: 16px;
+  text-align: center;
+  color: #cfd8d2;
+  font-size: 13.5px;
+  cursor: default;
+}
+
+.ed__pic-name {
+  position: absolute;
+  top: 9px;
+  inset-inline-start: 11px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #dfe7e2;
+  pointer-events: none;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+
+.ed__pic-hint {
+  position: absolute;
+  bottom: 9px;
+  inset-inline-start: 11px;
+  font-size: 12px;
+  color: #cfd8d2;
+  background: rgba(0, 0, 0, 0.45);
+  padding: 3px 9px;
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+.ed__dot {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2.5px solid var(--ed-area);
+  pointer-events: none;
+}
+
+.ed__tools {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.ed__tool {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--tx);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.ed__tool:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ed__feet {
+  font-size: 12.5px;
+  color: var(--tx3);
+  flex: 1;
+  min-width: 220px;
+}
+
+.ed__form {
+  background: var(--card);
+  border-radius: 14px;
+  box-shadow: var(--sh);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.ed__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--tx2);
+}
+
+.ed__field > input,
+.ed__field > select {
+  height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0 12px;
+  font-size: 14px;
+  background: var(--card);
+  color: var(--tx);
+  outline: none;
+  font-weight: 400;
+}
+
+.ed__field > input:focus,
+.ed__field > select:focus,
+.ed__time:focus {
+  border-color: var(--ac);
+}
+
+.ed__field > input[type='number'] {
+  width: 100px;
+}
+
+.ed__help {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--tx3);
+}
+
+.ed__help--warn {
+  color: var(--am);
+}
+
+.ed__chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ed__chip {
+  padding: 6px 12px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+  background: var(--bg);
+  color: var(--tx2);
+}
+
+.ed__chip--on {
+  background: var(--chip);
+  color: var(--ac2);
+}
+
+.ed__times {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.ed__times > span {
+  color: var(--tx3);
+  font-weight: 400;
+}
+
+.ed__time {
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 0 10px;
+  background: var(--card);
+  color: var(--tx);
+}
+
+.ed__error {
+  color: var(--rd);
+  font-size: 13px;
+}
+
+.ed__why {
+  font-size: 12.5px;
+  color: var(--tx2);
+}
+
+.ed__actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+
+.ed__save {
+  height: 42px;
+  padding: 0 22px;
+  border: none;
+  border-radius: 10px;
+  background: var(--ac);
+  color: var(--on-ac);
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.ed__save[aria-disabled='true'],
+.ed__save:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ed__link {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--tx2);
+  font-weight: 600;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.ed__link--del {
+  margin-inline-start: auto;
+  color: var(--rd);
+}
+
+.ed__confirm {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--rd-bg);
+}
+
+.ed__confirm > span {
+  flex: 1;
+  min-width: 200px;
+  font-size: 13px;
+}
+
+.ed__confirm-btn {
+  padding: 7px 14px;
+  border-radius: 9px;
+  border: none;
+  background: var(--rd);
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+}

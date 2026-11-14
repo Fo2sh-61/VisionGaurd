@@ -3,60 +3,74 @@ import { useNavigate } from 'react-router-dom';
 import { useAccount } from '@/app/AuthContext';
 import { useCameras } from '@/app/CameraContext';
 import { useLanguage, useT } from '@/app/LanguageContext';
-import { homeTools, pathFor } from '@/app/navigation';
+import { NAV, pathFor } from '@/app/navigation';
 import { usePlaces } from '@/app/useOptions';
 import { useToday } from '@/app/SiteContext';
 import { useToast } from '@/app/ToastContext';
+import { useAlertFeed } from '@/app/useAlertFeed';
 import { useAsync } from '@/app/useAsync';
-import { CameraFrame } from '@/components/CameraFrame';
+import { useAttention } from '@/app/useAttention';
+import { LiveStrip } from '@/components/v2/LiveStrip';
 import { Plate } from '@/components/Plate';
-import { Badge } from '@/components/ui';
 import { ask } from '@/services/ask';
-import { getCount, getVehiclePasses } from '@/services/api';
 import { SUGGESTED_QUESTIONS } from '@/services/content';
 import { formatCount, formatEventTime } from '@/services/format';
-import { getNotArrivedCount } from '@/services/navBadges';
-import { useAttention } from '@/app/useAttention';
-import type { ToolId } from '@/types';
+import { getAttendanceToday, getGatesToday, getPopulationNow } from '@/services/homeSummary';
+import type { MessageKey } from '@/i18n';
+import type { Camera } from '@/types';
 
-/** The strip shows four cameras. More than that is the Cameras page's job. */
-const STRIP = 4;
+/** Good morning until noon, afternoon until 6pm, evening after. */
+function greetingKey(hour: number): MessageKey {
+  if (hour < 12) return 'v2.home.greetingMorning';
+  if (hour < 18) return 'v2.home.greetingAfternoon';
+  return 'v2.home.greetingEvening';
+}
+
+/** The name of the screen a route opens, for the "Opened X" toast. */
+function screenName(to: string): MessageKey | null {
+  const path = to.split(/[?#]/)[0];
+  const entry = NAV.find((n) => path === n.path || path.startsWith(`${n.path}/`));
+  return entry ? (`nav.${entry.id}.label` as MessageKey) : null;
+}
+
+/** Cameras that watch a zone first (they carry the entry animation), then the
+ *  rest that are up, then the ones that are down. The strip draws the first
+ *  four; its "up of total" counts them all. */
+function stripOrder(cameras: Camera[]): Camera[] {
+  const rank = (c: Camera) => (c.offline ? 2 : c.zone ? 0 : 1);
+  return [...cameras].sort((a, b) => rank(a) - rank(b));
+}
 
 export function Home() {
   const t = useT();
   const account = useAccount();
   const navigate = useNavigate();
+  const toast = useToast();
   const [question, setQuestion] = useState('');
   const [note, setNote] = useState('');
-
+  const isAdmin = account.role === 'admin';
   const firstName = account.name.split(' ')[0];
-  const { items: attention, acknowledge } = useAttention();
-  const toast = useToast();
-  // IT has no Attendance, so it has no Attendance card either.
-  const tools = homeTools().filter((tool) => tool.id !== 'attendance' || account.role === 'admin');
-
-  function open(tool: ToolId, autoRun = true) {
-    navigate(pathFor(tool), { state: { autoRun } });
-  }
 
   async function submit(text: string) {
-    // An empty box is the commonest way to press this button by accident.
-    // Saying so beats routing nowhere and looking broken.
-    if (!text.trim()) {
-      setNote(t('home.typeSomething'));
-      return;
-    }
+    // An empty box does nothing, as in the design.
+    if (!text.trim()) return;
     setNote(t('ask.asking'));
     const outcome = await ask(text, account.role);
     if (outcome.kind === 'route') {
       setNote('');
-      // The whole path, parameters included — not just the tool. Opening
-      // Track a Person empty and leaving you to retype the name you had just
-      // typed is what this bar used to do, and it is why it felt like it had
-      // not understood.
+      const screen = screenName(outcome.to);
+      if (screen) toast.show(t('v2.home.opened', { screen: t(screen) }));
+      // The whole path, parameters included, so the page opens with the
+      // question already answered.
       navigate(outcome.to, { state: { autoRun: true } });
     } else if (outcome.kind === 'note') {
-      setNote(t(outcome.message, outcome.args));
+      // The engine's own reason (administrators only, nothing matched, engine
+      // unreachable) stays on the page where it can be read in full.
+      // The design flashes it as a toast; the sentence also stays here,
+      // where it can be read after the toast has gone.
+      const sentence = t(outcome.message, outcome.args);
+      setNote(sentence);
+      toast.show(sentence, 'warn');
     } else {
       setNote('');
     }
@@ -67,266 +81,314 @@ export function Home() {
   }
 
   return (
-    <>
-      <h1 style={{ fontWeight: 700, fontSize: 29, letterSpacing: '-.02em', margin: 0 }}>
-        {t('home.greeting', { name: firstName })}
-      </h1>
-      <p style={{ fontSize: 15, color: 'var(--tx2)', marginTop: 5 }}>
-        {t('home.lead')}
-      </p>
-
-      <div style={{ display: 'flex', gap: 10, margin: '24px 0 12px', maxWidth: 700 }}>
-        <input
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          onKeyDown={onKeyDown}
-          placeholder={t('home.askPlaceholder')}
-          aria-label={t('home.askLabel')}
-          style={{
-            flex: 1,
-            height: 56,
-            border: 'none',
-            borderRadius: 14,
-            padding: '0 20px',
-            fontSize: 15.5,
-            background: 'var(--card)',
-            color: 'var(--tx)',
-            outline: 'none',
-            boxShadow: 'var(--sh)',
-          }}
-        />
-        <button
-          type="button"
-          className="btn"
-          style={{ height: 56, borderRadius: 14, padding: '0 26px', fontSize: 15 }}
-          onClick={() => void submit(question)}
-        >
-          {t('home.ask')}
-        </button>
-      </div>
-
-      {note && (
-        <div
-          style={{
-            fontSize: 13.5,
-            color: 'var(--am)',
-            background: 'var(--am-bg)',
-            display: 'inline-block',
-            padding: '8px 14px',
-            borderRadius: 10,
-            marginBottom: 12,
-          }}
-        >
-          {note}
+    <div className="hm">
+      <div className="hm__ask">
+        <div>
+          <h1 className="hm__title">
+            {t(greetingKey(new Date().getHours()), { name: firstName })}
+          </h1>
+          <div className="hm__lead">{t('v2.home.lead')}</div>
         </div>
-      )}
-
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 42 }}>
-        {SUGGESTED_QUESTIONS.filter((q) => q !== 'ask.q.absent' || account.role === 'admin').map((q) => (
-          <button
-            type="button"
-            key={q}
-            onClick={() => {
-              // The list holds keys; the ask bar takes words.
-              setQuestion(t(q));
-              void submit(t(q));
-            }}
-            style={{
-              padding: '7px 14px',
-              borderRadius: 10,
-              fontSize: 13,
-              color: 'var(--ac2)',
-              background: 'var(--chip)',
-              fontWeight: 500,
-              border: 'none',
-              cursor: 'pointer',
-            }}
-          >
-            {t(q)}
+        <div className="hm__row">
+          <input
+            className="hm__input"
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            onKeyDown={onKeyDown}
+            placeholder={t('home.askPlaceholder')}
+            aria-label={t('home.askLabel')}
+          />
+          <button type="button" className="hm__go" onClick={() => void submit(question)}>
+            {t('home.ask')}
           </button>
-        ))}
+        </div>
+        {note && <div className="hm__note" role="status">{note}</div>}
+        <div className="hm__chips">
+          {SUGGESTED_QUESTIONS.filter((q) => q !== 'ask.q.absent' || isAdmin).map((q) => (
+            <button
+              type="button"
+              className="hm__chip"
+              key={q}
+              onClick={() => {
+                // The list holds keys; the ask bar takes words.
+                setQuestion(t(q));
+                void submit(t(q));
+              }}
+            >
+              {t(q)}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 12 }}>
-        {t('home.needsAttention')}{' '}
-        <span style={{ fontWeight: 500, color: 'var(--tx3)', fontSize: 13.5 }}>
-          {attention.length === 1
-            ? t('home.attentionCountOne')
-            : t('home.attentionCount', { count: attention.length })}
-        </span>
+      <div className="hm__cards">
+        {isAdmin && <AttendanceCard />}
+        <PopulationCard />
+        <PlatesCard />
       </div>
-      <div className="grid-2" style={{ marginBottom: 42 }}>
-        {attention.map((item) => (
-          <div
-            key={item.id}
-            style={{
-              background: 'var(--card)',
-              borderRadius: 14,
-              padding: 18,
-              boxShadow: 'var(--sh)',
-            }}
-          >
-            <div style={{ marginBottom: 10 }}>
-              <Badge tone={item.tone} icon={item.icon}>
-                {item.kind}
-              </Badge>
+
+      <CameraStrip />
+      <Attention />
+    </div>
+  );
+}
+
+function CardHead({ name }: { name: string }) {
+  const t = useT();
+  return (
+    <div className="hm__cardhead">
+      <span>{name}</span>
+      <span>{t('v2.home.open')}</span>
+    </div>
+  );
+}
+
+/** Each card asks for itself and fails alone: one call failing prints
+ *  "Unavailable right now" on that card, never a 0 or an empty value. */
+function AttendanceCard() {
+  const t = useT();
+  const { language } = useLanguage();
+  const navigate = useNavigate();
+  const today = useToday();
+  const day = useAsync(() => getAttendanceToday(today), [today], null, 15_000);
+  const data = day.data;
+
+  return (
+    <button type="button" className="hm__card" onClick={() => navigate(pathFor('attendance'))}>
+      <CardHead name={t('nav.attendance.label')} />
+      {data === null ? (
+        <div className="hm__sub">{day.error ? t('home.card.unavailable') : t('v2.home.loading')}</div>
+      ) : data.kind === 'unavailable' ? (
+        <div className="hm__sub">
+          {t(data.why === 'notRecorded' ? 'v2.home.attNotRecorded' : 'v2.home.attNobody')}
+        </div>
+      ) : (
+        <>
+          <div className="hm__big">
+            <b>{formatCount(data.present, language)}</b>
+            <span>{t('v2.home.inToday', { expected: formatCount(data.expected, language) })}</span>
+          </div>
+          <div className="hm__bar" aria-hidden="true">
+            <i style={{ width: `${((data.present - data.late) / data.expected) * 100}%` }} />
+            <i style={{ width: `${(data.late / data.expected) * 100}%` }} />
+          </div>
+          <div className="hm__facts">
+            <span className="hm__red">
+              {t('v2.home.notArrived', { count: formatCount(data.absent, language) })}
+            </span>
+            <span className="hm__amber">
+              {t('v2.home.late', { count: formatCount(data.late, language) })}
+            </span>
+          </div>
+        </>
+      )}
+    </button>
+  );
+}
+
+function PopulationCard() {
+  const t = useT();
+  const { language } = useLanguage();
+  const navigate = useNavigate();
+  // The site's first place is the whole site ("All"); the engine owns the name.
+  const allPlaces = usePlaces()[0];
+  const now = useAsync(
+    async () => (allPlaces ? getPopulationNow(allPlaces) : null),
+    [allPlaces], null, 15_000);
+  const data = now.data;
+
+  return (
+    <button type="button" className="hm__card" onClick={() => navigate(pathFor('counting'))}>
+      <CardHead name={t('nav.counting.label')} />
+      {data === null ? (
+        <div className="hm__sub">{now.error ? t('home.card.unavailable') : t('v2.home.loading')}</div>
+      ) : data.kind === 'unavailable' ? (
+        <div className="hm__sub">{t('v2.home.noCounting')}</div>
+      ) : (
+        <>
+          <div className="hm__big">
+            <b>{formatCount(data.total, language)}</b>
+            <span>{t('v2.home.onSite')}</span>
+          </div>
+          {data.hours.length >= 2 && <Sparkline values={data.hours} />}
+          {data.busiest && (
+            <div className="hm__facts">
+              <span className="hm__amber">
+                {data.busiest.pct !== null
+                  ? t('v2.home.busiestPct', {
+                    area: data.busiest.name, pct: formatCount(data.busiest.pct, language),
+                  })
+                  : t('v2.home.busiestCount', {
+                    area: data.busiest.name, count: formatCount(data.busiest.count, language),
+                  })}
+              </span>
             </div>
-            <div style={{ fontWeight: 600, fontSize: 14.5 }}>{item.title}</div>
-            <div style={{ fontSize: 13, color: 'var(--tx3)', margin: '3px 0 12px' }}>
-              {item.sub}
+          )}
+          {/* Added across cameras, and rooms nobody counts are left out:
+              the total says so rather than pass as a site total. */}
+          <div className="hm__sub">{t('home.card.populationSub')}</div>
+          {data.notCounted.length > 0 && (
+            <div className="hm__sub">
+              {t('v2.home.notCounted', { areas: data.notCounted.join(', ') })}
             </div>
-            <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+          )}
+        </>
+      )}
+    </button>
+  );
+}
+
+/** Today's count by hour as a line, scaled to its own tallest hour. */
+function Sparkline({ values }: { values: number[] }) {
+  const top = Math.max(1, ...values);
+  const step = 200 / (values.length - 1);
+  const points = values
+    .map((v, i) => `${(i * step).toFixed(1)},${(22 - (v / top) * 20).toFixed(1)}`)
+    .join(' ');
+  return (
+    <svg className="hm__spark" viewBox="0 0 200 24" preserveAspectRatio="none" aria-hidden="true">
+      <polyline points={points} />
+    </svg>
+  );
+}
+
+function PlatesCard() {
+  const t = useT();
+  const { language } = useLanguage();
+  const navigate = useNavigate();
+  const gates = useAsync(getGatesToday, [], null, 15_000);
+  const data = gates.data;
+
+  return (
+    <button type="button" className="hm__card" onClick={() => navigate(pathFor('vehicles'))}>
+      <CardHead name={t('nav.vehicles.label')} />
+      {data === null ? (
+        <div className="hm__sub">{gates.error ? t('home.card.unavailable') : t('v2.home.loading')}</div>
+      ) : (
+        <>
+          {data.entered !== null ? (
+            <div className="hm__big">
+              <b>{formatCount(data.entered, language)}</b>
+              <span>{t('v2.home.carsToday')}</span>
+            </div>
+          ) : (
+            // Absent, never zero: the engine says why it is not counting.
+            <div className="hm__sub">{data.reason ?? t('v2.home.noPlates')}</div>
+          )}
+          {data.last ? (
+            <div className="hm__plate">
+              <Plate display={data.last.plateDisplay} compact />
+              {t('v2.home.lastRead', { time: formatEventTime(data.last.at, language) })}
+            </div>
+          ) : (
+            <div className="hm__sub">{t('home.card.noPlate')}</div>
+          )}
+          {data.entered !== null && data.unknown !== null && data.blacklist !== null && (
+            <div className="hm__facts">
+              <span className="hm__amber">
+                {t('v2.home.unknownPlates', { count: formatCount(data.unknown, language) })}
+              </span>
+              <span className="hm__red">
+                {t('v2.home.blacklisted', { count: formatCount(data.blacklist, language) })}
+              </span>
+            </div>
+          )}
+        </>
+      )}
+    </button>
+  );
+}
+
+/** Four cameras as live tiles. A camera that watches a zone shows the zone
+ *  and the entry animation (CameraTile decides). Tiles open the full-screen
+ *  camera; "All cameras" opens the Cameras page. */
+function CameraStrip() {
+  const { cameras } = useCameras();
+  return <LiveStrip cameras={stripOrder(cameras)} />;
+}
+
+/** The feed, only when it can be vouched for. An empty list from a feed that
+ *  is not running is not an all-clear, so in every other state this says what
+ *  it cannot know (the same rule as the sidebar and the bell). */
+function Attention() {
+  const t = useT();
+  const { language } = useLanguage();
+  const navigate = useNavigate();
+  const toast = useToast();
+  // One list: the feed that decides "ready" also supplies the items. An item
+  // acknowledged here leaves at once, so the count and the all-clear follow
+  // the list rather than the next poll.
+  const { feed, line, items: feedItems } = useAlertFeed(false);
+  const { acknowledge } = useAttention();
+  const [gone, setGone] = useState<string[]>([]);
+  const items = feedItems.filter((i) => !gone.includes(i.id));
+  const ready = feed === 'ready';
+
+  return (
+    <div className="hm__attn">
+      <div className="hm__attnhead">
+        {t('v2.home.attention')}
+        {ready && (
+          <>
+            {' '}
+            <span>
+              · {items.length === 1
+                ? t('v2.home.attnCountOne')
+                : t('v2.home.attnCount', { count: formatCount(items.length, language) })}
+            </span>
+          </>
+        )}
+      </div>
+      {!ready ? (
+        <div className={`hm__empty${feed === 'down' ? ' hm__empty--bad' : feed === 'checking' ? '' : ' hm__empty--warn'}`}>
+          {line.title}
+        </div>
+      ) : items.length === 0 ? (
+        <div className="hm__empty">✓ {t('v2.home.attnNone')}</div>
+      ) : (
+        <div className="hm__alerts">
+          {items.map((item) => (
+            <div className="hm__alert" key={item.id}>
               {/* The item itself, not just its page: the same link the alert
                   bell opens. */}
               <button
                 type="button"
-                className="linkbtn"
+                className="hm__open"
                 onClick={() => navigate(item.link, { state: { autoRun: true } })}
               >
-                {item.action}{' '}
-                <span className="mirror-rtl" aria-hidden="true">→</span>
+                <span className="hm__tagrow">
+                  <span className={`hm__tag hm__tag--${item.tone}`}>{item.kind}</span>
+                  {item.time && <span className="hm__time">{item.time}</span>}
+                </span>
+                <span className="hm__atitle">{item.title}</span>
+                {item.said && <span className="hm__asub">{item.said}</span>}
               </button>
-              {/* Takes the item off Home under the signed-in name. It changes
-                  nothing else: a knife still waits for its verdict. */}
-              <button
-                type="button"
-                className="linkbtn"
-                onClick={() => void acknowledge(item.id).then((done) => {
-                  if (done) toast.show(t('home.acknowledged'));
-                })}
-              >
-                {t('attention.acknowledge')}
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 12 }}>{t('home.tools')}</div>
-      <div className="grid-4" style={{ marginBottom: 42 }}>
-        {tools.map((tool) => (
-          <button
-            type="button"
-            key={tool.id}
-            onClick={() => open(tool.id, false)}
-            style={{
-              background: 'var(--card)',
-              borderRadius: 12,
-              padding: 15,
-              boxShadow: 'var(--sh)',
-              border: 'none',
-              cursor: 'pointer',
-              textAlign: 'start',
-              color: 'var(--tx)',
-            }}
-          >
-            <div style={{ fontWeight: 600, fontSize: 13.5 }}>{t(`nav.${tool.id}.label`)}</div>
-            <FeatureValue tool={tool.id} />
-          </button>
-        ))}
-      </div>
-
-      <CameraStrip />
-    </>
-  );
-}
-
-/** What one feature card says right now, from the engine's own answer.
- *
- *  Each card asks for itself and fails alone: one call failing prints
- *  "Unavailable right now" on that card, never a 0 or an empty value. */
-function FeatureValue({ tool }: { tool: ToolId }) {
-  const t = useT();
-  const { language } = useLanguage();
-  const today = useToday();
-  // The site's first place is the whole site ("All"); the engine owns the name.
-  const allPlaces = usePlaces()[0];
-
-  const notArrived = useAsync<number | null>(
-    () => (tool === 'attendance' ? getNotArrivedCount(today) : Promise.resolve(null)),
-    [tool, today], null, 15_000);
-  const people = useAsync<number | null>(
-    async () => {
-      if (tool !== 'counting' || !allPlaces) return null;
-      const result = await getCount({ place: allPlaces, when: 'Right now' }, language);
-      // Only places a camera actually measured. A demo figure added into the
-      // total would put an invented number on Home.
-      const live = result.areas.filter((a) => a.live);
-      return live.length ? live.reduce((sum, a) => sum + a.value, 0) : null;
-    },
-    [tool, language, allPlaces], null, 15_000);
-  const lastPass = useAsync(
-    async () => (tool === 'vehicles' ? (await getVehiclePasses({ limit: 1 }))[0] ?? null : null),
-    [tool], null, 15_000);
-
-  const sub = { fontSize: 12, color: 'var(--tx3)', marginTop: 2 } as const;
-  const big = { fontSize: 20, fontWeight: 700, marginTop: 8 } as const;
-  const unavailable = <div style={sub}>{t('home.card.unavailable')}</div>;
-
-  if (tool === 'attendance') {
-    if (notArrived.loading && notArrived.data === null) return null;
-    if (notArrived.error || notArrived.data === null) return unavailable;
-    return <div style={big}>{t('home.card.notArrived', { count: formatCount(notArrived.data, language) })}</div>;
-  }
-  if (tool === 'counting') {
-    if (people.loading && people.data === null) return null;
-    if (people.error || people.data === null) return unavailable;
-    return (
-      <>
-        <div style={big}>{t('home.card.population', { count: formatCount(people.data, language) })}</div>
-        <div style={sub}>{t('home.card.populationSub')}</div>
-      </>
-    );
-  }
-  if (tool === 'vehicles') {
-    if (lastPass.error) return unavailable;
-    if (lastPass.loading && !lastPass.data) return null;
-    if (!lastPass.data) return <div style={sub}>{t('home.card.noPlate')}</div>;
-    return (
-      <>
-        <div style={{ marginTop: 8 }}><Plate display={lastPass.data.plateDisplay} compact /></div>
-        <div style={sub}>
-          {t('home.card.lastPlate')} · {formatEventTime(lastPass.data.at, language)}
-        </div>
-      </>
-    );
-  }
-  return null;
-}
-
-/** Up to four cameras that are up, as pictures. `detections={false}`: Home
- *  shows a view, not who is in it, so no recognition box carrying a name is
- *  fetched here. Snapshots, not a stream: four held-open streams would use
- *  up the connections the browser allows this site. */
-function CameraStrip() {
-  const t = useT();
-  const navigate = useNavigate();
-  const { cameras, error, loading } = useCameras();
-  const up = cameras.filter((c) => !c.offline).slice(0, STRIP);
-
-  return (
-    <>
-      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 12 }}>
-        <div style={{ fontWeight: 700, fontSize: 16 }}>{t('home.cameras.title')}</div>
-        {/* Spec 027 adds a Cameras page; until then, System health lists them. */}
-        <button type="button" className="linkbtn" onClick={() => navigate(pathFor('system'))}>
-          {t('home.cameras.all')} <span className="mirror-rtl" aria-hidden="true">→</span>
-        </button>
-      </div>
-      {up.length === 0 ? (
-        <div style={{ fontSize: 13.5, color: 'var(--tx3)' }}>
-          {t(error && !loading ? 'home.cameras.unavailable' : 'home.cameras.none')}
-        </div>
-      ) : (
-        <div className="grid-4">
-          {up.map((camera) => (
-            <div key={camera.id}>
-              <CameraFrame camera={camera} detections={false} badge={null} />
-              <div style={{ fontSize: 12.5, fontWeight: 600, marginTop: 6 }}>{camera.name}</div>
+              <span className="hm__actions">
+                <button
+                  type="button"
+                  onClick={() => navigate(item.link, { state: { autoRun: true } })}
+                >
+                  {item.action}{' '}
+                  <span className="mirror-rtl" aria-hidden="true">→</span>
+                </button>
+                {/* Takes the item off Home under the signed-in name. It changes
+                    nothing else: a knife still waits for its verdict. */}
+                <button
+                  type="button"
+                  onClick={() => void acknowledge(item.id).then((done) => {
+                    if (done) {
+                      setGone((g) => [...g, item.id]);
+                      toast.show(t('home.acknowledged'));
+                    }
+                  })}
+                >
+                  {t('attention.acknowledge')}
+                </button>
+              </span>
             </div>
           ))}
         </div>
       )}
-    </>
+    </div>
   );
 }

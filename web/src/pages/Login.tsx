@@ -4,7 +4,6 @@ import { useAuth } from '@/app/AuthContext';
 import { useLanguage } from '@/app/LanguageContext';
 import { Logo } from '@/components/Logo';
 import { useSiteName } from '@/app/SiteContext';
-import { LANGUAGES } from '@/i18n';
 
 /** Shortest password the engine will hash — `auth/passwords.MIN_LENGTH`.
  *
@@ -15,38 +14,10 @@ const MIN_PASSWORD = 12;
 
 type Mode = 'in' | 'up';
 
-const labelStyle = {
-  display: 'block',
-  fontSize: 12.5,
-  fontWeight: 600,
-  color: 'var(--tx2)',
-  marginBottom: 6,
-} as const;
-
-const inputStyle = {
-  width: '100%',
-  height: 46,
-  border: '1px solid var(--line)',
-  borderRadius: 10,
-  padding: '0 13px',
-  fontSize: 14.5,
-  background: 'var(--bg)',
-  color: 'var(--tx)',
-  outline: 'none',
-  boxSizing: 'border-box',
-} as const;
-
-const hintStyle = {
-  fontSize: 12,
-  color: 'var(--tx3)',
-  marginTop: 6,
-  lineHeight: 1.4,
-} as const;
-
 export function Login() {
   const siteName = useSiteName();
   const { signIn, register } = useAuth();
-  const { language, setLanguage, t } = useLanguage();
+  const { t } = useLanguage();
   const navigate = useNavigate();
   // Signing in is the common case, so it is the one the page opens on.
   const [mode, setMode] = useState<Mode>('in');
@@ -121,210 +92,105 @@ export function Login() {
   }
 
   return (
-    <div
-      style={{
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 24,
-        background: 'var(--bg)',
-      }}
-    >
-      <div style={{ width: '100%', maxWidth: 410 }}>
-        {/* Before anybody signs in there is no account to hold a language, so
-            this reads the browser copy instead. Without it an Arabic-reading
-            guard would have to get through an English sign-in form to reach
-            the setting that would have made it Arabic (P11-FR-016). */}
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'center',
-            gap: 6,
-            marginBottom: 18,
-          }}
-        >
-          {LANGUAGES.map((k) => (
-            <button
-              key={k}
-              type="button"
-              className={`chip-btn ${language === k ? 'chip-btn--on' : 'chip-btn--off'}`}
-              onClick={() => setLanguage(k)}
-            >
-              {t(`settings.language.${k}`)}
-            </button>
-          ))}
-        </div>
-
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 11,
-            justifyContent: 'center',
-            marginBottom: 26,
-          }}
-        >
+    <div className="login">
+      <form className="login__card" onSubmit={submit}>
+        <div className="login__brand">
           <Logo size={38} />
           <div>
-            <div
-              style={{
-                fontWeight: 700,
-                fontSize: 18,
-                letterSpacing: '-.01em',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              VisionGuard
-            </div>
-            {siteName && (
-              <div style={{ fontSize: 12, color: 'var(--tx3)', lineHeight: 1.2 }}>{siteName}</div>
-            )}
+            <div className="login__name">VisionGuard</div>
+            {siteName && <div className="login__site">{siteName}</div>}
           </div>
         </div>
 
-        <form
-          onSubmit={submit}
-          style={{
-            background: 'var(--card)',
-            borderRadius: 16,
-            padding: '36px',
-            boxShadow: '0 14px 36px rgba(20, 30, 25, 0.16)',
-          }}
-        >
-          {/* The site name sits beside the brand above, once. */}
-          <div style={{ fontWeight: 700, fontSize: 22, letterSpacing: '-.01em', marginBottom: 22 }}>
-            {t(signingUp ? 'login.createAccountTitle' : 'login.signIn')}
-          </div>
+        <div className="login__title">
+          {t(signingUp ? 'login.createAccountTitle' : 'login.signIn')}
+        </div>
 
-          {signingUp && (
-            <label style={{ display: 'block', marginBottom: 14 }}>
-              <span style={labelStyle}>{t('login.fullName')}</span>
-              <input
-                type="text"
-                autoComplete="name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                style={inputStyle}
-              />
-            </label>
-          )}
-
-          <label style={{ display: 'block', marginBottom: 14 }}>
-            <span style={labelStyle}>{t('login.email')}</span>
+        {signingUp && (
+          <label className="login__field">
+            {t('login.fullName')}
             <input
-              type="email"
-              autoComplete={signingUp ? 'email' : 'username'}
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              style={inputStyle}
+              type="text"
+              autoComplete="name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
             />
           </label>
+        )}
 
-          <label style={{ display: 'block', marginBottom: signingUp ? 14 : 18 }}>
-            <span style={labelStyle}>{t('login.password')}</span>
+        <label className="login__field">
+          {t('login.email')}
+          <input
+            type="email"
+            dir="ltr"
+            autoComplete={signingUp ? 'email' : 'username'}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </label>
+
+        <label className="login__field">
+          {t('login.password')}
+          <input
+            type="password"
+            autoComplete={signingUp ? 'new-password' : 'current-password'}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </label>
+
+        {signingUp && (
+          <label className="login__field">
+            {t('login.confirmPassword')}
             <input
               type="password"
-              autoComplete={signingUp ? 'new-password' : 'current-password'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              style={inputStyle}
+              autoComplete="new-password"
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value)}
             />
-            {signingUp && (
-              <div style={hintStyle}>At least {MIN_PASSWORD} characters.</div>
-            )}
           </label>
+        )}
 
-          {signingUp && (
-            <label style={{ display: 'block', marginBottom: 18 }}>
-              <span style={labelStyle}>{t('login.confirmPassword')}</span>
-              <input
-                type="password"
-                autoComplete="new-password"
-                value={confirm}
-                onChange={(e) => setConfirm(e.target.value)}
-                style={inputStyle}
-              />
-            </label>
-          )}
+        {/* Said plainly, because it is what the new account will actually
+            find: the read-only half of the product. Enrolment, cameras and
+            accounts stay with an administrator, and the engine enforces that
+            whatever this page draws. */}
+        {signingUp && <div className="login__limited">{t('login.limitedAccess')}</div>}
 
-          {error && (
-            <div
-              role="alert"
-              style={{
-                padding: '10px 13px', borderRadius: 10, marginBottom: 14,
-                background: 'var(--rd-bg)', color: 'var(--rd)',
-                fontSize: 13.5, lineHeight: 1.45,
-              }}
-            >
-              {error}
-            </div>
-          )}
-
-          <div style={{ height: 4 }} />
-
-          <button
-            type="submit"
-            disabled={busy || !ready}
-            style={{
-              width: '100%',
-              height: 48,
-              border: 'none',
-              borderRadius: 10,
-              background: 'var(--ac)',
-              color: 'var(--on-ac)',
-              fontSize: 15,
-              fontWeight: 700,
-              cursor: busy || !ready ? 'not-allowed' : 'pointer',
-              opacity: busy || !ready ? 0.6 : 1,
-            }}
-          >
-            {signingUp
-              ? t(busy ? 'login.creating' : 'login.createAccount')
-              : t(busy ? 'login.signingIn' : 'login.signIn')}
-          </button>
-
-          <div
-            style={{
-              fontSize: 12.5, color: 'var(--tx3)', textAlign: 'center',
-              marginTop: 16, lineHeight: 1.5,
-            }}
-          >
-            {signingUp ? (
-              <>
-                {/* Said plainly, because it is what the new account will
-                    actually find: the read-only half of the product. Enrolment,
-                    cameras and accounts stay with an administrator, and the
-                    engine enforces that whatever this page draws. */}
-                {t('login.limitedAccess')}
-                <div style={{ marginTop: 10 }}>
-                  {t('login.haveAccount')}{' '}
-                  <button
-                    type="button"
-                    className="linkbtn"
-                    onClick={() => switchTo('in')}
-                    disabled={busy}
-                  >
-                    {t('login.signIn')}
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                {t('login.noAccount')}{' '}
-                <button
-                  type="button"
-                  className="linkbtn"
-                  onClick={() => switchTo('up')}
-                  disabled={busy}
-                >
-                  {t('login.createOne')}
-                </button>
-              </>
-            )}
+        {error && (
+          <div role="alert" className="login__error">
+            {error}
           </div>
-        </form>
-      </div>
+        )}
+
+        <button
+          type="submit"
+          className={signingUp ? 'login__submit' : 'login__submit login__submit--first'}
+          disabled={busy || !ready}
+        >
+          {signingUp
+            ? t(busy ? 'login.creating' : 'login.createAccount')
+            : t(busy ? 'login.signingIn' : 'login.signIn')}
+        </button>
+
+        <div className="login__switch">
+          {signingUp ? (
+            <>
+              {t('login.haveAccount')}{' '}
+              <button type="button" onClick={() => switchTo('in')} disabled={busy}>
+                {t('login.signIn')}
+              </button>
+            </>
+          ) : (
+            <>
+              {t('login.noAccount')}{' '}
+              <button type="button" onClick={() => switchTo('up')} disabled={busy}>
+                {t('login.createOne')}
+              </button>
+            </>
+          )}
+        </div>
+      </form>
     </div>
   );
 }

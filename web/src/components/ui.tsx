@@ -198,8 +198,11 @@ export function DataNotice({ capability }: { capability: Capability | null }) {
   );
 }
 
-export function Empty({ children }: { children: ReactNode }) {
-  return <div className="empty">{children}</div>;
+/** `className` replaces the default look for a page that draws its own
+ *  (console v2 pages style their empty line to the design); the message is
+ *  still the shared "nothing here" element every page must mount. */
+export function Empty({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={className ?? 'empty'}>{children}</div>;
 }
 
 /** The request failed. Say so, and offer the one useful action.
@@ -277,14 +280,15 @@ export function StatusDot({ tone, children }: { tone: Tone; children: ReactNode 
   );
 }
 
-/** The line that confirms a save, bottom-centre. Drawn by `ToastProvider`
- *  (`app/ToastContext.tsx`); pages call `useToast().show(...)` rather than
- *  render this themselves. Tone only picks the dot: a failure keeps its
- *  inline notice on the page and does not come here. */
-export function Toast({ text, tone = 'good' }: { text: string; tone?: Tone }) {
+/** The line that confirms a save, bottom-centre: a dark pill with text only,
+ *  as in the design. Drawn by `ToastProvider` (`app/ToastContext.tsx`); pages
+ *  call `useToast().show(...)` rather than render this themselves. A failure
+ *  keeps its inline notice on the page and does not come here, so there is no
+ *  tone to draw; the parameter stays so existing callers keep compiling. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function Toast({ text }: { text: string; tone?: Tone }) {
   return (
     <div className="toast" role="status">
-      <span className="toast__dot" style={{ background: toneColors[tone].fg }} aria-hidden="true" />
       {text}
     </div>
   );

@@ -1,22 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAccount } from '@/app/AuthContext';
 import { useLanguage } from '@/app/LanguageContext';
 import { useTheme } from '@/app/ThemeContext';
 import { useToast } from '@/app/ToastContext';
 import { AlertSettingsCards } from '@/components/AlertSettings';
-import { Card, LoadError, PageHeader, Toggle } from '@/components/ui';
+import { Card, LoadError, Toggle } from '@/components/ui';
+import { PageHead } from '@/components/v2/PageHead';
 import { LANGUAGES } from '@/i18n';
 import { getSchoolProfile, updateSiteSettings } from '@/services/api';
 import { formatDayMonthYear } from '@/services/format';
 import type { SchoolProfile, SiteSettingsUpdate } from '@/services/wire';
-
-/** Python weekday numbers (Monday is 0), in the order this site reads a week:
- *  Saturday first. */
-const WEEK = [5, 6, 0, 1, 2, 3, 4] as const;
-const DAY_KEY = {
-  0: 'settings.day.0', 1: 'settings.day.1', 2: 'settings.day.2', 3: 'settings.day.3',
-  4: 'settings.day.4', 5: 'settings.day.5', 6: 'settings.day.6',
-} as const;
 
 type ProfileKey = 'name' | 'hours' | 'calendar' | 'cutoff';
 
@@ -31,7 +24,10 @@ export function Settings() {
   const [profile, setProfile] = useState<SchoolProfile | null>(null);
   const [editKey, setEditKey] = useState<ProfileKey | null>(null);
   // What the open row is being changed to. Sent when the person presses Done.
-  const [draft, setDraft] = useState<SiteSettingsUpdate>({});
+  const draft = useRef<SiteSettingsUpdate>({});
+  const edit = (patch: SiteSettingsUpdate) => {
+    draft.current = { ...draft.current, ...patch };
+  };
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -76,28 +72,30 @@ export function Settings() {
 
   function open(key: ProfileKey) {
     setSaveError(null);
-    setDraft({});
+    draft.current = {};
     setEditKey(key);
   }
 
   function cancel() {
     setEditKey(null);
-    setDraft({});
+    draft.current = {};
     setSaveError(null);
   }
 
-  async function done() {
-    // Nothing changed: close without a request.
-    if (Object.keys(draft).length === 0) return cancel();
-    if (await save(draft)) cancel();
+  /** Send whatever has been typed. Called when focus leaves the row, so an
+   *  edit saves on its own, and again by Done. A refused save puts the typed
+   *  values back, so nothing the person wrote is lost. */
+  async function commit(): Promise<boolean> {
+    const change = draft.current;
+    if (Object.keys(change).length === 0) return true;
+    draft.current = {};
+    const ok = await save(change);
+    if (!ok) draft.current = { ...change, ...draft.current };
+    return ok;
   }
 
-  async function toggleDay(day: number) {
-    if (!profile) return;
-    const next = profile.workingDays.includes(day)
-      ? profile.workingDays.filter((d) => d !== day)
-      : [...profile.workingDays, day];
-    await save({ workingDays: next });
+  async function done() {
+    if (await commit()) setEditKey(null);
   }
 
   const time = (hhmm: string) => {
@@ -147,7 +145,7 @@ export function Settings() {
       type="time"
       autoFocus={autoFocus}
       defaultValue={value}
-      onChange={(e) => e.target.value && setDraft((d) => ({ ...d, [field]: e.target.value }))}
+      onChange={(e) => e.target.value && edit({ [field]: e.target.value })}
     />
   );
 
@@ -161,19 +159,19 @@ export function Settings() {
       type="date"
       autoFocus={autoFocus}
       defaultValue={value}
-      onChange={(e) => e.target.value && setDraft((d) => ({ ...d, [field]: e.target.value }))}
+      onChange={(e) => e.target.value && edit({ [field]: e.target.value })}
     />
   );
 
   return (
-    <>
+    <div className="v2-hpage v2-hpage--narrow">
       <LoadError error={loadError} onRetry={() => setTick((n) => n + 1)} />
-      <PageHeader title={t('settings.title')} lead={t('settings.lead')} />
+      <PageHead title={t('settings.title')} lead={t('settings.lead')} />
 
       <Card>
         <div style={{ fontWeight: 700, fontSize: 15 }}>{t('settings.profile.title')}</div>
         <div style={{ fontSize: 13, color: 'var(--tx2)', margin: '2px 0 4px' }}>
-          {t(admin ? 'settings.profile.lead' : 'settings.profile.adminOnly')}
+          {t(admin ? 'v2.health.clickToEdit' : 'settings.profile.adminOnly')}
         </div>
         {saveError && (
           <div
@@ -191,6 +189,9 @@ export function Settings() {
             {editKey === row.key && profile ? (
               <div
                 style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}
+                onBlur={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) void commit();
+                }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') void done();
                   if (e.key === 'Escape') cancel();
@@ -201,7 +202,7 @@ export function Settings() {
                     className="edit-input"
                     autoFocus
                     defaultValue={profile.name}
-                    onChange={(e) => setDraft({ name: e.target.value })}
+                    onChange={(e) => edit({ name: e.target.value })}
                   />
                 )}
                 {row.key === 'hours' && (
@@ -243,34 +244,6 @@ export function Settings() {
           </div>
         ))}
 
-        {profile && (
-          <div className="edit-row">
-            <span style={{ color: 'var(--tx2)' }}>{t('settings.field.days')}</span>
-            <div>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {WEEK.map((day) => {
-                  const on = profile.workingDays.includes(day);
-                  return (
-                    <button
-                      key={day}
-                      type="button"
-                      className={`chip-btn ${on ? 'chip-btn--on' : 'chip-btn--off'}`}
-                      aria-pressed={on}
-                      disabled={!admin || saving}
-                      onClick={() => void toggleDay(day)}
-                    >
-                      {t(DAY_KEY[day])}
-                    </button>
-                  );
-                })}
-              </div>
-              <div style={{ fontSize: 12.5, color: 'var(--tx3)', marginTop: 6 }}>
-                {t('settings.daysHint')}
-              </div>
-            </div>
-            <span />
-          </div>
-        )}
       </Card>
 
       <AlertSettingsCards />
@@ -306,7 +279,7 @@ export function Settings() {
           <div style={{ flex: 1, minWidth: 220 }}>
             <div style={{ fontWeight: 600, fontSize: 14 }}>{t('settings.language')}</div>
             <div style={{ fontSize: 12.5, color: 'var(--tx2)' }}>
-              {t('settings.language.lead')}
+              {t('v2.health.languageSub')}
             </div>
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
@@ -314,7 +287,7 @@ export function Settings() {
               <button
                 key={k}
                 type="button"
-                className={`chip-btn ${language === k ? 'chip-btn--on' : 'chip-btn--off'}`}
+                className={`v2-lang${language === k ? ' v2-lang--on' : ''}${k === 'ar' ? ' v2-lang--ar' : ''}`}
                 onClick={() => setLanguage(k)}
               >
                 {t(`settings.language.${k}`)}
@@ -323,6 +296,6 @@ export function Settings() {
           </div>
         </div>
       </Card>
-    </>
+    </div>
   );
 }

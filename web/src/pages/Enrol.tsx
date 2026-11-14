@@ -1,6 +1,6 @@
 /** Enrolment Studio — putting a face in the gallery from the browser.
  *
- *  You cannot enrol 400 students from a command line, so this replaces
+ *  You cannot enrol 400 people from a command line, so this replaces
  *  `engine/tools/enroll.py` for everything except developer use.
  *
  *  Two rules the page exists to enforce, both of which come from how
@@ -18,12 +18,15 @@
  *
  *  The thumbnails live here in the browser and are never uploaded for storage.
  *  The engine embeds each photo, returns an assessment, and drops the pixels —
- *  the gallery holds 128-number vectors and no images. */
+ *  the gallery holds 128-number vectors and no images.
+ *
+ *  Three steps, as in the design: the details, the photos, then Saved. */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBlocker, useNavigate } from 'react-router-dom';
 import { CameraFrame } from '@/components/CameraFrame';
-import { Badge, Card, CardHeader, Field, PageHeader, Select, toneColors } from '@/components/ui';
+import { PageHead } from '@/components/v2/PageHead';
+import { Empty } from '@/components/ui';
 import {
   addEnrolmentPhoto,
   cancelEnrolment,
@@ -31,17 +34,22 @@ import {
   commitEnrolment,
   getCameras,
   getEnrolmentPreview,
+  getGroups,
   removeEnrolmentPhoto,
   startEnrolment,
 } from '@/services/api';
 import { useLanguage, useT } from '@/app/LanguageContext';
-import type { MessageKey } from '@/i18n';
+import { useToast } from '@/app/ToastContext';
 import { ApiError } from '@/services/http';
 import type * as W from '@/services/wire';
 import { enrolmentReasonLine } from '@/services/format';
-import type { Camera, PersonType, Tone } from '@/types';
+import type { Camera, PersonType } from '@/types';
 
-const TYPES: PersonType[] = ['Student', 'Staff', 'Visitor'];
+/** The design offers two kinds of person. */
+const TYPES: PersonType[] = ['Staff', 'Visitor'];
+
+/** The engine's group that holds everyone; it is not a group to file anyone in. */
+const EVERYONE = 'Everyone';
 
 /** How often the live view re-asks where the face is.
  *
@@ -55,59 +63,22 @@ const PREVIEW_REFRESH_MS = 300;
  *  would be the page claiming to see something it no longer does. */
 const PREVIEW_STALE_MS = 3_000;
 
-/** Amber: a face the system can see but cannot name.
- *
- *  Green is reserved for a person recognised by face, and this outline is the
- *  opposite of that — it is drawn precisely because the system does not know
- *  who this is yet. Colouring it green would have the enrolment page claiming
- *  the very thing it exists to establish. */
-const FACE_OUTLINE = 'var(--det-amber)';
-
 /** Thumbnails the browser holds for display, keyed by the engine's photo id.
  *  Deliberately not part of the session state on the server. */
 type Thumbs = Record<string, string>;
-
-function scoreTone(score: number): Tone {
-  if (score >= 70) return 'good';
-  if (score >= 45) return 'warn';
-  return 'bad';
-}
-
-function ScoreBar({ score }: { score: number }) {
-  const t = useT();
-  return (
-    <div
-      style={{
-        height: 6,
-        borderRadius: 3,
-        background: 'var(--bg3, rgba(128,128,128,.2))',
-        overflow: 'hidden',
-        minWidth: 90,
-      }}
-      role="img"
-      aria-label={t('enrol.qualityAria', { score: Math.round(score) })}
-    >
-      <div
-        style={{
-          width: `${Math.max(2, Math.min(100, score))}%`,
-          height: '100%',
-          background: toneColors[scoreTone(score)].fg,
-        }}
-      />
-    </div>
-  );
-}
 
 export function Enrol() {
   const t = useT();
   const { language } = useLanguage();
   const navigate = useNavigate();
+  const toast = useToast();
 
   // -- the form, before a session exists --------------------------------
   const [name, setName] = useState('');
-  const [type, setType] = useState<PersonType>('Student');
+  const [type, setType] = useState<PersonType>('Staff');
   const [group, setGroup] = useState('');
   const [detail, setDetail] = useState('');
+  const [groupNames, setGroupNames] = useState<string[]>([]);
 
   // -- the session, once it does ----------------------------------------
   const [session, setSession] = useState<W.EnrolmentSession | null>(null);
@@ -139,6 +110,14 @@ export function Enrol() {
       })
       .catch(() => setCameras([]));
   }, []);
+
+  // The groups that exist, to file someone in. A list that cannot load leaves
+  // "No group" as the only choice, which is true.
+  useEffect(() => {
+    void getGroups(language)
+      .then((list) => setGroupNames(list.map((g) => g.name).filter((n) => n !== EVERYONE)))
+      .catch(() => setGroupNames([]));
+  }, [language]);
 
   useEffect(
     () => () => {
@@ -217,25 +196,15 @@ export function Enrol() {
   const previewFresh = !!preview && !preview.offline && !!preview.at
     && now - Date.parse(preview.at.utc) <= PREVIEW_STALE_MS;
 
-  /** What the operator needs to hear right now, in plain words.
-   *
-   *  The engine's own advice is about the SET of photos — how many are usable,
-   *  what angle is missing. It is the right thing to say only once the person
-   *  is actually in shot, so what the camera can see comes first. */
-  const guidance = (() => {
-    if (!session) return '';
-    if (!live) return session.advice;
-    if (preview === null) return t('enrol.looking');
-    if (!previewFresh) {
-      return preview.offline ? t('enrol.cameraNoPicture') : t('enrol.staleCamera');
-    }
-    if (preview.faces.length === 0) {
-      return t('enrol.nobodyDetected');
-    }
-    if (preview.faces.length > 1) {
-      return t('enrol.tooManyFaces', { count: preview.faces.length });
-    }
-    return t('enrol.ready');
+  /** What the operator needs to hear right now, in plain words, bottom-right
+   *  of the picture. What the camera can see comes first. */
+  const status = (() => {
+    if (!session || !live || live.offline) return '';
+    if (preview === null) return t('v2.people.looking');
+    if (!previewFresh) return preview.offline ? t('v2.people.camNoPic') : t('v2.people.stale');
+    if (preview.faces.length === 0) return t('v2.people.nobody');
+    if (preview.faces.length > 1) return t('v2.people.manyFaces', { count: preview.faces.length });
+    return t('v2.people.ready');
   })();
 
   const say = useCallback((err: unknown) => {
@@ -249,7 +218,10 @@ export function Enrol() {
   }, []);
 
   async function begin() {
-    if (!name.trim()) return;
+    if (!name.trim()) {
+      toast.show(t('v2.people.needName'), 'warn');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -277,7 +249,7 @@ export function Enrol() {
         const fresh = next.photos.find((p) => !(p.id in thumbs));
         if (fresh) {
           objectUrls.current.push(thumbUrl);
-          setThumbs((t) => ({ ...t, [fresh.id]: thumbUrl }));
+          setThumbs((prev) => ({ ...prev, [fresh.id]: thumbUrl }));
         } else {
           URL.revokeObjectURL(thumbUrl);
         }
@@ -307,7 +279,7 @@ export function Enrol() {
   async function captureFromCamera() {
     if (!session || !cameraId) return;
     // The engine reads its own current frame, so there is no browser-side
-    // image to thumbnail. The snapshot below is what the operator just saw.
+    // image to thumbnail.
     await stage(() => captureEnrolmentPhoto(session.id, cameraId), null);
   }
 
@@ -316,8 +288,8 @@ export function Enrol() {
     setBusy(true);
     try {
       setSession(await removeEnrolmentPhoto(session.id, photoId));
-      setThumbs((t) => {
-        const { [photoId]: gone, ...rest } = t;
+      setThumbs((prev) => {
+        const { [photoId]: gone, ...rest } = prev;
         if (gone) URL.revokeObjectURL(gone);
         return rest;
       });
@@ -343,7 +315,7 @@ export function Enrol() {
     } catch (err) {
       // Say why, and keep the photos: the session is untouched.
       const reason = err instanceof Error ? err.message : t('enrol.somethingWentWrong');
-      setError(t('enrol.saveFailed', { reason: reason.replace(/[.\s]+$/, '') }));
+      setError(t('v2.people.saveFailed', { reason: reason.replace(/[.\s]+$/, '') }));
     } finally {
       setBusy(false);
     }
@@ -378,254 +350,223 @@ export function Enrol() {
     blocker.proceed?.();
   }
 
-  const step = saved ? 3 : session ? 2 : 1;
-  const onlineCameras = cameras.filter((c) => !c.offline);
-  const offlineCameras = cameras.filter((c) => c.offline);
+  const photoCount = session?.photos.length ?? 0;
+  const required = session?.requiredCount ?? 5;
+  const slotCount = Math.max(required, photoCount);
+  const firstBad = session?.photos.findIndex((p) => !p.usable) ?? -1;
+  const camDown = !!live?.offline;
+  const meta = session
+    ? [
+      session.type === 'Visitor' ? t('v2.people.personVisitor') : t('v2.people.personStaff'),
+      session.group,
+      session.detail,
+    ].filter(Boolean).join(' · ')
+    : '';
 
   return (
-    <>
+    <div className="v2p">
       {/* Visible at every step, including before a session exists. The page
           had no way out at all, which on a flow this long is a trap. */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
-        <button
-          type="button"
-          className="linkbtn"
-          onClick={() => void leave()}
-        >
-          <span className="mirror-rtl" aria-hidden="true">←</span>{' '}
-          {t('enrol.backToPeople')}
-        </button>
-        {blocker.state === 'blocked' && (
-          <>
-            <span role="alert" style={{ fontSize: 13, color: 'var(--tx2)' }}>
-              <strong>{t('enrol.leaveTitle')}</strong>{' '}
-              {t((session?.photos.length ?? 0) === 1
-                ? 'enrol.leaveWarningOne' : 'enrol.leaveWarning')}
-            </span>
-            <button type="button" className="chip-btn chip-btn--on" onClick={() => void discardAndLeave()}>
-              {t('enrol.discardAndLeave')}
-            </button>
-            <button type="button" className="chip-btn chip-btn--off" onClick={() => blocker.reset?.()}>
-              {t('enrol.stay')}
-            </button>
-          </>
-        )}
-      </div>
+      <button type="button" className="v2p__back" onClick={() => void leave()}>
+        {t('v2.people.backPeople')}
+      </button>
 
-      <PageHeader
-        title={t('enrol.title')}
-        lead={t('enrol.lead')}
-      />
+      <PageHead title={t('v2.people.enrolFace')} lead={t('v2.people.enrolLead')} />
 
-      <ol
-        aria-label={t('enrol.title')}
-        style={{ display: 'flex', gap: 8, listStyle: 'none', padding: 0, margin: '0 0 14px', flexWrap: 'wrap' }}
-      >
-        {(['details', 'photos', 'done'] as const).map((key, index) => (
-          <li
-            key={key}
-            aria-current={step === index + 1 ? 'step' : undefined}
-            className={`chip-btn ${step === index + 1 ? 'chip-btn--on' : 'chip-btn--off'}`}
-          >
-            {index + 1}. {t(`enrol.step.${key}`)}
-          </li>
-        ))}
-      </ol>
-
-      {saved && (
-        <Card tight>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-            <Badge tone="good">{t('enrol.saved')}</Badge>
-            <div style={{ flex: 1, minWidth: 200 }}>
-              <strong>{t('enrol.doneTitle', { name: saved })}</strong>{' '}
-              {t('enrol.savedLead', { name: saved })}
-            </div>
-            <button type="button" className="chip-btn chip-btn--off" onClick={() => navigate('/people')}>
-              {t('enrol.viewInPeople')}
-            </button>
-            <button type="button" className="chip-btn chip-btn--off" onClick={() => setSaved(null)}>
-              {t('enrol.enrolAnother')}
-            </button>
-          </div>
-        </Card>
+      {blocker.state === 'blocked' && (
+        <div className="v2p-leaving" role="alert">
+          <span className="v2p-leaving__text">
+            {photoCount === 1
+              ? t('v2.people.leaveWarnOne')
+              : t('v2.people.leaveWarn', { n: photoCount })}
+          </span>
+          <button type="button" className="v2p-leaving__go" onClick={() => void discardAndLeave()}>
+            {t('v2.people.discardLeave')}
+          </button>
+          <button type="button" className="v2p-link" onClick={() => blocker.reset?.()}>
+            {t('v2.people.stay')}
+          </button>
+        </div>
       )}
 
-      {error && (
-        <Card tight>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <Badge tone="bad">{t('enrol.problem')}</Badge>
-            <div style={{ flex: 1 }}>{error}</div>
+      {error && <div className="v2p-error" role="alert">{error}</div>}
+
+      {saved && !session && (
+        <div className="v2p-card v2p-card--saved">
+          <span className="v2p-savedpill">✓ {t('v2.people.saved')}</span>
+          <div className="v2p-savedline">{t('v2.people.savedLead', { name: saved })}</div>
+          <div className="v2p-savedbtns">
+            <button type="button" className="v2p-btn v2p-btn--sm" onClick={() => navigate(`/people?query=${encodeURIComponent(saved)}`)}>
+              {t('v2.people.viewPeople')}
+            </button>
+            <button type="button" className="v2p-btn v2p-btn--plain v2p-btn--sm" onClick={() => setSaved(null)}>
+              {t('v2.people.enrolAnother')}
+            </button>
           </div>
-        </Card>
+        </div>
       )}
 
-      {!session ? (
-        <Card>
-          <CardHeader title={t('enrol.whoAreYouEnrolling')} sub={t('enrol.photosNextStep')} />
-          <div
-            style={{
-              display: 'grid',
-              gap: 12,
-              gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-            }}
-          >
-            <Field label={t('enrol.fullName')}>
-              <input
-                className="input"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={t('enrol.namePlaceholder')}
-                autoFocus
-              />
-            </Field>
-            <Field label={t('enrol.type')}>
-              <Select
+      {!saved && !session && (
+        <div className="v2p-card v2p-card--form">
+          <div>
+            <div className="v2p-card__title">{t('v2.people.whoEnrol')}</div>
+            <div className="v2p-card__sub">{t('v2.people.photosNext')}</div>
+          </div>
+          <label className="v2p-field">
+            {t('v2.people.fullName')}
+            <input
+              className="v2p-input"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={t('v2.people.namePh')}
+              autoFocus
+            />
+          </label>
+          <div className="v2p-two">
+            <label className="v2p-field">
+              {t('v2.people.colType')}
+              <select
+                className="v2p-input"
                 value={type}
-                onChange={(v) => setType(v as PersonType)}
-                options={TYPES}
-                label={(o) => t(`person.type.${o}` as MessageKey)}
-              />
-            </Field>
-            <Field label={t('enrol.group')}>
-              <input
-                className="input"
+                onChange={(e) => setType(e.target.value as PersonType)}
+              >
+                {TYPES.map((o) => (
+                  <option key={o} value={o}>
+                    {o === 'Visitor' ? t('v2.people.personVisitor') : t('v2.people.personStaff')}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="v2p-field">
+              {t('v2.people.groupOpt')}
+              <select
+                className="v2p-input"
                 value={group}
                 onChange={(e) => setGroup(e.target.value)}
-                placeholder={t('enrol.groupPlaceholder')}
-              />
-            </Field>
-            <Field label={t('enrol.detail')}>
-              <input
-                className="input"
-                value={detail}
-                onChange={(e) => setDetail(e.target.value)}
-                placeholder={t('enrol.detailPlaceholder')}
-              />
-            </Field>
+              >
+                <option value="">{t('v2.people.noGroup')}</option>
+                {groupNames.map((g) => <option key={g} value={g}>{g}</option>)}
+              </select>
+            </label>
           </div>
-          <div style={{ marginTop: 14 }}>
-            <button
-              type="button"
-              className="chip-btn chip-btn--on"
-              disabled={!name.trim() || busy}
-              onClick={() => void begin()}
-            >
-              {t(busy ? 'enrol.starting' : 'enrol.start')}
-            </button>
-            {!name.trim() && (
-              <span style={{ marginInlineStart: 10, fontSize: 12.5, color: 'var(--tx2)' }}>
-                {t('enrol.nameRequired')}
-              </span>
-            )}
-          </div>
-        </Card>
-      ) : (
-        <>
-          <Card>
-            <CardHeader
-              title={session.name}
-              sub={[session.type, session.group, session.detail].filter(Boolean).join(' · ')}
+          <label className="v2p-field">
+            {t('v2.people.detail')}
+            <input
+              className="v2p-input"
+              value={detail}
+              onChange={(e) => setDetail(e.target.value)}
+              placeholder={t('v2.people.detailPh')}
             />
+          </label>
+          <button
+            type="button"
+            className="v2p-btn"
+            style={{ alignSelf: 'flex-start' }}
+            aria-disabled={!name.trim() || busy}
+            disabled={busy}
+            onClick={() => void begin()}
+          >
+            {t(busy ? 'v2.people.starting' : 'v2.people.startEnrol')}
+          </button>
+        </div>
+      )}
 
-            {live && (
-              <div style={{ marginBottom: 12, maxWidth: 520 }}>
-                {/* The real stream, and our own outline over it.
-                    `detections={false}` because the engine's recognition boxes
-                    carry names, and the page deciding who somebody IS must not
-                    show the system's guess at who they are. */}
-                <div style={{ position: 'relative' }}>
-                  <CameraFrame camera={live} size="lg" live detections={false} />
-                  <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
-                    {(previewFresh ? preview?.faces ?? [] : []).map((face, i) => (
-                      <div key={`box-${i}`}>
-                        <div
-                          style={{
-                            position: 'absolute',
-                            left: `${face.x * 100}%`,
-                            top: `${face.y * 100}%`,
-                            width: `${face.w * 100}%`,
-                            height: `${face.h * 100}%`,
-                            border: `2.5px solid ${FACE_OUTLINE}`,
-                            borderRadius: 8,
-                          }}
-                        />
-                        {face.points.map((point, j) => (
-                          <span
-                            key={`pt-${i}-${j}`}
-                            style={{
-                              position: 'absolute',
-                              left: `${point.x * 100}%`,
-                              top: `${point.y * 100}%`,
-                              width: 7,
-                              height: 7,
-                              marginInlineStart: -3.5,
-                              marginTop: -3.5,
-                              borderRadius: '50%',
-                              background: FACE_OUTLINE,
-                              boxShadow: '0 0 0 1.5px rgba(0,0,0,.45)',
-                            }}
-                          />
-                        ))}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-                {guidance && (
-                  <div
-                    style={{
-                      fontSize: 14,
-                      fontWeight: 600,
-                      color: 'var(--tx)',
-                      marginTop: 8,
-                    }}
-                  >
-                    {guidance}
-                  </div>
-                )}
-                <div style={{ fontSize: 12.5, color: 'var(--tx2)', marginTop: 4 }}>
-                  {t('enrol.cameraTip')}
-                </div>
-              </div>
+      {session && (
+        <div className="v2p-capture">
+          <div className="v2p-card v2p-card--cap">
+            <div className="v2p-cap__who">
+              {session.name} <span>· {meta}</span>
+            </div>
+
+            {cameras.length > 0 && (
+              <label className="v2p-field">
+                {t('v2.people.camCapture')}
+                <select
+                  className="v2p-input v2p-input--cam"
+                  value={cameraId}
+                  onChange={(e) => setCameraId(e.target.value)}
+                >
+                  {/* Offline cameras stay in the list and explain themselves
+                      when chosen; they cannot capture. */}
+                  {cameras.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}{c.offline ? ` · ${t('v2.people.camDown')}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
             )}
 
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-              {onlineCameras.length > 0 && (
-                <>
-                  <select
-                    className="input"
-                    value={cameraId}
-                    onChange={(e) => setCameraId(e.target.value)}
-                    style={{ maxWidth: 260 }}
-                    aria-label={t('enrol.cameraToCaptureFrom')}
-                  >
-                    {/* Offline cameras stay in the list, so nobody wonders
-                        where one went, but cannot be chosen. */}
-                    {cameras.map((c) => (
-                      <option key={c.id} value={c.id} disabled={!!c.offline}>
-                        {c.offline
-                          ? `${c.name} (${c.offlineReason ?? t('camera.offlineReason.down')})`
-                          : c.name}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    className="chip-btn chip-btn--on"
-                    disabled={busy || !cameraId || !live || !!live.offline || !previewFresh}
-                    onClick={() => void captureFromCamera()}
-                  >
-                    {t(busy ? 'enrol.working' : 'enrol.capture')}
-                  </button>
-                </>
+            <div className="v2p-preview">
+              {live && !camDown && (
+                <div className="v2p-preview__pic">
+                  {/* The real stream, and our own outline over it.
+                      `detections={false}` because the engine's recognition
+                      boxes carry names, and the page deciding who somebody IS
+                      must not show the system's guess at who they are. */}
+                  <CameraFrame camera={live} size="lg" live detections={false} fill chrome={false} notices={false} />
+                </div>
               )}
+              <span className="v2p-preview__cam">
+                {live && (
+                  <>
+                    <span
+                      className="v2p-preview__dot"
+                      style={{ background: camDown ? 'var(--det-red)' : 'var(--det-green)' }}
+                    />
+                    {live.name}
+                  </>
+                )}
+              </span>
+              {(previewFresh ? preview?.faces ?? [] : []).map((face, i, all) => (
+                <div
+                  key={`box-${i}`}
+                  className="v2p-face"
+                  style={{
+                    left: `${face.x * 100}%`,
+                    top: `${face.y * 100}%`,
+                    width: `${face.w * 100}%`,
+                    height: `${face.h * 100}%`,
+                  }}
+                >
+                  {all.length === 1 && <span>{t('v2.people.faceOk')}</span>}
+                  {face.points.map((point, j) => (
+                    <i
+                      key={`pt-${i}-${j}`}
+                      style={{
+                        left: `${((point.x - face.x) / face.w) * 100}%`,
+                        top: `${((point.y - face.y) / face.h) * 100}%`,
+                      }}
+                    />
+                  ))}
+                </div>
+              ))}
+              {(camDown || cameras.length === 0) && (
+                <Empty className="v2p-preview__down">
+                  {cameras.length === 0 || cameras.every((c) => c.offline)
+                    ? t('v2.people.noCamera')
+                    : t('v2.people.camNoPic')}
+                </Empty>
+              )}
+              <span className="v2p-preview__status">{status}</span>
+            </div>
 
+            <div className="v2p-btns">
               <button
                 type="button"
-                className="chip-btn chip-btn--off"
+                className="v2p-btn"
+                disabled={busy || !cameraId || !live || camDown || !previewFresh}
+                onClick={() => void captureFromCamera()}
+              >
+                {t(busy ? 'v2.people.working' : 'v2.people.capture')}
+              </button>
+              <button
+                type="button"
+                className="v2p-btn v2p-btn--plain"
                 disabled={busy}
                 onClick={() => fileInput.current?.click()}
               >
-                {t('enrol.uploadPhotos')}
+                {t('v2.people.uploadPhotos')}
               </button>
               <input
                 ref={fileInput}
@@ -636,133 +577,66 @@ export function Enrol() {
                 onChange={(e) => void onFiles(e.target.files)}
               />
             </div>
+            <div className="v2p-note">{t('v2.people.thumbsNote')}</div>
+          </div>
 
-            {/* Why a camera is missing from the choice, and the way round it. */}
-            {offlineCameras.map((c) => (
-              <div key={c.id} style={{ fontSize: 12.5, color: 'var(--am)', marginTop: 8 }}>
-                {t('enrol.cameraOffline', {
-                  camera: c.name, reason: c.offlineReason ?? t('camera.offlineReason.down'),
-                })}
-              </div>
-            ))}
-            {onlineCameras.length === 0 && (
-              <div style={{ fontSize: 13, color: 'var(--am)', marginTop: 8 }}>
-                {t('enrol.noCameraCanCapture')}
-              </div>
-            )}
-          </Card>
-
-          <Card>
-            <CardHeader
-              title={t('enrol.usableProgress', {
-                count: session.usableCount, required: session.requiredCount,
-              })}
-              sub={session.advice}
-            />
-
-            {session.photos.length === 0 ? (
-              <div className="empty">{t('enrol.noPhotosYet')}</div>
-            ) : (
-              session.photos.map((photo, index) => (
-                <div
-                  key={photo.id}
-                  className="row"
-                  style={{ gridTemplateColumns: '56px 1fr 110px 1.4fr 40px', alignItems: 'center' }}
-                >
-                  <div>
-                    {thumbs[photo.id] ? (
-                      <img
-                        src={thumbs[photo.id]}
-                        alt=""
-                        style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 8 }}
-                      />
-                    ) : (
+          <div className="v2p-card v2p-card--cap">
+            <div className="v2p-card__count">
+              {t('v2.people.usableOf', { n: session.usableCount, required: session.requiredCount })}
+            </div>
+            <div className="v2p-slots">
+              {Array.from({ length: slotCount }, (_, i) => {
+                const photo = session.photos[i];
+                return (
+                  <div key={photo?.id ?? `empty-${i}`} className="v2p-slot">
+                    {!photo && <div className="v2p-slot__box v2p-slot__box--empty" />}
+                    {photo?.usable && (
                       <div
-                        style={{
-                          width: 48,
-                          height: 48,
-                          borderRadius: 8,
-                          background: 'var(--bg3, rgba(128,128,128,.15))',
-                          display: 'grid',
-                          placeItems: 'center',
-                          fontSize: 11,
-                          color: 'var(--tx2)',
-                        }}
+                        className="v2p-slot__box v2p-slot__box--ok"
+                        style={thumbs[photo.id] ? { backgroundImage: `url(${thumbs[photo.id]})` } : undefined}
                       >
-                        {photo.source.startsWith('camera:') ? 'cam' : '—'}
+                        <span aria-hidden="true" style={{ textShadow: '0 1px 3px rgba(0,0,0,.7)' }}>✓</span>
                       </div>
                     )}
-                  </div>
-
-                  <div style={{ fontWeight: 600 }}>{t('enrol.photoN', { n: index + 1 })}</div>
-
-                  <div>
-                    {photo.usable ? (
-                      <>
-                        <ScoreBar score={photo.score} />
-                        <div style={{ fontSize: 12, color: 'var(--tx2)', marginTop: 3 }}>
-                          {Math.round(photo.score)}%
-                        </div>
-                      </>
-                    ) : (
-                      <Badge tone="bad">{t('enrol.unusable')}</Badge>
+                    {photo && !photo.usable && (
+                      <div className="v2p-slot__box v2p-slot__box--bad">
+                        {t('v2.people.unusable')}
+                        <button type="button" disabled={busy} onClick={() => void drop(photo.id)}>
+                          {t('v2.people.remove')}
+                        </button>
+                      </div>
                     )}
+                    <span className="v2p-slot__n">{t('v2.people.photoN', { n: i + 1 })}</span>
                   </div>
-
-                  {/* The reason is worded here from the engine's code, so it
-                      reads in the page's language and carries its number. */}
-                  <div style={{ fontSize: 13.5, color: photo.usable ? 'var(--tx2)' : 'var(--tx)' }}>
-                    {photo.usable ? photo.note : enrolmentReasonLine(photo, language)}
-                  </div>
-
-                  <button
-                    type="button"
-                    className="chip-btn chip-btn--off"
-                    aria-label={`${t('enrol.removePhoto')} ${t('enrol.photoN', { n: index + 1 })}`}
-                    disabled={busy}
-                    onClick={() => void drop(photo.id)}
-                  >
-                    ×
-                  </button>
-                </div>
-              ))
-            )}
-
-            <div
-              style={{
-                display: 'flex',
-                gap: 10,
-                marginTop: 14,
-                alignItems: 'center',
-                flexWrap: 'wrap',
-              }}
-            >
-              <button
-                type="button"
-                className="chip-btn chip-btn--on"
-                disabled={!session.ready || busy}
-                onClick={() => void save()}
-                title={
-                  session.ready
-                    ? undefined
-                    : t('enrol.needsMore', { required: session.requiredCount })
-                }
-              >
-                {t(busy ? 'enrol.saving' : 'enrol.save')}
-              </button>
-              <button
-                type="button"
-                className="chip-btn chip-btn--off"
-                disabled={busy}
-                onClick={() => void discard()}
-              >
-                {t('enrol.discard')}
-              </button>
-              <div style={{ fontSize: 12.5, color: 'var(--tx2)' }}>{t('enrol.photoNote')}</div>
+                );
+              })}
             </div>
-          </Card>
-        </>
+            {/* The reason is worded here from the engine's code, so it reads
+                in the page's language and carries its number. */}
+            {firstBad >= 0 && (
+              <div className="v2p-problem">
+                {t('v2.people.problemLine', {
+                  n: firstBad + 1,
+                  reason: enrolmentReasonLine(session.photos[firstBad], language),
+                })}
+              </div>
+            )}
+            {session.advice && photoCount > 0 && !session.ready && (
+              <div className="v2p-note">{session.advice}</div>
+            )}
+            <button
+              type="button"
+              className="v2p-btn"
+              disabled={!session.ready || busy}
+              onClick={() => void save()}
+              title={session.ready ? undefined : t('v2.people.needsMore', { required: session.requiredCount })}
+            >
+              {t(busy ? 'v2.people.saving' : 'v2.people.saveEnrol', { name: session.name.trim() || '…' })}
+            </button>
+            <div className="v2p-note">{t('enrol.photoNote')}</div>
+          </div>
+        </div>
       )}
-    </>
+    </div>
   );
 }

@@ -23,6 +23,7 @@
  *  P11-FR-001. */
 
 import type { ToolId } from '@/types';
+import type { V2Key } from './v2';
 
 /** Codes the engine sends inside a `Note`. Mirrors `notes.py::CODES`. */
 export type NoteCode =
@@ -1312,7 +1313,7 @@ export type UiKey =
   | 'time.underMinute'
   | 'time.minutesShort';
 
-export type MessageKey = UiKey | `note.${NoteCode}`;
+export type MessageKey = UiKey | V2Key | `note.${NoteCode}`;
 
 /** The languages the console speaks. */
 export type Language = 'en' | 'ar';

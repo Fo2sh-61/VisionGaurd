@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { AppShell } from './AppShell';
 import { useAuth } from './AuthContext';
 import { Login } from '@/pages/Login';
@@ -15,8 +15,9 @@ import { SystemHealth } from '@/pages/SystemHealth';
 import { Users } from '@/pages/Users';
 import { People } from '@/pages/People';
 import { Enrol } from '@/pages/Enrol';
-import { PeopleGroup } from '@/pages/PeopleGroup';
-import { PersonHistory } from '@/pages/PersonHistory';
+import { Cameras } from '@/pages/Cameras';
+import { CameraWall } from '@/pages/CameraWall';
+import { useT } from './LanguageContext';
 import { Settings } from '@/pages/Settings';
 import type { Role } from '@/types';
 import type { ReactElement } from 'react';
@@ -49,13 +50,27 @@ function RequireSignIn({ children }: { children: ReactElement }) {
   return children;
 }
 
+/** The person's history and the group's page are not pages of their own any
+ *  more: a person opens as the detail panel on Attendance, a group as a filter
+ *  on People. An old link or bookmark still lands in the right place. */
+function PersonHistoryRedirect() {
+  const { name = '' } = useParams();
+  return <Navigate to={`/attendance?person=${encodeURIComponent(name)}`} replace />;
+}
+
+function GroupRedirect() {
+  const { name = '' } = useParams();
+  return <Navigate to={`/people?group=${encodeURIComponent(name)}`} replace />;
+}
+
 function SigningIn() {
+  const t = useT();
   return (
     <div style={{
       minHeight: '100vh', display: 'flex', alignItems: 'center',
       justifyContent: 'center', color: 'var(--tx2)', fontSize: 14,
     }}>
-      Checking your session…
+      {t('v2.shell.checkingSession')}
     </div>
   );
 }
@@ -87,8 +102,10 @@ export function AppRoutes() {
         <Route path="track" element={<TrackPerson />} />
         <Route path="people" element={<RequireRole role="admin"><People /></RequireRole>} />
         <Route path="people/enrol" element={<RequireRole role="admin"><Enrol /></RequireRole>} />
-        <Route path="people/groups/:name" element={<RequireRole role="admin"><PeopleGroup /></RequireRole>} />
-        <Route path="people/history/:name" element={<RequireRole role="admin"><PersonHistory /></RequireRole>} />
+        <Route path="people/groups/:name" element={<RequireRole role="admin"><GroupRedirect /></RequireRole>} />
+        <Route path="people/history/:name" element={<RequireRole role="admin"><PersonHistoryRedirect /></RequireRole>} />
+        <Route path="cameras" element={<Cameras />} />
+        <Route path="cameras/wall" element={<CameraWall />} />
         <Route path="settings" element={<Settings />} />
         {/* System health is open to both roles, matching the design's nav —
             IT owns it, but an admin needs to be able to see what's down. */}

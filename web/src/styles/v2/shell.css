@@ -1,0 +1,840 @@
+/* Console v2 look for the "shell" area, from design/console-v2.
+   Loaded after app.css, so where a rule here repeats one there, this wins. */
+
+/* ---------- frame ----------
+   The window never scrolls: the page scrolls inside `.shell__body`, and a
+   DetailPanel docks into `.shell__detail` beside it with a scroll of its own. */
+
+.shell {
+  display: flex;
+  height: 100vh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.shell__main {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.shell__row {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.shell__body {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+}
+
+.shell__detail {
+  display: flex;
+  flex: none;
+}
+
+.sidebar {
+  overflow-y: auto;
+}
+
+.sidebar__group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* ---------- top bar ---------- */
+
+.topbar {
+  position: relative;
+  z-index: 6;
+  justify-content: flex-start;
+  padding-block: 0;
+  padding-inline: 40px 28px;
+}
+
+.topbar__date {
+  flex: 1;
+  font-size: 13.5px;
+  color: var(--tx3);
+}
+
+.topbar__cams {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.topbar__cams:hover {
+  text-decoration: none;
+  filter: brightness(0.92);
+}
+
+.topbar__camdot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* The bell and the menu are positioned against the top bar, not their own
+   button: the design drops both popovers 16px in from the window's edge. */
+.bell,
+.usermenu {
+  position: static;
+}
+
+/* ---------- bell ---------- */
+
+.bell__button {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--tx);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.bell__button:hover,
+.bell__button[aria-expanded='true'] {
+  background: var(--line);
+  color: var(--tx);
+}
+
+.bell__marker {
+  position: absolute;
+  top: 2px;
+  inset-inline-end: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border-radius: 8px;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* One swing when something new arrives. A bell rings once; it does not keep
+   ringing at somebody who is reading another page. */
+.bell__icon--ring {
+  transform-origin: 50% 16%;
+  animation: vg-bell-ring 0.7s ease-out;
+}
+
+@keyframes vg-bell-ring {
+  0% { transform: rotate(0); }
+  15% { transform: rotate(14deg); }
+  30% { transform: rotate(-12deg); }
+  45% { transform: rotate(8deg); }
+  60% { transform: rotate(-5deg); }
+  78% { transform: rotate(2deg); }
+  100% { transform: rotate(0); }
+}
+
+.bell__panel {
+  position: absolute;
+  top: 58px;
+  inset-inline-end: 16px;
+  z-index: 6;
+  width: min(370px, calc(100vw - 32px));
+  max-height: min(72vh, 560px);
+  display: flex;
+  flex-direction: column;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--pop);
+  overflow: hidden;
+}
+
+.bell__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 16px 10px;
+}
+
+.bell__title {
+  font-weight: 700;
+}
+
+.bell__markread {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--ac);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bell__markread:disabled {
+  color: var(--tx3);
+  cursor: default;
+  text-decoration: none;
+}
+
+.bell__markread:hover:not(:disabled) {
+  color: var(--ac2);
+  text-decoration: underline;
+}
+
+/* What the bell cannot know, in words: a list it cannot vouch for is not shown. */
+.bell__note {
+  padding: 2px 16px 14px;
+}
+
+.bell__status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.bell__lead {
+  font-size: 12px;
+  color: var(--tx3);
+  margin-top: 3px;
+}
+
+.bell__reason {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--tx2);
+  margin-top: 8px;
+}
+
+.bell__list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.bell__item {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 16px;
+  border: none;
+  border-top: 1px solid var(--line);
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.bell__item:hover {
+  background: var(--panel);
+}
+
+.bell__item:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: -2px;
+}
+
+.bell__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-top: 7px;
+  flex: none;
+}
+
+.bell__body {
+  flex: 1;
+  min-width: 0;
+  display: block;
+}
+
+.bell__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bell__item-title {
+  font-weight: 600;
+  font-size: 13.5px;
+  color: var(--tx);
+  overflow-wrap: anywhere;
+}
+
+.bell__time {
+  font-size: 12px;
+  color: var(--tx3);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.bell__item-sub {
+  display: block;
+  font-size: 12.5px;
+  color: var(--tx2);
+}
+
+/* Read aloud, never drawn. */
+.bell__live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bell__icon--ring {
+    animation: none;
+  }
+}
+
+/* ---------- user menu ---------- */
+
+.usermenu__button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: none;
+  background: none;
+  padding: 0;
+  border-radius: 0;
+  color: var(--tx);
+  font: inherit;
+  cursor: pointer;
+}
+
+.usermenu__button:hover,
+.usermenu__button[aria-expanded='true'] {
+  background: none;
+}
+
+.usermenu__who {
+  display: block;
+  text-align: end;
+  line-height: 1.25;
+}
+
+.usermenu__name {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.usermenu__role {
+  display: block;
+  font-size: 11.5px;
+  color: var(--tx3);
+}
+
+.usermenu__panel {
+  position: absolute;
+  top: 58px;
+  inset-inline-end: 16px;
+  z-index: 6;
+  width: 250px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--pop);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+}
+
+.usermenu__head {
+  padding: 10px 12px 8px;
+}
+
+.usermenu__headname {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.usermenu__email {
+  font-size: 12px;
+  color: var(--tx3);
+  text-align: end;
+}
+
+.usermenu__sep {
+  height: 1px;
+  background: var(--line);
+  margin: 4px 0;
+}
+
+.usermenu__item {
+  display: block;
+  width: 100%;
+  text-align: start;
+  border: none;
+  background: none;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font: inherit;
+  color: var(--tx);
+  cursor: pointer;
+}
+
+.usermenu__item:hover {
+  background: var(--panel);
+  text-decoration: none;
+}
+
+.usermenu__item--danger {
+  color: var(--rd);
+  font-weight: 600;
+}
+
+.usermenu__item--danger:hover {
+  background: var(--rd-bg);
+}
+
+/* Arabic top bar, right to left: date, cameras up, avatar, name, bell last
+   (FR-107). Flex order only; the markup is the same in both languages. */
+[dir='rtl'] .vg-bell {
+  order: 9;
+}
+
+[dir='rtl'] .usermenu__button {
+  flex-direction: row-reverse;
+}
+
+[dir='rtl'] .usermenu__who {
+  text-align: start;
+}
+
+[dir='rtl'] input[type='email'],
+[dir='rtl'] input[type='password'] {
+  direction: ltr;
+  text-align: right;
+}
+
+/* ---------- sidebar ---------- */
+
+.sidebar__status {
+  background: var(--card);
+  border-radius: 12px;
+  padding: 12px 14px;
+  box-shadow: var(--sh);
+}
+
+.sidebar__status-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sidebar__status-sub {
+  font-size: 12px;
+  color: var(--tx3);
+  margin-top: 2px;
+}
+
+/* ---------- toast ---------- */
+
+.toast {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 46px;
+  margin-inline: auto;
+  width: fit-content;
+  max-width: calc(100vw - 32px);
+  padding: 10px 18px;
+  border-radius: 10px;
+  background: var(--tx);
+  color: var(--bg);
+  font-size: 13.5px;
+  font-weight: 600;
+  box-shadow: var(--pop);
+  white-space: nowrap;
+  z-index: 60;
+}
+
+/* ---------- sign in / create account ---------- */
+
+.login {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--bg);
+}
+
+.login__card {
+  width: 400px;
+  max-width: 100%;
+  background: var(--card);
+  border-radius: 16px;
+  box-shadow: var(--pop);
+  padding: 36px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.login__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.login__name {
+  font-weight: 700;
+  font-size: 16px;
+}
+
+.login__site {
+  font-size: 12px;
+  color: var(--tx3);
+}
+
+.login__title {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin-top: 6px;
+}
+
+.login__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--tx2);
+  font-weight: 600;
+}
+
+.login__field input {
+  padding: 11px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--tx);
+  font-size: inherit;
+  font-weight: 400;
+  outline: none;
+}
+
+.login__field input:focus-visible {
+  border-color: var(--ac);
+}
+
+.login__limited {
+  font-size: 12.5px;
+  line-height: 1.45;
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: var(--am-bg);
+  color: var(--tx);
+}
+
+.login__error {
+  padding: 10px 13px;
+  border-radius: 10px;
+  background: var(--rd-bg);
+  color: var(--rd);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.login__submit {
+  padding: 12px;
+  border-radius: 10px;
+  border: none;
+  background: var(--ac);
+  color: var(--on-ac);
+  font-size: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.login__submit--first {
+  margin-top: 6px;
+}
+
+.login__submit:hover:not(:disabled) {
+  background: var(--ac2);
+}
+
+.login__submit:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.login__switch {
+  font-size: 13px;
+  color: var(--tx2);
+  text-align: center;
+}
+
+.login__switch button {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--ac);
+  font-size: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* ---------- v2 primitives (components/v2) ---------- */
+
+.v2-pagehead {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.v2-pagehead__title {
+  margin: 0;
+  font-size: var(--h1);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.v2-pagehead__lead {
+  color: var(--tx2);
+  margin-top: 2px;
+  max-width: 720px;
+}
+
+.v2-pagehead__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* docked detail panel */
+.v2-detail {
+  width: var(--detailW);
+  flex: none;
+  border-inline-start: 1px solid var(--line);
+  background: var(--panel);
+  overflow: auto;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+}
+
+.v2-detail--gap18 {
+  gap: 18px;
+}
+
+.v2-detail--gap16 {
+  gap: 16px;
+}
+
+.v2-detail__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.v2-detail__headtext {
+  min-width: 0;
+  flex: 1;
+}
+
+.v2-detail__close {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 8px;
+  border: none;
+  background: var(--card);
+  color: var(--tx2);
+  cursor: pointer;
+  font-size: 17px;
+  line-height: 1;
+}
+
+.v2-detail__close:hover {
+  color: var(--tx);
+}
+
+/* stat tiles */
+.v2-tiles {
+  display: grid;
+  gap: 10px;
+}
+
+.v2-tile {
+  text-align: start;
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: var(--card);
+  color: var(--tx);
+  border: 2px solid transparent;
+  box-shadow: var(--sh);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font: inherit;
+}
+
+button.v2-tile {
+  cursor: pointer;
+}
+
+.v2-tile--noted {
+  justify-content: space-between;
+}
+
+.v2-tile__label {
+  font-size: 12.5px;
+  color: var(--tx2);
+  font-weight: 600;
+}
+
+.v2-tile__value {
+  font-size: 24px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.v2-tile--noted .v2-tile__value {
+  font-size: 26px;
+}
+
+.v2-tile__note {
+  font-size: 11.5px;
+  color: var(--tx3);
+  line-height: 1.3;
+}
+
+/* segmented switch */
+.v2-seg {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--panel);
+  align-self: flex-start;
+}
+
+.v2-seg--md {
+  border-radius: 10px;
+}
+
+.v2-seg--sm {
+  border-radius: 9px;
+}
+
+.v2-seg__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  font-weight: 600;
+  color: var(--tx2);
+  background: transparent;
+  white-space: nowrap;
+}
+
+.v2-seg--md .v2-seg__btn {
+  padding: 7px 16px;
+  border-radius: 8px;
+  font-size: 13.5px;
+}
+
+.v2-seg--sm .v2-seg__btn {
+  padding: 5px 12px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+
+.v2-seg__btn--on {
+  color: var(--tx);
+  background: var(--card);
+  box-shadow: var(--sh);
+}
+
+.v2-seg__badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--am-bg);
+  color: var(--am);
+}
+
+/* avatar */
+.v2-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--chip);
+  color: var(--ac);
+  font-weight: 700;
+}
+
+/* filter chips */
+.v2-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.v2-chip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 13px;
+  border-radius: 9px;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--chip);
+  color: var(--ac2);
+}
+
+.v2-chip--on {
+  background: var(--ac);
+  color: var(--on-ac);
+}
+
+.v2-chip--bad {
+  background: var(--rd-bg);
+  color: var(--rd);
+}
+
+.v2-chip--removable {
+  padding: 7px 13px;
+  border: 1px solid var(--ac);
+  background: var(--card);
+  color: var(--ac);
+}
+
+.v2-chip__count {
+  font-weight: 500;
+  opacity: 0.75;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bell__button {
+    transition: none;
+  }
+}

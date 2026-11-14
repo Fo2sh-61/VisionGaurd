@@ -68,6 +68,16 @@ const title = { fontWeight: 700, fontSize: 15 } as const;
 const lead = { fontSize: 13, color: 'var(--tx2)', margin: '2px 0 4px' } as const;
 const small = { fontSize: 12.5, color: 'var(--tx2)' } as const;
 
+/** The design's grey note for a reader who cannot change anything. */
+const readOnly = {
+  fontSize: 12.5,
+  padding: '8px 12px',
+  borderRadius: 8,
+  background: 'var(--bg)',
+  color: 'var(--tx2)',
+  marginTop: 6,
+} as const;
+
 function why(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -196,7 +206,7 @@ export function AlertSettingsCards() {
       <Card>
         <div style={title}>{t('settings.alerts.title')}</div>
         <div style={lead}>{t('settings.alerts.lead')}</div>
-        {!admin && <div style={small}>{t('settings.alerts.adminOnly')}</div>}
+        {!admin && <div style={readOnly}>{t('v2.health.alertsReadOnly')}</div>}
         {settings.error && (
           <Notice>{t('settings.alerts.unavailable', { reason: settings.error })}</Notice>
         )}
@@ -222,9 +232,11 @@ export function AlertSettingsCards() {
               <div style={{ flex: 1, minWidth: 220 }}>
                 <div style={{ fontWeight: 600, fontSize: 14 }}>{kindName(rule.kind)}</div>
                 <div style={small}>
-                  {t(`settings.alerts.kind.${rule.kind}.sub` as const, {
-                    minutes: s.cameraOfflineMinutes,
-                  })}
+                  {rule.kind === 'intrusion'
+                    ? t('v2.health.zoneSub')
+                    : t(`settings.alerts.kind.${rule.kind}.sub` as const, {
+                        minutes: s.cameraOfflineMinutes,
+                      })}
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -364,6 +376,10 @@ export function AlertSettingsCards() {
           </div>
         ))}
 
+        {!admin && (
+          <div style={{ ...readOnly, marginTop: 12 }}>{t('v2.health.alertsReadOnly')}</div>
+        )}
+
         {admin && s && (
           <form
             onSubmit={(event) => {
@@ -388,7 +404,7 @@ export function AlertSettingsCards() {
                 dir="ltr"
                 type="email"
                 value={draft.destination}
-                placeholder={t('settings.alerts.placeholder.email')}
+                placeholder={t('v2.health.emailPlaceholder')}
                 onChange={(e) => setDraft((d) => ({ ...d, destination: e.target.value }))}
               />
             </Field>

@@ -23,6 +23,8 @@
   --am: #8a6a14;
   --am-bg: #f3ecd9;
   --sh: 0 1px 3px rgba(30, 42, 36, 0.07);
+  /* the floating surface: popovers, toast, sign-in card (console v2) */
+  --pop: 0 14px 36px rgba(20, 30, 25, 0.16);
 
   /* text that sits on an --ac fill; flips to ink in dark so buttons stay legible */
   --on-ac: #ffffff;
@@ -61,6 +63,7 @@ body.dark {
   --am: #cfa955;
   --am-bg: #3a3527;
   --sh: 0 1px 3px rgba(0, 0, 0, 0.3);
+  --pop: 0 14px 36px rgba(0, 0, 0, 0.45);
 
   --on-ac: #10201a;
   --hover: rgba(255, 255, 255, 0.06);

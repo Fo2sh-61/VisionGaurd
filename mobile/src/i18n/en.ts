@@ -4,8 +4,11 @@
  *  build error rather than a blank on somebody's screen. */
 
 import type { MessageKey } from './keys';
+import { v2En } from './v2';
 
 export const en: Record<MessageKey, string> = {
+  // Console v2 wording lives in ./v2, one file per area.
+  ...v2En,
   // -- navigation and chrome ------------------------------------------------
   'nav.home': 'Home',
   'nav.section.system': 'SYSTEM',
@@ -103,7 +106,7 @@ export const en: Record<MessageKey, string> = {
   'nav.system.label': 'System health',
   'nav.system.blurb': 'Cameras and recorders',
   'nav.settings.label': 'Settings',
-  'nav.settings.blurb': 'School, alerts and appearance',
+  'nav.settings.blurb': 'Site, alerts and appearance',
   'nav.users.label': 'Accounts',
   'nav.users.blurb': 'Who can sign in',
 
@@ -189,7 +192,7 @@ export const en: Record<MessageKey, string> = {
   'source.remove': 'Remove',
   'source.channelCount': '{count} channels',
   'source.channelCountOne': '1 channel',
-  'source.scanLead': 'Looks for ONVIF cameras and recorders on the school network. Takes about a minute.',
+  'source.scanLead': 'Looks for ONVIF cameras and recorders on the network. Takes about a minute.',
   'source.startScan': 'Start scan',
   'source.devicesFound': '{count} devices found',
   'source.add': 'Add',
@@ -1004,7 +1007,7 @@ export const en: Record<MessageKey, string> = {
   'settings.alerts.field.destination': 'Email address',
   'settings.alerts.field.name': 'Name',
   'settings.alerts.field.language': 'Language',
-  'settings.alerts.placeholder.email': 'name@school.example',
+  'settings.alerts.placeholder.email': 'name@company.example',
   'settings.alerts.add': 'Add',
   'settings.alerts.sendTest': 'Send test',
   'settings.alerts.testQueued': 'Test queued. The courier’s answer appears under What was sent.',

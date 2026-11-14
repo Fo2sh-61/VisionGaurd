@@ -9,6 +9,18 @@ import { SiteProvider } from '@/app/SiteContext';
 import { ThemeProvider } from '@/app/ThemeContext';
 import { AppRoutes } from '@/app/routes';
 import '@/styles/app.css';
+import '@/styles/v2/shell.css';
+import '@/styles/v2/home.css';
+import '@/styles/v2/attendance.css';
+import '@/styles/v2/people.css';
+import '@/styles/v2/population.css';
+import '@/styles/v2/plates.css';
+import '@/styles/v2/zones.css';
+import '@/styles/v2/stations.css';
+import '@/styles/v2/editor.css';
+import '@/styles/v2/cameras.css';
+import '@/styles/v2/health.css';
+import '@/styles/v2/scene.css';
 
 /*  The nesting order is a real constraint, not a preference:
  *

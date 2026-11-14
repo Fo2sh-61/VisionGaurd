@@ -8,7 +8,8 @@ import type { Tone } from '@/types';
  *  FR-108). Console only. It is for success: a failure stays on the page as
  *  an inline notice, where the person can read the reason and retry. */
 
-const SHOW_MS = 4000;
+/** The design's flash(): 2.4 seconds. */
+const SHOW_MS = 2400;
 
 interface ToastValue {
   show: (text: string, tone?: Tone) => void;

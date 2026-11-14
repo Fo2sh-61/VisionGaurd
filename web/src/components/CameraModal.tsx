@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useLanguage } from '@/app/LanguageContext';
+import { useLanguage, useT } from '@/app/LanguageContext';
 import type { CameraFeature } from '@/services/api';
 import { describeCount } from '@/services/format';
 import type { Camera } from '@/types';
 import { CameraFrame } from './CameraFrame';
+import type { PictureState } from './CameraFrame';
 import { RecordButton } from './RecordButton';
 
 export function CameraModal({
@@ -11,6 +12,8 @@ export function CameraModal({
   onClose,
   feature,
   colour,
+  cameras,
+  onSelect,
 }: {
   camera: Camera;
   onClose: () => void;
@@ -19,9 +22,19 @@ export function CameraModal({
    *  question from the page behind it would put names on a headcount. */
   feature?: CameraFeature;
   colour?: string;
+  /** The cameras previous / next and the strip walk through (the current
+   *  filter on the Cameras page). Left out: no pager and no strip. */
+  cameras?: Camera[];
+  onSelect?: (camera: Camera) => void;
 }) {
   const { language } = useLanguage();
+  const t = useT();
   const [count, setCount] = useState<number | null>(null);
+  // Whether a picture has really drawn. LIVE and "live view" are said only
+  // while it has: a failed stream under a LIVE chip is a false claim.
+  const [picture, setPicture] = useState<PictureState>('none');
+  const onState = useCallback((next: PictureState) => setPicture(next), []);
+  const shown = picture === 'shown';
 
   // The frame already polls detections ~10x a second; it hands the headcount
   // back from the same response rather than the modal running its own timer
@@ -37,122 +50,99 @@ export function CameraModal({
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  const list = cameras && cameras.some((c) => c.id === camera.id) ? cameras : null;
+  const index = list ? list.findIndex((c) => c.id === camera.id) : 0;
+  const step = (d: number) => () => {
+    if (!list || !onSelect) return;
+    onSelect(list[(index + d + list.length) % list.length]);
+  };
+
+  const sub = camera.offline
+    ? camera.status
+    : describeCount(count, camera.status, language);
+  const note = camera.offline
+    ? shown
+      ? t('v2.scene.lastFrame')
+      : (camera.offlineReason ?? t('v2.scene.noFrameYet'))
+    : shown
+      ? t('v2.scene.liveView')
+      : picture === 'failed' || !camera.snapshotUrl
+        ? t('v2.scene.noPictureNote')
+        : t('v2.scene.picturePending');
+
   return (
-    <div className="modal__backdrop" onClick={onClose} role="presentation">
-      <div
-        className="modal__panel"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        aria-label={camera.name}
-      >
-        {/* Header: which camera and how many people, then LIVE and close. */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 16,
-            padding: '13px 16px 13px 18px',
-          }}
-        >
-          <div style={{ minWidth: 0 }}>
-            <div
-              style={{
-                fontWeight: 700,
-                fontSize: 16,
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-              }}
-            >
-              {camera.name}
-            </div>
-            <div style={{ fontSize: 12.5, color: 'var(--tx2)', marginTop: 1 }}>
-              {camera.offline ? camera.status : describeCount(count, camera.status, language)}
-            </div>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0 }}>
-            {!camera.offline && (
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  fontSize: 11.5,
-                  fontWeight: 700,
-                  letterSpacing: '.06em',
-                  color: 'var(--ac)',
-                  background: 'var(--chip)',
-                  padding: '4px 9px',
-                  borderRadius: 8,
-                }}
-              >
-                <span className="dot" style={{ width: 6, height: 6, background: 'var(--det-red)' }} />
-                LIVE
-              </span>
-            )}
-            <button
-              type="button"
-              aria-label="Close"
-              onClick={onClose}
-              style={{
-                width: 34,
-                height: 34,
-                borderRadius: '50%',
-                border: 'none',
-                background: 'transparent',
-                color: 'var(--tx2)',
-                fontSize: 17,
-                lineHeight: 1,
-                cursor: 'pointer',
-              }}
-            >
-              ✕
-            </button>
-          </div>
+    <div className="vgf" role="dialog" aria-modal="true" aria-label={camera.name}>
+      <div className="vgf__head">
+        <div className="vgf__who">
+          <div className="vgf__name">{camera.name}</div>
+          <div className="vgf__sub">{sub}</div>
         </div>
-
-        {/* The enlarged view is the one place MJPEG is worth the bandwidth. The
-            frame carries the stream's own shape; LIVE is in the header. */}
-        <CameraFrame
-          camera={camera}
-          size="lg"
-          live
-          badge={null}
-          onCount={onCount}
-          feature={feature}
-          colour={colour}
-        />
-
-        {/* Footer: what this view is, and what it will record. */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'flex-end',
-            justifyContent: 'space-between',
-            gap: 20,
-            padding: '13px 18px 15px',
-            borderTop: '1px solid var(--line)',
-          }}
-        >
-          <div style={{ maxWidth: 420, display: 'flex', flexDirection: 'column', gap: 3 }}>
-            <div style={{ fontSize: 12.5, color: 'var(--tx2)' }}>
-              {camera.offline
-                ? 'No signal — this is the last frame received, not a live view.'
-                : 'Live view. Boxes and the headcount update as the engine runs.'}
-            </div>
-          </div>
-          <div style={{ display: 'flex', gap: 9, flexShrink: 0 }}>
-            <button type="button" className="btn btn--ghost" onClick={onClose}>
-              Close
+        {!camera.offline && shown && (
+          <span className="vgf__live">
+            <i />
+            {t('v2.scene.liveBadge')}
+          </span>
+        )}
+        {list && onSelect && list.length > 1 && (
+          <div className="vgf__pager" dir="ltr">
+            <button type="button" title={t('v2.scene.prevCam')} aria-label={t('v2.scene.prevCam')} onClick={step(-1)}>
+              ‹
             </button>
-            <RecordButton
-              cameraId={camera.id}
-              disabled={camera.offline}
-              note="Records from the moment you press it. Nothing before that is kept."
-            />
+            <span className="vgf__pos">
+              {index + 1} / {list.length}
+            </span>
+            <button type="button" title={t('v2.scene.nextCam')} aria-label={t('v2.scene.nextCam')} onClick={step(1)}>
+              ›
+            </button>
           </div>
+        )}
+        <button type="button" className="vgf__x" title={t('v2.scene.close')} aria-label={t('v2.scene.close')} onClick={onClose}>
+          ✕
+        </button>
+      </div>
+
+      <div className="vgf__body">
+        <div className="vgf__pic">
+          <CameraFrame
+            camera={camera}
+            size="lg"
+            live
+            badge={null}
+            onCount={onCount}
+            onState={onState}
+            feature={feature}
+            colour={colour}
+          />
+        </div>
+      </div>
+
+      {list && onSelect && list.length > 1 && (
+        <div className="vgf__strip">
+          {list.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              className={`vgf__s${c.id === camera.id ? ' is-on' : ''}`}
+              onClick={() => onSelect(c)}
+            >
+              <span>{c.name}</span>
+              <span style={{ color: c.offline ? '#e5564a' : '#3ec776' }}>
+                <i style={{ background: c.offline ? '#e5564a' : '#3ec776' }} />
+                {c.offline ? t('v2.scene.offline') : t('v2.scene.live')}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="vgf__foot">
+        <span className="vgf__note">{note}</span>
+        {camera.streamUrl && <span className="vgf__addr">{camera.streamUrl}</span>}
+        <button type="button" className="vgf__close" onClick={onClose}>
+          {t('v2.scene.close')}
+        </button>
+        <div className="vgf__rec">
+          <RecordButton cameraId={camera.id} disabled={camera.offline} note={t('v2.scene.recNote')} />
         </div>
       </div>
     </div>

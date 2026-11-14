@@ -71,6 +71,20 @@ PARITY_FILES = [
     "i18n/en.ts",
     "i18n/ar.ts",
     "i18n/ar.draft.ts",
+    # Console v2 wording, one file per area, spread into en.ts / ar.draft.ts.
+    "i18n/v2/index.ts",
+    "i18n/v2/shell.ts",
+    "i18n/v2/home.ts",
+    "i18n/v2/attendance.ts",
+    "i18n/v2/people.ts",
+    "i18n/v2/population.ts",
+    "i18n/v2/plates.ts",
+    "i18n/v2/zones.ts",
+    "i18n/v2/stations.ts",
+    "i18n/v2/editor.ts",
+    "i18n/v2/cameras.ts",
+    "i18n/v2/health.ts",
+    "i18n/v2/scene.ts",
 
     # Which tools exist, where each one lives, and which section it belongs
     # to. A data table, not a sidebar: the console renders it down the left,

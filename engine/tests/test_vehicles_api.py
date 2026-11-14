@@ -480,6 +480,7 @@ class TestMovements:
         assert rows[0]["entered"] == 1
         assert rows[0]["pairingAvailable"] is False
         assert rows[0]["inside"] is None
+        assert rows[0]["left"] is None, "no exit camera, so no exit was seen"
 
     def test_a_gate_with_nothing_through_it_still_appears(
             self, gate_app, authed):

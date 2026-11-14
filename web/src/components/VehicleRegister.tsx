@@ -18,29 +18,37 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLanguage, useT } from '@/app/LanguageContext';
 import { useToast } from '@/app/ToastContext';
-import type { MessageKey } from '@/i18n';
+import { useAsync } from '@/app/useAsync';
 import { Plate } from '@/components/Plate';
-import { Badge, Card, Empty, LoadError, Select } from '@/components/ui';
+import { carLine } from '@/components/VehiclePasses';
+import { LoadError } from '@/components/ui';
 import {
   addVehicle, editVehicle, getVehicleLastImport, getVehicleRegister,
   importVehicles, removeVehicle,
 } from '@/services/api';
 import { apiBase } from '@/services/http';
 import {
-  canonicalPlate, foldDigits, formatCount, formatEventTime, vehicleCategoryTone,
+  canonicalPlate, foldDigits, formatCount, formatEventTime, formatShortDate, plateLatin,
 } from '@/services/format';
 import type * as W from '@/services/wire';
-import { useAsync } from '@/app/useAsync';
 
 const NO_VEHICLES: W.RegisteredVehicle[] = [];
 
-const CATEGORIES = ['all', 'staff', 'visitors', 'vip', 'blacklist'] as const;
+const CATEGORIES = ['all', 'staff', 'visitor', 'vip', 'blacklist'] as const;
+type Category = (typeof CATEGORIES)[number];
 
-/** The filter chip says "Visitors"; a single car is a "Visitor". Two words in
- *  English, and not necessarily two in Arabic, so both have their own key and
- *  the filter maps back to the engine's `visitor`. */
-const CATEGORY_VALUE: Record<(typeof CATEGORIES)[number], string> = {
-  all: 'all', staff: 'staff', visitors: 'visitor', vip: 'vip', blacklist: 'blacklist',
+const CHIP_LABEL = {
+  all: 'v2.plates.cAll', staff: 'v2.plates.cStaff', visitor: 'v2.plates.cVisitor',
+  vip: 'v2.plates.cVip', blacklist: 'v2.plates.cBlack',
+} as const;
+
+const CATEGORY_LABEL = {
+  staff: 'v2.plates.catStaff', visitor: 'v2.plates.catVisitor',
+  vip: 'v2.plates.catVip', blacklist: 'v2.plates.catBlack',
+} as const;
+
+const CATEGORY_CHIP: Record<string, string> = {
+  staff: 'ok', vip: 'am', blacklist: 'rd', visitor: 'mute',
 };
 
 const EMPTY_FORM: W.VehicleRegistration = {
@@ -68,12 +76,6 @@ function splitPlate(text: string): { letters: string; number: string } {
   return { letters, number };
 }
 
-const inputStyle = {
-  height: 42, border: '1px solid var(--line)', borderRadius: 10,
-  padding: '0 12px', fontSize: 14, background: 'var(--card)',
-  color: 'var(--tx)', outline: 'none', boxSizing: 'border-box' as const,
-};
-
 export function VehicleRegisterTab({ isAdmin, prefill, onPrefillUsed, onSaved }: {
   isAdmin: boolean;
   prefill: RegisterPrefill | null;
@@ -86,7 +88,7 @@ export function VehicleRegisterTab({ isAdmin, prefill, onPrefillUsed, onSaved }:
   const t = useT();
   const toast = useToast();
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState('all');
+  const [category, setCategory] = useState<Category>('all');
   const [form, setForm] = useState<W.VehicleRegistration | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -108,9 +110,16 @@ export function VehicleRegisterTab({ isAdmin, prefill, onPrefillUsed, onSaved }:
     useAsync(() => getVehicleLastImport(), [], null);
 
   const {
-    data: vehicles, error, loading, reload,
+    data: vehicles, error, loading, reload: reloadShown,
   } = useAsync(() => getVehicleRegister(query, category), [query, category],
     NO_VEHICLES);
+  // Every vehicle, for "N of M" under a search. Only read when the list is
+  // narrowed: unnarrowed, the two are the same list.
+  const narrowed = Boolean(query.trim()) || category !== 'all';
+  const { data: everyone, reload: reloadEveryone } = useAsync(
+    () => (narrowed ? getVehicleRegister() : Promise.resolve(NO_VEHICLES)),
+    [narrowed], NO_VEHICLES);
+  const reload = () => { reloadShown(); reloadEveryone(); };
 
   const alive = useRef(true);
   useEffect(() => {
@@ -167,16 +176,16 @@ export function VehicleRegisterTab({ isAdmin, prefill, onPrefillUsed, onSaved }:
       if (next.category) {
         setForm((now) => (now ? { ...now, category: next.category } : now));
       }
-      setNote(lookupFailed ? t('register.prefillLookupFailed')
-        : existing ? t('register.prefillExists')
-          : t('register.prefillNew'));
+      setNote(lookupFailed ? t('v2.plates.prefillLookupFailed')
+        : existing ? t('v2.plates.prefillExists')
+          : t('v2.plates.prefillNew'));
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefill]);
 
   function close() {
     // Closing without saving leaves the alert where it was, and says so.
-    if (alertPass) setNote(t('register.alertKept'));
+    if (alertPass) setNote(t('v2.plates.alertKept'));
     else setNote(null);
     setAlertPass(null);
     setForm(null);
@@ -188,14 +197,14 @@ export function VehicleRegisterTab({ isAdmin, prefill, onPrefillUsed, onSaved }:
   async function save() {
     const plate = `${letters.trim()} ${number.trim()}`.trim();
     if (!form || !plate) {
-      setProblem(t('register.needsPlate'));
+      setProblem(t('v2.plates.needsPlate'));
       return;
     }
     setBusy(true);
     setProblem(null);
     try {
       if (!editing && await findOnRegister(plate)) {
-        setProblem(t('register.duplicate'));
+        setProblem(t('v2.plates.duplicate'));
         return;
       }
       const body = { ...form, plate };
@@ -213,7 +222,7 @@ export function VehicleRegisterTab({ isAdmin, prefill, onPrefillUsed, onSaved }:
       // shows a save that did not happen the way it thinks it did.
       reload();
     } catch (err) {
-      setProblem(err instanceof Error ? err.message : t('register.notSaved'));
+      setProblem(err instanceof Error ? err.message : t('v2.plates.notSaved'));
     } finally {
       setBusy(false);
     }
@@ -224,11 +233,11 @@ export function VehicleRegisterTab({ isAdmin, prefill, onPrefillUsed, onSaved }:
     setProblem(null);
     try {
       await removeVehicle(id);
-      toast.show(t('register.removedToast'));
+      toast.show(t('v2.plates.regRemoved'));
       setConfirming(null);
       reload();
     } catch (err) {
-      setProblem(err instanceof Error ? err.message : t('register.notRemoved'));
+      setProblem(err instanceof Error ? err.message : t('v2.plates.notRemoved'));
     } finally {
       setBusy(false);
     }
@@ -243,65 +252,64 @@ export function VehicleRegisterTab({ isAdmin, prefill, onPrefillUsed, onSaved }:
       reloadLastImport();
       reload();
     } catch (err) {
-      setProblem(err instanceof Error ? err.message : t('register.fileNotLoaded'));
+      setProblem(err instanceof Error ? err.message : t('v2.plates.fileNotLoaded'));
     } finally {
       setBusy(false);
     }
   }
 
-  const field = (key: keyof W.VehicleRegistration, label: string,
-                 placeholder = '', hint = '', autoFocus = false) => (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--tx2)' }}>
-        {label}
-      </label>
+  const field = (key: keyof W.VehicleRegistration, label: string, placeholder = '',
+                 hint = '', opts: { type?: string; ltr?: boolean; autoFocus?: boolean } = {}) => (
+    <label className="v2-pl__field">
+      {label}
       <input
+        className="v2-pl__input"
+        type={opts.type}
+        dir={opts.ltr ? 'ltr' : undefined}
         value={(form?.[key] as string) ?? ''}
         placeholder={placeholder}
-        autoFocus={autoFocus}
+        autoFocus={opts.autoFocus}
         onChange={(e) => setForm({ ...form!, [key]: e.target.value })}
-        style={inputStyle}
       />
-      {hint && (
-        <span style={{ fontSize: 11.5, color: 'var(--tx3)', lineHeight: 1.35 }}>
-          {hint}
-        </span>
-      )}
-    </div>
+      {hint && <span className="v2-pl__hint">{hint}</span>}
+    </label>
   );
+
+  const total = narrowed ? everyone.length : vehicles.length;
 
   return (
     <>
-      {isAdmin && (
-        <Card>
-          <div style={{ fontWeight: 700, fontSize: 15 }}>{t('register.importTitle')}</div>
-          <div style={{
-            fontSize: 13, color: 'var(--tx2)', margin: '2px 0 14px', maxWidth: 640,
-          }}>
-            {t('register.importLead')}
-          </div>
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-            <a
-              href={`${apiBase}/vehicles/template`}
-              style={{
-                height: 40, padding: '0 18px', border: '1px solid var(--line)',
-                borderRadius: 10, background: 'var(--card)', color: 'var(--tx)',
-                fontWeight: 600, fontSize: 13.5, display: 'inline-flex',
-                alignItems: 'center', textDecoration: 'none',
-              }}
-            >
-              {t('register.downloadTemplate')}
+      <div className="v2-pl__card v2-pl__import">
+        <div className="v2-pl__import-text">
+          <div className="v2-pl__h">{t('v2.plates.importT')}</div>
+          <div className="v2-pl__import-lead">{t('v2.plates.importLead')}</div>
+          {/* A fact or nothing. "0 rows imported" reads as a failed import
+              rather than as an import that never happened, so a register
+              nobody has ever imported into shows no line at all. */}
+          {lastImport && (
+            <div className="v2-pl__import-last">
+              {t('v2.plates.lastImport', {
+                added: formatCount(lastImport.added, language),
+              })}
+              {lastImport.skipped > 0
+                && ` · ${t('v2.plates.lastImportSkipped', {
+                  count: formatCount(lastImport.skipped, language),
+                })}`}
+              {lastImport.rejected > 0
+                && ` · ${t('v2.plates.lastImportRejected', {
+                  count: formatCount(lastImport.rejected, language),
+                })}`}
+              {' · '}{formatEventTime(lastImport.at, language)}
+            </div>
+          )}
+        </div>
+        {isAdmin ? (
+          <div className="v2-pl__import-btns">
+            <a href={`${apiBase}/vehicles/template`} className="v2-pl__btn">
+              {t('v2.plates.regTemplate')}
             </a>
-            <label
-              style={{
-                height: 40, padding: '0 18px', border: 'none', borderRadius: 10,
-                background: 'var(--ac)', color: 'var(--on-ac)', fontWeight: 600,
-                fontSize: 13.5, cursor: busy ? 'not-allowed' : 'pointer',
-                display: 'inline-flex', alignItems: 'center',
-                opacity: busy ? 0.6 : 1,
-              }}
-            >
-              {t(busy ? 'register.uploading' : 'register.upload')}
+            <label className={`v2-pl__btn v2-pl__btn--fill${busy ? ' v2-pl__btn--busy' : ''}`}>
+              {t(busy ? 'v2.plates.uploading' : 'v2.plates.upload')}
               <input
                 type="file"
                 accept=".csv,.xlsx,.xlsm"
@@ -314,370 +322,271 @@ export function VehicleRegisterTab({ isAdmin, prefill, onPrefillUsed, onSaved }:
                 }}
               />
             </label>
+          </div>
+        ) : (
+          <span className="v2-pl__readonly">{t('v2.plates.regReadOnly')}</span>
+        )}
 
-            {/* A fact or nothing. "0 rows imported" reads as a failed import
-                rather than as an import that never happened, so a register
-                nobody has ever imported into shows no line at all. */}
-            {lastImport && (
-              <span style={{ fontSize: 12.5, color: 'var(--tx3)' }}>
-                {/* One sentence from the catalogue, not three fragments
-                    concatenated here. Joined in JSX it could only ever be
-                    English, and the counts followed the BROWSER's number
-                    format rather than the console's - so the same import
-                    read `1,240` on one machine and `1.240` on the next. */}
-                {t('register.lastImport', {
-                  added: formatCount(lastImport.added, language),
-                })}
-                {lastImport.skipped > 0
-                  && ` · ${t('register.lastImportSkipped', {
-                    count: formatCount(lastImport.skipped, language),
-                  })}`}
-                {lastImport.rejected > 0
-                  && ` · ${t('register.lastImportRejected', {
-                    count: formatCount(lastImport.rejected, language),
-                  })}`}
-                {' · '}{formatEventTime(lastImport.at, language)}
-              </span>
+        {/* Never a bare count. Every rejected row is named, because an
+            office that believes a list is loaded finds out at the gate. */}
+        {imported && (
+          <div style={{ flexBasis: '100%', fontSize: 13, lineHeight: 1.5 }}>
+            <div style={{ color: 'var(--tx2)' }}>
+              {t('v2.plates.importResult', {
+                added: formatCount(imported.added, language),
+                updated: formatCount(imported.skippedDuplicates, language),
+                problems: formatCount(imported.problems.length, language),
+              })}
+            </div>
+            {imported.problems.length > 0 && (
+              <ul className="v2-pl__rejected">
+                {imported.problems.map((p) => <li key={p}>{p}</li>)}
+              </ul>
             )}
           </div>
+        )}
+      </div>
 
-          {/* Never a bare count. Every rejected row is named, because an
-              office that believes a list is loaded finds out at the gate. */}
-          {imported && (
-            <div style={{ marginTop: 14, fontSize: 13, lineHeight: 1.5 }}>
-              <div style={{ color: 'var(--tx2)' }}>
-                {imported.added} added
-                {imported.skippedDuplicates > 0
-                  && ` · ${imported.skippedDuplicates} already on the list, updated`}
-                {imported.problems.length > 0
-                  && ` · ${imported.problems.length} not loaded`}
-              </div>
-              {imported.problems.length > 0 && (
-                <ul style={{ margin: '8px 0 0', paddingInlineStart: 18, color: 'var(--am)' }}>
-                  {imported.problems.map((p) => <li key={p}>{p}</li>)}
-                </ul>
-              )}
-            </div>
-          )}
-        </Card>
-      )}
-
-      <Card>
-        <div style={{
-          display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap',
-          marginBottom: 16,
-        }}>
+      <div className="v2-pl__toolbar">
+        <label className="v2-pl__search">
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--tx3)" strokeWidth="2">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
           <input
             value={query}
-            placeholder="Search plate, owner, phone or unit…"
+            placeholder={t('v2.plates.regSearch')}
+            aria-label={t('v2.plates.regSearch')}
             onChange={(e) => setQuery(e.target.value)}
-            style={{ ...inputStyle, flex: 1, minWidth: 200, height: 42, fontSize: 14.5 }}
           />
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {CATEGORIES.map((chip) => (
-              <button
-                key={chip}
-                type="button"
-                onClick={() => setCategory(CATEGORY_VALUE[chip])}
-                style={{
-                  padding: '9px 14px', borderRadius: 10, border: 'none',
-                  fontSize: 13, fontWeight: 600, cursor: 'pointer',
-                  background: category === CATEGORY_VALUE[chip] ? 'var(--chip)' : 'var(--bg)',
-                  color: category === CATEGORY_VALUE[chip] ? 'var(--ac2)' : 'var(--tx3)',
-                }}
-              >
-                {t(`vehicle.category.${chip}` as MessageKey)}
-              </button>
-            ))}
-          </div>
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={() => { setNote(null); setAlertPass(null); openForm(null, ''); }}
-              style={{
-                padding: '10px 17px', borderRadius: 10, border: 'none',
-                background: 'var(--ac)', color: 'var(--on-ac)',
-                fontSize: 13, fontWeight: 600, cursor: 'pointer',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              + Add a vehicle
-            </button>
-          )}
-        </div>
-
-        {!isAdmin && (
-          <div style={{ fontSize: 12.5, color: 'var(--tx3)', marginBottom: 12 }}>
-            {t('gate.adminOnlyNote')}
-          </div>
+        </label>
+        {CATEGORIES.map((chip) => (
+          <button
+            key={chip}
+            type="button"
+            className={`v2-pl__cat${category === chip ? ' v2-pl__cat--on' : ''}`}
+            aria-pressed={category === chip}
+            onClick={() => setCategory(chip)}
+          >
+            {t(CHIP_LABEL[chip])}
+          </button>
+        ))}
+        {isAdmin && (
+          <button
+            type="button"
+            className="v2-pl__btn v2-pl__btn--fill"
+            onClick={() => { setNote(null); setAlertPass(null); openForm(null, ''); }}
+          >
+            + {t('v2.plates.addVehicle')}
+          </button>
         )}
+      </div>
 
-        {note && !form && (
-          <div role="status" style={{
-            fontSize: 13, color: 'var(--am)', marginBottom: 12,
-          }}>
-            {note}
-          </div>
-        )}
+      {note && !form && (
+        <div role="status" className="v2-pl__notice">{note}</div>
+      )}
+      {problem && !form && <div role="alert" className="v2-pl__problem">{problem}</div>}
 
-        {/* One form for add and edit. A second form for editing is a second
-            thing to keep in step, and they drift. */}
-        {form && (
-          <div style={{
-            padding: '22px 0', borderTop: '1px solid var(--line)',
-            borderBottom: '1px solid var(--line)', marginBottom: 16,
-          }}>
+      {/* One form for add and edit. A second form for editing is a second
+          thing to keep in step, and they drift. */}
+      {form && (
+        <div className="v2-pl__card v2-pl__card--form">
+          <div>
             <div style={{ fontWeight: 700, fontSize: 16 }}>
-              {t(editing ? 'register.editing' : 'register.adding')}
+              {t(editing ? 'v2.plates.editingV' : 'v2.plates.addVehicle')}
             </div>
-            <div style={{ fontSize: 13, color: 'var(--tx2)', margin: '2px 0 16px' }}>
-              {t(editing ? 'register.editingLead' : 'register.addingLead')}
+            <div style={{ fontSize: 12.5, color: 'var(--tx2)' }}>
+              {t(editing ? 'v2.plates.editLead' : 'v2.plates.addLead')}
             </div>
+          </div>
 
-            <div style={{
-              display: 'grid', gap: 12,
-              gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))',
-            }}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--tx2)' }}>
-                  {t('register.plate')}
-                </label>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <input
-                    value={letters}
-                    aria-label={t('register.plateLetters')}
-                    placeholder="ب ج د"
-                    onChange={(e) => setLetters(e.target.value)}
-                    style={{
-                      ...inputStyle, flex: 1, minWidth: 0, direction: 'rtl',
-                      textAlign: 'center', fontFamily: "'Noto Sans Arabic', sans-serif",
-                      fontSize: 15, fontWeight: 700,
-                    }}
-                  />
-                  <input
-                    value={number}
-                    aria-label={t('register.plateNumber')}
-                    placeholder="1234"
-                    inputMode="numeric"
-                    dir="ltr"
-                    onChange={(e) => setNumber(e.target.value)}
-                    style={{
-                      ...inputStyle, width: 90, textAlign: 'center',
-                      fontSize: 15, fontWeight: 700,
-                    }}
-                  />
-                </div>
-                <span style={{ fontSize: 11.5, color: 'var(--tx3)', lineHeight: 1.35 }}>
-                  {t('register.plateHint')}
-                </span>
-              </div>
-              {field('owner', t('register.owner'), t('register.ownerPlaceholder'))}
-              {field('phone', t('register.phone'), t('register.phonePlaceholder'))}
-              {field('unit', t('register.unit'), t('register.unitPlaceholder'))}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--tx2)' }}>
-                  {t('register.category')}
-                </label>
-                {/* The option values are the engine's own categories now.
-                    They used to be the English labels, mapped back by
-                    comparing strings — which meant an Arabic label could
-                    never have matched, and rewording one silently changed
-                    which category was saved. */}
-                <Select
-                  value={form.category ?? 'visitor'}
-                  onChange={(category) => setForm({ ...form, category })}
-                  options={['staff', 'visitor', 'vip', 'blacklist']}
-                  label={(c) => t(`vehicle.category.${c}` as MessageKey)}
+          <div className="v2-pl__formgrid">
+            <div className="v2-pl__field">
+              {t('v2.plates.plateL')}
+              <div className="v2-pl__halves">
+                <input
+                  className="v2-pl__input"
+                  value={letters}
+                  dir="rtl"
+                  aria-label={t('v2.plates.letters')}
+                  placeholder="ب ج د"
+                  onChange={(e) => setLetters(e.target.value)}
+                />
+                <input
+                  className="v2-pl__input"
+                  value={number}
+                  dir="rtl"
+                  inputMode="numeric"
+                  aria-label={t('v2.plates.digits')}
+                  placeholder="١٢٣٤"
+                  onChange={(e) => setNumber(e.target.value)}
                 />
               </div>
-              {field('validUntil', t('register.validUntil'), 'YYYY-MM-DD',
-                t('register.validUntilHint'), focusDate)}
-              {field('carMake', t('register.carMake'), t('register.carMakePlaceholder'))}
-              {field('carColour', t('register.colour'), t('register.colourPlaceholder'))}
+              <span className="v2-pl__hint">{t('v2.plates.plateHint')}</span>
             </div>
-            {note && (
-              <div role="status" style={{
-                marginTop: 12, fontSize: 13, color: 'var(--tx2)',
-              }}>
-                {note}
-                {focusDate && ` ${t('register.renewHint')}`}
-                {form.category === 'blacklist'
-                  && ` ${t('register.blacklistHint')}`}
-              </div>
-            )}
-            <div style={{ marginTop: 12 }}>
-              {field('notes', t('register.notes'), t('register.notesPlaceholder'))}
-            </div>
-
-            {problem && (
-              <div role="alert" style={{
-                marginTop: 14, padding: '10px 13px', borderRadius: 10,
-                background: 'var(--rd-bg)', color: 'var(--rd)', fontSize: 13.5,
-              }}>
-                {problem}
-              </div>
-            )}
-
-            <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 16, flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void save()}
-                style={{
-                  height: 42, padding: '0 20px', border: 'none', borderRadius: 10,
-                  background: 'var(--ac)', color: 'var(--on-ac)', fontWeight: 600,
-                  fontSize: 13.5, cursor: busy ? 'not-allowed' : 'pointer',
-                  opacity: busy ? 0.6 : 1,
-                }}
+            {field('owner', t('v2.plates.ownerL'), t('v2.plates.ownerPh'))}
+            {field('phone', t('v2.plates.phone'), '01x xxx xxxx', '', { ltr: true })}
+            {field('unit', t('v2.plates.unit'), t('v2.plates.unitPh'))}
+            <label className="v2-pl__field">
+              {t('v2.plates.category')}
+              {/* The option values are the engine's own categories. They once
+                  were the English labels, mapped back by comparing strings —
+                  which meant an Arabic label could never have matched. */}
+              <select
+                className="v2-pl__input"
+                value={form.category ?? 'visitor'}
+                onChange={(e) => setForm({ ...form, category: e.target.value })}
               >
-                {t(editing ? 'register.saveChanges' : 'register.addToRegister')}
-              </button>
-              <button
-                type="button"
-                onClick={close}
-                style={{
-                  height: 42, padding: '0 18px', border: '1px solid var(--line)',
-                  borderRadius: 10, background: 'var(--card)', color: 'var(--tx)',
-                  fontWeight: 600, fontSize: 13.5, cursor: 'pointer',
-                }}
-              >
-                Cancel
-              </button>
-              <span style={{ fontSize: 12.5, color: 'var(--tx3)' }}>
-                Takes effect at the gates immediately — no restart.
-              </span>
-            </div>
+                {(['staff', 'visitor', 'vip', 'blacklist'] as const).map((c) => (
+                  <option key={c} value={c}>{t(CATEGORY_LABEL[c])}</option>
+                ))}
+              </select>
+            </label>
+            {field('validUntil', t('v2.plates.validUntil'), '', t('v2.plates.validHint'),
+              { type: 'date', autoFocus: focusDate })}
+            {field('carMake', t('v2.plates.carMake'), t('v2.plates.carMakePh'))}
+            {field('carColour', t('v2.plates.colour'))}
           </div>
-        )}
 
-        {error && <LoadError error={error} />}
+          {note && (
+            <div role="status" style={{ fontSize: 13, color: 'var(--tx2)' }}>
+              {note}
+              {focusDate && ` ${t('v2.plates.renewHint')}`}
+              {form.category === 'blacklist' && ` ${t('v2.plates.blacklistHint')}`}
+            </div>
+          )}
+
+          {field('notes', t('v2.plates.notes'), t('v2.plates.notesPh'))}
+
+          {problem && <div role="alert" className="v2-pl__problem">{problem}</div>}
+
+          <div className="v2-pl__formfoot">
+            <button
+              type="button"
+              className={`v2-pl__btn v2-pl__btn--fill v2-pl__save${busy ? ' v2-pl__btn--busy' : ''}`}
+              disabled={busy}
+              onClick={() => void save()}
+            >
+              {t(editing ? 'v2.plates.saveChanges' : 'v2.plates.addToReg')}
+            </button>
+            <button type="button" className="v2-pl__linkbtn v2-pl__linkbtn--grey" onClick={close}>
+              {t('v2.plates.cancel')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <LoadError error={error} onRetry={reload} />
+
+      <div className="v2-pl__card v2-pl__card--clip">
+        <div className="v2-pl__cols v2-pl__cols--reg">
+          <span>{t('v2.plates.colPlate')}</span>
+          <span>{t('v2.plates.colRegOwner')}</span>
+          <span>{t('v2.plates.unit')}</span>
+          <span>{t('v2.plates.category')}</span>
+          <span>{t('v2.plates.validUntil')}</span>
+          <span />
+        </div>
+
+        {vehicles.map((vehicle) => {
+          const sub = [
+            vehicle.phone, carLine(vehicle, language),
+          ].filter(Boolean).join(' · ');
+          const chip = CATEGORY_CHIP[vehicle.category] ?? 'mute';
+          const categoryWords = vehicle.category in CATEGORY_LABEL
+            ? t(CATEGORY_LABEL[vehicle.category as keyof typeof CATEGORY_LABEL])
+            : vehicle.category;
+          return (
+            <div key={vehicle.id} style={{ borderBottom: '1px solid var(--line)' }}>
+              <div className="v2-pl__row v2-pl__row--reg" style={{ borderBottom: 'none' }}>
+                <Plate display={vehicle.plateDisplay} compact latin />
+                <span className="v2-pl__two">
+                  <span>{vehicle.owner ?? t('v2.plates.noOwnerR')}</span>
+                  <small>{sub}</small>
+                </span>
+                <span className="v2-pl__small">{vehicle.unit ?? '—'}</span>
+                <span>
+                  <span className={`v2-pl__chip v2-pl__chip--${chip}`}>{categoryWords}</span>
+                </span>
+                <span className={`v2-pl__valid${vehicle.expired ? ' v2-pl__valid--expired' : ''}`}>
+                  {vehicle.validUntil
+                    ? t(vehicle.expired ? 'v2.plates.expiredOn' : 'v2.plates.validTo', {
+                      date: formatShortDate(vehicle.validUntil, language),
+                    })
+                    : t('v2.plates.noExpiry')}
+                </span>
+                <span className="v2-pl__ra">
+                  {isAdmin && (
+                    <>
+                      <button
+                        type="button"
+                        className="v2-pl__linkbtn"
+                        onClick={() => {
+                          setNote(null);
+                          setAlertPass(null);
+                          setFocusDate(false);
+                          openForm(vehicle, vehicle.plateDisplay);
+                        }}
+                      >
+                        {t('v2.plates.edit')}
+                      </button>
+                      <button
+                        type="button"
+                        className="v2-pl__linkbtn v2-pl__linkbtn--grey"
+                        onClick={() => setConfirming(vehicle.id)}
+                      >
+                        {t('v2.plates.remove')}
+                      </button>
+                    </>
+                  )}
+                </span>
+              </div>
+
+              {/* States what will actually happen, in full, before it happens.
+                  "Are you sure?" tells somebody nothing they did not know. */}
+              {confirming === vehicle.id && (
+                <div className="v2-pl__askrow">
+                  <span>
+                    {t('v2.plates.removeRegQ', { plate: plateLatin(vehicle.plateDisplay) })}
+                  </span>
+                  <button
+                    type="button"
+                    className="v2-pl__rdbtn"
+                    disabled={busy}
+                    onClick={() => void drop(vehicle.id)}
+                  >
+                    {t('v2.plates.removeReg')}
+                  </button>
+                  <button
+                    type="button"
+                    className="v2-pl__linkbtn v2-pl__linkbtn--grey"
+                    onClick={() => setConfirming(null)}
+                  >
+                    {t('v2.plates.cancel')}
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
 
         {!error && !loading && vehicles.length === 0 && (
-          <Empty>
-            {query || category !== 'all'
-              ? t('register.noMatch')
-              : t('register.empty')}
-          </Empty>
-        )}
-
-        {vehicles.map((vehicle) => (
-          <div key={vehicle.id}>
-            <div
-              className="row"
-              style={{
-                gridTemplateColumns: '120px 1.2fr .8fr .8fr .9fr 118px',
-                gap: 12, alignItems: 'center', padding: '13px 0',
-                borderTop: '1px solid var(--line)',
-              }}
-            >
-              <Plate display={vehicle.plateDisplay} compact latin />
-              <span style={{ minWidth: 0 }}>
-                <span style={{ fontWeight: 600, fontSize: 14, display: 'block' }}>
-                  {vehicle.owner ?? t('register.noOwner')}
-                </span>
-                <span style={{ fontSize: 12.5, color: 'var(--tx3)' }}>
-                  {[vehicle.carMake, vehicle.carColour].filter(Boolean).join(' · ') || '—'}
-                </span>
-              </span>
-              <span style={{ fontSize: 13.5, color: 'var(--tx2)' }}>
-                {vehicle.unit ?? '—'}
-              </span>
-              <span>
-                <Badge tone={vehicleCategoryTone(vehicle.category)}>
-                  {t(`vehicle.category.${vehicle.category}` as MessageKey)}
-                </Badge>
-              </span>
-              <span style={{
-                fontSize: 13,
-                color: vehicle.expired ? 'var(--am)' : 'var(--tx2)',
-              }}>
-                {vehicle.validUntil
-                  ? `${t(vehicle.expired ? 'register.expired' : 'register.validTo')} ${vehicle.validUntil}`
-                  : t('register.noExpiry')}
-              </span>
-              <span style={{ display: 'flex', gap: 12, justifyContent: 'flex-end' }}>
-                {isAdmin && confirming !== vehicle.id && (
-                  <>
-                    <button
-                      type="button"
-                      className="linkbtn"
-                      onClick={() => {
-                        setNote(null);
-                        setAlertPass(null);
-                        setFocusDate(false);
-                        openForm(vehicle, vehicle.plateDisplay);
-                      }}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      className="linkbtn"
-                      style={{ color: 'var(--rd)' }}
-                      onClick={() => setConfirming(vehicle.id)}
-                    >
-                      Remove
-                    </button>
-                  </>
-                )}
-              </span>
-            </div>
-
-            {/* States what will actually happen, in full, before it happens.
-                "Are you sure?" tells somebody nothing they did not know. */}
-            {confirming === vehicle.id && (
-              <div style={{
-                display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap',
-                fontSize: 13, color: 'var(--rd)', padding: '12px 14px',
-                background: 'var(--rd-bg)', borderRadius: 10, marginBottom: 8,
-              }}>
-                <span style={{ flex: '1 1 340px', lineHeight: 1.45 }}>
-                  Remove <b>{vehicle.plateDisplay}</b>
-                  {vehicle.owner ? ` — ${vehicle.owner}` : ''}? The car keeps
-                  passing and is still photographed, but from its next pass it
-                  is logged as <b>not registered</b>. Its past passes are kept.
-                  This cannot be undone.
-                </span>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void drop(vehicle.id)}
-                  style={{
-                    padding: '8px 14px', borderRadius: 10, border: 'none',
-                    background: 'var(--rd)', color: '#fff', fontWeight: 600,
-                    cursor: busy ? 'not-allowed' : 'pointer', whiteSpace: 'nowrap',
-                  }}
-                >
-                  {t('register.removeFromRegister')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirming(null)}
-                  style={{
-                    padding: '8px 14px', borderRadius: 10, border: 'none',
-                    background: 'var(--card)', color: 'var(--tx2)',
-                    fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap',
-                  }}
-                >
-                  Keep it
-                </button>
-              </div>
-            )}
-          </div>
-        ))}
-
-        {vehicles.length > 0 && (
-          <div style={{
-            marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--line)',
-            fontSize: 13, color: 'var(--tx2)', lineHeight: 1.5,
-          }}>
-            {vehicles.length} {vehicles.length === 1 ? 'vehicle' : 'vehicles'}
-            {' '}· a car that is not on this list still passes and is still
-            recorded — it is logged as not registered, never blocked by the
-            software.
+          <div className="v2-pl__empty v2-pl__empty--pad">
+            {narrowed ? t('v2.plates.regNoMatch') : t('v2.plates.regEmpty')}
           </div>
         )}
-      </Card>
+
+        {!error && !loading && (
+          <div className="v2-pl__foot">
+            {narrowed
+              ? t('v2.plates.regFoot', {
+                n: formatCount(vehicles.length, language),
+                m: formatCount(total, language),
+              })
+              : t('v2.plates.regFootAll', { n: formatCount(vehicles.length, language) })}
+          </div>
+        )}
+      </div>
     </>
   );
 }

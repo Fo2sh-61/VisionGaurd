@@ -12,7 +12,7 @@ import { useLanguage, type Translate } from '@/app/LanguageContext';
 import { pathFor } from '@/app/navigation';
 import type { Language, MessageKey } from '@/i18n';
 import { acknowledgeAttention, getAttention } from '@/services/api';
-import { formatEventTime, severityToTone } from '@/services/format';
+import { formatEventTime, formatTime, severityToTone } from '@/services/format';
 import { noteText } from '@/services/notes';
 import type { AttentionItem, ToolId } from '@/types';
 import type { AttentionItem as WireAttentionItem } from '@/services/wire';
@@ -79,6 +79,8 @@ export function toAttentionItem(item: WireAttentionItem, t: Translate, language:
     tone: severityToTone(item.severity),
     title: item.title,
     sub: said ? `${when} · ${said}` : when,
+    time: formatTime(item.at, language),
+    said,
     action: t(ACTION[item.kind] ?? 'attention.action.open'),
     to: TARGET[item.kind] ?? 'system',
     link: attentionLink(item),
@@ -87,6 +89,11 @@ export function toAttentionItem(item: WireAttentionItem, t: Translate, language:
 
 export interface Attention {
   items: AttentionItem[];
+  /** Whether the list could be read. A failed poll leaves the last list up,
+   *  and `items.length` alone cannot tell "none waiting" from "could not
+   *  read", so a screen that shows the number (the camera wall) reads this
+   *  too. */
+  status: 'loading' | 'ready' | 'error';
   /** Acknowledge one item under the signed-in account - the engine takes the
    *  name from the session. True when it was acknowledged; on failure the item
    *  stays, because it has not been dealt with. */
@@ -95,6 +102,7 @@ export interface Attention {
 
 export function useAttention(): Attention {
   const [items, setItems] = useState<AttentionItem[]>([]);
+  const [status, setStatus] = useState<Attention['status']>('loading');
   const [tick, setTick] = useState(0);
   const { language, t } = useLanguage();
 
@@ -121,9 +129,12 @@ export function useAttention(): Attention {
           // history endpoints still return them.
           setItems(next.filter((i) => !i.acknowledged)
             .map((i) => toAttentionItem(i, t, language)));
+          setStatus('ready');
         })
         .catch(() => {
-          /* leave the last known feed rather than blanking it on one bad poll */
+          /* leave the last known feed rather than blanking it on one bad poll,
+             but say it could not be read */
+          if (!cancelled) setStatus('error');
         });
 
     void load();
@@ -137,5 +148,5 @@ export function useAttention(): Attention {
     // screen until the next poll; `tick` re-reads after an acknowledgement.
   }, [t, language, tick]);
 
-  return { items, acknowledge };
+  return { items, status, acknowledge };
 }

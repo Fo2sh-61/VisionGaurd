@@ -1,0 +1,428 @@
+/* Console v2 look for the "zones" area, from design/console-v2. */
+
+.zn {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.zn__readonly {
+  font-size: 12.5px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--tx2);
+  max-width: 280px;
+}
+
+.zn__draw {
+  padding: 9px 16px;
+  border-radius: 9px;
+  border: none;
+  background: var(--ac);
+  color: var(--on-ac);
+  font-weight: 700;
+  font-size: 13.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.zn__warn {
+  font-size: 12.5px;
+  color: var(--am);
+}
+
+.zn__state {
+  font-size: 13px;
+  color: var(--tx2);
+}
+
+.zn__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 14px;
+}
+
+.zn__foot {
+  font-size: 12.5px;
+  color: var(--tx3);
+  line-height: 1.5;
+}
+
+/* a zone card */
+.zcard {
+  background: var(--card);
+  border-radius: 14px;
+  box-shadow: var(--sh);
+  overflow: hidden;
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+}
+
+.zcard--selected {
+  outline-color: var(--ac);
+}
+
+.zcard--alert {
+  outline-color: var(--rd);
+}
+
+.zcard__open {
+  display: block;
+  width: 100%;
+  border: none;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  text-align: start;
+}
+
+.zcard__pic {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: var(--frame);
+  overflow: hidden;
+}
+
+.zcard__cam {
+  position: absolute;
+  top: 8px;
+  inset-inline-start: 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #dfe7e2;
+  pointer-events: none;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+
+.zcard__chip {
+  position: absolute;
+  top: 7px;
+  inset-inline-end: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+.zcard__nopic {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  font-size: 12.5px;
+  color: #cfd8d2;
+  text-align: center;
+}
+
+.zcard__body {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.zcard__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.zcard__name {
+  font-weight: 700;
+  font-size: 14.5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zcard__sched {
+  font-size: 12.5px;
+  color: var(--tx2);
+}
+
+.zcard__counts {
+  display: flex;
+  gap: 18px;
+  font-size: 13px;
+  color: var(--tx2);
+}
+
+.zcard__counts b {
+  color: var(--tx);
+}
+
+.zcard__counts b.is-hot {
+  color: var(--rd);
+}
+
+/* the pause switch */
+.zsw {
+  width: 36px;
+  height: 20px;
+  border-radius: 12px;
+  position: relative;
+  cursor: pointer;
+  flex-shrink: 0;
+  border: none;
+  padding: 0;
+  background: var(--line);
+}
+
+.zsw--on {
+  background: var(--ac);
+}
+
+.zsw:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.zsw::after {
+  content: '';
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  position: absolute;
+  top: 2px;
+  inset-inline-start: 2px;
+}
+
+.zsw--on::after {
+  inset-inline-start: 18px;
+}
+
+/* the docked panel's content */
+.zdet__sub {
+  font-size: 13px;
+  color: var(--tx2);
+}
+
+.zdet__title {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.zdet__chip {
+  align-self: flex-start;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 4px 11px;
+  border-radius: 7px;
+}
+
+.zdet__pic {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  background: var(--frame);
+  overflow: hidden;
+}
+
+.zdet__counts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.zdet__box {
+  background: var(--card);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.zdet__box span {
+  display: block;
+  font-size: 12px;
+  color: var(--tx2);
+}
+
+.zdet__box b {
+  display: block;
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.zdet__kv {
+  background: var(--card);
+  border-radius: 12px;
+  padding: 4px 14px;
+}
+
+.zdet__kvrow {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 0;
+  font-size: 13px;
+}
+
+.zdet__kvrow + .zdet__kvrow {
+  border-top: 1px solid var(--line);
+}
+
+.zdet__kvrow span:first-child {
+  color: var(--tx2);
+}
+
+.zdet__kvrow span:last-child {
+  font-weight: 600;
+  text-align: end;
+}
+
+.zdet__paused {
+  font-size: 12.5px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--am-bg);
+  color: var(--tx);
+  font-weight: 600;
+}
+
+.zdet__note {
+  font-size: 12.5px;
+  color: var(--tx3);
+}
+
+.zlog__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.zlog__title {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.zlog__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.zev {
+  background: var(--card);
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 13px;
+}
+
+.zev--linked {
+  outline: 2px solid var(--ac);
+  outline-offset: 2px;
+}
+
+.zev__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: center;
+}
+
+.zev__what {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.zev__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--tx3);
+}
+
+.zev__dot--hot {
+  background: var(--rd);
+}
+
+.zev__at {
+  font-variant-numeric: tabular-nums;
+  color: var(--tx2);
+  white-space: nowrap;
+}
+
+.zev__line {
+  font-weight: 600;
+}
+
+.zev__clip {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--ac);
+  font-weight: 600;
+  font-size: 12.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.zev__noclip {
+  font-size: 12px;
+  color: var(--tx3);
+  text-align: end;
+}
+
+.zev__video {
+  margin-top: 8px;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  background: var(--frame);
+  display: block;
+}
+
+.zdet__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.zdet__edit,
+.zdet__toggle {
+  flex: 1;
+  padding: 10px;
+  border-radius: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.zdet__edit {
+  border: none;
+  background: var(--ac);
+  color: var(--on-ac);
+  font-weight: 700;
+}
+
+.zdet__toggle {
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--tx);
+}
+
+.zdet__edit:disabled,
+.zdet__toggle:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+@media (max-width: 900px) {
+  .zn__grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.zev__cap {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--tx3);
+}

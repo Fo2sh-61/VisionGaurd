@@ -10,10 +10,13 @@ import type { AttendanceResult, SchoolProfile } from './wire';
 
 /** People expected today who have not arrived yet, across everyone. Home reads
  *  it; excused people are not in it (the engine leaves them out of `absent`). */
-export async function getNotArrivedCount(today: string): Promise<number> {
+export async function getNotArrivedCount(today: string): Promise<number | null> {
   const result = await get<AttendanceResult>('/attendance', {
     mode: 'group', subject: 'Everyone', date: today,
   });
+  // Nothing recorded, or nobody expected: the zeroes are not figures, and a
+  // flat 0 would read as "everyone has arrived".
+  if (!result.recorded || result.expected <= 0) return null;
   return result.absent;
 }
 

@@ -9,8 +9,11 @@
  *  `ar.ts`. When this file is empty the language is done (SC-005). */
 
 import type { MessageKey } from './keys';
+import { v2Ar } from './v2';
 
 export const arDraft: Partial<Record<MessageKey, string>> = {
+  // Console v2 wording lives in ./v2, one file per area.
+  ...v2Ar,
   // -- navigation and chrome ------------------------------------------------
   'nav.home': 'الرئيسية',
   'nav.section.system': 'النظام',
@@ -112,7 +115,7 @@ export const arDraft: Partial<Record<MessageKey, string>> = {
   'nav.system.label': 'حالة النظام',
   'nav.system.blurb': 'الكاميرات وأجهزة التسجيل',
   'nav.settings.label': 'الإعدادات',
-  'nav.settings.blurb': 'المدرسة والتنبيهات والمظهر',
+  'nav.settings.blurb': 'الموقع والتنبيهات والمظهر',
   'nav.users.label': 'الحسابات',
   'nav.users.blurb': 'من يستطيع تسجيل الدخول',
 
@@ -198,7 +201,7 @@ export const arDraft: Partial<Record<MessageKey, string>> = {
   'source.remove': 'إزالة',
   'source.channelCount': '{count} قنوات',
   'source.channelCountOne': 'قناة واحدة',
-  'source.scanLead': 'يبحث عن كاميرات ومسجّلات ONVIF على شبكة المدرسة. يستغرق نحو دقيقة.',
+  'source.scanLead': 'يبحث عن كاميرات ومسجّلات ONVIF على الشبكة. يستغرق نحو دقيقة.',
   'source.startScan': 'ابدأ الفحص',
   'source.devicesFound': 'تم العثور على {count} جهازًا',
   'source.add': 'أضف',
@@ -977,7 +980,7 @@ export const arDraft: Partial<Record<MessageKey, string>> = {
   'settings.alerts.field.destination': 'عنوان البريد الإلكتروني',
   'settings.alerts.field.name': 'الاسم',
   'settings.alerts.field.language': 'اللغة',
-  'settings.alerts.placeholder.email': 'name@school.example',
+  'settings.alerts.placeholder.email': 'name@company.example',
   'settings.alerts.add': 'إضافة',
   'settings.alerts.sendTest': 'إرسال تجربة',
   'settings.alerts.testQueued': 'أُدرجت التجربة للإرسال. يظهر ردّ مزوّد الخدمة في «ما أُرسل».',

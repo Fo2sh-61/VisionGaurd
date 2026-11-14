@@ -154,6 +154,7 @@ class Store(Protocol):
                        photos: int) -> None: ...
     def count(self, place: str, window: str) -> S.CountResult: ...
     def note_lost_interest(self, camera_id: str) -> None: ...
+    def camera_wall(self) -> S.CameraWall: ...
     def track(self, query: S.TrackQuery, actor: str) -> S.TrackResult: ...
 
     def path_skeleton(
@@ -921,6 +922,11 @@ class MockStore:
 
     def note_lost_interest(self, camera_id: str) -> None:
         """Demo mode has no model to point at a camera."""
+
+    def camera_wall(self) -> S.CameraWall:
+        """Demo mode holds no live cameras, and no fixture stands in for them."""
+        raise SubsystemUnavailable(
+            "The camera wall needs the live engine; demo mode has no cameras.")
 
     # -- track --------------------------------------------------------------
 

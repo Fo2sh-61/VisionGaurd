@@ -135,8 +135,10 @@ class AreaCountStore:
         return buckets
 
     def by_day(self, days: int = 7) -> dict[str, list[AreaPoint]]:
-        """The last `days` days, bucketed by date."""
-        since = (self._local(datetime.now(timezone.utc)) - timedelta(days=days)
+        """The last `days` calendar days, today included, bucketed by date.
+
+        Each value is the AVERAGE of the samples that day, not the peak."""
+        since = (self._local(datetime.now(timezone.utc)) - timedelta(days=max(days - 1, 0))
                  ).strftime("%Y-%m-%d")
         with self._lock:
             rows = list(self._conn.execute(

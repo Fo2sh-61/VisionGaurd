@@ -1,7 +1,7 @@
 import { NavLink } from 'react-router-dom';
 import { useAccount } from '@/app/AuthContext';
 import { useLanguage } from '@/app/LanguageContext';
-import { HOME_ICON, navSectionsFor } from '@/app/navigation';
+import { navSectionsFor } from '@/app/navigation';
 import { useSiteName } from '@/app/SiteContext';
 import { useAlertFeed } from '@/app/useAlertFeed';
 import { useNavBadges } from '@/app/useNavBadges';
@@ -9,24 +9,11 @@ import { formatCount } from '@/services/format';
 import type { ToolId } from '@/types';
 import { Logo } from './Logo';
 
-/* The card at the foot says what the bell says, in words: "Site is calm" only
+/* Text only, as in the design: the label on the start side, a count on the end.
+   The card at the foot says what the bell says, in words: "Site is calm" only
    when the alert feed answered, is running and is empty; otherwise it says
    what it cannot know (`useAlertFeed` decides, one rule for both). Sign out
-   lives in the user menu in the top bar now. */
-
-function NavIcon({ d, active }: { d: string; active: boolean }) {
-  return (
-    <svg width="17" height="17" viewBox="0 0 18 18" fill="none" style={{ flexShrink: 0 }}>
-      <path
-        d={d}
-        stroke={active ? 'var(--ac)' : 'var(--tx3)'}
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
+   lives in the user menu in the top bar. */
 
 export function Sidebar() {
   const siteName = useSiteName();
@@ -44,14 +31,17 @@ export function Sidebar() {
           : id === 'stations' ? t('nav.badge.stations', { count: formatCount(count, language) })
             : undefined;
 
+  // System health carries the design's longer name here; its page keeps its own.
+  const labelOf = (id: ToolId) => (id === 'system' ? t('v2.shell.healthNav') : t(`nav.${id}.label`));
+
   const linkClass = ({ isActive }: { isActive: boolean }) =>
     isActive ? 'navlink navlink--active' : 'navlink';
 
   return (
     <nav className="sidebar">
       <div className="sidebar__brand">
-        <Logo />
-        <div>
+        <Logo size={34} />
+        <div style={{ minWidth: 0 }}>
           <div style={{ fontWeight: 700, fontSize: 15, letterSpacing: '-.01em' }}>VisionGuard</div>
           {siteName && (
             <div style={{ fontSize: 11, color: 'var(--tx3)', lineHeight: 1.2 }}>{siteName}</div>
@@ -61,16 +51,11 @@ export function Sidebar() {
 
       <div className="sidebar__nav">
         <NavLink to="/" end className={linkClass}>
-          {({ isActive }) => (
-            <>
-              <NavIcon d={HOME_ICON} active={isActive} />
-              <span>{t('nav.home')}</span>
-            </>
-          )}
+          <span>{t('nav.home')}</span>
         </NavLink>
 
         {navSectionsFor(account.role).map((group) => (
-          <div key={group.section}>
+          <div key={group.section} className="sidebar__group">
             {group.section === 'system' && (
               <div className="sidebar__section">{t('nav.section.system')}</div>
             )}
@@ -78,16 +63,11 @@ export function Sidebar() {
               const count = badges[item.id];
               return (
                 <NavLink key={item.id} to={item.path} className={linkClass}>
-                  {({ isActive }) => (
-                    <>
-                      <NavIcon d={item.icon} active={isActive} />
-                      <span>{t(`nav.${item.id}.label`)}</span>
-                      {count !== undefined && count > 0 && (
-                        <span className="navlink__badge" title={badgeTitle(item.id, count)}>
-                          {formatCount(count, language)}
-                        </span>
-                      )}
-                    </>
+                  <span>{labelOf(item.id)}</span>
+                  {count !== undefined && count > 0 && (
+                    <span className="navlink__badge" title={badgeTitle(item.id, count)}>
+                      {formatCount(count, language)}
+                    </span>
                   )}
                 </NavLink>
               );

@@ -1,16 +1,18 @@
+import { Link } from 'react-router-dom';
 import { CameraSources } from '@/components/CameraSources';
-import { CamGrid } from '@/components/CamGrid';
-import { Badge, Card, CardHeader, Empty, LoadError, PageHeader, Stats, toneGlyph } from '@/components/ui';
+import { PageHead } from '@/components/v2/PageHead';
+import { Badge, Card, CardHeader, Empty, LoadError, Stats, toneGlyph } from '@/components/ui';
 import { getSystemHealth } from '@/services/api';
 import {
-  capacityShare, capacityTone, formatCapacityAsks, formatCapacityRow, formatCount,
+  capacityShare, capacityTone, formatCapacityAsks, formatCapacityRow,
   formatEngineBusy, formatWorkerQueue, formatWorkerThroughput,
 } from '@/services/format';
 import type { MessageKey } from '@/i18n/keys';
 import type { SystemHealth as SystemHealthData } from '@/types';
+import { ageText } from '@/components/cameras/board';
 import { useCameras } from '@/app/CameraContext';
 import { useAsync } from '@/app/useAsync';
-import { useLinkedItem } from '@/app/useLinkedItem';
+import { LINKED_STYLE, useLinkedItem } from '@/app/useLinkedItem';
 import { useLanguage, useT } from '@/app/LanguageContext';
 
 export function SystemHealth() {
@@ -39,8 +41,8 @@ export function SystemHealth() {
   // claiming to be loading, indefinitely, with no error and no retry.
   if (!health) {
     return (
-      <>
-        <PageHeader title={t('health.title')} lead={t('health.lead')} />
+      <div className="v2-hpage">
+        <PageHead title={t('health.title')} lead={t('health.lead')} />
         <LoadError error={error} onRetry={reload} what="load.systemHealth" />
         <Card>
           {loading ? (
@@ -51,13 +53,34 @@ export function SystemHealth() {
             </Empty>
           )}
         </Card>
-      </>
+      </div>
     );
   }
 
+  // The one-line summary is built here from the engine's counts, in the
+  // reader's language. It used to arrive as English text from api.ts.
+  const notAnalysed = health.camerasTotal - health.camerasOnline;
+  const troubled = health.pipeline.filter((p) => p.tone !== 'good');
+  const summaryParts = [
+    ...(notAnalysed > 0
+      ? [t(notAnalysed === 1 ? 'v2.health.notAnalysedOne' : 'v2.health.notAnalysed',
+           { count: notAnalysed })]
+      : []),
+    ...troubled.map((p) => `${p.name}: ${p.detail.toLowerCase()}`),
+  ];
+  const summary = summaryParts.length ? `${summaryParts.join('; ')}.` : t('v2.health.allWell');
+  const down = health.cameras.filter((c) => c.offline);
+  // The design's "since" line: how long ago the last good picture arrived.
+  // A camera that has never sent one says so, rather than showing nothing.
+  const sinceText = (utc?: string) => {
+    if (!utc) return t('v2.cameras.neverPicture');
+    const seconds = (Date.now() - new Date(utc).getTime()) / 1000;
+    return t('v2.cameras.lastPicture', { age: ageText(t, Number.isFinite(seconds) ? seconds : 0, language) });
+  };
+
   return (
-    <>
-      <PageHeader title={t('health.title')} lead={t('health.lead')} />
+    <div className="v2-hpage">
+      <PageHead title={t('health.title')} lead={t('health.lead')} />
       <LoadError error={error} onRetry={reload} what="load.latestSystemHealth" />
       {linkedMissing && (
         <div className="linked-missing" role="status">{t('health.linkedCameraMissing')}</div>
@@ -70,27 +93,11 @@ export function SystemHealth() {
           })}
           sub={
             health.camerasDisabled > 0
-              ? `${health.summary} ${t('health.camerasDisabled', { count: health.camerasDisabled })}`
-              : health.summary
+              ? `${summary} ${t('health.camerasDisabled', { count: health.camerasDisabled })}`
+              : summary
           }
         />
         <Stats items={health.stats} columns={4} />
-
-        {/* One reading for the whole machine. With no graphics reading the
-            board has one pool that the processor and the graphics share, and
-            the label says so rather than implying a card of its own. */}
-        {health.memoryUsedMb != null && health.memoryTotalMb != null && (
-          <div className="row__muted" style={{ marginTop: 12 }}>
-            <span style={{ fontWeight: 600 }}>
-              {t(health.hasGpuReading ? 'health.memory' : 'health.memoryShared')}
-            </span>
-            {' · '}
-            {t('health.memoryValue', {
-              used: formatCount(health.memoryUsedMb, language),
-              total: formatCount(health.memoryTotalMb, language),
-            })}
-          </div>
-        )}
 
         <div className="section-title">{t('health.pipeline')}</div>
         {health.pipeline.length === 0 && (
@@ -103,7 +110,9 @@ export function SystemHealth() {
             <span>
               {/* The engine rates every stage. Hardcoding `tone="good"` here
                   drew "Needs attention" inside a healthy green badge. */}
-              <Badge tone={p.tone} glyph={toneGlyph[p.tone]}>{p.status}</Badge>
+              <Badge tone={p.tone} glyph={toneGlyph[p.tone]}>
+                {p.tone === 'good' ? t('v2.health.running') : t('health.needsAttention')}
+              </Badge>
             </span>
             {/* No Restart here: no endpoint restarts anything, and the
                 button this row used to carry did nothing when pressed. */}
@@ -242,7 +251,7 @@ export function SystemHealth() {
                 {r.onDemand && r.analysedPerSecond === 0
                   ? t('health.capacityOnDemand')
                   : formatCapacityRow(r, language)}
-                {r.shared && ` · ${t('health.capacityShared')}`}
+                {r.shared && ` · ${t('v2.health.shared')}`}
               </span>
               <span className="row__muted">
                 {t('health.capacityBusyNow', { ms: Math.round(r.busyMsPerSecond) })}
@@ -277,24 +286,64 @@ export function SystemHealth() {
 
       <CameraSources />
 
-      <Card dashed>
-        <div style={{ fontWeight: 600, fontSize: 14.5, color: 'var(--tx2)' }}>
-          Live video streaming — not connected yet
-        </div>
-        <div style={{ fontSize: 13, color: 'var(--tx3)', marginTop: 2 }}>
-          This prototype shows detection frames, not real streams. The RTSP gateway is planned for
-          the next build; nothing here pretends otherwise.
-        </div>
-      </Card>
+      <div>
+        <div className="section-title">{t('health.camerasNeedingAttention')}</div>
+        <div className="v2-hpage__note">{t('health.camerasNeedingAttentionNote')}</div>
+        {down.length === 0 ? (
+          <div className="v2-hpage__note v2-hpage__note--gap">{t('v2.health.allAnswering')}</div>
+        ) : (
+          <div className="v2-downgrid">
+            {down.map((cam) => (
+              <DownTile
+                key={cam.id}
+                cam={cam}
+                linked={cam.id === linked.id}
+                linkedRef={linked.ref}
+                since={sinceText(cam.lastPictureUtc)}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
 
-      <CamGrid
-        title={t('health.camerasNeedingAttention')}
-        note={t('health.camerasNeedingAttentionNote')}
-        cameras={health.cameras}
-        activeId={linked.id ?? undefined}
-        activeRef={linked.ref}
-      />
-    </>
+/** One camera that is not answering: the design's small dark tile, with
+ *  NO SIGNAL over whatever last frame the engine still holds. Opens the
+ *  camera full-screen on the Cameras page. */
+function DownTile({ cam, since, linked, linkedRef }: {
+  cam: SystemHealthData['cameras'][number];
+  since: string;
+  linked: boolean;
+  linkedRef: (element: HTMLElement | null) => void;
+}) {
+  const t = useT();
+  return (
+    <Link
+      to={`/cameras?camera=${encodeURIComponent(cam.id)}`}
+      className="v2-down"
+      style={linked ? LINKED_STYLE : undefined}
+      ref={linked ? linkedRef : undefined}
+    >
+      <div className="v2-down__pic">
+        {cam.snapshotUrl && (
+          <img
+            src={cam.snapshotUrl}
+            alt=""
+            onError={(e) => { e.currentTarget.style.display = 'none'; }}
+          />
+        )}
+        <div className="v2-down__veil">
+          <span className="v2-down__sig">{t('v2.health.noSignal')}</span>
+          {since && <span className="v2-down__since">{since}</span>}
+        </div>
+      </div>
+      <div className="v2-down__foot">
+        <div className="v2-down__name">{cam.name}</div>
+        <div className="v2-down__st">{t('v2.health.offline')}</div>
+      </div>
+    </Link>
   );
 }
 

@@ -35,6 +35,8 @@ const ICON = {
   system: 'M2.5 9.5 H6 L8 5 L10.5 13 L12.5 9.5 H15.5',
   people:
     'M6.2 3.5 a2.3 2.3 0 1 0 0.01 0 M2.8 14.5 c0-2.6 1.7-4 3.4-4 s3.4 1.4 3.4 4 M12.3 5.5 a2 2 0 1 0 0.01 0 M11.5 11.3 c1.9 .3 3.4 1.5 3.4 3.2',
+  // A camera: body with a lens, seen from the front.
+  cameras: 'M2.5 6 H15.5 V13.5 H2.5 Z M9 9.8 a1.9 1.9 0 1 0 .01 0 M6 6 L7 4 H11 L12 6',
   settings: 'M3 6.2 H15 M3 11.8 H15 M7 4.6 a1.6 1.6 0 1 0 0.01 0 M11.5 10.2 a1.6 1.6 0 1 0 0.01 0',
 } as const;
 
@@ -55,6 +57,8 @@ export const NAV: NavEntry[] = [
   { id: 'vehicles', path: '/vehicles', section: 'main', icon: ICON.vehicles },
   { id: 'intrusion', path: '/intrusion', section: 'main', icon: ICON.intrusion },
   { id: 'stations', path: '/stations', section: 'main', icon: ICON.stations },
+  // The camera grid, one camera full-screen, and the wall. Last in the list, as in the design.
+  { id: 'cameras', path: '/cameras', section: 'main', icon: ICON.cameras },
 
   { id: 'system', path: '/system', section: 'system', icon: ICON.system },
   { id: 'settings', path: '/settings', section: 'system', icon: ICON.settings },

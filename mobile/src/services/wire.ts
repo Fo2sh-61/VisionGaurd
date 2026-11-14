@@ -64,6 +64,13 @@ export interface Box {
    *  is big enough to read without the capture resolution, which we do not
    *  have. See `plateWidthTone`. */
   plateWidthPx?: number | null;
+  /** The watched restricted zones this body's feet are inside right now.
+   *  Restricted-zone overlay only. Absent: the overlay does not say. An empty
+   *  list: the engine looked, and the body is outside every zone. */
+  zoneIds?: string[] | null;
+  /** When the body stepped into the first of them, on the frame's own clock
+   *  (the same clock as `CameraDetections.at`). */
+  enteredAt?: Instant | null;
 }
 
 export interface Point {
@@ -1341,7 +1348,8 @@ export interface GateTotals {
   gate: number;
   name: string;
   entered: number;
-  left: number;
+  /** Null for a gate with no exit camera: nobody is seen leaving. */
+  left: number | null;
   inside: number | null;
   pairingAvailable: boolean;
 }
@@ -1557,4 +1565,59 @@ export interface AskAnswer {
   /** Exactly what left the site, byte for byte. Empty when nothing did. */
   sentOffSite: string;
   auditId: string;
+}
+
+/* ---------- the camera wall (spec 027) ----------
+ *
+ *  One read for every camera. It has no field for a name, an attendance value
+ *  or an identity-based count, so an IT account may read it. */
+
+export type WallFeature = 'attendance' | 'counting' | 'vehicles' | 'intrusion' | 'stations';
+export type WallSignal = 'ok' | 'down' | 'off';
+
+export interface WallPlate {
+  plateDisplay: string;
+  at: Instant;
+  status: 'known' | 'unknown' | 'blacklist' | 'expired';
+}
+
+export interface WallReading {
+  feature: WallFeature;
+  kind: 'count' | 'plate' | 'zone' | 'station' | 'unavailable';
+  count?: number | null;
+  plate?: WallPlate | null;
+  zoneActive?: boolean | null;
+  inZone?: number | null;
+  stationState?: 'on' | 'away' | 'absent' | 'notStarted' | 'closed' | null;
+  /** Why there is no reading; a code, worded in the console. */
+  reason?: 'camera_down' | 'subsystem_off' | 'not_measured' | 'none_today' | 'not_watched' | null;
+  /** The subsystem's own start-up error, already plain text. */
+  detail?: string | null;
+}
+
+export interface WallRing {
+  level: 'amber' | 'red';
+  cause: 'unknown_plate' | 'zone_breach' | 'station_away' | 'station_absent';
+  since?: Instant | null;
+}
+
+export interface CameraWallEntry {
+  id: string;
+  name: string;
+  area: string;
+  features: WallFeature[];
+  signal: WallSignal;
+  ageSeconds?: number | null;
+  lastPictureAt?: Instant | null;
+  pictureEverySeconds: number;
+  readings: WallReading[];
+  ring?: WallRing | null;
+  offlineReason?: 'down' | 'auth' | 'disabled' | null;
+}
+
+export interface CameraWall {
+  cameras: CameraWallEntry[];
+  up: number;
+  total: number;
+  at?: Instant | null;
 }

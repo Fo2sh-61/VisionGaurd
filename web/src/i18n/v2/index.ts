@@ -1,0 +1,60 @@
+/** Console v2 wording, one module per area so each screen owns its own file.
+ *  Spread into `en.ts` and `ar.draft.ts`; the keys join `MessageKey` in
+ *  `keys.ts`, so the compiler still refuses a missing English wording. */
+
+import * as shell from './shell';
+import * as home from './home';
+import * as attendance from './attendance';
+import * as people from './people';
+import * as population from './population';
+import * as plates from './plates';
+import * as zones from './zones';
+import * as stations from './stations';
+import * as editor from './editor';
+import * as cameras from './cameras';
+import * as health from './health';
+import * as scene from './scene';
+
+export type V2Key =
+  | shell.Key
+  | home.Key
+  | attendance.Key
+  | people.Key
+  | population.Key
+  | plates.Key
+  | zones.Key
+  | stations.Key
+  | editor.Key
+  | cameras.Key
+  | health.Key
+  | scene.Key;
+
+export const v2En: Record<V2Key, string> = {
+  ...shell.en,
+  ...home.en,
+  ...attendance.en,
+  ...people.en,
+  ...population.en,
+  ...plates.en,
+  ...zones.en,
+  ...stations.en,
+  ...editor.en,
+  ...cameras.en,
+  ...health.en,
+  ...scene.en,
+};
+
+export const v2Ar: Partial<Record<V2Key, string>> = {
+  ...shell.ar,
+  ...home.ar,
+  ...attendance.ar,
+  ...people.ar,
+  ...population.ar,
+  ...plates.ar,
+  ...zones.ar,
+  ...stations.ar,
+  ...editor.ar,
+  ...cameras.ar,
+  ...health.ar,
+  ...scene.ar,
+};

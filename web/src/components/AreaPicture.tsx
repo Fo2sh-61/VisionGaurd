@@ -36,11 +36,15 @@ export function AreaPicture({
   camera,
   polygon,
   tone,
+  colour,
   size = 'sm',
 }: {
   camera: Camera;
   polygon: AreaPoint[];
   tone: Tone;
+  /** Overrides the tone colour, e.g. the design draws every zone red and a
+   *  paused one grey. Still a state colour, never an identity. */
+  colour?: string;
   size?: 'sm' | 'lg';
 }) {
   const [rect, setRect] = useState<PictureRect | null>(null);
@@ -70,10 +74,11 @@ export function AreaPicture({
         >
           <polygon
             points={points}
-            fill={STROKE[tone]}
-            fillOpacity={0.18}
-            stroke={STROKE[tone]}
+            fill={colour ?? STROKE[tone]}
+            fillOpacity={0.24}
+            stroke={colour ?? STROKE[tone]}
             strokeWidth={2}
+            strokeDasharray="7 5"
             vectorEffect="non-scaling-stroke"
           />
         </svg>

@@ -49,8 +49,8 @@ export function Plate({
         display: 'inline-flex',
         flexDirection: 'column',
         background: '#fff',
-        border: '1.5px solid #2b2f2c',
-        borderRadius: 4,
+        border: large ? '2px solid #2b2f2c' : '1.5px solid #2b2f2c',
+        borderRadius: large ? 6 : 4,
         overflow: 'hidden',
         flexShrink: 0,
       }}
@@ -58,14 +58,14 @@ export function Plate({
       <span
         style={{
           fontFamily: "'Noto Sans Arabic', sans-serif",
-          fontSize: large ? 9 : compact ? 6.5 : 7,
+          fontSize: large ? 8.5 : compact ? 6.5 : 7,
           fontWeight: 700,
           color: '#57655d',
           textAlign: 'center',
           lineHeight: 1.6,
           borderBottom: '1px solid #d6ded8',
           letterSpacing: '.05em',
-          padding: '0 6px',
+          padding: large ? '0 8px' : '0 6px',
         }}
       >
         مصر · EGYPT
@@ -73,14 +73,14 @@ export function Plate({
       <span
         style={{
           fontFamily: "'Noto Sans Arabic', sans-serif",
-          fontSize: large ? 24 : compact ? 12 : 13.5,
+          fontSize: large ? 21 : compact ? 12 : 13.5,
           fontWeight: 700,
           color: '#1f2b26',
           textAlign: 'center',
-          padding: large ? '2px 14px 4px' : compact ? '1px 7px 2px' : '1px 8px 2px',
+          padding: large ? '1px 12px 3px' : compact ? '1px 7px 2px' : '1px 8px 2px',
           direction: 'rtl',
           unicodeBidi: 'isolate',
-          letterSpacing: '.05em',
+          letterSpacing: large ? '.06em' : '.05em',
           whiteSpace: 'nowrap',
         }}
       >
@@ -92,12 +92,12 @@ export function Plate({
   if (!latin) return chip;
 
   return (
-    <span style={{ display: 'inline-block' }}>
+    <span style={{ display: 'inline-flex', flexDirection: 'column', gap: 2, alignItems: 'flex-start' }}>
       {chip}
       {/* `dir="ltr"`: the Latin line is Latin in the Arabic console too, so
           "B G D 1234" never reorders to "1234 D G B" (SC-008). */}
       <span dir="ltr" style={{
-        display: 'block', fontSize: 11, color: 'var(--tx3)', marginTop: 2,
+        display: 'block', fontSize: 10.5, color: 'var(--tx3)',
         fontFamily: 'ui-monospace, Menlo, monospace', letterSpacing: '.02em',
       }}>
         {plateLatin(display)}

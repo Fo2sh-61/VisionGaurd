@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { ImgHTMLAttributes, RefObject } from 'react';
+import type { ImgHTMLAttributes, ReactNode, RefObject } from 'react';
 import { useT } from '@/app/LanguageContext';
 import { useSite } from '@/app/SiteContext';
 import type { CameraFeature } from '@/services/api';
@@ -181,6 +181,17 @@ function StreamImage({
   return <img ref={ref} {...rest} />;
 }
 
+/** Whether this view is showing a real picture from the camera.
+ *
+ *  `shown`: a frame has actually arrived and drawn. `failed`: the picture was
+ *  asked for and did not come. `none`: nothing has been asked for yet, or the
+ *  engine has no picture to give. Pages badge a camera LIVE only on `shown`. */
+export type PictureState = 'none' | 'shown' | 'failed';
+
+/** How long a failed picture waits before the tile asks again. A camera that
+ *  recovers must come back on its own; one failed request is not a verdict. */
+const RETRY_MS = 5_000;
+
 /** A camera tile: the real frame, with whatever the engine detected drawn over it.
  *
  *  When the engine cannot supply a frame the synthetic dark room is drawn
@@ -200,6 +211,13 @@ export function CameraFrame({
   detections = true,
   tileOverlay = false,
   onPicture,
+  overlay,
+  drawBoxes = true,
+  fill = false,
+  chrome = true,
+  notices = true,
+  onState,
+  quiet = false,
 }: {
   camera: Camera;
   size?: Size;
@@ -259,6 +277,30 @@ export function CameraFrame({
    *  is the only thing the engine can hit-test. The tile and the picture are
    *  rarely the same shape, so the two are not interchangeable. */
   onPicture?: (rect: PictureRect) => void;
+  /** Extra drawing inside the picture, in the same frame of reference as the
+   *  boxes (it sits in the stage, so percentages are fractions of the
+   *  picture). Called with the boxes drawn, the engine's frame time (UTC) of
+   *  the poll that produced them, and whether any poll has answered yet (no
+   *  boxes yet is not the same as nobody there). The zone picture draws with
+   *  it. */
+  overlay?: (info: { boxes: DetectionBox[]; at?: string; polled: boolean }) => ReactNode;
+  /** Draw the engine's boxes with the stock rectangles. Off when `overlay`
+   *  draws them itself. The boxes are still polled. */
+  drawBoxes?: boolean;
+  /** Fill the parent instead of taking the camera's own shape. A tile that
+   *  is a 16:9 frame with its own labels uses this. */
+  fill?: boolean;
+  /** The frame's own LIVE chip and clock. Off for a page that draws its own,
+   *  such as the tile. */
+  chrome?: boolean;
+  /** The NO SIGNAL / no-picture cover and its sentence. Off when the page
+   *  says it itself. */
+  notices?: boolean;
+  /** Told whenever the state of the picture changes. */
+  onState?: (state: PictureState) => void;
+  /** Poll the overlay without raising the camera's analysis rate. A grid or
+   *  wall tile looks; it must not make sixteen cameras work harder (spec 027). */
+  quiet?: boolean;
 }) {
   const s = SCALE[size];
   const t = useT();
@@ -269,7 +311,13 @@ export function CameraFrame({
 
   const [tick, setTick] = useState(0);
   const [imageFailed, setImageFailed] = useState(false);
+  // True once a picture has really drawn, and false again the moment one
+  // fails or the camera changes. Everything that says "live" reads this.
+  const [loaded, setLoaded] = useState(false);
+  // Bumped to remount the picture element when it is asked for again.
+  const [attempt, setAttempt] = useState(0);
   const [liveBoxes, setLiveBoxes] = useState<DetectionBox[] | null>(null);
+  const [liveAt, setLiveAt] = useState<string | undefined>(undefined);
 
   // The tile's size, and the picture's shape.
   //
@@ -323,6 +371,23 @@ export function CameraFrame({
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+
+  // A failed picture is tried again, and a different camera starts afresh.
+  // `imageFailed` used to stay true for the life of the tile, so one dropped
+  // request left a camera that had since recovered on the placeholder for good.
+  useEffect(() => {
+    setImageFailed(false);
+    setLoaded(false);
+  }, [camera.id, camera.snapshotUrl, camera.streamUrl]);
+
+  useEffect(() => {
+    if (!imageFailed) return;
+    const timer = setTimeout(() => {
+      setImageFailed(false);
+      setAttempt((n) => n + 1);
+    }, RETRY_MS);
+    return () => clearTimeout(timer);
+  }, [imageFailed]);
 
   // A different camera is a different shape. Keeping the previous one would
   // draw this camera's boxes in the last camera's frame of reference until
@@ -421,11 +486,12 @@ export function CameraFrame({
     let cancelled = false;
     const poll = () => {
       lastBoxPoll.current = { question, at: performance.now() };
-      void getCameraDetections(camera.id, feature, colour)
+      void getCameraDetections(camera.id, feature, colour, !quiet)
         .then((result) => {
           if (cancelled) return;
           const drawn = result.boxes;
           setLiveBoxes(drawn);
+          setLiveAt(result.at);
           onCount?.(result.peopleCount);
           onBoxes?.(drawn);
         })
@@ -446,7 +512,7 @@ export function CameraFrame({
       cancelled = true;
       clearInterval(timer);
     };
-  }, [wantLiveBoxes, boxRefreshMs, camera.id, onCount, onBoxes, feature, colour]);
+  }, [wantLiveBoxes, boxRefreshMs, camera.id, onCount, onBoxes, feature, colour, quiet]);
 
   // Boxes come from live polling and from nowhere else — never from
   // `camera.boxes`.
@@ -488,16 +554,25 @@ export function CameraFrame({
   const [clock, setClock] = useState(() => siteClock(tzOffsetMinutes));
 
   useEffect(() => {
-    if (camera.offline || !showing) return;
+    if (camera.offline || !showing || !loaded) return;
     setClock(siteClock(tzOffsetMinutes));
     const timer = setInterval(
       () => setClock(siteClock(tzOffsetMinutes)),
       CLOCK_TICK_MS,
     );
     return () => clearInterval(timer);
-  }, [camera.offline, tzOffsetMinutes, showing]);
+  }, [camera.offline, tzOffsetMinutes, showing, loaded]);
 
-  const timestamp = camera.offline ? (camera.time ?? '—') : clock;
+  // The picture is real only once a frame has drawn. Over the placeholder a
+  // clock would be the current time printed on nothing, and a LIVE chip would
+  // claim a feed nobody is receiving.
+  const pictureShown = loaded && !imageFailed;
+  const pictureState: PictureState = pictureShown ? 'shown' : imageFailed ? 'failed' : 'none';
+  useEffect(() => {
+    onState?.(pictureState);
+  }, [onState, pictureState]);
+
+  const timestamp = !pictureShown ? null : camera.offline ? (camera.time ?? null) : clock;
 
   // Cache-busting: the URL is stable, so without this the browser would serve
   // the first frame forever.
@@ -556,9 +631,13 @@ export function CameraFrame({
   // and snapshots a new element rather than a new address on the old one.
   const pictureProps: Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'> = {
     alt: camera.name,
-    onError: () => setImageFailed(true),
+    onError: () => {
+      setImageFailed(true);
+      setLoaded(false);
+    },
     onLoad: (e) => {
       loadedTick.current = tick;
+      setLoaded(true);
       const { naturalWidth, naturalHeight } = e.currentTarget;
       if (naturalWidth > 0 && naturalHeight > 0) {
         setAspect(naturalWidth / naturalHeight);
@@ -596,28 +675,26 @@ export function CameraFrame({
       className="camframe"
       dir="ltr"
       ref={frameRef}
-      style={{
-        // The camera's own shape, once a frame has landed. 16:9 until then, so
-        // the tile does not jump from a square placeholder.
-        aspectRatio: aspect ?? 16 / 9,
-        minHeight: s.minHeight,
-      }}
+      style={
+        fill
+          ? { position: 'absolute', inset: 0, background: 'var(--frame)' }
+          : {
+              // The camera's own shape, once a frame has landed. 16:9 until
+              // then, so the tile does not jump from a square placeholder.
+              aspectRatio: aspect ?? 16 / 9,
+              minHeight: s.minHeight,
+              background: 'var(--frame)',
+            }
+      }
     >
-      {frameSrc ? (
-        useStream ? (
-          <StreamImage src={frameSrc} {...pictureProps} />
+      {/* No picture, none drawn: the plain dark frame stays. The synthetic
+          room that used to stand in here looked like a camera. */}
+      {frameSrc &&
+        (useStream ? (
+          <StreamImage src={frameSrc} key={attempt} {...pictureProps} />
         ) : (
-          <img src={frameSrc} {...pictureProps} />
-        )
-      ) : (
-        <>
-          <div
-            className="camframe__grid"
-            style={{ backgroundSize: `${s.grid}px ${s.grid}px` }}
-          />
-          <div className="camframe__floor" />
-        </>
-      )}
+          <img src={frameSrc} key={attempt} {...pictureProps} />
+        ))}
 
       {/* From here down, everything is positioned inside the PICTURE.
 
@@ -666,7 +743,9 @@ export function CameraFrame({
           />
         )}
 
-        {boxes.map((b, i) => (
+        {overlay?.({ boxes, at: liveAt, polled: liveBoxes !== null })}
+
+        {drawBoxes && boxes.map((b, i) => (
           <div
             key={i}
             className="camframe__box"
@@ -740,7 +819,7 @@ export function CameraFrame({
 
       {/* LIVE only while the picture really is moving: a paused tile held
           under the enlarged view is a still, and must not be badged live. */}
-      {!camera.offline && badge !== null && showing && (
+      {chrome && !camera.offline && badge !== null && showing && pictureShown && (
         <div
           className="camframe__live"
           style={{ top: s.inset, left: s.insetX, fontSize: s.chrome }}
@@ -750,21 +829,39 @@ export function CameraFrame({
         </div>
       )}
 
-      {camera.offline && (
+      {notices && camera.offline && (
         <div className="camframe__nosignal">
           <span style={{ color: '#aab5ac', fontSize: 12, fontWeight: 700, letterSpacing: '.05em' }}>
             {t('camera.noSignal')}
           </span>
-          <span style={{ color: '#77827a', fontSize: 11 }}>showing last received frame</span>
+          {/* Only a frame that is really on screen is "the last frame
+              received". With none, say so, and say why when the engine knows. */}
+          <span style={{ color: '#77827a', fontSize: 11, textAlign: 'center', padding: '0 12px' }}>
+            {pictureShown
+              ? t('v2.scene.lastFrame')
+              : (camera.offlineReason ?? t('v2.scene.noFrameYet'))}
+          </span>
         </div>
       )}
 
-      <div
-        className="camframe__time"
-        style={{ top: s.inset, right: s.insetX, fontSize: s.chrome }}
-      >
-        {timestamp}
-      </div>
+      {notices && !camera.offline && !pictureShown && (
+        <div className="camframe__nosignal" style={{ background: 'transparent' }}>
+          <span style={{ color: '#9aa59f', fontSize: 12, textAlign: 'center', padding: '0 12px' }}>
+            {imageFailed || !camera.snapshotUrl
+              ? t('v2.scene.noPictureNote')
+              : t('v2.scene.picturePending')}
+          </span>
+        </div>
+      )}
+
+      {chrome && timestamp && (
+        <div
+          className="camframe__time"
+          style={{ top: s.inset, right: s.insetX, fontSize: s.chrome }}
+        >
+          {timestamp}
+        </div>
+      )}
     </div>
   );
 }

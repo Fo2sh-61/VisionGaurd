@@ -305,7 +305,11 @@ export function VehicleMovementsTab({ isAdmin, summary }: {
   const everyGatePairs = gates.length > 0 && gates.every((r) => r.inside !== null);
   const totals = {
     entered: gates.reduce((n, r) => n + r.entered, 0),
-    left: gates.reduce((n, r) => n + r.left, 0),
+    // A gate with no exit camera cannot count cars leaving: its exits are
+    // unknown, so the all-gates figure is unknown too, never a smaller sum.
+    left: gates.every((r) => r.left !== null)
+      ? gates.reduce((n, r) => n + (r.left ?? 0), 0)
+      : null,
     inside: everyGatePairs
       ? gates.reduce((n, r) => n + (r.inside ?? 0), 0)
       : null,
@@ -459,7 +463,7 @@ export function VehicleMovementsTab({ isAdmin, summary }: {
                   </span>
                 </span>
                 <span>
-                  <span style={{ fontSize: 22, fontWeight: 700 }}>{row.left}</span>
+                  <span style={{ fontSize: 22, fontWeight: 700 }}>{row.left ?? '—'}</span>
                   <span style={{ fontSize: 12, color: 'var(--tx3)', display: 'block' }}>
                     out
                   </span>
@@ -494,7 +498,7 @@ export function VehicleMovementsTab({ isAdmin, summary }: {
           }}>
             <span style={{ fontWeight: 700 }}>{t('moves.allGates')}</span>
             <span><b>{totals.entered}</b> {t('moves.in')}</span>
-            <span><b>{totals.left}</b> {t('moves.out')}</span>
+            <span><b>{totals.left ?? '—'}</b> {t('moves.out')}</span>
             <span>
               {/* One gate without an exit camera makes the total unknowable,
                   not smaller — so it is a dash, not a partial sum. */}

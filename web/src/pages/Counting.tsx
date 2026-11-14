@@ -1,387 +1,358 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useAutoRun } from '@/app/useAutoRun';
-import { CamGrid } from '@/components/CamGrid';
-import { Badge, Card, CardHeader, DataNotice, Empty, Field, PageHeader, Select, Stats } from '@/components/ui';
-import { getCount } from '@/services/api';
-import { useChoice, usePlaces } from '@/app/useOptions';
-import type { CountArea, CountResult, CountWindow, PopulationLevel, Tone } from '@/types';
+import { useAsync } from '@/app/useAsync';
 import { useCapability } from '@/app/CapabilityContext';
 import { useLanguage, useT } from '@/app/LanguageContext';
-import type { MessageKey } from '@/i18n';
+import { DataNotice, Empty, LoadError } from '@/components/ui';
+import { DetailPanel } from '@/components/v2/DetailPanel';
+import { LiveStrip } from '@/components/v2/LiveStrip';
+import { PageHead } from '@/components/v2/PageHead';
+import { Segmented } from '@/components/v2/Segmented';
+import { getCount } from '@/services/api';
+import { formatCount, populationLevel } from '@/services/format';
+import type { Camera, CountArea, CountBar, CountResult, CountWindow, PopulationLevel } from '@/types';
 
-const WINDOWS: CountWindow[] = ['Right now', 'Today by hour', 'This week by day'];
-
-/* `CountWindow` is still an English label because `/count?when=` takes one —
-   the same disease the intrusion and weapons windows were cured of on
-   28 Aug 2026, in the one place that also needs `MockStore` to change. Until
-   then the value stays English on the wire and only the wording is looked up,
-   so an Arabic reader sees Arabic and the engine still understands. */
-const WINDOW_KEY: Record<CountWindow, MessageKey> = {
-  'Right now': 'counting.window.now',
-  'Today by hour': 'counting.window.todayByHour',
-  'This week by day': 'counting.window.weekByDay',
+/** The three ranges of the design, each tied to the window the engine knows.
+ *  "Right now" shows the live count on the cards; its sparkline and chart are
+ *  today by hour, the finest history the engine records. */
+type Range = 'now' | 'today' | 'week';
+const RANGES: Range[] = ['now', 'today', 'week'];
+const RANGE_KEY = {
+  now: 'v2.population.rangeNow',
+  today: 'v2.population.rangeToday',
+  week: 'v2.population.rangeWeek',
+} as const;
+const HINT_KEY = {
+  now: 'v2.population.hintNow',
+  today: 'v2.population.hintToday',
+  week: 'v2.population.hintWeek',
+} as const;
+const HISTORY_WINDOW: Record<Range, CountWindow> = {
+  now: 'Today by hour',
+  today: 'Today by hour',
+  week: 'This week by day',
 };
 
-/** How each level is drawn. A level exists only where a capacity was set. */
-const LEVEL_TONE: Record<PopulationLevel, Tone> = {
-  empty: 'neutral',
-  quiet: 'good',
-  busy: 'warn',
-  near: 'warn',
-  over: 'bad',
+/** Design tones: empty and quiet are grey, busy green, near amber, over red. */
+const LEVEL_TONE: Record<PopulationLevel, 'mute' | 'ok' | 'am' | 'rd'> = {
+  empty: 'mute',
+  quiet: 'mute',
+  busy: 'ok',
+  near: 'am',
+  over: 'rd',
 };
 
-/** Colours for the per-area segments of a stacked bar. Distinct hues, not a
- *  gradient of one — these identify places, they do not rank them. */
-const SEGMENT = ['#33705b', '#5b9bd8', '#8a6a14', '#a5372c', '#6b5b95', '#3e8c8c'];
+const REFRESH_MS = 10_000;
 
-export function Counting() {
-  const { language } = useLanguage();
-  const t = useT();
-  const capability = useCapability('count');
-  const places = usePlaces();
-  // `?place=Main entrance` from Ask. See Attendance for why.
-  const [params] = useSearchParams();
-  const [place, setPlace] = useState(params.get('place') ?? '');
-  // Hold a valid choice while the options are still arriving.
-  const selectedPlace = useChoice(places, place);
-  const askedWhen = params.get('when');
-  const [when, setWhen] = useState<CountWindow>(
-    askedWhen === 'Today by hour' || askedWhen === 'This week by day'
-      ? askedWhen
-      : 'Right now');
-  const [result, setResult] = useState<CountResult | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  const run = useCallback(async () => {
-    setLoading(true);
-    try {
-      setResult(await getCount({ place: selectedPlace, when }, language));
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedPlace, when, language]);
-
-  useAutoRun(run);
-
-  /* Keep the number moving.
-   *
-   *  "Right now" is a live measurement, so a figure that froze the moment you
-   *  pressed Show is stale the second after. The camera tile beside it already
-   *  updates every second, and a headline that disagrees with the picture
-   *  under it is worse than no headline. The historical windows are a query,
-   *  not a measurement, so they are left alone. */
-  useEffect(() => {
-    if (when !== 'Right now') return;
-    let alive = true;
-    const tick = () => {
-      void getCount({ place: selectedPlace, when }, language)
-        .then((next) => { if (alive) setResult(next); })
-        .catch(() => { /* a dropped poll should not blank the page */ });
-    };
-    const id = window.setInterval(tick, 1000);
-    return () => { alive = false; window.clearInterval(id); };
-  }, [selectedPlace, when, language]);
-
-  return (
-    <>
-      <DataNotice capability={capability} />
-      <PageHeader
-        title={t('counting.title')}
-        lead={t('counting.lead')}
-      />
-
-      <Card tight>
-        <div className="filters">
-          <Field label={t('counting.place')}>
-            <Select value={selectedPlace} onChange={setPlace} options={places} />
-          </Field>
-          <Field label={t('counting.when')}>
-            <Select
-              value={when}
-              onChange={(v) => setWhen(v as CountWindow)}
-              options={WINDOWS}
-              label={(o) => t(WINDOW_KEY[o as CountWindow])}
-            />
-          </Field>
-          <button type="button" className="btn" onClick={() => void run()} disabled={loading}>
-            {t(loading ? 'counting.counting' : 'counting.show')}
-          </button>
-        </div>
-      </Card>
-
-      {!result && !loading && <Empty>{t('counting.pickPlace')}</Empty>}
-
-      {result && (
-        <>
-          <Card>
-            <CardHeader title={result.heading} sub={result.sub} />
-            {result.level && (
-              <div style={{ marginBottom: 12 }}>
-                <Badge tone={LEVEL_TONE[result.level]}>{t(`counting.level.${result.level}` as const)}</Badge>
-              </div>
-            )}
-            <Stats items={result.stats} />
-
-            <div className="section-title" style={{ marginTop: 22, marginBottom: 12 }}>
-              {t('counting.plan')}
-            </div>
-            <CampusPlan areas={result.areas} />
-
-            {result.bars && (
-              <>
-                <div className="section-title" style={{ marginTop: 22, marginBottom: 4 }}>
-                  {result.barsTitle}
-                </div>
-                {/* Every bar is split by area, because "320 at 9:00" says
-                    nothing on a site with six places. Demo areas are hatched
-                    so a measured segment is never confused with an invented
-                    one sitting next to it in the same bar. */}
-                <div style={{ fontSize: 12.5, color: 'var(--tx2)', marginBottom: 12 }}>
-                  {t('counting.barsNote')}
-                </div>
-                {result.bars.length === 0 ? (
-                  <Empty>{t('counting.barsEmpty')}</Empty>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    {result.bars.map((bar) => (
-                      <div key={bar.label} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                        <span style={{ width: 62, fontSize: 13, color: 'var(--tx2)', flexShrink: 0 }}>
-                          {bar.label}
-                        </span>
-                        <div className="bar-track" style={{ display: 'flex', overflow: 'hidden' }}>
-                          {bar.parts.length === 0 ? (
-                            <div className="bar-fill" style={{ width: `${bar.pct}%` }} />
-                          ) : (
-                            bar.parts.map((part, i) => (
-                              <div
-                                key={part.name}
-                                title={t(part.live ? 'counting.segment' : 'counting.segmentDemo', {
-                                  name: part.name,
-                                  value: part.value,
-                                })}
-                                style={{
-                                  width: `${(part.pct * bar.pct) / 100}%`,
-                                  height: '100%',
-                                  background: SEGMENT[i % SEGMENT.length],
-                                  opacity: part.live ? 1 : 0.45,
-                                }}
-                              />
-                            ))
-                          )}
-                        </div>
-                        <span style={{ width: 44, textAlign: 'end', fontSize: 13, fontWeight: 600, flexShrink: 0 }}>
-                          {bar.value}
-                        </span>
-                      </div>
-                    ))}
-
-                    <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 6, fontSize: 11.5, color: 'var(--tx2)' }}>
-                      {(result.bars[0]?.parts ?? []).map((part, i) => (
-                        <span key={part.name} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                          <span style={{ width: 11, height: 11, borderRadius: 3, background: SEGMENT[i % SEGMENT.length], opacity: part.live ? 1 : 0.45 }} />
-                          {part.name}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
-          </Card>
-
-          {/* Tiles you can open, not a wall of streams.
-           *
-           *  This page used to hold an MJPEG stream open for every camera at
-           *  once, each with its own ten-per-second detection poll. With the
-           *  default place — "All places", which is every enabled camera —
-           *  those held connections used up the handful the browser allows per
-           *  origin, and the cameras that lost the race never painted a frame.
-           *  `CamGrid` polls snapshots for the tiles and keeps the stream for
-           *  the one camera you open, which is also what makes a tile here
-           *  clickable at all.
-           *
-           *  `feature` follows it into the enlarged view. Counting asks how
-           *  many bodies are in shot; without it the opened camera would answer
-           *  a different question and draw faces with names on a headcount.
-           *
-           *  Only the cameras that actually count this area: the heading makes
-           *  that claim, so `only` keeps the full roster from sneaking in. */}
-          {result.cameras.length === 0 ? (
-            <Card>
-              <CardHeader
-                title={t('counting.camerasHere')}
-                sub={t('counting.camerasHereNote')}
-              />
-              <Empty>{t('counting.noCameraHere')}</Empty>
-            </Card>
-          ) : (
-            <CamGrid
-              title={t('counting.camerasHere')}
-              note={t('counting.camerasHereNoteClick')}
-              cameras={result.cameras}
-              only
-              feature="counting"
-            />
-          )}
-        </>
-      )}
-    </>
-  );
+/** One area's value in every bar of the history, oldest first. */
+function seriesOf(bars: CountBar[] | undefined, area: string): { labels: string[]; values: (number | null)[] } {
+  const labels: string[] = [];
+  const values: (number | null)[] = [];
+  for (const bar of bars ?? []) {
+    labels.push(bar.label);
+    // No part for this area means nothing was recorded for it, not zero people.
+    values.push(bar.parts.find((p) => p.name === area)?.value ?? null);
+  }
+  return { labels, values };
 }
 
-const TONE_BORDER: Record<Tone, string> = {
-  good: 'var(--ac)',
-  warn: 'var(--am)',
-  bad: 'var(--rd)',
-  neutral: 'var(--tx3)',
-};
-const TONE_FILL: Record<Tone, string> = {
-  good: 'var(--chip)',
-  warn: 'var(--am-bg)',
-  bad: 'var(--rd-bg)',
-  neutral: 'var(--bg)',
-};
-const TONE_TEXT: Record<Tone, string> = {
-  good: 'var(--ac2)',
-  warn: 'var(--am)',
-  bad: 'var(--rd)',
-  neutral: 'var(--tx2)',
-};
+/** Highest recorded value, or null when nothing was recorded. */
+function highest(values: (number | null)[]): number | null {
+  const real = values.filter((v): v is number => v !== null);
+  return real.length ? Math.max(...real) : null;
+}
 
-/** The campus floor-plan plus the same numbers as a list — the plan gives you
- *  "where", the list gives you "how full", and they never disagree because
- *  both read the same areas. */
-function CampusPlan({ areas }: { areas: CountArea[] }) {
+/** Sparkline points in the design's 200 x 26 box. */
+function sparkPoints(values: (number | null)[]): string[] {
+  const max = Math.max(...values.map((v) => v ?? 0), 1);
+  const runs: string[][] = [[]];
+  values.forEach((v, i) => {
+    if (v === null) {
+      if (runs[runs.length - 1].length) runs.push([]);
+      return;
+    }
+    runs[runs.length - 1].push(`${((i * 200) / (values.length - 1)).toFixed(1)},${(24 - (v / max) * 21).toFixed(1)}`);
+  });
+  // A single recorded point cannot draw a line; give it a tiny stub.
+  return runs.filter((run) => run.length).map((run) => (run.length === 1 ? `${run[0]} ${run[0]}` : run.join(' ')));
+}
+
+export function Counting() {
   const t = useT();
+  const { language } = useLanguage();
+  const capability = useCapability('count');
+  const [params] = useSearchParams();
+
+  const asked = params.get('when');
+  const [range, setRange] = useState<Range>(
+    asked === 'Today by hour' ? 'today' : asked === 'This week by day' ? 'week' : 'now');
+  // `?place=Cafeteria` from Ask opens that area's panel.
+  const [selected, setSelected] = useState<string | null>(params.get('place'));
+
+  const live = useAsync<CountResult | null>(
+    () => getCount({ place: 'All', when: 'Right now' }, language),
+    [language], null, REFRESH_MS);
+  const history = useAsync<CountResult | null>(
+    () => getCount({ place: 'All', when: HISTORY_WINDOW[range] }, language),
+    [language, range], null, REFRESH_MS);
+  const here = useAsync<CountResult | null>(
+    () => (selected ? getCount({ place: selected, when: 'Right now' }, language) : Promise.resolve(null)),
+    [language, selected], null, REFRESH_MS);
+
+  const areas = live.data?.areas ?? [];
+  const measured = areas.filter((a) => a.live);
+  const unmeasured = areas.filter((a) => !a.live);
+  const bars = history.data?.bars;
+  const selectedArea = areas.find((a) => a.name === selected) ?? null;
+
+  // The strip puts the chosen area's cameras first, like the design.
+  const cameras = useMemo<Camera[]>(() => {
+    const all = live.data?.cameras ?? [];
+    if (!selected) return all;
+    const mine = all.filter((c) => c.area === selected);
+    return [...mine, ...all.filter((c) => c.area !== selected)];
+  }, [live.data, selected]);
+
+  const total = measured.reduce((sum, a) => sum + a.value, 0);
+
   return (
-    <div className="plan">
-      <div style={{ background: 'var(--bg)', borderRadius: 12, padding: 14 }}>
-        <div style={{ position: 'relative', width: '100%', paddingTop: '66%' }}>
-          <div style={{ position: 'absolute', inset: 0 }}>
-            {areas.map((a) => (
-              <div
-                key={a.name}
-                style={{
-                  position: 'absolute',
-                  left: `${a.x}%`,
-                  top: `${a.y}%`,
-                  width: `${a.w}%`,
-                  height: `${a.h}%`,
-                  borderRadius: 8,
-                  // A demo figure is drawn dashed and faded. Real and invented
-                  // numbers side by side with nothing to tell them apart is
-                  // exactly what made this console untrustworthy before.
-                  border: `1.5px ${a.live ? 'solid' : 'dashed'} ${TONE_BORDER[a.tone]}`,
-                  background: TONE_FILL[a.tone],
-                  opacity: a.live ? 1 : 0.55,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 1,
-                  padding: 4,
-                  boxSizing: 'border-box',
-                }}
-              >
-                <span style={{ fontSize: 16, fontWeight: 700, color: TONE_TEXT[a.tone], lineHeight: 1 }}>
-                  {a.value}
-                </span>
-                <span
-                  style={{
-                    fontSize: 9.5,
-                    fontWeight: 600,
-                    color: TONE_TEXT[a.tone],
-                    textAlign: 'center',
-                    lineHeight: 1.15,
-                  }}
-                >
-                  {a.name}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
+    <div className="vp">
+      <div className="vp__main">
+        <DataNotice capability={capability} />
+        <LoadError error={live.error} onRetry={live.reload} what="v2.population.loadWhat" />
 
-        <div
-          style={{
-            display: 'flex',
-            gap: 14,
-            flexWrap: 'wrap',
-            marginTop: 12,
-            fontSize: 11.5,
-            color: 'var(--tx2)',
-          }}
-        >
-          <PlanKey tone="good" label={t('counting.quiet')} />
-          <PlanKey tone="warn" label={t('counting.busy')} />
-          <PlanKey tone="bad" label={t('counting.overCapacity')} />
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ width: 11, height: 11, borderRadius: 3, border: '1.5px dashed var(--tx3)' }} />
-            {t('counting.demoFigure')}
-          </span>
-        </div>
-      </div>
-
-      <div>
-        {areas.map((a) => (
-          <div
-            key={a.name}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 12,
-              padding: '9px 0',
-              borderBottom: '1px solid var(--line)',
-            }}
-          >
-            <span style={{ flex: 1, minWidth: 0, fontSize: 13.5, fontWeight: 600 }}>
-              {a.name}
-              {!a.live && (
-                <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--am)', marginInlineStart: 8 }}>
-                  {t('counting.demoShort')}
-                </span>
+        <PageHead
+          title={t('counting.title')}
+          lead={t('v2.population.lead')}
+          actions={
+            <div className="vp__total">
+              {live.data && measured.length > 0 ? (
+                <>
+                  <div className="vp__totaln">{formatCount(total, language)}</div>
+                  <div className="vp__totall">
+                    <i />
+                    {t('v2.population.onSiteNow')}
+                  </div>
+                  {unmeasured.length > 0 && (
+                    <div className="vp__totalnote">
+                      {t('v2.population.notIncluded', { areas: unmeasured.map((a) => a.name).join(', ') })}
+                    </div>
+                  )}
+                </>
+              ) : (
+                live.data && <div className="vp__totalnote">{t('v2.population.noTotal')}</div>
               )}
-            </span>
-            {/* A bar and a level mean "of a capacity". With none set there is
-                nothing to be a share of, so neither is drawn. */}
-            {a.level ? (
-              <>
-                <div className="bar-track" style={{ flex: 'none', width: 96, height: 8 }}>
-                  <div className="bar-fill" style={{ width: `${Math.min(a.pct, 100)}%`, background: TONE_BORDER[a.tone] }} />
-                </div>
-                <Badge tone={LEVEL_TONE[a.level]}>{t(`counting.level.${a.level}` as const)}</Badge>
-              </>
-            ) : (
-              <span style={{ fontSize: 11.5, color: 'var(--tx3)' }}>{t('counting.noCapacity')}</span>
-            )}
-            <span style={{ width: 36, textAlign: 'end', fontSize: 13.5, fontWeight: 700, flexShrink: 0 }}>
-              {a.value}
-            </span>
-          </div>
-        ))}
-        <div style={{ fontSize: 12.5, color: 'var(--tx3)', marginTop: 12, lineHeight: 1.45 }}>
-          {t('counting.upperBound')}
+            </div>
+          }
+        />
+
+        <div className="vp__range">
+          <span className="vp__rangelabel">{t('v2.population.when')}</span>
+          <Segmented
+            value={range}
+            onChange={setRange}
+            label={t('v2.population.when')}
+            options={RANGES.map((r) => ({ value: r, label: t(RANGE_KEY[r]) }))}
+          />
+          <span className="vp__hint">{t(HINT_KEY[range])}</span>
         </div>
+
+        {live.data && (
+          <LiveStrip
+            cameras={cameras}
+            filter="counting"
+            feature={() => t('v2.population.camTag')}
+          />
+        )}
+
+        {areas.length === 0 && !live.error && (
+          <Empty className="vp__note">{t(live.data ? 'v2.population.noAreas' : 'v2.population.loading')}</Empty>
+        )}
+
+        <div className="vp__grid">
+          {areas.map((a) => (
+            <AreaCard
+              key={a.name}
+              area={a}
+              range={range}
+              bars={bars}
+              on={a.name === selected}
+              onPick={() => setSelected(a.name)}
+            />
+          ))}
+        </div>
+
+        {areas.length > 0 && <div className="vp__note">{t('v2.population.overlapNote')}</div>}
       </div>
+
+      {selectedArea && (
+        <AreaPanel
+          area={selectedArea}
+          range={range}
+          bars={bars}
+          cameras={here.data?.cameras ?? []}
+          camerasLoaded={here.data !== null}
+          onClose={() => setSelected(null)}
+        />
+      )}
     </div>
   );
 }
 
-function PlanKey({ tone, label }: { tone: Tone; label: string }) {
+function LevelChip({ area }: { area: CountArea }) {
+  const t = useT();
+  if (!area.live) {
+    return <span className="vp__chip vp__chip--mute">{t('v2.population.notMeasured')}</span>;
+  }
+  // No capacity set means no level at all (rule 5), so no chip.
+  const level = populationLevel(area.value, area.capacity);
+  return level ? (
+    <span className={`vp__chip vp__chip--${LEVEL_TONE[level]}`}>{t(`counting.level.${level}` as const)}</span>
+  ) : null;
+}
+
+function AreaCard({ area, range, bars, on, onPick }: {
+  area: CountArea;
+  range: Range;
+  bars: CountBar[] | undefined;
+  on: boolean;
+  onPick: () => void;
+}) {
+  const t = useT();
+  const { language } = useLanguage();
+  const hasCap = area.capacity > 0;
+  const level = area.live ? populationLevel(area.value, area.capacity) : null;
+  const tone = level ? LEVEL_TONE[level] : 'mute';
+  const { values } = seriesOf(bars, area.name);
+  const peak = highest(values);
+
+  let rangeLine = '';
+  if (!area.live) rangeLine = t('v2.population.notMeasuredNote');
+  else if (range === 'today' && peak !== null) rangeLine = t('v2.population.peakToday', { n: formatCount(peak, language) });
+  else if (range === 'week' && peak !== null) rangeLine = t('v2.population.peakWeek', { n: formatCount(peak, language) });
+
   return (
-    <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-      <span
-        style={{
-          width: 11,
-          height: 11,
-          borderRadius: 3,
-          border: `1.5px solid ${TONE_BORDER[tone]}`,
-          background: TONE_FILL[tone],
-        }}
-      />
-      {label}
-    </span>
+    <button type="button" className={`vp__card${on ? ' vp__card--on' : ''}`} onClick={onPick}>
+      <div className="vp__cardtop">
+        <span className="vp__cardname">{area.name}</span>
+        <LevelChip area={area} />
+      </div>
+      <div className="vp__cardnum">
+        <span className="vp__n">{area.live ? formatCount(area.value, language) : '—'}</span>
+        <span className="vp__cap">
+          {hasCap
+            ? t('v2.population.ofCap', { capacity: formatCount(area.capacity, language) })
+            : t('v2.population.noCapacity')}
+        </span>
+      </div>
+      {hasCap && area.live && (
+        <div className="vp__bar">
+          <div className={`vp__barfill vp__tone--${tone}`} style={{ width: `${Math.min(100, (area.value / area.capacity) * 100)}%` }} />
+        </div>
+      )}
+      {area.live && peak !== null && values.length > 1 && (
+        <svg aria-hidden="true" viewBox="0 0 200 26" preserveAspectRatio="none" className="vp__spark">
+          {sparkPoints(values).map((pts) => (
+            <polyline key={pts} points={pts} fill="none" stroke="var(--tx3)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+          ))}
+        </svg>
+      )}
+      <span className="vp__rangeline">{rangeLine}</span>
+    </button>
+  );
+}
+
+function AreaPanel({ area, range, bars, cameras, camerasLoaded, onClose }: {
+  area: CountArea;
+  range: Range;
+  bars: CountBar[] | undefined;
+  cameras: Camera[];
+  camerasLoaded: boolean;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const { language } = useLanguage();
+  const hasCap = area.capacity > 0;
+  const level = area.live ? populationLevel(area.value, area.capacity) : null;
+  const tone = level ? LEVEL_TONE[level] : 'mute';
+  const { labels, values } = seriesOf(bars, area.name);
+  const peak = highest(values);
+  const scale = Math.max(peak ?? 0, 1);
+  const ticks = labels.length > 5
+    ? [labels[0], labels[Math.floor(labels.length / 2)], labels[labels.length - 1]]
+    : labels;
+
+  return (
+    <DetailPanel
+      label={area.name}
+      onClose={onClose}
+      head={
+        <>
+          <div className="vp__dname">{area.name}</div>
+          <div className="vp__dcap">
+            {hasCap
+              ? t('v2.population.ofCap', { capacity: formatCount(area.capacity, language) })
+              : t('v2.population.noCapacity')}
+          </div>
+        </>
+      }
+    >
+      <div className="vp__dnum">
+        <span className="vp__dbig">{area.live ? formatCount(area.value, language) : '—'}</span>
+        {hasCap && area.live && (
+          <span className={`vp__dpct vp__fg--${tone}`}>{Math.round((area.value / area.capacity) * 100)}%</span>
+        )}
+        {!area.live && <span className="vp__dpct vp__fg--mute">{t('v2.population.notMeasured')}</span>}
+      </div>
+
+      <div className="vp__chart">
+        <div className="vp__charthead">
+          <span className="vp__charttitle">
+            {t(range === 'week' ? 'v2.population.chartDay' : 'v2.population.chartHour')}
+          </span>
+          {peak !== null && (
+            <span className="vp__peak">{t('v2.population.peak')} {formatCount(peak, language)}</span>
+          )}
+        </div>
+        {peak === null ? (
+          <div className="vp__charthint">{t('v2.population.noHistory')}</div>
+        ) : (
+          <>
+            <div dir="ltr" className="vp__bars">
+              {values.map((v, i) => (
+                <div
+                  key={`${labels[i]}-${i}`}
+                  className={`vp__col${i === values.length - 1 ? ' vp__col--last' : ''}`}
+                  title={`${labels[i]} · ${v === null ? t('v2.population.noData') : formatCount(v, language)}`}
+                  style={{ height: v === null ? '2px' : `${(v / scale) * 100}%`, opacity: v === null ? 0.35 : undefined }}
+                />
+              ))}
+            </div>
+            <div dir="ltr" className="vp__ticks">
+              {ticks.map((k, i) => <span key={`${k}-${i}`}>{k}</span>)}
+            </div>
+            {range === 'today' && <div className="vp__charthint">{t('v2.population.fillsIn')}</div>}
+          </>
+        )}
+      </div>
+
+      <div>
+        <div className="vp__camshead">{t('v2.population.cams')}</div>
+        <div className="vp__cams">
+          {cameras.map((c) => (
+            <div key={c.id} className="vp__cam">
+              <span>{c.name}</span>
+              <span className={`vp__camst ${c.offline ? 'vp__fg--rd' : 'vp__fg--ok'}`}>
+                <i />
+                {t(c.offline ? 'v2.population.camOffline' : 'v2.population.camLive')}
+              </span>
+            </div>
+          ))}
+          {camerasLoaded && cameras.length === 0 && (
+            <div className="vp__charthint">{t('v2.population.noCams')}</div>
+          )}
+        </div>
+      </div>
+    </DetailPanel>
   );
 }

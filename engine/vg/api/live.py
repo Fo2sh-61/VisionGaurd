@@ -71,6 +71,18 @@ def _instant(when: datetime | None, clock: Clock) -> S.Instant | None:
     return S.Instant(utc=when, tz_offset_minutes=clock.offset_minutes(when))
 
 
+def _inside_frame(x: float, y: float, w: float, h: float
+                  ) -> tuple[float, float, float, float]:
+    """A box cut to the frame, so it validates as fractions 0..1.
+
+    A person walking out of shot is a box that runs past the edge; sent as it
+    is, `Fraction` refuses it and the whole detections response is a 500.
+    """
+    left, top = min(max(x, 0.0), 1.0), min(max(y, 0.0), 1.0)
+    right, bottom = min(max(x + w, 0.0), 1.0), min(max(y + h, 0.0), 1.0)
+    return left, top, right - left, bottom - top
+
+
 def _at_on(on: str, hhmm: str | None, clock: Clock) -> datetime | None:
     """"2026-08-21" + "07:30" -> the instant the SITE calls 07:30 that day.
 
@@ -493,7 +505,7 @@ class LiveStore(MockStore):
         return self._boxes(camera_id, feature, colour)
 
     def _boxes(self, camera_id: str, feature: str | None = None,
-               colour: str | None = None) -> list[S.Box]:
+               colour: str | None = None, boost: bool = True) -> list[S.Box]:
         """What to draw on a camera tile, for the page that asked.
 
         **Each feature draws its own overlay.** The same camera means different
@@ -508,7 +520,11 @@ class LiveStore(MockStore):
         """
         if feature == "track":
             return self._tracked_boxes(camera_id)
-        if feature in ("counting", "intrusion"):
+        if feature == "intrusion":
+            # The zones feature's own decision per body, so the picture can
+            # mark who is inside. Same rule as below: bodies, never names.
+            return self._zone_boxes(camera_id, boost)
+        if feature == "counting":
             # Restricted zones ask "is there a body here", never "who is it".
             # Face boxes on that page would put a name beside a detection this
             # feature never made — rule 1 — and would make it need attendance
@@ -587,6 +603,40 @@ class LiveStore(MockStore):
                     and sighting.y <= cy <= sighting.y + sighting.h):
                 matched.append(face.person.name)
         return matched[0] if len(matched) == 1 else None
+
+    def _zone_boxes(self, camera_id: str, boost: bool = True) -> list[S.Box]:
+        """Bodies for the restricted-zone picture, each with the zones it is in.
+
+        The decision "feet inside the polygon" is the zones feature's own, made
+        with the zone's schedule and pause applied - the browser draws what it
+        is told and guesses nothing. A body in no watched zone still comes back
+        as a plain person box, with an empty `zone_ids`.
+
+        When no zone is being watched on this camera (all paused, outside their
+        hours, or the zones worker is not running) nothing here looked at the
+        frame for zones, so the boxes are the people worker's and carry no zone
+        fields at all: "not looked at" is not the same answer as "outside".
+        """
+        worker = self.zones_worker
+        if worker is not None:
+            # The picture is being watched, so let the feature run at its
+            # boosted rate: a body stepping in should show within a blink.
+            # A grid or wall tile passes boost=False: looking at sixteen
+            # pictures must not raise sixteen cameras' analysis (spec 027).
+            if boost:
+                worker.note_interest(camera_id)
+            bodies = worker.bodies_on(camera_id)
+            if bodies is not None:
+                boxes = []
+                for body in bodies:
+                    x, y, w, h = _inside_frame(body.x, body.y, body.w, body.h)
+                    boxes.append(S.Box(
+                        x=x, y=y, w=w, h=h,
+                        confidence=min(max(body.confidence, 0.0), 1.0),
+                        kind="person", zone_ids=list(body.zone_ids),
+                        entered_at=_instant(body.entered_at, self.clock)))
+                return boxes
+        return self._person_boxes(camera_id)
 
     def _person_boxes(self, camera_id: str) -> list[S.Box]:
         """Unlabelled bodies, for counting. A count needs no names."""
@@ -1032,7 +1082,7 @@ class LiveStore(MockStore):
 
     def camera_detections(
         self, camera_id: str, feature: str | None = None,
-        colour: str | None = None,
+        colour: str | None = None, boost: bool = True,
     ) -> S.CameraDetections:
         """Boxes and headcount from the same inference pass.
 
@@ -1051,7 +1101,8 @@ class LiveStore(MockStore):
         return S.CameraDetections(
             camera_id=camera_id,
             at=_instant(frame.captured_at if frame else None, self.clock),
-            boxes=self._boxes(camera_id, feature, colour) if online else [],
+            boxes=(self._boxes(camera_id, feature, colour, boost)
+                   if online else []),
             people_count=self._people_count(camera_id, online),
             inference_ms=round(result.inference_ms, 1) if result else None,
         )
@@ -1070,6 +1121,226 @@ class LiveStore(MockStore):
         views = [self.camera_view(cid) for cid in self.registry.workers]
         views += [self.camera_view(cid) for cid in self.registry.disabled]
         return [v for v in views if v is not None]
+
+    # -- the camera wall (spec 027) ------------------------------------------
+
+    #: The features a tile has a meaning for. Knife, lost items and track have
+    #: no tile (console v2 scope).
+    WALL_FEATURES = ("attendance", "counting", "vehicles", "intrusion",
+                     "stations")
+
+    #: How long the database-backed part of the wall (plates, zones, stations)
+    #: is reused. Every viewer polls, and a read of the register per viewer per
+    #: poll would grow with the number of screens, not the number of cameras.
+    WALL_EXTRAS_SECONDS = 1.0
+
+    def _wall_features(self, config) -> list[str]:
+        out = []
+        for feature in self.WALL_FEATURES:
+            if feature == "vehicles":
+                if config.is_gate:
+                    out.append(feature)
+            elif feature in config.features:
+                out.append(feature)
+        return out
+
+    def _wall_extras(self) -> dict:
+        """What the wall reads from the database, built at most once a second.
+
+        Returns `{plates, rings_plate, zones, stations}`, each keyed by camera
+        id. Built from the same sources as the Vehicle gate, Restricted zones
+        and Work stations pages, so a tile and its page cannot disagree.
+        """
+        import time as _time
+
+        cached = getattr(self, "_wall_extras_cache", None)
+        if cached is not None and _time.monotonic() - cached[0] < self.WALL_EXTRAS_SECONDS:
+            return cached[1]
+
+        now = datetime.now(timezone.utc)
+        local = self.clock.local(now)
+
+        plates: dict[str, tuple] = {}
+        unknown: dict[str, datetime] = {}
+        if self.vehicle_store is not None:
+            try:
+                since = self._start_of_day()
+                dismissed = self.vehicle_store.dismissed_alerts(since)
+                for record in self.vehicle_store.passes(limit=200, since=since):
+                    # Newest first: the first one seen per camera is its last.
+                    plates.setdefault(record.camera_id, record)
+                    if (record.status == "unknown" and record.id not in dismissed
+                            and record.camera_id not in unknown):
+                        unknown[record.camera_id] = record.at
+            except Exception:  # noqa: BLE001 - degradation is payload
+                log.exception("the wall could not read the pass log")
+                plates, unknown = {}, {}
+
+        zones: dict[str, list[tuple[str, int | None]]] = {}
+        stations: dict[str, list[tuple[str, datetime | None]]] = {}
+        try:
+            hours = self.hours()
+            for area in self._zone_areas():
+                status, people = self._zone_status(area, local, hours)
+                zones.setdefault(area.camera_id, []).append((status, people))
+            for area in self._station_areas():
+                state, since, _reason, _reading, _opens = self._station_state(
+                    area, local, hours)
+                stations.setdefault(area.camera_id, []).append((state, since))
+        except Exception:  # noqa: BLE001
+            log.exception("the wall could not read zones and stations")
+            zones, stations = {}, {}
+
+        extras = {"plates": plates, "unknown": unknown, "zones": zones,
+                  "stations": stations}
+        self._wall_extras_cache = (_time.monotonic(), extras)
+        return extras
+
+    def _wall_readings(self, config, signal: str, features: list[str],
+                       extras: dict) -> tuple[list[S.WallReading], S.WallRing | None]:
+        """One reading per feature that has one, and the ring, if any."""
+        readings: list[S.WallReading] = []
+        ring: S.WallRing | None = None
+        down = signal != "ok"
+
+        def unavailable(feature, reason, detail=None):
+            return S.WallReading(feature=feature, kind="unavailable",
+                                 reason=reason, detail=detail)
+
+        for feature in features:
+            if feature == "attendance":
+                # An identity reading: the wall never carries one (spec 027,
+                # P14-FR-627). The tile shows the feature tag alone.
+                continue
+            if down:
+                readings.append(unavailable(feature, "camera_down"))
+                continue
+
+            if feature == "counting":
+                if self.people_worker is None:
+                    readings.append(unavailable(
+                        feature, "subsystem_off", self.people_error))
+                    continue
+                count = self._people_count(config.id, True)
+                readings.append(
+                    S.WallReading(feature=feature, kind="count", count=count)
+                    if count is not None else unavailable(feature, "not_measured"))
+
+            elif feature == "vehicles":
+                if self.vehicle_store is None or self.vehicles_worker is None:
+                    readings.append(unavailable(
+                        feature, "subsystem_off", self.vehicles_error))
+                    continue
+                record = extras["plates"].get(config.id)
+                if record is None:
+                    readings.append(unavailable(feature, "none_today"))
+                else:
+                    readings.append(S.WallReading(
+                        feature=feature, kind="plate",
+                        plate=S.WallPlate(
+                            plate_display=record.plate_display,
+                            at=_instant(record.at, self.clock),
+                            status=record.status
+                            if record.status in ("known", "unknown", "blacklist", "expired")
+                            else "unknown")))
+                    at = extras["unknown"].get(config.id)
+                    if at is not None and ring is None:
+                        ring = S.WallRing(level="amber", cause="unknown_plate",
+                                          since=_instant(at, self.clock))
+
+            elif feature == "intrusion":
+                found = extras["zones"].get(config.id, [])
+                if self.zones_worker is None:
+                    readings.append(unavailable(
+                        feature, "subsystem_off", self.zones_error))
+                    continue
+                watched = [(s, p) for s, p in found
+                           if s in ("personInZone", "clear")]
+                if not watched:
+                    broken = any(s == "detectorStopped" for s, _ in found)
+                    readings.append(unavailable(
+                        feature, "subsystem_off" if broken else "not_watched",
+                        self.zones_error if broken else None))
+                    continue
+                inside = sum(p or 0 for _, p in watched)
+                readings.append(S.WallReading(
+                    feature=feature, kind="zone",
+                    zone_active=inside > 0, in_zone=inside))
+                if inside > 0:
+                    ring = S.WallRing(level="red", cause="zone_breach")
+
+            elif feature == "stations":
+                found = extras["stations"].get(config.id, [])
+                if self.stations_worker is None:
+                    readings.append(unavailable(
+                        feature, "subsystem_off", self.stations_error))
+                    continue
+                order = ("absent", "away", "on", "notStarted", "closed")
+                states = [s for s, _ in found if s in order]
+                if not states:
+                    readings.append(unavailable(
+                        feature,
+                        "subsystem_off" if found else "not_watched"))
+                    continue
+                worst = min(states, key=order.index)
+                readings.append(S.WallReading(
+                    feature=feature, kind="station", station_state=worst))
+                if worst in ("absent", "away") and (
+                        ring is None or (worst == "absent" and ring.level != "red")):
+                    since = next((w for s, w in found if s == worst), None)
+                    ring = S.WallRing(
+                        level="red" if worst == "absent" else "amber",
+                        cause="station_absent" if worst == "absent" else "station_away",
+                        since=_instant(since, self.clock))
+        return readings, ring
+
+    def camera_wall(self) -> S.CameraWall:
+        """Every camera in one answer, for the grid and the wall.
+
+        Built from what is in memory, plus one database read a second shared
+        by every viewer. Carries no name or attendance value, by type.
+        Degradation is payload: a missing subsystem is an `unavailable`
+        reading with a reason, never an error (rule 7).
+        """
+        now = datetime.now(timezone.utc)
+        extras = self._wall_extras()
+        entries: list[S.CameraWallEntry] = []
+
+        for config in self.registry.configs():
+            worker = self.registry.worker(config.id)
+            features = self._wall_features(config)
+            every = round(1.0 / config.fps, 3) if config.fps and config.fps > 0 else 1.0
+            if worker is None:
+                entries.append(S.CameraWallEntry(
+                    id=config.id, name=config.name,
+                    area=self._area_of(config.id) or "",
+                    features=features, signal="off",
+                    picture_every_seconds=every, offline_reason="disabled"))
+                continue
+
+            health = worker.source.health
+            last = health.last_frame_at
+            age = max(0.0, (now - last).total_seconds()) if last else None
+            frame = worker.last_frame()
+            signal = "ok" if worker.status == "ok" else "down"
+            readings, ring = self._wall_readings(config, signal, features, extras)
+            entries.append(S.CameraWallEntry(
+                id=config.id, name=config.name, area=config.area or "",
+                features=features, signal=signal,
+                age_seconds=round(age, 1) if age is not None else None,
+                last_picture_at=_instant(
+                    frame.captured_at if frame else None, self.clock),
+                picture_every_seconds=every,
+                readings=readings,
+                ring=ring if signal == "ok" else None,
+                offline_reason=None if signal == "ok" else (
+                    "auth" if worker.status == "auth" else "down")))
+
+        return S.CameraWall(
+            cameras=entries,
+            up=sum(1 for e in entries if e.signal == "ok"),
+            total=sum(1 for e in entries if e.signal != "off"),
+            at=_instant(now, self.clock))
 
     # -- overrides ----------------------------------------------------------
 
@@ -2471,7 +2742,9 @@ class LiveStore(MockStore):
                 gate=gate,
                 name=self._gate_name(gate),
                 entered=row.get("entered", 0),
-                left=row.get("left", 0),
+                # Absent, like `inside`: with no exit camera a car leaving is
+                # never seen, so "out 0" would be a measurement of nothing.
+                left=row.get("left", 0) if paired else None,
                 inside=row.get("inside", 0) if paired else None,
                 pairing_available=paired,
             ))
@@ -6434,9 +6707,9 @@ def _redacted(source: str) -> str:
     separately because a bulk outcome has to report the source of a camera
     that was **refused**, and a refused camera never became a config.
     """
-    import re as _re
+    from vg.config import redact_source
 
-    return _re.sub(r"://([^:/@]+):([^@]+)@", r"://\1:****@", source)
+    return redact_source(source)
 
 
 def _source_type(kind: str) -> S.SourceType:

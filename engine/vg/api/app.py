@@ -2414,6 +2414,7 @@ def _mount(app: FastAPI) -> None:
             Query(pattern=S.OVERLAY_FEATURE_PATTERN),
         ] = None,
         colour: Annotated[str | None, Query()] = None,
+        boost: Annotated[bool, Query()] = True,
     ) -> S.CameraDetections:
         """Just the overlay geometry, nothing else.
 
@@ -2441,23 +2442,34 @@ def _mount(app: FastAPI) -> None:
         # every camera on screen to the expensive face rate to answer a
         # question about knives. `_boxes` sends weapons to `_knife_boxes` and
         # counting/intrusion to `_person_boxes`; neither reads a face.
+        #
+        # `boost=false` is how a grid or wall tile asks: it wants the boxes,
+        # not a faster camera. Sixteen tiles must not raise sixteen cameras
+        # at once (spec 027, P14-FR-622), so nothing below runs.
         FACE_OVERLAYS = (None, "attendance", "track")
+        # The face overlay carries names. Only an administrator may read
+        # one (rule 1, and the rule that IT never sees who is who): anyone
+        # else gets no boxes for it, as a payload, never an error.
+        caller = getattr(request.state, "user", None)
+        if (feature in FACE_OVERLAYS and caller is not None
+                and getattr(caller, "role", "") != "admin"):
+            return S.CameraDetections(camera_id=camera_id)
         # `getattr`, like its three siblings below. `app.state` is filled in
         # by the lifespan, so a bare attribute read turns "the engine has
         # not finished starting" into an AttributeError and a 500 - a
         # degradation answered with a 5xx, which is what rule 7 forbids.
         recogniser = getattr(request.app.state, "recogniser", None)
-        if feature in FACE_OVERLAYS and recogniser is not None:
+        if boost and feature in FACE_OVERLAYS and recogniser is not None:
             recogniser.note_interest(camera_id)
 
         # A tracking view that only woke the face model would sit at the
         # cheap background rate and its ids would lag the video.
         tracking = getattr(request.app.state, "tracking", None)
-        if feature == "track" and tracking is not None:
+        if boost and feature == "track" and tracking is not None:
             tracking.note_interest(camera_id)
 
         weapons = getattr(request.app.state, "weapons", None)
-        if feature == "weapons" and weapons is not None:
+        if boost and feature == "weapons" and weapons is not None:
             weapons.note_interest(camera_id)
 
         # A gate tile that only woke the face model would leave plate reading
@@ -2466,13 +2478,13 @@ def _mount(app: FastAPI) -> None:
         # recorded, so five looks a second is the difference between reading
         # a plate and appearing not to.
         vehicles = getattr(request.app.state, "vehicles", None)
-        if feature == "vehicles" and vehicles is not None:
+        if boost and feature == "vehicles" and vehicles is not None:
             vehicles.note_interest(camera_id)
 
         # Bag detection runs for exactly the cameras somebody is looking at,
         # and this poll is what says so. No page open, no poll, no model call -
         # which is the whole of why it costs nothing when nobody is using it.
-        if feature == "lost":
+        if boost and feature == "lost":
             noticed = getattr(store, "note_lost_interest", None)
             if callable(noticed):
                 noticed(camera_id)
@@ -2480,7 +2492,7 @@ def _mount(app: FastAPI) -> None:
         reader = getattr(store, "camera_detections", None)
         if callable(reader):
             try:
-                return reader(camera_id, feature, colour)
+                return reader(camera_id, feature, colour, boost)
             except TypeError:
                 # A store that predates the colour filter (MockStore) still
                 # answers the question it does understand.
@@ -2508,6 +2520,30 @@ def _mount(app: FastAPI) -> None:
         """
         counts = getattr(store, "live_counts", None)
         return counts() if callable(counts) else {}
+
+    @app.get(
+        "/cameras/wall",
+        response_model=S.CameraWall,
+        tags=["cameras"],
+        summary="Every camera's signal, features and reading, in one read",
+    )
+    async def camera_wall(store: StoreDep) -> S.CameraWall:
+        """One request for the Cameras page and the wall, however many tiles.
+
+        Carries state, picture age, features, one reading per feature and a
+        ring. **No name, attendance value or identity-based count** - the type
+        has no field for one - so an IT account may read it (spec 027).
+        A missing subsystem is an `unavailable` reading with a reason, still
+        200. With no registry the answer is an empty wall: the console tells
+        "no cameras" from "engine not reachable" by the HTTP result.
+        """
+        wall = getattr(store, "camera_wall", None)
+        if not callable(wall):
+            return S.CameraWall()
+        try:
+            return wall()
+        except SubsystemUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     @app.get("/cameras", response_model=list[S.CameraView], tags=["cameras"])
     async def list_cameras(store: StoreDep) -> list[S.CameraView]:

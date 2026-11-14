@@ -1,0 +1,331 @@
+/* Console v2 look for the "home" area, from design/console-v2. */
+
+.hm {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.hm__ask {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.hm__title {
+  margin: 0;
+  font-size: var(--h1);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+[dir='rtl'] .hm__title {
+  letter-spacing: 0;
+}
+
+.hm__lead {
+  color: var(--tx2);
+  margin-top: 4px;
+}
+
+.hm__row {
+  display: flex;
+  gap: 10px;
+}
+
+.hm__input {
+  flex: 1;
+  min-width: 0;
+  padding: var(--ask-pad);
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--tx);
+  box-shadow: var(--sh);
+  outline: none;
+  font-size: calc(var(--fs, 14px) + 1px);
+}
+
+.hm__input:focus-visible {
+  border-color: var(--ac);
+}
+
+.hm__go {
+  padding: 0 28px;
+  border-radius: 12px;
+  border: none;
+  background: var(--ac);
+  color: var(--on-ac);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hm__go:hover {
+  background: var(--ac2);
+}
+
+.hm__note {
+  align-self: flex-start;
+  font-size: 13.5px;
+  color: var(--am);
+  background: var(--am-bg);
+  padding: 8px 14px;
+  border-radius: 10px;
+}
+
+.hm__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hm__chip {
+  padding: 6px 13px;
+  border-radius: 9px;
+  border: none;
+  background: var(--chip);
+  color: var(--ac2);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.hm__chip:hover {
+  background: var(--line);
+}
+
+/* ---------- feature cards ---------- */
+
+.hm__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+.hm__card {
+  text-align: start;
+  border: none;
+  cursor: pointer;
+  background: var(--card);
+  color: var(--tx);
+  border-radius: 14px;
+  box-shadow: var(--sh);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hm__card:hover {
+  box-shadow: var(--pop);
+}
+
+.hm__cardhead {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tx2);
+}
+
+.hm__cardhead > span:last-child {
+  color: var(--ac);
+}
+
+.hm__big {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.hm__big b {
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+[dir='rtl'] .hm__big b {
+  letter-spacing: 0;
+}
+
+.hm__big span {
+  color: var(--tx3);
+  font-size: 14px;
+}
+
+.hm__bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+  display: flex;
+}
+
+.hm__bar > i {
+  display: block;
+  height: 100%;
+}
+
+.hm__bar > i:first-child {
+  background: var(--ac);
+}
+
+.hm__bar > i:last-child {
+  background: var(--am);
+}
+
+.hm__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.hm__red { color: var(--rd); }
+.hm__amber { color: var(--am); }
+
+/* A time series reads left to right whatever the page direction. */
+.hm__spark {
+  width: 100%;
+  height: 24px;
+  direction: ltr;
+}
+
+.hm__spark polyline {
+  fill: none;
+  stroke: var(--ac);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.hm__sub {
+  font-size: 13px;
+  color: var(--tx3);
+}
+
+.hm__plate {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--tx2);
+}
+
+/* ---------- needs your attention ---------- */
+
+.hm__attn {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hm__attnhead {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.hm__attnhead span {
+  font-weight: 400;
+  color: var(--tx3);
+  font-size: 13.5px;
+}
+
+.hm__empty {
+  background: var(--card);
+  border-radius: 14px;
+  box-shadow: var(--sh);
+  padding: 18px;
+  color: var(--tx2);
+  font-size: 14px;
+}
+
+.hm__empty--warn {
+  color: var(--am);
+}
+
+.hm__empty--bad {
+  color: var(--rd);
+}
+
+.hm__alerts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.hm__alert {
+  background: var(--card);
+  color: var(--tx);
+  border-radius: 14px;
+  box-shadow: var(--sh);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hm__open {
+  text-align: start;
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  color: var(--tx);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hm__tagrow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+}
+
+.hm__tag {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 7px;
+}
+
+.hm__tag--good { background: var(--chip); color: var(--ac); }
+.hm__tag--warn { background: var(--am-bg); color: var(--am); }
+.hm__tag--bad { background: var(--rd-bg); color: var(--rd); }
+.hm__tag--neutral { background: var(--line); color: var(--tx2); }
+
+.hm__time {
+  font-size: 12px;
+  color: var(--tx3);
+}
+
+.hm__atitle { font-weight: 600; }
+
+.hm__asub {
+  font-size: 13px;
+  color: var(--tx2);
+}
+
+.hm__actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+
+.hm__actions button {
+  border: none;
+  background: none;
+  padding: 0;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.hm__actions button:first-child { color: var(--ac); }
+.hm__actions button:last-child { color: var(--tx2); }

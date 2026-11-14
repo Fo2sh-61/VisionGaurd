@@ -525,6 +525,8 @@ export function toDetectionBox(box: WireBox): DetectionBox {
     label: box.trackId ? (box.label ?? undefined) : label,
     trackId: box.trackId ?? undefined,
     plateWidthPx: box.plateWidthPx ?? undefined,
+    zoneIds: box.zoneIds ?? undefined,
+    enteredAtUtc: box.enteredAt?.utc ?? undefined,
   };
 }
 
@@ -850,6 +852,7 @@ export function toCamera(
     snapshotUrl: assetUrl(view.snapshotUrl),
     streamUrl: assetUrl(view.streamUrl),
     offlineReason: offlineReasonLabel(view.offlineReason, lang) ?? undefined,
+    switchedOff: view.offlineReason === 'disabled' || undefined,
     lastPictureUtc: view.capturedAt?.utc,
   };
 }
@@ -915,6 +918,15 @@ export function formatDurationShort(seconds: number, lang: Language): string {
   const h = Math.floor(seconds / 3600);
   const m = Math.round((seconds % 3600) / 60);
   return translate(lang, 'time.hoursMinutes', { h, m: String(m).padStart(2, '0') });
+}
+
+/** "3:12:00" - a length of time as hours:minutes:seconds, the way a station
+ *  card shows how long it was staffed. Digits stay Latin: it is a clock. */
+export function formatHms(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return `${h}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
 
 function toWatched(w: WireWatchedHours | null | undefined): WatchedHours {

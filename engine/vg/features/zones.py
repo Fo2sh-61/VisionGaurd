@@ -56,6 +56,7 @@ There is no threading in this file. `FeatureWorker` owns it.
 from __future__ import annotations
 
 import logging
+import math
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Callable, Iterable
@@ -184,6 +185,44 @@ class SceneState:
     alert_pending: bool = False
 
 
+#: How far a body's feet may move between two frames and still be the same
+#: body, as a fraction of the frame. Only used to carry "when did this body
+#: step in" from one frame to the next; nothing is identified by it.
+PRESENCE_MATCH_DISTANCE = 0.12
+
+#: How long a body that vanished from the detector is remembered, so one missed
+#: frame does not make the same person "enter" the zone a second time.
+PRESENCE_GRACE_SECONDS = 1.5
+
+
+@dataclass
+class _Presence:
+    """One body last seen inside one zone. Position and time, never a name."""
+
+    x: float
+    y: float
+    entered_at: datetime
+    last_seen: datetime
+
+
+@dataclass(frozen=True)
+class ZoneBody:
+    """One detected body, in fractions of the frame, and where it stands.
+
+    `zone_ids` holds the WATCHED zones its feet are inside - a paused zone, or
+    one outside its hours, never appears here. `entered_at` is when this body
+    stepped into the first of them, on the frame's own clock.
+    """
+
+    x: float
+    y: float
+    w: float
+    h: float
+    confidence: float
+    zone_ids: tuple[str, ...] = ()
+    entered_at: datetime | None = None
+
+
 @dataclass(frozen=True)
 class ZoneReading:
     """What one zone saw on one frame: who was inside, and the scene if any."""
@@ -208,6 +247,9 @@ class ZonesResult:
     people: int = 0
     scene_id: str | None = None
     zones: tuple[ZoneReading, ...] = ()
+    #: Every body the detector saw on this frame, each with the zones its feet
+    #: are inside. Empty when no zone was watching - nothing was detected then.
+    bodies: tuple[ZoneBody, ...] = ()
 
 
 class ZonesWorker(FeatureWorker[ZonesResult]):
@@ -262,6 +304,8 @@ class ZonesWorker(FeatureWorker[ZonesResult]):
         self._last_person_at: dict[str, datetime] = {}
         # Zones whose current run has already had its alert raised.
         self._announced: set[str] = set()
+        # area id -> the bodies last seen inside it, for "entered at".
+        self._presence: dict[str, list[_Presence]] = {}
 
     # -- the zones ----------------------------------------------------------
 
@@ -342,20 +386,70 @@ class ZonesWorker(FeatureWorker[ZonesResult]):
             # this feature nothing.
             return ZonesResult(restricted=False)
 
-        feet = [self._feet(p) for p in self.detector.detect(frame)]
+        detected = list(self.detector.detect(frame))
+        feet = [self._feet(p) for p in detected]
         readings: list[ZoneReading] = []
         inside_any: set[int] = set()
+        # body index -> the zones it is in, and when it stepped into the first
+        in_zones: dict[int, list[str]] = {}
+        entered: dict[int, datetime] = {}
         for area in watching:
             self._owner[area.id] = camera_id
             inside = [i for i, (x, y) in enumerate(feet)
                       if point_in_polygon(x, y, area.polygon)]
             inside_any.update(inside)
+            since = self._entered_at(area.id, [feet[i] for i in inside], now)
+            for i, when in zip(inside, since):
+                in_zones.setdefault(i, []).append(area.id)
+                entered[i] = min(entered.get(i, when), when)
             readings.append(ZoneReading(
                 zone_id=area.id, people=len(inside),
                 scene_id=self._step(area, now, len(inside))))
         first = next((r.scene_id for r in readings if r.scene_id), None)
+        bodies = tuple(
+            ZoneBody(
+                x=p.x, y=p.y, w=p.w, h=p.h, confidence=p.confidence,
+                zone_ids=tuple(in_zones.get(i, ())),
+                entered_at=entered.get(i))
+            for i, p in enumerate(detected))
         return ZonesResult(restricted=True, people=len(inside_any),
-                           scene_id=first, zones=tuple(readings))
+                           scene_id=first, zones=tuple(readings), bodies=bodies)
+
+    def _entered_at(self, zone_id: str, inside: list[tuple[float, float]],
+                    now: datetime) -> list[datetime]:
+        """When each body inside this zone stepped in, in the order given.
+
+        A body is the same one as last frame when its feet are the nearest
+        unclaimed point within `PRESENCE_MATCH_DISTANCE`. Position only: this
+        never looks at a face, clothing or a name (rule 2). A body nobody
+        matches is new, and entered now. One that disappears is kept for
+        `PRESENCE_GRACE_SECONDS`, so a single missed detection is not read as
+        somebody leaving and walking straight back in.
+        """
+        remembered = [
+            p for p in self._presence.get(zone_id, [])
+            if (now - p.last_seen).total_seconds() <= PRESENCE_GRACE_SECONDS]
+        claimed: set[int] = set()
+        result: list[datetime] = []
+        current: list[_Presence] = []
+        for x, y in inside:
+            best, best_d = None, PRESENCE_MATCH_DISTANCE
+            for j, p in enumerate(remembered):
+                if j in claimed:
+                    continue
+                d = math.hypot(x - p.x, y - p.y)
+                if d < best_d:
+                    best, best_d = j, d
+            if best is None:
+                when = now
+            else:
+                claimed.add(best)
+                when = remembered[best].entered_at
+            result.append(when)
+            current.append(_Presence(x, y, when, now))
+        current += [p for j, p in enumerate(remembered) if j not in claimed]
+        self._presence[zone_id] = current
+        return result
 
     @staticmethod
     def _feet(person) -> tuple[float, float]:
@@ -488,6 +582,7 @@ class ZonesWorker(FeatureWorker[ZonesResult]):
         self._candidates.pop(zone_id, None)
         self._last_person_at.pop(zone_id, None)
         self._announced.discard(zone_id)
+        self._presence.pop(zone_id, None)
 
     def _stand_down(self, zone_id: str, at: datetime, reason: str) -> None:
         if zone_id in self._live:
@@ -635,6 +730,18 @@ class ZonesWorker(FeatureWorker[ZonesResult]):
             if self._owner.get(zone_id) == camera_id:
                 return state.scene_id
         return None
+
+    def bodies_on(self, camera_id: str) -> tuple[ZoneBody, ...] | None:
+        """The bodies the last frame saw, each with the zones it stands in.
+
+        None when this worker has nothing current for the camera - no zone was
+        watching, or the camera is not served - which is different from an
+        empty tuple, "watched, and nobody there".
+        """
+        payload = self.payload(camera_id)
+        if payload is None or not payload.restricted:
+            return None
+        return payload.bodies
 
     def scene_in(self, zone_id: str) -> str | None:
         """The running scene in one zone, if somebody is there right now."""

@@ -1,93 +1,210 @@
+/** The Live tab's reads: the table of the day's passes, and the docked panel
+ *  for the one that is open.
+ *
+ *  **This list came back on 28 Aug, and why is worth writing down.** It was
+ *  removed at the owner's request, on the understanding that "inside now" and
+ *  the visit tables would carry the day's record instead. They cannot: both
+ *  are derived from *pairing* an entry with an exit, and a gate with one
+ *  camera has no exit to pair against, so they correctly refuse to print a
+ *  figure. The result was a gate that recorded nine cars and showed none of
+ *  them anywhere. A page that hides real recorded data is as dishonest as one
+ *  that invents it.
+ *
+ *  The rows are loaded for today only, so they and the tiles above them count
+ *  the same cars (SC-003). `VehicleLive` owns the data; this file draws it. */
+
 import { type ReactNode, useState } from 'react';
 import { useLanguage, useT } from '@/app/LanguageContext';
 import { useToast } from '@/app/ToastContext';
+import { useAsync } from '@/app/useAsync';
 import { Plate } from '@/components/Plate';
-import { PlateEditor } from '@/components/PlateEditor';
+import { VehiclePlateFix } from '@/components/VehiclePlateFix';
 import type { RegisterPrefill } from '@/components/VehicleRegister';
-import { Badge, Card, CardHeader, Empty, LoadError } from '@/components/ui';
+import { DetailPanel } from '@/components/v2/DetailPanel';
 import {
-  correctVehiclePlate, deleteVehiclePass, getVehiclePasses,
-  getVehicleReader, getVehicleRegister, vehiclePassSnapshotUrl,
+  correctVehiclePlate, deleteVehiclePass, getVehiclePasses, vehiclePassSnapshotUrl,
 } from '@/services/api';
 import {
-  directionLabel, formatCount, formatTime, plateStatusLabel, plateStatusTone,
+  formatCount, formatEventTime, formatTime, plateLatin,
 } from '@/services/format';
+import type { Language } from '@/i18n';
 import type * as W from '@/services/wire';
-import { useAsync } from '@/app/useAsync';
 
-/** A car passes in seconds. This list is read by somebody at the gate. */
-const REFRESH_MS = 3_000;
-
-/** The most reads one day is asked for. A table that silently stopped at the
- *  limit would disagree with the tiles above it, so reaching it is said. */
-const DAY_LIMIT = 1_000;
-
-/** How many reads of one plate the panel counts. At the limit it says
- *  "N or more" rather than a total it did not reach. */
+/** How many reads of one plate the panel lists. At the limit it says
+ *  "and N more" about the ones it did not draw, never a total it did not reach. */
 const WEEK_LIMIT = 500;
 
+/** How many of this week's reads the panel draws. */
+const WEEK_SHOWN = 5;
+
 const NONE: W.VehiclePass[] = [];
-const NO_VEHICLES: W.RegisteredVehicle[] = [];
 
 /** Which tile is pressed. `null` shows every read. */
-export type PassFilter = 'entered' | 'left' | 'unknown' | 'blacklist' | null;
+export type PassFilter = 'entered' | 'left' | 'inside' | 'unknown' | 'blacklist' | null;
 
 /** Whether a row belongs under a pressed tile. The tiles count the same day
- *  the same way, so a pressed tile and the rows under it always agree. */
-export function passMatches(pass: W.VehiclePass, filter: PassFilter): boolean {
+ *  the same way, so a pressed tile and the rows under it always agree.
+ *
+ *  `insideIds` is the entry passes of the cars that are inside now. */
+export function passMatches(
+  pass: W.VehiclePass, filter: PassFilter, insideIds?: ReadonlySet<string>,
+): boolean {
   if (filter === 'entered') return pass.direction !== 'exit';
   if (filter === 'left') return pass.direction === 'exit';
+  if (filter === 'inside') return insideIds?.has(pass.id) ?? false;
   if (filter === 'unknown') return pass.status === 'unknown';
   if (filter === 'blacklist') return pass.status === 'blacklist';
   return true;
 }
 
-function Thumb({ pass, size }: { pass: W.VehiclePass; size: 'row' | 'panel' }) {
-  const box = size === 'row'
-    ? { width: 56, height: 38 } : { width: '100%', height: 190 };
-  if (!pass.hasSnapshot) {
-    return (
-      <span style={{
-        display: 'block', ...box, borderRadius: 5,
-        border: '1px dashed var(--line)',
-      }} />
-    );
-  }
-  return (
-    <img
-      src={vehiclePassSnapshotUrl(pass.id)}
-      alt=""
-      loading="lazy"
-      style={{
-        display: 'block', ...box, objectFit: 'cover', borderRadius: 5,
-        border: '1px solid var(--line)',
-      }}
-    />
-  );
+type Chip = 'ok' | 'am' | 'rd';
+
+function statusChip(status: string): { chip: Chip; label: 'v2.plates.kRegistered' | 'v2.plates.kNotReg' | 'v2.plates.kExpired' | 'v2.plates.kBlack' } {
+  if (status === 'known') return { chip: 'ok', label: 'v2.plates.kRegistered' };
+  if (status === 'blacklist') return { chip: 'rd', label: 'v2.plates.kBlack' };
+  if (status === 'expired') return { chip: 'am', label: 'v2.plates.kExpired' };
+  return { chip: 'am', label: 'v2.plates.kNotReg' };
 }
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
+/** The car as the register holds it, in the order each language says it:
+ *  "grey Hyundai Elantra", "هيونداي إلنترا رمادي". Empty when nothing is known. */
+export function carLine(
+  vehicle: Pick<W.RegisteredVehicle, 'carMake' | 'carColour'> | null | undefined,
+  language: Language,
+): string {
+  if (!vehicle) return '';
+  const parts = language === 'ar'
+    ? [vehicle.carMake, vehicle.carColour] : [vehicle.carColour, vehicle.carMake];
+  return parts.filter(Boolean).join(' ');
+}
+
+function directionText(direction: string, language: Language) {
+  const out = direction === 'exit';
+  // The arrows point the way the page reads, so they flip in Arabic.
+  const arrow = out ? (language === 'ar' ? '→ ' : '← ') : (language === 'ar' ? '← ' : '→ ');
+  return { out, arrow };
+}
+
+/** The table of reads. A real table: a header row, then one row per pass. */
+export function ReadsTable({
+  passes, total, openId, onOpen, vehicleOf, loading, error, empty, filtered, limitReached,
+}: {
+  /** The rows to draw, already narrowed by a pressed tile. */
+  passes: W.VehiclePass[];
+  /** Every read of the day that was loaded. */
+  total: number;
+  openId: string | null;
+  onOpen: (id: string) => void;
+  vehicleOf: (plate: string) => W.RegisteredVehicle | null;
+  loading: boolean;
+  error: string | null;
+  /** What to say when there is nothing to list (an `<Empty>`). */
+  empty: ReactNode;
+  filtered: boolean;
+  /** The day had more reads than were asked for. */
+  limitReached: boolean;
+}) {
+  const { language } = useLanguage();
+  const t = useT();
+
   return (
-    <div style={{
-      display: 'flex', justifyContent: 'space-between', gap: 14,
-      padding: '8px 0', borderTop: '1px solid var(--line)', fontSize: 13.5,
-    }}>
-      <span style={{ color: 'var(--tx2)' }}>{label}</span>
-      <span style={{ fontWeight: 600, textAlign: 'end' }}>{children}</span>
+    <div className="v2-pl__card v2-pl__card--clip">
+      <div className="v2-pl__cols v2-pl__cols--reads">
+        <span>{t('v2.plates.colPlate')}</span>
+        <span>{t('v2.plates.colTime')}</span>
+        <span>{t('v2.plates.colGate')}</span>
+        <span>{t('v2.plates.colDir')}</span>
+        <span>{t('v2.plates.colOwner')}</span>
+        <span>{t('v2.plates.colStatus')}</span>
+      </div>
+
+      {!error && !loading && passes.length === 0 && empty}
+
+      {passes.map((pass) => {
+        const vehicle = vehicleOf(pass.plate);
+        const dir = directionText(pass.direction, language);
+        const status = statusChip(pass.status);
+        const on = pass.id === openId;
+        return (
+          <div
+            key={pass.id}
+            className={`v2-pl__row v2-pl__row--reads v2-pl__row--click${on ? ' v2-pl__row--on' : ''}`}
+            role="button"
+            tabIndex={0}
+            aria-pressed={on}
+            title={t('v2.plates.rowOpen')}
+            onClick={() => onOpen(pass.id)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onOpen(pass.id);
+              }
+            }}
+          >
+            <Plate display={pass.plateDisplay} compact latin />
+            <span className="v2-pl__num">{formatTime(pass.at, language)}</span>
+            <span className="v2-pl__small">{pass.gateName}</span>
+            <span className={`v2-pl__dir ${dir.out ? 'v2-pl__dir--out' : 'v2-pl__dir--in'}`}>
+              {dir.arrow}{t(dir.out ? 'v2.plates.outLbl' : 'v2.plates.inLbl')}
+            </span>
+            <span className="v2-pl__two">
+              {/* Never blank. "Not on file" is a fact about the car; an empty
+                  cell reads as data we failed to load. */}
+              <span>{pass.owner ?? vehicle?.owner ?? t('v2.plates.noOwner')}</span>
+              <small>{carLine(vehicle, language)}</small>
+            </span>
+            <span>
+              <span className={`v2-pl__chip v2-pl__chip--${status.chip}`}>
+                {t(status.label)}
+              </span>
+            </span>
+          </div>
+        );
+      })}
+
+      <div className={`v2-pl__foot${limitReached ? ' v2-pl__foot--warn' : ''}`}>
+        {limitReached
+          ? t('v2.plates.footLimit', { total: formatCount(total, language) })
+          : filtered
+            ? t('v2.plates.footToday', {
+              n: formatCount(passes.length, language),
+              total: formatCount(total, language),
+            })
+            : t('v2.plates.foot', { n: formatCount(passes.length, language) })}
+      </div>
     </div>
   );
 }
 
-/** One read opened: the figures behind it, and what an administrator can do.
+function Fact({ label, children, title }: {
+  label: string;
+  children: ReactNode;
+  title?: string;
+}) {
+  return (
+    <div className="v2-pl__fact">
+      <span>{label}</span>
+      <span title={title}>{children}</span>
+    </div>
+  );
+}
+
+/** One read opened, in the docked panel: the figures behind it, and what an
+ *  administrator can do.
  *
  *  **No live camera frame here, only the photograph the read was made from.**
  *  A live frame carries recognition boxes with names, and a plate read has no
- *  business showing an identity.
- *
- *  The register is read ONCE, when the panel opens, and not once per row. */
-function PassDetail({ pass, isAdmin, onClose, onChanged, onRegister }: {
+ *  business showing an identity. */
+export function ReadDetail({
+  pass, isAdmin, votesNeeded, vehicle, lookupFailed, onClose, onChanged, onRegister,
+}: {
   pass: W.VehiclePass;
   isAdmin: boolean;
+  /** The engine's own votes-needed figure, never a number copied here. */
+  votesNeeded: number;
+  /** This plate as the register holds it, or null when it is not on it. */
+  vehicle: W.RegisteredVehicle | null;
+  lookupFailed: boolean;
   onClose: () => void;
   onChanged: () => void;
   onRegister: (prefill: RegisterPrefill) => void;
@@ -100,15 +217,6 @@ function PassDetail({ pass, isAdmin, onClose, onChanged, onRegister }: {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
-  const { data: matches, error: lookupError } = useAsync(
-    () => getVehicleRegister(pass.plate), [pass.plate], NO_VEHICLES);
-  const vehicle = matches.find((v) => v.plate === pass.plate) ?? null;
-
-  // The engine's own votes-needed figure, never a number copied here.
-  const { data: reader } = useAsync(
-    () => getVehicleReader(), [], null as W.GateReaderNow | null);
-  const votesNeeded = reader?.votesNeeded ?? 0;
-
   const { data: week } = useAsync(
     () => getVehiclePasses({
       plate: pass.plate, exact: true, days: 7, limit: WEEK_LIMIT,
@@ -120,11 +228,10 @@ function PassDetail({ pass, isAdmin, onClose, onChanged, onRegister }: {
     try {
       await correctVehiclePlate(pass.id, plate);
       setEditing(false);
-      toast.show(t('passes.fixedToast'));
+      toast.show(t('v2.plates.fixed'));
       onChanged();
     } catch (err) {
-      setProblem(err instanceof Error
-        ? err.message : t('passes.plateNotSaved'));
+      setProblem(err instanceof Error ? err.message : t('v2.plates.plateNotSaved'));
     } finally {
       setBusy(false);
     }
@@ -135,348 +242,214 @@ function PassDetail({ pass, isAdmin, onClose, onChanged, onRegister }: {
     setProblem(null);
     try {
       await deleteVehiclePass(pass.id);
-      toast.show(t('passes.removedToast'));
+      toast.show(t('v2.plates.passRemoved'));
       onClose();
       onChanged();
     } catch (err) {
-      setProblem(err instanceof Error
-        ? err.message : t('passes.rowNotRemoved'));
+      setProblem(err instanceof Error ? err.message : t('v2.plates.rowNotRemoved'));
       setBusy(false);
     }
   }
 
-  const status = pass.status;
+  const status = statusChip(pass.status);
+  const snapCaption = `${pass.gateName} · ${formatTime(pass.at, language)}`;
+  const car = carLine(vehicle, language);
+  const owner = vehicle?.owner ?? pass.owner;
+  const shownWeek = week.slice(0, WEEK_SHOWN);
 
   return (
-    <div style={{
-      flex: '0 0 360px', maxWidth: '100%', borderInlineStart: '1px solid var(--line)',
-      paddingInlineStart: 20, display: 'flex', flexDirection: 'column', gap: 12,
-    }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
-        <Plate display={pass.plateDisplay} large latin />
-        <button type="button" className="linkbtn" onClick={onClose}>
-          {t('passes.close')}
-        </button>
-      </div>
-
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <Badge tone={plateStatusTone(status)}>{plateStatusLabel(status)}</Badge>
-        {pass.needsReview && <Badge tone="warn">{t('passes.weak')}</Badge>}
-        <span style={{ fontSize: 12.5, color: 'var(--tx3)' }}>
-          {pass.gateName} · {directionLabel(pass.direction)} · {formatTime(pass.at, language)}
+    <DetailPanel
+      label={pass.plateDisplay}
+      onClose={onClose}
+      head={(
+        <span className="v2-pl__dhead">
+          <Plate display={pass.plateDisplay} large />
+          <span dir="ltr" className="v2-pl__lat">{plateLatin(pass.plateDisplay)}</span>
         </span>
+      )}
+    >
+      <span className={`v2-pl__chip v2-pl__chip--lg v2-pl__chip--${status.chip}`}>
+        {t(status.label)}
+      </span>
+
+      <div className={`v2-pl__snap${pass.hasSnapshot ? '' : ' v2-pl__snap--none'}`}>
+        {pass.hasSnapshot && (
+          <img src={vehiclePassSnapshotUrl(pass.id)} alt="" loading="lazy" />
+        )}
+        <span>{pass.hasSnapshot ? snapCaption : t('v2.plates.snapNone')}</span>
       </div>
 
-      <Thumb pass={pass} size="panel" />
-      {!pass.hasSnapshot && (
-        <div style={{ fontSize: 12.5, color: 'var(--tx3)' }}>
-          {t('passes.detail.noPhoto')}
+      <div className="v2-pl__facts">
+        <div className="v2-pl__fact v2-pl__fact--lg">
+          <span>{t('v2.plates.vehicle')}</span>
+          <span>{car || '—'}</span>
         </div>
+        <div className="v2-pl__fact v2-pl__fact--lg">
+          <span>{t('v2.plates.owner')}</span>
+          <span>{owner ?? t('v2.plates.noOwner')}</span>
+        </div>
+      </div>
+      {lookupFailed && (
+        <div className="v2-pl__muted" role="status">{t('v2.plates.lookupFailed')}</div>
       )}
 
       <div>
-        <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--tx2)' }}>
-          {t('passes.detail.vehicle')}
-        </div>
-        {lookupError ? (
-          <div style={{ fontSize: 13, color: 'var(--am)', marginTop: 4 }}>
-            {t('passes.detail.lookupFailed')}
-          </div>
-        ) : vehicle ? (
-          <div style={{ fontSize: 13.5, marginTop: 4, lineHeight: 1.5 }}>
-            <b>{vehicle.owner ?? t('register.noOwner')}</b>
-            {vehicle.unit ? ` · ${vehicle.unit}` : ''}
-            <div style={{ color: 'var(--tx2)' }}>
-              {[vehicle.carMake, vehicle.carColour].filter(Boolean).join(' · ') || '—'}
+        <div className="v2-pl__dsec">{t('v2.plates.visits')}</div>
+        <div className="v2-pl__visits">
+          {shownWeek.map((read) => (
+            <div key={read.id} className="v2-pl__visit">
+              <span>{formatEventTime(read.at, language)}</span>
+              <span>
+                {read.gateName} · {t(read.direction === 'exit'
+                  ? 'v2.plates.outLbl' : 'v2.plates.inLbl')}
+              </span>
             </div>
-          </div>
-        ) : (
-          <div style={{ fontSize: 13, color: 'var(--tx3)', marginTop: 4 }}>
-            {t('passes.detail.notInRegister')}
-          </div>
-        )}
+          ))}
+          {week.length > WEEK_SHOWN && (
+            <div className="v2-pl__muted">
+              {t('v2.plates.visitsMore', {
+                n: formatCount(week.length - WEEK_SHOWN, language),
+              })}
+            </div>
+          )}
+        </div>
       </div>
 
       <div>
-        <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--tx2)', marginBottom: 4 }}>
-          {t('passes.detail.reader')}
+        <div className="v2-pl__dsec v2-pl__dsec--row">
+          <span>{t('v2.plates.reader')}</span>
+          {isAdmin && !editing && (
+            <button
+              type="button"
+              className="v2-pl__linkbtn"
+              title={t('v2.plates.fixTitle')}
+              onClick={() => setEditing(true)}
+            >
+              {t('v2.plates.fix')}
+            </button>
+          )}
         </div>
-        <Fact label={t('passes.detail.confidence')}>
-          {formatCount(Math.round(pass.confidence * 100), language)}%
-        </Fact>
-        <Fact label={t('passes.detail.votes')}>
-          {formatCount(pass.votes, language)}
-          {votesNeeded > 0 && ` ${t('passes.detail.votesGuide', {
-            needed: formatCount(votesNeeded, language),
-          })}`}
-        </Fact>
-        <Fact label={t('passes.detail.width')}>
-          {pass.plateWidth === null
-            ? t('passes.detail.widthNone')
-            : t('passes.detail.widthPx', {
-              px: formatCount(pass.plateWidth, language),
-            }) + ` ${t('passes.detail.widthGuide')}`}
-        </Fact>
-        <Fact label={t('passes.detail.seenWeek')}>
-          {week.length >= WEEK_LIMIT
-            ? t('passes.detail.seenWeekMore', {
-              count: formatCount(WEEK_LIMIT, language),
-            })
-            : formatCount(week.length, language)}
-        </Fact>
-        {pass.readPlateDisplay && (
-          <Fact label={t('passes.detail.original')}>
-            <Plate display={pass.readPlateDisplay} compact />
+        <div className="v2-pl__facts">
+          <Fact label={t('v2.plates.readConf')}>
+            {formatCount(Math.round(pass.confidence * 100), language)}%
           </Fact>
+          <Fact label={t('v2.plates.readVotes')}>
+            {votesNeeded > 0
+              ? t('v2.plates.votesVNeed', {
+                a: formatCount(pass.votes, language), b: formatCount(votesNeeded, language),
+              })
+              : t('v2.plates.votesV', { a: formatCount(pass.votes, language) })}
+          </Fact>
+          <Fact label={t('v2.plates.readWidth')} title={t('v2.plates.widthNote')}>
+            {pass.plateWidth === null
+              ? t('v2.plates.widthNone')
+              : t('v2.plates.widthV', { w: formatCount(pass.plateWidth, language) })}
+          </Fact>
+        </div>
+
+        {pass.needsReview && (
+          <div className="v2-pl__muted" style={{ marginTop: 8, color: 'var(--am)' }}>
+            {t('v2.plates.weak')}
+          </div>
+        )}
+        {pass.readPlateDisplay && (
+          <div className="v2-pl__muted" style={{ marginTop: 8 }}>
+            {t('v2.plates.wasRead')}: <Plate display={pass.readPlateDisplay} compact />
+          </div>
         )}
         {pass.correctedBy && (
-          <div style={{ fontSize: 12.5, color: 'var(--tx3)', paddingTop: 6 }}>
-            {t('passes.detail.typedBy', { name: pass.correctedBy })}
+          <div className="v2-pl__muted" style={{ marginTop: 8 }}>
+            {t('v2.plates.typedBy', { name: pass.correctedBy })}
+          </div>
+        )}
+
+        {isAdmin && editing && (
+          <div className="v2-pl__fix">
+            <div className="v2-pl__fix-title">{t('v2.plates.fixTitle')}</div>
+            <VehiclePlateFix
+              plate={pass.plate}
+              busy={busy}
+              onCancel={() => setEditing(false)}
+              onSave={(plate) => { void fix(plate); }}
+            />
           </div>
         )}
       </div>
 
-      {problem && (
-        <div role="alert" style={{ fontSize: 13, color: 'var(--rd)' }}>{problem}</div>
-      )}
+      {problem && <div role="alert" className="v2-pl__problem">{problem}</div>}
 
-      {isAdmin && editing && (
-        <PlateEditor
-          plate={pass.plate}
-          busy={busy}
-          onCancel={() => setEditing(false)}
-          onSave={(plate) => { void fix(plate); }}
-        />
-      )}
-
-      {isAdmin && !editing && !confirming && (
-        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="linkbtn"
-            onClick={() => setEditing(true)}
-            title={t('passes.fixTitle')}
-          >
-            {t('reader.fix')}
-          </button>
-          {status === 'unknown' && (
-            <button
-              type="button"
-              className="linkbtn"
-              onClick={() => onRegister({ plate: pass.plate })}
-            >
-              {t('passes.addRegister')}
-            </button>
+      {isAdmin && !confirming && (
+        <div className="v2-pl__actions">
+          {pass.status === 'unknown' && (
+            <div className="v2-pl__actions-pair">
+              <button
+                type="button"
+                className="v2-pl__abtn v2-pl__abtn--fill"
+                onClick={() => onRegister({ plate: pass.plate })}
+              >
+                {t('v2.plates.doAdd')}
+              </button>
+              <button
+                type="button"
+                className="v2-pl__abtn v2-pl__abtn--rd"
+                onClick={() => onRegister({ plate: pass.plate, category: 'blacklist' })}
+              >
+                {t('v2.plates.blacklistIt')}
+              </button>
+            </div>
           )}
-          {status === 'expired' && (
+          {pass.status === 'expired' && (
             <button
               type="button"
-              className="linkbtn"
+              className="v2-pl__abtn v2-pl__abtn--fill"
               onClick={() => onRegister({ plate: pass.plate, renew: true })}
             >
-              {t('passes.renew')}
+              {t('v2.plates.doRenew')}
             </button>
           )}
-          {status !== 'blacklist' && (
+          {pass.status === 'known' && (
             <button
               type="button"
-              className="linkbtn"
-              onClick={() => onRegister({ plate: pass.plate, category: 'blacklist' })}
+              className="v2-pl__abtn"
+              onClick={() => onRegister({ plate: pass.plate })}
             >
-              {t('passes.addBlacklist')}
+              {t('v2.plates.editInReg')}
             </button>
           )}
           <button
             type="button"
-            className="linkbtn"
+            className="v2-pl__linkbtn v2-pl__linkbtn--faint"
+            style={{ alignSelf: 'flex-start' }}
+            title={t('v2.plates.removePassT')}
             onClick={() => setConfirming(true)}
-            title={t('passes.removeTitle')}
-            style={{ color: 'var(--rd)' }}
           >
-            {t('action.remove')}
+            {t('v2.plates.removePass')}
           </button>
         </div>
       )}
 
       {isAdmin && confirming && (
-        <div style={{
-          padding: '12px 14px', background: 'var(--rd-bg)', borderRadius: 10,
-          fontSize: 13, color: 'var(--rd)', lineHeight: 1.45,
-        }}>
-          {t('passes.removeConfirm')}
-          <div style={{ display: 'flex', gap: 10, marginTop: 10 }}>
+        <div className="v2-pl__confirm">
+          {t('v2.plates.removeConfirm')}
+          <div className="v2-pl__confirm-row">
             <button
               type="button"
+              className="v2-pl__rdbtn"
               disabled={busy}
               onClick={() => { void remove(); }}
-              style={{
-                padding: '8px 14px', borderRadius: 10, border: 'none',
-                background: 'var(--rd)', color: '#fff', fontWeight: 600,
-                cursor: busy ? 'not-allowed' : 'pointer',
-              }}
             >
-              {t(busy ? 'passes.removing' : 'passes.removeYes')}
+              {t(busy ? 'v2.plates.removing' : 'v2.plates.removeYes')}
             </button>
             <button
               type="button"
+              className="v2-pl__linkbtn v2-pl__linkbtn--grey"
               onClick={() => setConfirming(false)}
-              style={{
-                padding: '8px 14px', borderRadius: 10, border: 'none',
-                background: 'var(--card)', color: 'var(--tx2)',
-                fontWeight: 600, cursor: 'pointer',
-              }}
             >
-              {t('passes.keep')}
+              {t('v2.plates.keep')}
             </button>
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-/** Today's reads, newest first, and the panel for the one that is open.
- *
- *  **This list came back on 28 Aug, and why is worth writing down.** It was
- *  removed at the owner's request, on the understanding that "inside now" and
- *  the visit tables would carry the day's record instead. They cannot: both
- *  are derived from *pairing* an entry with an exit, and a gate with one
- *  camera has no exit to pair against, so they correctly refuse to print a
- *  figure. The result was a gate that recorded nine cars and showed none of
- *  them anywhere. A page that hides real recorded data is as dishonest as one
- *  that invents it.
- *
- *  It lives on the Live tab now and is loaded for today only, so the rows and
- *  the tiles above them count the same cars (SC-003).
- */
-export function VehiclePassesCard({ isAdmin, filter, filterLabel, onClearFilter, onRegister, stopped }: {
-  isAdmin: boolean;
-  filter: PassFilter;
-  /** The words for the pressed tile, for the line that says it is pressed. */
-  filterLabel: string;
-  onClearFilter: () => void;
-  onRegister: (prefill: RegisterPrefill) => void;
-  /** True when the reader is not running. "No cars yet" would then be a
-   *  claim about a gate nobody is watching. */
-  stopped: boolean;
-}) {
-  const { language } = useLanguage();
-  const t = useT();
-  const [openId, setOpenId] = useState<string | null>(null);
-
-  const { data: passes, error, loading, reload } = useAsync(
-    () => getVehiclePasses({ days: 1, limit: DAY_LIMIT }), [], NONE, REFRESH_MS);
-
-  const shown = passes.filter((p) => passMatches(p, filter));
-  const open = passes.find((p) => p.id === openId) ?? null;
-
-  return (
-    <Card>
-      <CardHeader
-        title={t('passes.title')}
-        sub={t(isAdmin ? 'passes.leadAdmin' : 'passes.lead')}
-      />
-
-      {!isAdmin && (
-        <div style={{ fontSize: 12.5, color: 'var(--tx3)', marginBottom: 10 }}>
-          {t('gate.adminOnlyNote')}
-        </div>
-      )}
-
-      {error && <LoadError error={error} />}
-
-      {filter && (
-        <div style={{
-          display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap',
-          fontSize: 13, color: 'var(--tx2)', marginBottom: 10,
-        }}>
-          {t('gate.filterShowing', { label: filterLabel })}
-          <button type="button" className="linkbtn" onClick={onClearFilter}>
-            {t('gate.filterClear')}
-          </button>
-        </div>
-      )}
-
-      {passes.length >= DAY_LIMIT && (
-        <div style={{ fontSize: 12.5, color: 'var(--am)', marginBottom: 10 }}>
-          {t('passes.latestOnly', { count: formatCount(DAY_LIMIT, language) })}
-        </div>
-      )}
-
-      <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-        <div style={{ flex: '1 1 480px', minWidth: 0 }}>
-          {!error && !loading && shown.length === 0 && (
-            <Empty>
-              {stopped
-                ? t('gate.readerStopped')
-                : filter && passes.length > 0
-                  ? t('passes.noneFilter') : t('passes.noneToday')}
-            </Empty>
-          )}
-
-          {shown.map((pass) => (
-            <div
-              key={pass.id}
-              className="row"
-              role="button"
-              tabIndex={0}
-              aria-pressed={pass.id === openId}
-              onClick={() => setOpenId(pass.id === openId ? null : pass.id)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  setOpenId(pass.id === openId ? null : pass.id);
-                }
-              }}
-              style={{
-                gridTemplateColumns: '68px 120px 1fr .5fr .6fr',
-                gap: 14, alignItems: 'center', padding: '12px 8px',
-                borderTop: '1px solid var(--line)', cursor: 'pointer',
-                background: pass.id === openId ? 'var(--chip)' : 'transparent',
-                borderRadius: 8,
-              }}
-            >
-              <Thumb pass={pass} size="row" />
-              <Plate display={pass.plateDisplay} />
-              <span style={{ minWidth: 0 }}>
-                {/* Never blank. "Not in the register" is a fact about the
-                    car; an empty cell reads as data we failed to load. */}
-                <span style={{ fontWeight: 600, fontSize: 14, display: 'block' }}>
-                  {pass.owner ?? t('passes.notInRegister')}
-                </span>
-                <span style={{ fontSize: 12.5, color: 'var(--tx3)' }}>
-                  {pass.gateName} · {directionLabel(pass.direction)}
-                </span>
-              </span>
-              <span style={{
-                fontSize: 13, color: 'var(--tx2)',
-                fontFamily: 'ui-monospace, Menlo, monospace',
-              }}>
-                {formatTime(pass.at, language)}
-              </span>
-              <span style={{
-                display: 'flex', gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap',
-              }}>
-                <Badge tone={plateStatusTone(pass.status)}>
-                  {plateStatusLabel(pass.status)}
-                </Badge>
-                {pass.needsReview && <Badge tone="warn">{t('passes.weak')}</Badge>}
-              </span>
-            </div>
-          ))}
-        </div>
-
-        {open && (
-          <PassDetail
-            key={open.id}
-            pass={open}
-            isAdmin={isAdmin}
-            onClose={() => setOpenId(null)}
-            onChanged={reload}
-            onRegister={onRegister}
-          />
-        )}
-      </div>
-    </Card>
+    </DetailPanel>
   );
 }
