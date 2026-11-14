@@ -19,6 +19,16 @@ export const en = {
   'v2.scene.lastFrame': 'No signal — this is the last frame received, not a live view.',
   'v2.scene.liveBadge': 'LIVE',
 
+  // detection look: name cards over a face
+  'v2.scene.det.unknown': 'Unknown',
+  'v2.scene.det.identified': 'Identified · {score}% match',
+  'v2.scene.det.identifiedNoScore': 'Identified',
+  'v2.scene.det.noMatch': 'No match',
+  'v2.scene.det.byClothing': 'Matched by clothing',
+  'v2.scene.det.person': 'Person · {score}%',
+  'v2.scene.det.personNoScore': 'Person',
+
+
   // the enlarged view
   'v2.scene.liveView': 'Live view. Boxes and counts update as the engine runs.',
   'v2.scene.picturePending': 'Waiting for the first picture from this camera.',
@@ -66,6 +76,13 @@ export const ar: Partial<Record<Key, string>> = {
 
   'v2.scene.stripTitle': 'مباشر · {up} من {total} كاميرا تعمل',
   'v2.scene.stripNone': 'لم تُضبط أي كاميرا.',
+  'v2.scene.det.unknown': 'غير معروف',
+  'v2.scene.det.identified': 'تم التعرف · تطابق {score}%',
+  'v2.scene.det.identifiedNoScore': 'تم التعرف',
+  'v2.scene.det.noMatch': 'لا يوجد تطابق',
+  'v2.scene.det.byClothing': 'تطابق بالملابس',
+  'v2.scene.det.person': 'شخص · {score}%',
+  'v2.scene.det.personNoScore': 'شخص',
   'v2.scene.allCameras': 'كل الكاميرات ←',
 
   'v2.scene.restrictedZone': 'منطقة محظورة',

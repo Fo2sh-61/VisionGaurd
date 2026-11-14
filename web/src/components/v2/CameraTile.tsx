@@ -17,6 +17,10 @@
  *    size      'sm' (default) for a grid, 'lg' for the camera wall
  *    ring      an outline colour for the wall: 'amber' (an unknown plate, a
  *              station away) or 'red' (somebody in a zone, a station absent)
+ *    overlay   which feature's boxes to draw over the picture, with the glow
+ *              look: brackets, outline and a banner on every person. A name
+ *              appears only on a recognised face, and the engine sends face
+ *              boxes to administrators alone. Left out: none.
  *    zones     draw the restricted zones and the entry animation over the
  *              picture. Default: when the camera carries a zone.
  *
@@ -30,6 +34,7 @@ import { useT } from '@/app/LanguageContext';
 import { CameraFrame } from '../CameraFrame';
 import type { PictureState } from '../CameraFrame';
 import { ZoneScene } from '../ZoneScene';
+import type { CameraFeature } from '@/services/api';
 import type { Camera } from '@/types';
 
 export type TileTone = 'normal' | 'warn' | 'hot';
@@ -52,6 +57,7 @@ export function CameraTile({
   size = 'sm',
   ring,
   zones,
+  overlay,
 }: {
   camera: Camera;
   reading?: TileReading | string;
@@ -60,6 +66,7 @@ export function CameraTile({
   size?: 'sm' | 'lg';
   ring?: 'amber' | 'red';
   zones?: boolean;
+  overlay?: CameraFeature;
 }) {
   const t = useT();
   const [picture, setPicture] = useState<PictureState>('none');
@@ -114,6 +121,12 @@ export function CameraTile({
             notices={false}
             badge={null}
             onState={setPicture}
+            feature={overlay}
+            tileOverlay={!!overlay}
+            detections={!!overlay}
+            quiet
+            glow
+            nameCards
           />
         )}
       </div>

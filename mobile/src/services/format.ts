@@ -527,6 +527,21 @@ export function toDetectionBox(box: WireBox): DetectionBox {
     plateWidthPx: box.plateWidthPx ?? undefined,
     zoneIds: box.zoneIds ?? undefined,
     enteredAtUtc: box.enteredAt?.utc ?? undefined,
+    kind: box.kind,
+    name: box.label ?? undefined,
+    // Only a face the engine matched carries a score. A face merely seen has
+    // none, and a clothing match's confidence is the detector's, not a face
+    // similarity - so it is never shown as a match score.
+    score:
+      box.match === 'face' &&
+      box.confidence !== null && box.confidence !== undefined
+        ? box.confidence
+        : undefined,
+    matchKind: box.match,
+    personConfidence:
+      box.kind === 'person' && box.confidence !== null && box.confidence !== undefined
+        ? box.confidence
+        : undefined,
   };
 }
 

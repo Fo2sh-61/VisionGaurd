@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ImgHTMLAttributes, ReactNode, RefObject } from 'react';
 import { useT } from '@/app/LanguageContext';
 import { useSite } from '@/app/SiteContext';
@@ -8,6 +8,7 @@ import { plateWidthTone, siteClock } from '@/services/format';
 import type { PictureRect } from '@/services/frame';
 import { pictureRect, tileBoxRefreshMs, tileRefreshMs } from '@/services/frame';
 import type { BoxColor, Camera, DetectionBox } from '@/types';
+import { DetectBoxes, isBodyBox, useBodyColours } from './DetectBoxes';
 
 const BOX_COLOR: Record<BoxColor, string> = {
   green: 'var(--det-green)',
@@ -218,6 +219,8 @@ export function CameraFrame({
   notices = true,
   onState,
   quiet = false,
+  glow = false,
+  nameCards = false,
 }: {
   camera: Camera;
   size?: Size;
@@ -301,6 +304,17 @@ export function CameraFrame({
   /** Poll the overlay without raising the camera's analysis rate. A grid or
    *  wall tile looks; it must not make sixteen cameras work harder (spec 027). */
   quiet?: boolean;
+  /** Draw person and face boxes in the glow look: a colour of their own per
+   *  body, corner brackets, a faint outline. Plates, weapons and other boxes
+   *  keep their stock look. Off by default, so the pages that promise meaning
+   *  colours (the Track page's legend) are untouched. */
+  glow?: boolean;
+  /** Add a banner above each glow box: a live face picture, a name or
+   *  "Unknown", and a status line (identified, no match, person). Mohamed asked
+   *  for it on every person in every view (14 Nov 2026). A name appears only on
+   *  a recognised face, and the engine sends face boxes to administrators
+   *  alone. Off by default; ignored without `glow`. */
+  nameCards?: boolean;
 }) {
   const s = SCALE[size];
   const t = useT();
@@ -525,7 +539,21 @@ export function CameraFrame({
   // This still holds now that a tile can poll: `tileOverlay` makes the tile
   // fetch its own current boxes, which is the opposite of reusing the page's
   // stale ones. A tile that did not ask draws nothing at all.
-  const boxes = liveBoxes ?? [];
+  const boxes = useMemo(() => liveBoxes ?? [], [liveBoxes]);
+
+  // The glow look takes the person and face boxes; the stock rectangles keep
+  // the rest. Colours stay with a body between polls (see DetectBoxes).
+  const bodyBoxes = useMemo(() => (glow ? boxes.filter(isBodyBox) : []), [glow, boxes]);
+  const otherBoxes = useMemo(
+    () => (glow ? boxes.filter((b) => !isBodyBox(b)) : boxes),
+    [glow, boxes],
+  );
+  const bodies = useBodyColours(bodyBoxes);
+  // The picture the frame is showing right now, for the live face crop.
+  const getImage = useCallback(
+    () => frameRef.current?.querySelector<HTMLImageElement>('img') ?? null,
+    [],
+  );
 
   // Overlays are fractions of this rectangle, never of the tile around it.
   // Reading them against the tile is what slid every box off the person it
@@ -745,7 +773,18 @@ export function CameraFrame({
 
         {overlay?.({ boxes, at: liveAt, polled: liveBoxes !== null })}
 
-        {drawBoxes && boxes.map((b, i) => (
+        {glow && drawBoxes && (
+          <DetectBoxes
+            bodies={bodies}
+            stage={{ width: pictureWidth, height: pictureHeight }}
+            large={size === 'lg'}
+            cards={nameCards}
+            glideMs={boxRefreshMs}
+            getImage={getImage}
+          />
+        )}
+
+        {drawBoxes && otherBoxes.map((b, i) => (
           <div
             key={i}
             className="camframe__box"

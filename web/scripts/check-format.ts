@@ -65,7 +65,15 @@ eq('metric missing', formatMetric({ key:'a', label:'GPU', value:null, unit:'perc
 
 // Fractions -> percentages, exactly once.
 eq('box scaling', toDetectionBox({ x:0.18, y:0.26, w:0.2, h:0.44, label:'Layla A.', confidence:0.96, kind:'match', match:'face', severity:'info' }),
-   { x:18, y:26, w:20, h:44, color:'green', label:'Layla A. 96%' });
+   { x:18, y:26, w:20, h:44, color:'green', label:'Layla A. 96%',
+     kind:'match', name:'Layla A.', score:0.96, matchKind:'face' });
+eq('clothing match carries no face score',
+   toDetectionBox({ x:0,y:0,w:1,h:1, label:'Sam', confidence:0.8, kind:'match', match:'appearance', severity:'info' }).score, undefined);
+eq('unmatched face carries no score',
+   toDetectionBox({ x:0,y:0,w:1,h:1, kind:'face', match:'none', severity:'warn' }).score, undefined);
+eq('person box keeps its track id and kind',
+   (({ kind, trackId }) => ({ kind, trackId }))(toDetectionBox({ x:0,y:0,w:1,h:1, kind:'person', match:'appearance', severity:'info', trackId:'7' })),
+   { kind:'person', trackId:'7' });
 eq('threat box is red', boxColor({ x:0,y:0,w:1,h:1, kind:'weapon', match:'none', severity:'critical' }), 'red');
 eq('appearance box is blue', boxColor({ x:0,y:0,w:1,h:1, kind:'person', match:'appearance', severity:'info' }), 'blue');
 

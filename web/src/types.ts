@@ -47,6 +47,19 @@ export interface DetectionBox {
   /** UTC instant this body stepped into its zone, on the frame's own clock:
    *  compare it with `CameraDetections.at`, never with the viewer's clock. */
   enteredAtUtc?: string;
+  /** What the engine says this box is: a body, a face seen, a face matched to
+   *  a name, a plate... Drawn looks follow it; names never do. */
+  kind?: 'person' | 'weapon' | 'object' | 'face' | 'match' | 'plate';
+  /** The raw label with no confidence text appended: a name, or "Unknown". */
+  name?: string;
+  /** The engine's match score, 0..1. Identified faces only - never invented
+   *  for a face that was seen but not matched. */
+  score?: number;
+  /** How the body was matched: by its face, by its clothing, or not at all. */
+  matchKind?: 'face' | 'appearance' | 'none';
+  /** Body boxes only: the person detector's confidence that this is a
+   *  person, 0..1. Not a face match and never shown as one. */
+  personConfidence?: number;
 }
 
 /** A restricted-area polygon drawn on the frame (percentages). */

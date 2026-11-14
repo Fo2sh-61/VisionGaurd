@@ -21,6 +21,7 @@
 
 import { useState } from 'react';
 import type { KeyboardEvent } from 'react';
+import { useAccount } from '@/app/AuthContext';
 import { useLanguage } from '@/app/LanguageContext';
 import { CameraFrame } from '../CameraFrame';
 import type { PictureState } from '../CameraFrame';
@@ -31,6 +32,7 @@ import {
   readOf, ringText, tileFeature,
 } from './board';
 import type { BoardFilter } from './board';
+import { overlayFor } from './CameraView';
 
 export function BoardTile({
   entry,
@@ -51,6 +53,8 @@ export function BoardTile({
   const [picture, setPicture] = useState<PictureState>('none');
   const camera = cameraOf(entry);
   const feature = tileFeature(entry, filter);
+  // The feature's own boxes, nameless. The face overlay is an administrator's.
+  const overlay = overlayFor(feature, useAccount().role === 'admin');
   const read = readOf(t, language, entry, feature);
   const wall = variant === 'wall';
   const ring = wall && kind === 'live' ? entry.ring ?? null : null;
@@ -115,6 +119,11 @@ export function BoardTile({
               chrome={false}
               notices={false}
               badge={null}
+              feature={overlay ?? undefined}
+              tileOverlay={overlay !== null}
+              detections={overlay !== null}
+              glow
+              nameCards
               // A camera with no signal has the one last picture it was asked
               // for; nothing new is coming, so the tile stops asking.
               paused={kind === 'noSignal' && picture === 'shown'}

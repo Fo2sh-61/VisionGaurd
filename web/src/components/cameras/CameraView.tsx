@@ -36,13 +36,45 @@ import type { BoardFilter } from './board';
 import { RecordControl } from './RecordControl';
 
 /** The overlay a feature draws in the single view, if the account may see it. */
-function overlayFor(feature: WallFeature | null, admin: boolean): CameraFeature | null {
+export function overlayFor(feature: WallFeature | null, admin: boolean): CameraFeature | null {
   switch (feature) {
     case 'attendance': return admin ? 'attendance' : null;
     case 'counting': return 'counting';
     case 'vehicles': return 'vehicles';
     default: return null;
   }
+}
+
+/** Real full screen for the single view: the browser hides its own bars. Only
+ *  a click may ask for it, so it is a button, not automatic. Pressed again it
+ *  comes back out. */
+function toggleFull(e: { currentTarget: HTMLElement }) {
+  if (viewIsFull()) {
+    void document.exitFullscreen().catch(() => {});
+    return;
+  }
+  // The whole wall is already full screen: leave it alone - exiting it would
+  // close the wall. (The button is hidden then; this is the backstop.)
+  if (document.fullscreenElement) return;
+  void e.currentTarget.closest('.cb-view')?.requestFullscreen?.().catch(() => {});
+}
+
+/** Is this single view itself the thing in full screen? */
+function viewIsFull(): boolean {
+  return document.fullscreenElement?.classList.contains('cb-view') ?? false;
+}
+
+/** Which full-screen state the button should show, kept in step with the
+ *  browser - Esc and F11 change it without the button knowing. */
+function useFullState(): 'none' | 'view' | 'other' {
+  const read = () => (viewIsFull() ? 'view' : document.fullscreenElement ? 'other' : 'none');
+  const [state, setState] = useState<'none' | 'view' | 'other'>(read);
+  useEffect(() => {
+    const onChange = () => setState(read());
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+  return state;
 }
 
 export function CameraView({
@@ -61,6 +93,7 @@ export function CameraView({
   onClose: () => void;
 }) {
   const { t, language } = useLanguage();
+  const full = useFullState();
   const admin = useAccount().role === 'admin';
   const [recording, setRecording] = useState(false);
   const [picture, setPicture] = useState<PictureState>('none');
@@ -178,6 +211,19 @@ export function CameraView({
           <button type="button" onClick={() => step(1)} title={t('v2.scene.nextCam')}
             aria-label={t('v2.scene.nextCam')} disabled={count < 2}>›</button>
         </div>
+        {full !== 'other' && (
+          <button type="button" className="cb-view__x" onClick={toggleFull}
+            title={t(full === 'view' ? 'v2.cameras.viewExitFull' : 'v2.cameras.viewFull')}
+            aria-label={t(full === 'view' ? 'v2.cameras.viewExitFull' : 'v2.cameras.viewFull')}
+            aria-pressed={full === 'view'}>
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+              <path d={full === 'view'
+                ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5'
+                : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'} />
+            </svg>
+          </button>
+        )}
         <button type="button" className="cb-view__x" ref={closeRef} onClick={onClose}
           title={t('v2.scene.close')} aria-label={t('v2.scene.close')}>✕</button>
       </div>
@@ -202,6 +248,8 @@ export function CameraView({
                   badge={null}
                   feature={overlay ?? undefined}
                   detections={overlay !== null && !down}
+                  glow
+                  nameCards
                 />
               )}
             </div>

@@ -19,7 +19,9 @@
  *  with the same filter so previous and next stay within it. */
 
 import { useNavigate } from 'react-router-dom';
+import { useAccount } from '@/app/AuthContext';
 import { useT } from '@/app/LanguageContext';
+import type { CameraFeature } from '@/services/api';
 import type { Camera } from '@/types';
 import { CameraTile } from './CameraTile';
 import type { TileReading } from './CameraTile';
@@ -31,6 +33,7 @@ export function LiveStrip({
   max = 4,
   reading,
   feature,
+  overlayOf,
 }: {
   cameras: Camera[];
   filter?: string;
@@ -38,8 +41,20 @@ export function LiveStrip({
   max?: number;
   reading?: (camera: Camera) => TileReading | string | undefined;
   feature?: (camera: Camera) => string | undefined;
+  /** For a strip with no feature of its own (Home): each camera's own
+   *  feature overlay, decided by the page. Never carries names. */
+  overlayOf?: (camera: Camera) => CameraFeature | undefined;
 }) {
   const t = useT();
+  const admin = useAccount().role === 'admin';
+  // Each strip draws its own feature's boxes (rule 3). A strip with no
+  // feature of its own, such as Home's, draws none. The face overlay carries
+  // names, so it is for administrators alone.
+  const overlay: CameraFeature | undefined =
+    filter === 'counting' ? 'counting'
+    : filter === 'vehicles' ? 'vehicles'
+    : filter === 'attendance' && admin ? 'attendance'
+    : undefined;
   const navigate = useNavigate();
 
   const on = cameras.filter((c) => !c.switchedOff);
@@ -75,6 +90,7 @@ export function LiveStrip({
             camera={camera}
             reading={reading?.(camera)}
             feature={feature?.(camera)}
+            overlay={overlay ?? overlayOf?.(camera)}
             onOpen={() => navigate(query({ camera: camera.id }))}
           />
         ))}

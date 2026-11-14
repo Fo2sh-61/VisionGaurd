@@ -21,6 +21,7 @@ import '@/styles/v2/editor.css';
 import '@/styles/v2/cameras.css';
 import '@/styles/v2/health.css';
 import '@/styles/v2/scene.css';
+import '@/styles/v2/detect.css';
 
 /*  The nesting order is a real constraint, not a preference:
  *

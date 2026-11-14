@@ -1,5 +1,8 @@
-/** The camera wall: a dark, full-window grid of the Cameras page's current
- *  filter and search, in its grid size, paged when the cameras do not fit.
+/** The camera wall: a dark grid of the Cameras page's current filter and
+ *  search, in its grid size, paged when the cameras do not fit. The Full
+ *  screen button puts the screen into real full screen (no browser bar, no
+ *  taskbar); leaving full screen leaves the wall. Opened any other way (a
+ *  link, a reload) it fills the window instead.
  *
  *  Top bar: title (page and filter), cameras up of total, alerts waiting, the
  *  real clock, grid size, pager (n / m), Exit. Escape exits, the left and
@@ -69,7 +72,33 @@ export function CameraWall() {
   const page = Math.min(params.page, pages - 1);
   const tiles = selection.slice(page * per, page * per + per);
 
-  const exit = () => navigate(`/cameras${params.query({ camera: null })}`);
+  const leave = () => navigate(`/cameras${params.query({ camera: null })}`);
+  // In real full screen, Exit leaves full screen first; the listener below
+  // then leaves the wall, so both ways out end in the same place.
+  const exit = () => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(leave);
+    else leave();
+  };
+
+  // The browser takes Escape for itself in full screen and never passes it
+  // on, so leaving full screen (Escape, F11, the browser's own bar) is what
+  // closes the wall. A wall opened without full screen is left alone here.
+  const leaveRef = useRef(leave);
+  leaveRef.current = leave;
+  useEffect(() => {
+    let wasFull = document.fullscreenElement !== null;
+    const onChange = () => {
+      if (document.fullscreenElement) wasFull = true;
+      else if (wasFull) leaveRef.current();
+    };
+    document.addEventListener('fullscreenchange', onChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onChange);
+      // Leaving the wall by any other route (back button, a link) must not
+      // strand the console in full screen.
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    };
+  }, []);
   const turn = (d: number) => params.set({ page: (page + d + pages) % pages }, true);
 
   // Escape and the arrows, unless the single camera is open over the wall
@@ -91,6 +120,8 @@ export function CameraWall() {
     attention.status === 'error'
       ? t('v2.cameras.wallAlertsUnavailable')
       : attention.status === 'loading' ? null
+        : attention.items.length === 1
+          ? t('v2.cameras.wallAlert')
         : attention.items.length > 0
           ? t('v2.cameras.wallAlerts', { n: formatCount(attention.items.length, language) })
           : null;

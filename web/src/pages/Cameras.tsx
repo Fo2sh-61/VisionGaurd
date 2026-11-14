@@ -75,7 +75,13 @@ export function Cameras() {
               type="button"
               className="cb-wallbtn"
               title={t('v2.cameras.wallBtnT')}
-              onClick={() => navigate(`/cameras/wall${params.query({ camera: null })}`)}
+              onClick={() => {
+                // Real full screen, not just the browser window. Browsers
+                // only allow it from the click itself, so it is asked for
+                // here; if it is refused the wall still opens, full-window.
+                document.documentElement.requestFullscreen?.().catch(() => {});
+                navigate(`/cameras/wall${params.query({ camera: null })}`);
+              }}
               disabled={board.entries.length === 0}
             >
               <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none"

@@ -150,7 +150,7 @@
 
 /* ---------- the wall ---------- */
 .cb-wall {
-  position: absolute; inset: 0; z-index: 7;
+  position: fixed; inset: 0; z-index: 200;
   display: flex; flex-direction: column;
   background: #0b0f0d; color: #e4eae5;
 }
@@ -206,6 +206,9 @@
 .cb-pager--wall span { min-width: 44px; }
 
 /* ---------- the single camera ---------- */
+/* Inside the page (or over the wall, when opened from it). It fills the whole
+   screen only when its own Full screen button is pressed: the browser then
+   shows this element alone. */
 .cb-view {
   position: absolute; inset: 0; z-index: 8;
   display: flex; flex-direction: column;

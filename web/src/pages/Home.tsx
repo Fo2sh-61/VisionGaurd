@@ -10,6 +10,9 @@ import { useToast } from '@/app/ToastContext';
 import { useAlertFeed } from '@/app/useAlertFeed';
 import { useAsync } from '@/app/useAsync';
 import { useAttention } from '@/app/useAttention';
+import { useCameraBoard } from '@/app/useCameraBoard';
+import { overlayFor } from '@/components/cameras/CameraView';
+import { tileFeature } from '@/components/cameras/board';
 import { LiveStrip } from '@/components/v2/LiveStrip';
 import { Plate } from '@/components/Plate';
 import { ask } from '@/services/ask';
@@ -304,7 +307,15 @@ function PlatesCard() {
  *  camera; "All cameras" opens the Cameras page. */
 function CameraStrip() {
   const { cameras } = useCameras();
-  return <LiveStrip cameras={stripOrder(cameras)} />;
+  // Home has no feature of its own, so each tile draws its camera's main
+  // feature's boxes, exactly as the Cameras page would (rule 3). No names.
+  const board = useCameraBoard();
+  const admin = useAccount().role === 'admin';
+  const overlayOf = (camera: Camera) => {
+    const entry = board.entries.find((e) => e.id === camera.id);
+    return overlayFor(entry ? tileFeature(entry, 'all') : null, admin) ?? undefined;
+  };
+  return <LiveStrip cameras={stripOrder(cameras)} overlayOf={overlayOf} />;
 }
 
 /** The feed, only when it can be vouched for. An empty list from a feed that

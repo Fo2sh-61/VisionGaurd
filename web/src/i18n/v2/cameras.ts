@@ -75,6 +75,9 @@ export const en = {
 
   // the wall
   'v2.cameras.wallTitle': 'Cameras · {filter}',
+  'v2.cameras.wallAlert': '1 alert waiting',
+  'v2.cameras.viewFull': 'Show this camera in full screen',
+  'v2.cameras.viewExitFull': 'Leave full screen',
   'v2.cameras.wallAlerts': '{n} alerts waiting',
   'v2.cameras.wallNoAlerts': 'No alerts waiting',
   'v2.cameras.wallAlertsUnavailable': 'Alerts could not be read',
@@ -167,6 +170,9 @@ export const ar: Partial<Record<Key, string>> = {
   'v2.cameras.ringStationAbsent': 'المحطة غائبة',
 
   'v2.cameras.wallTitle': 'الكاميرات · {filter}',
+  'v2.cameras.wallAlert': 'تنبيه واحد بانتظارك',
+  'v2.cameras.viewFull': 'عرض هذه الكاميرا بملء الشاشة',
+  'v2.cameras.viewExitFull': 'الخروج من ملء الشاشة',
   'v2.cameras.wallAlerts': '{n} تنبيهات بانتظارك',
   'v2.cameras.wallNoAlerts': 'لا تنبيهات بانتظارك',
   'v2.cameras.wallAlertsUnavailable': 'تعذّرت قراءة التنبيهات',
