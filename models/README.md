@@ -211,6 +211,32 @@ population, not a Western benchmark set.
 
 ---
 
+## Ask's local language model: `models/ask/*.gguf`
+
+Ask reads a question with a small language model **on this machine** when
+`ask.provider: local` (engine.yaml). No internet, nothing leaves the site. It
+runs in llama.cpp's server program (`runtime/llama.cpp/`, not in git), which the
+engine starts and stops itself. Measured on 15 Nov 2026 with
+`python engine/tools/ask_corpus.py --provider local` against the 260-question
+corpus `engine/tests/data/ask_questions_wide.yaml`, on the dev PC (RTX 2080 Max-Q):
+
+| File | What | Size | Right query | Query + details | Median per question |
+|---|---|---|---|---|---|
+| `nile-chat-4b-q4_k_m.gguf` | MBZUAI Nile-Chat-4B (Gemma 3 base, trained on Egyptian Arabic in Arabic script **and** Franco). Converted here from MBZUAI's own safetensors with llama.cpp b12402's `convert_hf_to_gguf.py`, then `llama-quantize Q4_K_M` | 2.5 GB | **90.8%** (kind-first prompt) | **84.6%** | 1.3 s |
+| `gemma-4-E2B_q4_0-it.gguf` | Google's own 4-bit Gemma 4 E2B, as published | 3.3 GB | 87.3% (first prompt) | 80.0% | 1.8 s |
+
+- **The first start on a new graphics card takes minutes**, not seconds: the
+  driver compiles llama.cpp's kernels for that card once (almost 6 min on the
+  RTX 2080), then 15 s. Ask says "still loading" meanwhile.
+- **On Windows the three CUDA files** `cudart64_12.dll`, `cublas64_12.dll`,
+  `cublasLt64_12.dll` sit beside `llama-server.exe` (copied from PyTorch's
+  `torch/lib`; llama.cpp's own 391 MB bundle is the same thing).
+- **The Jetson builds llama.cpp from source** (`-DGGML_CUDA=ON`) and uses the
+  same `.gguf`. Not measured there yet.
+- `model.onnx` + `tokenizer.json` here are the earlier embedding experiment
+  (multilingual MiniLM/e5, 118M). Routed 13 of 37 — not usable on its own.
+  Nothing loads them.
+
 ## Everything else
 
 | File | What it is | Use |

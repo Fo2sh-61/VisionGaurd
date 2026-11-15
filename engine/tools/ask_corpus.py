@@ -3,6 +3,12 @@
     python engine/tools/ask_corpus.py                 # the configured model
     python engine/tools/ask_corpus.py --model gemini-3.5-flash-lite
     python engine/tools/ask_corpus.py --dry-run       # no network, no key
+    python engine/tools/ask_corpus.py --provider local --weights models/ask/x.gguf
+    python engine/tools/ask_corpus.py --corpus small  # the original 37
+
+`--corpus wide` (the default) is the 260-question benchmark in every language
+and phrasing; `small` is the original 37 that also proves the masking. With
+`--provider local` nothing leaves the machine and nothing costs anything.
 
 **This costs money and it sends text off-site**, which is why it is a tool you
 run rather than a test that runs itself. Everything the tests need about Ask is
@@ -34,7 +40,10 @@ from vg.ask.parser import (                                    # noqa: E402
     instructions_for,
 )
 
-CORPUS = ENGINE / "tests" / "data" / "ask_questions.yaml"
+CORPORA = {
+    "small": ENGINE / "tests" / "data" / "ask_questions.yaml",
+    "wide": ENGINE / "tests" / "data" / "ask_questions_wide.yaml",
+}
 
 
 def main() -> int:
@@ -50,9 +59,16 @@ def main() -> int:
                          "corpus off in one go just spends the quota on 429s")
     ap.add_argument("--retries", type=int, default=2,
                     help="how many times to wait out a 429 per question")
+    ap.add_argument("--corpus", choices=sorted(CORPORA), default="wide")
+    ap.add_argument("--provider", choices=("cloud", "local"), default=None,
+                    help="override engine.yaml's ask.provider")
+    ap.add_argument("--weights", default=None,
+                    help="local only: the .gguf file to measure")
+    ap.add_argument("--device", choices=("gpu", "cpu"), default=None,
+                    help="local only: override ask.local.device")
     args = ap.parse_args()
 
-    corpus = yaml.safe_load(CORPUS.read_text(encoding="utf-8"))
+    corpus = yaml.safe_load(CORPORA[args.corpus].read_text(encoding="utf-8"))
     dictionary = Dictionary.build(corpus["people"], corpus["plates"])
     cases = corpus["questions"]
 
@@ -70,6 +86,16 @@ def main() -> int:
     from vg import config as vgconfig
 
     cfg = vgconfig.load()
+    vocabulary = {
+        "areas": [str(a) for a in corpus.get("areas", [])],
+        "groups": [str(g) for g in corpus.get("groups", [])],
+    }
+
+    if (args.provider or cfg.ask.provider) == "local":
+        parser, label = _local_parser(cfg, args, vocabulary)
+        if parser is None:
+            return 2
+        return _measure(parser, label, cases, dictionary, args.retries, 0.0)
 
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key:
@@ -83,20 +109,64 @@ def main() -> int:
         param_names=PARAM_NAMES,
         # The same vocabulary production sends, or the score measures a
         # parser nobody runs.
-        instructions=instructions_for(QUERIES, {
-            "areas": [str(a) for a in corpus.get("areas", [])],
-            "groups": [str(g) for g in corpus.get("groups", [])],
-        }),
+        instructions=instructions_for(QUERIES, vocabulary),
         timeout_seconds=cfg.ask.timeout_seconds,
     )
-    print(f"model: {args.model or cfg.ask.model}\n")
+    return _measure(parser, args.model or cfg.ask.model, cases, dictionary,
+                    args.retries, args.delay)
 
+
+def _local_parser(cfg, args, vocabulary):
+    """A LocalParser on its own server, waited for until it has loaded."""
+    import dataclasses
+    import time
+
+    from vg import config as vgconfig
+    from vg.ask.local import LOAD_SECONDS, LocalParser, model_for
+
+    local = cfg.ask.local
+    if args.weights:
+        weights = pathlib.Path(args.weights)
+        if not weights.is_absolute():
+            weights = vgconfig.REPO_DIR / weights
+        local = dataclasses.replace(local, weights=weights)
+    if args.device:
+        local = dataclasses.replace(local, device=args.device)
+    model = model_for(local)
+    started = time.monotonic()
+    while model.state == "starting" and time.monotonic() - started < LOAD_SECONDS + 5:
+        time.sleep(0.2)
+    if model.state != "ready":
+        print(f"The local model did not start: {model.reason}")
+        return None, ""
+    print(f"loaded {local.weights.name} on {local.device} in "
+          f"{time.monotonic() - started:.1f} s\n")
+    parser = LocalParser(model=model, query_ids=QUERY_IDS,
+                         param_names=PARAM_NAMES,
+                         instructions=instructions_for(QUERIES, vocabulary),
+                         # Generous: this measures accuracy. Speed is printed.
+                         timeout_seconds=60)
+    return parser, f"{local.weights.name} ({local.device})"
+
+
+def _measure(parser, label, cases, dictionary, retries, delay) -> int:
+    import statistics
+    import time
+    from datetime import date
+
+    print(f"model: {label}\n")
+    today = date.today()
     by_lang: dict[str, list[bool]] = {}
+    full: list[bool] = []
+    seconds: list[float] = []
     wrong: list[str] = []
     dead = 0
     for index, case in enumerate(cases):
         masked, _ = mask(case["ask"], dictionary)
-        got = _route(parser, masked, args.retries, args.delay)
+        started = time.perf_counter()
+        parsed = _route(parser, masked, retries, delay)
+        seconds.append(time.perf_counter() - started - delay)
+        got = parsed if isinstance(parsed, str) else parsed.query
         print(f"  [{index + 1}/{len(cases)}] {got}", flush=True)
 
         # Give up rather than grind. A per-minute limit clears while you wait;
@@ -105,10 +175,10 @@ def main() -> int:
         # waiting for 37 answers that will never come — which is exactly what
         # this did to `gemini-3.7-flash`, whose free allowance is 20 requests
         # against a corpus of 37.
-        dead = dead + 1 if got.startswith("<unavailable: busy") else 0
+        dead = dead + 1 if str(got).startswith("<unavailable: busy") else 0
         if dead >= 3:
             print(f"\nGiving up after {dead} in a row. The quota for "
-                  f"{args.model or cfg.ask.model} looks spent for today — a "
+                  f"{label} looks spent for today — a "
                   f"per-minute limit would have cleared by now.\n"
                   f"Try a model with its own allowance:\n"
                   f"  python engine/tools/ask_corpus.py "
@@ -123,6 +193,16 @@ def main() -> int:
         by_lang.setdefault(case.get("lang", "?"), []).append(ok)
         if not ok:
             wrong.append(f"  {case['ask']}\n      wanted {want!r}, got {got!r}")
+        # The details, where the corpus states them: a right query with the
+        # wrong place or the wrong day is still a wrong answer on screen.
+        # Only against the query they were written for: an accepted
+        # alternative route has different parameters.
+        bad = ([] if got != want or isinstance(parsed, str)
+               else _wrong_params(case, parsed, dictionary, today))
+        full.append(ok and not bad)
+        if bad:
+            wrong.append(f"  {case['ask']}\n      right query {got!r}, "
+                         f"wrong {'; '.join(bad)}")
 
     print("Routing accuracy, by language:")
     for lang in sorted(by_lang):
@@ -135,6 +215,13 @@ def main() -> int:
     score = 100 * sum(total) / len(total)
     print(f"\n  overall  {sum(total)}/{len(total)}  {score:5.1f}%   "
           f"(SC-003 needs >= 95%)")
+    print(f"  query AND details right: {sum(full)}/{len(full)}  "
+          f"{100 * sum(full) / len(full):5.1f}%")
+    if seconds:
+        ordered = sorted(seconds)
+        print(f"  seconds per question: median {statistics.median(ordered):.2f}, "
+              f"slowest 10% from {ordered[int(len(ordered) * 0.9)]:.2f}, "
+              f"slowest {ordered[-1]:.2f}")
 
     if wrong:
         # Named, not counted. A percentage is something to argue with; a list
@@ -157,7 +244,7 @@ def _route(parser, masked: str, retries: int, delay: float) -> str:
 
     for attempt in range(retries + 1):
         try:
-            return parser.parse(masked).query
+            return parser.parse(masked)
         except ParserUnavailable as exc:
             # "offline" and "timeout" are transient too. Counting a dropped
             # connection as a wrong route is how the second run of this tool
@@ -175,6 +262,46 @@ def _route(parser, masked: str, retries: int, delay: float) -> str:
         finally:
             time.sleep(delay)
     return "<unavailable: busy>"
+
+
+def _wrong_params(case, parsed, dictionary, today) -> list[str]:
+    """Which stated details the parser got wrong, in words.
+
+    Names and plates are compared as placeholders: the expected value is
+    masked exactly as the question was, so "Ali Hassan" is checked as the
+    PERSON_n the model actually saw. `date: today-1` is yesterday.
+    """
+    from datetime import timedelta
+
+    expected = dict(case.get("params") or {})
+    bad: list[str] = []
+    want_missing = expected.pop("missing", None)
+    if want_missing is not None:
+        # What the guard sees, not what the model wrote: the store asks for
+        # the first required parameter the answer lacks even when the model
+        # left `missing` empty (store.ask, step 4).
+        from vg.ask import find
+
+        query = find(parsed.query)
+        missing = parsed.missing or next(
+            (name for name in (query.required if query else ())
+             if not parsed.params.get(name)), None)
+        if missing != want_missing:
+            bad.append(f"missing={missing!r} (wanted {want_missing!r})")
+    group = expected.get("mode") == "group"
+    for name, want in expected.items():
+        got = (parsed.params.get(name) or "").strip()
+        want = str(want)
+        if name in ("person", "plate") or (name == "subject" and not group):
+            want = mask(want, dictionary)[0].split()[-1]
+        if name == "date":
+            days = int(want.split("-")[1]) if want.startswith("today-") else 0
+            want = (today - timedelta(days=days)).isoformat()
+            if days == 0 and got == "":
+                continue                       # no date given means today
+        if got.casefold() != want.casefold():
+            bad.append(f"{name}={got!r} (wanted {want!r})")
+    return bad
 
 
 def _dry_run(cases, dictionary) -> int:

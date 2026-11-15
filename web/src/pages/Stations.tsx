@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   AreaEditor, MAX_MINUTES_OR_SECONDS, StationFields, type AreaBase,
@@ -7,6 +7,7 @@ import { withoutZone } from '@/components/AreaPicture';
 import { CameraFrame } from '@/components/CameraFrame';
 import { DataNotice, Empty, LoadError } from '@/components/ui';
 import { DetailPanel } from '@/components/v2/DetailPanel';
+import { PageCover } from '@/components/v2/PageCover';
 import { PageHead } from '@/components/v2/PageHead';
 import { StatTile, StatTiles } from '@/components/v2/StatTiles';
 import {
@@ -27,7 +28,16 @@ import {
   formatCount, formatHms, formatPercent, formatWatched, stationStateLabel, stationStateTone,
 } from '@/services/format';
 
-const REFRESH_MS = 5_000;
+/** The list's poll. The figures are a cheap sum in the engine's database, so
+ *  this costs the Jetson almost nothing; at 5 s the clocks moved in visible
+ *  jumps (Mohamed, 15 Nov 2026). */
+const REFRESH_MS = 2_000;
+/** The open station's poll: its clocks are the ones being watched. */
+const DETAIL_REFRESH_MS = 1_000;
+/** Between polls the clocks tick on from the engine's last figures, but never
+ *  more than this far past them: a late poll pauses a clock rather than let it
+ *  invent time somebody may not have spent. */
+const TICK_CAP_S = 3;
 const NO_STATIONS: StationCard[] = [];
 const NO_CAMERAS: Camera[] = [];
 
@@ -99,7 +109,43 @@ export function Stations() {
   const [day, setDay] = useState('');
   const { data: detail, reload: reloadDetail } = useAsync(
     () => (selectedId ? getStation(selectedId, language, day || undefined) : Promise.resolve(null)),
-    [selectedId, language, day], null as StationCard | null, REFRESH_MS);
+    [selectedId, language, day], null as StationCard | null, DETAIL_REFRESH_MS);
+  // The selected station's camera, opened over the page (the panel stays).
+  const [big, setBig] = useState(false);
+
+  // Live clocks (Mohamed, 15 Nov 2026: "every moment there is a counter
+  // counting"). Each answer carries the engine's own figures; the page adds
+  // the seconds since that answer arrived, capped at TICK_CAP_S.
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setTick((n) => n + 1), 1_000);
+    return () => clearInterval(id);
+  }, []);
+  const listAt = useRef(performance.now());
+  const detailAt = useRef(performance.now());
+  useEffect(() => { listAt.current = performance.now(); }, [stations]);
+  useEffect(() => { detailAt.current = performance.now(); }, [detail]);
+  function clocks(s: StationCard): { work: number | null; away: number | null; current: number | null } {
+    const at = detail && s === detail ? detailAt.current : listAt.current;
+    const extra = Math.min(TICK_CAP_S, Math.max(0, (performance.now() - at) / 1_000));
+    const out = s.state === 'away' || s.state === 'absent';
+    return {
+      work: s.workSeconds === null ? null : s.workSeconds + (s.state === 'on' ? extra : 0),
+      away: s.absentSeconds === null ? null : s.absentSeconds + (out ? extra : 0),
+      // The current state's own clock; none while the engine is still
+      // checking, or in a state that is not a person being here or not.
+      current: s.stateSeconds !== undefined && (s.state === 'on' || out) && !s.confirming
+        ? s.stateSeconds + extra : null,
+    };
+  }
+  /** "On station · 0:01:02", "Away from station · 0:00:05". */
+  function stateClock(s: StationCard): string | null {
+    const c = clocks(s).current;
+    if (c === null) return null;
+    const key = s.state === 'on' ? 'v2.stations.clockOn'
+      : s.state === 'absent' ? 'v2.stations.clockAbsent' : 'v2.stations.clockAway';
+    return t(key, { time: formatHms(c) });
+  }
 
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const [busy, setBusy] = useState(false);
@@ -171,6 +217,7 @@ export function Stations() {
   }
 
   function startEditing(station: StationCard | null) {
+    setBig(false);
     setFormError(null);
     setAssignee(station?.assigneeId ?? '');
     setLimit(station?.limitMinutes ?? 10);
@@ -182,6 +229,11 @@ export function Stations() {
     if (!s.assigneeId) return t('stations.anyoneCounts');
     if (s.assigneeMissing) return t('stations.assigneeMissing');
     if (s.faceCheck === 'facesTooSmall') return t('stations.facesTooSmall');
+    if (s.faceCheck === 'noPhoto') {
+      return s.assigneeName
+        ? t('v2.stations.noPhoto', { name: s.assigneeName })
+        : t('v2.stations.noPhotoNoName');
+    }
     // IT gets the id and no name (spec 022): "a person", not who.
     return s.assigneeName
       ? t('stations.assignedTo', { name: s.assigneeName })
@@ -202,6 +254,8 @@ export function Stations() {
    *  to the state when the extra is a sentence (the reason is in the notice
    *  above the grid). */
   function chipText(s: StationCard, withReason: boolean): string {
+    // Just started: the engine has not seen enough to say Away yet.
+    if (s.confirming && s.state === 'away') return t('v2.stations.checking');
     const state = stateName(s);
     if ((s.state === 'away' || s.state === 'absent') && s.since) {
       return t('v2.stations.chipSince', { state, time: clock12(s.since, language) });
@@ -336,7 +390,10 @@ export function Stations() {
       )}
 
       <div className="st-grid" role="list" aria-label={t('v2.stations.listLabel')}>
-        {stations.map((s) => {
+        {stations.map((row) => {
+          // The open station's card reads the panel's own (faster) poll, so
+          // the card and the panel can never show two different clocks.
+          const s = detail && detail.id === row.id && !day ? detail : row;
           const camera = cameraOf(s.cameraId);
           const tone: Tone = stationStateTone(s.state);
           const isLinked = s.id === linked.id;
@@ -348,7 +405,12 @@ export function Stations() {
               className={`st-card${selectedId === s.id ? ' st-card--on' : ''}`}
               ref={isLinked ? linked.ref as never : undefined}
               aria-pressed={selectedId === s.id}
-              onClick={() => { setSelectedId(s.id); setDay(''); }}
+              onClick={(e) => {
+                setSelectedId(s.id);
+                setDay('');
+                // A click on the picture opens the camera large as well.
+                setBig(!!camera && !!(e.target as HTMLElement).closest('.st-pic'));
+              }}
               style={isLinked ? LINKED_STYLE : undefined}
             >
               <StationPicture
@@ -368,9 +430,9 @@ export function Stations() {
                   ) : (
                     <>
                       <span>{t('v2.stations.workT')}{' '}
-                        <b className="st-fig-work">{formatHms(s.workSeconds)}</b></span>
+                        <b className="st-fig-work">{formatHms(clocks(s).work ?? 0)}</b></span>
                       <span>{t('v2.stations.absT')}{' '}
-                        <b className="st-fig-abs">{formatHms(s.absentSeconds)}</b></span>
+                        <b className="st-fig-abs">{formatHms(clocks(s).away ?? 0)}</b></span>
                     </>
                   )}
                   <span className="st-card__rate">
@@ -400,11 +462,27 @@ export function Stations() {
 
       <div className="st-feet">{t('v2.stations.feetNote')}</div>
 
+      {selected && big && detailCamera && (
+        <PageCover title={selected.name} sub={detailCamera.name} onClose={() => setBig(false)}>
+          <StationPicture
+            camera={detailCamera}
+            station={selected}
+            cameraName={null}
+            chip={chipText(selected, true)}
+            tone={stationStateTone(selected.state)}
+            banner={stateClock(selected)}
+            live
+            large
+            missing={t('v2.stations.noCamera')}
+          />
+        </PageCover>
+      )}
+
       {selected && (
         <DetailPanel
           gap={16}
           label={selected.name}
-          onClose={() => { setSelectedId(null); setDay(''); }}
+          onClose={() => { setSelectedId(null); setDay(''); setBig(false); }}
           head={(
             <>
               <div className="st-d__name">{selected.name}</div>
@@ -415,34 +493,55 @@ export function Stations() {
           <div className={`st-d__status st-tone--${stationStateTone(selected.state)}`}>
             <i aria-hidden="true" />
             {chipText(selected, true)}
+            {clocks(selected).current !== null && (
+              <b className="st-d__clock">{formatHms(clocks(selected).current ?? 0)}</b>
+            )}
           </div>
           {(selected.state === 'on' || selected.state === 'away' || selected.state === 'absent')
             && selected.presentNotRecognised && (
             <div className="st-d__note">{t('stations.presentNotRecognised')}</div>
           )}
 
-          <StationPicture
-            camera={detailCamera}
-            station={selected}
-            cameraName={null}
-            chip={null}
-            tone="neutral"
-            live
-            round
-            missing={t('v2.stations.noCamera')}
-          />
+          {detailCamera ? (
+            <button type="button" className="st-d__open"
+              aria-label={t('v2.stations.openLarge', { name: selected.name })}
+              title={t('v2.stations.openLarge', { name: selected.name })}
+              onClick={() => setBig(true)}>
+              <StationPicture
+                camera={detailCamera}
+                station={selected}
+                cameraName={null}
+                chip={null}
+                tone="neutral"
+                live
+                round
+                missing={t('v2.stations.noCamera')}
+              />
+            </button>
+          ) : (
+            <StationPicture
+              camera={detailCamera}
+              station={selected}
+              cameraName={null}
+              chip={null}
+              tone="neutral"
+              live
+              round
+              missing={t('v2.stations.noCamera')}
+            />
+          )}
 
           <div className="st-d__tiles">
             <div className="st-d__tile">
               <span>{t('v2.stations.workT')}</span>
               <b style={{ color: 'var(--ac)' }}>
-                {selected.workSeconds === null ? '—' : formatHms(selected.workSeconds)}
+                {selected.workSeconds === null ? '—' : formatHms(clocks(selected).work ?? 0)}
               </b>
             </div>
             <div className="st-d__tile">
               <span>{t('v2.stations.absT')}</span>
               <b style={{ color: 'var(--rd)' }}>
-                {selected.absentSeconds === null ? '—' : formatHms(selected.absentSeconds)}
+                {selected.absentSeconds === null ? '—' : formatHms(clocks(selected).away ?? 0)}
               </b>
             </div>
           </div>
@@ -531,8 +630,10 @@ export function Stations() {
  *  colour. The picture's own rectangle (what `CameraFrame` reports) carries the
  *  shape, in fractions of the frame. A card names the camera and shows the
  *  state chip; the detail shows a LIVE label instead, and only while the
- *  camera is up. No recognition boxes: this page is about a place (rules 1, 3). */
-function StationPicture({ camera, station, cameraName, chip, tone, live, round, missing }: {
+ *  camera is up. No recognition boxes on cards or in the panel: this page is
+ *  about a place (rules 1, 3). The large view draws the stations feature's own
+ *  bodies (`feature="stations"`). */
+function StationPicture({ camera, station, cameraName, chip, tone, banner, live, round, large, missing }: {
   camera: Camera | undefined;
   station: StationCard;
   cameraName: string | null;
@@ -540,6 +641,10 @@ function StationPicture({ camera, station, cameraName, chip, tone, live, round, 
   tone: Tone;
   live?: boolean;
   round?: boolean;
+  /** The camera opened over the page: the large picture. */
+  large?: boolean;
+  /** A live clock across the top of the large picture, in the state's colour. */
+  banner?: string | null;
   missing: string;
 }) {
   const t = useT();
@@ -549,22 +654,39 @@ function StationPicture({ camera, station, cameraName, chip, tone, live, round, 
   return (
     <div className={`st-pic${round ? ' st-pic--round' : ''}`} dir="ltr">
       {camera ? (
-        <CameraFrame camera={withoutZone(camera)} size="sm" fill live={live}
-          detections={false} badge={null} onPicture={setRect} />
+        <CameraFrame camera={withoutZone(camera)} size={large ? 'lg' : 'sm'} fill live={live}
+          badge={null} onPicture={setRect}
+          // Large: the stations feature's own bodies, and the assignee's name
+          // only on the body whose face it read on this frame (an admin's
+          // view; IT gets the bodies unnamed from the engine). Cards draw
+          // the place alone (rules 1, 3).
+          {...(large
+            ? { detections: true, feature: 'stations' as const, glow: true, nameCards: true }
+            : { detections: false })} />
       ) : (
         <div className="st-pic__none">{missing}</div>
       )}
       {camera && rect && station.polygon.length >= 3 && (
+        // Keyed by state, so every change of state replays the flash: the
+        // area lights up green when the worker arrives, amber when they
+        // leave, red when they have been gone too long.
         <svg
-          className="st-pic__shape"
+          key={station.state}
+          className={`st-pic__shape st-pic__shape--${station.state}`}
           viewBox="0 0 1 1"
           preserveAspectRatio="none"
           aria-hidden="true"
-          style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}
+          style={{
+            left: rect.left, top: rect.top, width: rect.width, height: rect.height,
+            ['--st-glow' as string]: look.stroke,
+          }}
         >
-          <polygon points={points} fill={look.fill} stroke={look.stroke} strokeWidth={2}
+          <polygon points={points} fill={look.fill} stroke={look.stroke} strokeWidth={large ? 3 : 2}
             strokeDasharray="7 5" vectorEffect="non-scaling-stroke" />
         </svg>
+      )}
+      {banner && (
+        <span key={station.state} className={`st-pic__banner st-tone--${tone}`}>{banner}</span>
       )}
       {cameraName && <span className="st-pic__cam" dir="auto">{cameraName}</span>}
       {chip && <span className={`st-pic__chip st-tone--${tone}`}>{chip}</span>}

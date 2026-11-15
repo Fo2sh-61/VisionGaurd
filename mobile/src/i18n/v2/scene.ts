@@ -24,10 +24,18 @@ export const en = {
   'v2.scene.det.identified': 'Identified · {score}% match',
   'v2.scene.det.identifiedNoScore': 'Identified',
   'v2.scene.det.noMatch': 'No match',
+  'v2.scene.det.tooFar': 'Too far to recognise',
   'v2.scene.det.byClothing': 'Matched by clothing',
   'v2.scene.det.person': 'Person · {score}%',
   'v2.scene.det.personNoScore': 'Person',
 
+  // detection look: plate cards. The status follows the register, the number
+  // is the plate reader's own confidence in what it read.
+  'v2.scene.plate.reading': 'Reading plate…',
+  'v2.scene.plate.registered': 'Registered',
+  'v2.scene.plate.noPermit': 'No valid permit',
+  'v2.scene.plate.blacklisted': 'Blacklisted',
+  'v2.scene.plate.read': 'Read {score}%',
 
   // the enlarged view
   'v2.scene.liveView': 'Live view. Boxes and counts update as the engine runs.',
@@ -45,6 +53,7 @@ export const en = {
   // the zone picture
   'v2.scene.restrictedZone': 'RESTRICTED ZONE',
   'v2.scene.enteredZone': 'ENTERED ZONE',
+  'v2.scene.leftZone': 'LEFT ZONE',
   'v2.scene.inZone': 'IN ZONE',
   'v2.scene.zoneClear': 'ZONE CLEAR',
   'v2.scene.alertInZone': 'ALERT · PERSON IN ZONE',
@@ -80,13 +89,20 @@ export const ar: Partial<Record<Key, string>> = {
   'v2.scene.det.identified': 'تم التعرف · تطابق {score}%',
   'v2.scene.det.identifiedNoScore': 'تم التعرف',
   'v2.scene.det.noMatch': 'لا يوجد تطابق',
+  'v2.scene.det.tooFar': 'بعيد جدًا للتعرّف عليه',
   'v2.scene.det.byClothing': 'تطابق بالملابس',
   'v2.scene.det.person': 'شخص · {score}%',
   'v2.scene.det.personNoScore': 'شخص',
+  'v2.scene.plate.reading': 'جارٍ قراءة اللوحة…',
+  'v2.scene.plate.registered': 'مسجلة',
+  'v2.scene.plate.noPermit': 'بلا تصريح سارٍ',
+  'v2.scene.plate.blacklisted': 'محظورة',
+  'v2.scene.plate.read': 'قراءة {score}%',
   'v2.scene.allCameras': 'كل الكاميرات ←',
 
   'v2.scene.restrictedZone': 'منطقة محظورة',
   'v2.scene.enteredZone': 'دخل المنطقة',
+  'v2.scene.leftZone': 'خرج من المنطقة',
   'v2.scene.inZone': 'داخل المنطقة',
   'v2.scene.zoneClear': 'المنطقة خالية',
   'v2.scene.alertInZone': 'تنبيه · شخص داخل المنطقة',

@@ -186,6 +186,22 @@ class TestFigures:
         assert f.watched_seconds == 40 * 60
         assert f.not_watched_seconds == 30 * 60
 
+    def test_an_open_on_segment_can_be_capped_at_the_last_counted_moment(
+            self, store):
+        sid = self.seg(store, "on", 0)
+        store.touch(sid, at(10))
+        f = store.figures("st1", self.window(), at(10, 5),
+                          on_counted_until=at(10, 1))
+        assert f.work_seconds == 10 * 60 + 1, "not to now, during the grace"
+
+    def test_the_cap_leaves_closed_and_other_segments_alone(self, store):
+        self.seg(store, "on", 0, 5)
+        sid = self.seg(store, "away", 5)
+        store.touch(sid, at(10))
+        f = store.figures("st1", self.window(), at(10),
+                          on_counted_until=at(1))
+        assert f.work_seconds == 5 * 60 and f.away_seconds == 5 * 60
+
     def test_two_windows_are_summed_separately(self, store):
         self.seg(store, "on", 0, 200)
         f = store.figures("st1", [(at(0), at(10)), (at(100), at(110))], at(300))

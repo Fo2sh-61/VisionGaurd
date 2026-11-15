@@ -705,6 +705,10 @@ export function CameraFrame({
                       {b.label ?? t('camera.unknownPerson')}
                     </span>
                   </>
+                ) : b.tooFar ? (
+                  // Found, too small to name: never "Unknown", which reads
+                  // as "compared and not matched".
+                  t('v2.scene.det.tooFar')
                 ) : (
                   b.label
                 )}

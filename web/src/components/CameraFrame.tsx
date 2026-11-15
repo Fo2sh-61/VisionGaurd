@@ -9,6 +9,8 @@ import type { PictureRect } from '@/services/frame';
 import { pictureRect, tileBoxRefreshMs, tileRefreshMs } from '@/services/frame';
 import type { BoxColor, Camera, DetectionBox } from '@/types';
 import { DetectBoxes, isBodyBox, useBodyColours } from './DetectBoxes';
+import { PlateGlow, isPlateBox } from './PlateGlow';
+import { useSmoothBoxes, type SmoothBox } from './smoothBoxes';
 
 const BOX_COLOR: Record<BoxColor, string> = {
   green: 'var(--det-green)',
@@ -286,7 +288,15 @@ export function CameraFrame({
    *  the poll that produced them, and whether any poll has answered yet (no
    *  boxes yet is not the same as nobody there). The zone picture draws with
    *  it. */
-  overlay?: (info: { boxes: DetectionBox[]; at?: string; polled: boolean }) => ReactNode;
+  overlay?: (info: {
+    boxes: DetectionBox[];
+    /** The same boxes as drawn: gliding and fading (smoothBoxes.ts). Draw
+     *  with these; count with `boxes`. */
+    drawn: SmoothBox[];
+    at?: string;
+    polled: boolean;
+    glideMs: number;
+  }) => ReactNode;
   /** Draw the engine's boxes with the stock rectangles. Off when `overlay`
    *  draws them itself. The boxes are still polled. */
   drawBoxes?: boolean;
@@ -541,12 +551,20 @@ export function CameraFrame({
   // stale ones. A tile that did not ask draws nothing at all.
   const boxes = useMemo(() => liveBoxes ?? [], [liveBoxes]);
 
+  // What is DRAWN: the same boxes, gliding over the engine's real update
+  // interval and fading out instead of blinking (smoothBoxes.ts). Browser
+  // only - no extra engine work. Overlays that count, and `onBoxes`, keep the
+  // engine's own boxes above.
+  const { boxes: drawn, glideMs } = useSmoothBoxes(liveBoxes);
+
   // The glow look takes the person and face boxes; the stock rectangles keep
   // the rest. Colours stay with a body between polls (see DetectBoxes).
-  const bodyBoxes = useMemo(() => (glow ? boxes.filter(isBodyBox) : []), [glow, boxes]);
+  const bodyBoxes = useMemo(() => (glow ? drawn.filter(isBodyBox) : []), [glow, drawn]);
+  // Plates have a glow look of their own: brackets, a lit plate and a card.
+  const plateBoxes = useMemo(() => (glow ? drawn.filter(isPlateBox) : []), [glow, drawn]);
   const otherBoxes = useMemo(
-    () => (glow ? boxes.filter((b) => !isBodyBox(b)) : boxes),
-    [glow, boxes],
+    () => (glow ? drawn.filter((b) => !isBodyBox(b) && !isPlateBox(b)) : drawn),
+    [glow, drawn],
   );
   const bodies = useBodyColours(bodyBoxes);
   // The picture the frame is showing right now, for the live face crop.
@@ -771,7 +789,7 @@ export function CameraFrame({
           />
         )}
 
-        {overlay?.({ boxes, at: liveAt, polled: liveBoxes !== null })}
+        {overlay?.({ boxes, drawn, at: liveAt, polled: liveBoxes !== null, glideMs })}
 
         {glow && drawBoxes && (
           <DetectBoxes
@@ -779,21 +797,31 @@ export function CameraFrame({
             stage={{ width: pictureWidth, height: pictureHeight }}
             large={size === 'lg'}
             cards={nameCards}
-            glideMs={boxRefreshMs}
+            glideMs={glideMs}
             getImage={getImage}
           />
         )}
 
-        {drawBoxes && otherBoxes.map((b, i) => (
+        {glow && drawBoxes && plateBoxes.length > 0 && (
+          <PlateGlow
+            plates={plateBoxes}
+            stage={{ width: pictureWidth, height: pictureHeight }}
+            large={size === 'lg'}
+            glideMs={glideMs}
+          />
+        )}
+
+        {drawBoxes && otherBoxes.map((b) => (
           <div
-            key={i}
-            className="camframe__box"
+            key={b.key}
+            className={`camframe__box${b.leaving ? ' is-leaving' : ''}`}
             style={{
               left: `${b.x}%`,
               top: `${b.y}%`,
               width: `${b.w}%`,
               height: `${b.h}%`,
               border: `${s.border}px solid ${BOX_COLOR[b.color]}`,
+              ['--box-glide' as string]: `${glideMs}ms`,
             }}
           >
             {(b.label || b.trackId) && (
@@ -820,6 +848,10 @@ export function CameraFrame({
                       {b.label ?? t('camera.unknownPerson')}
                     </span>
                   </>
+                ) : b.tooFar ? (
+                  // Found, too small to name: never "Unknown", which reads
+                  // as "compared and not matched".
+                  t('v2.scene.det.tooFar')
                 ) : (
                   b.label
                 )}

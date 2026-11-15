@@ -1178,6 +1178,8 @@ export const arDraft: Partial<Record<MessageKey, string>> = {
     'سجلات الحضور والأشخاص متاحة للمسؤولين فقط.',
   'note.ask.words_left_site':
     'الكلمات دي مش متعرّف عليها في الموقع، فاتبعتت زي ما هي: {words}.',
+  'note.ask.quota_spent':
+    'استخدمت رصيد اليوم ({allowance} توكن)، فلا أستطيع الإجابة عن هذا السؤال. لم يُرسل شيء. يتجدد منتصف الليل.',
   'note.attention.weapon':
     'سكين محتمل، بثقة {confidence}% — لم يؤكده أي شخص بعد.',
   'note.attention.intrusion':

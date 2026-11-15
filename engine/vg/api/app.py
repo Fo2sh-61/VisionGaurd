@@ -572,6 +572,16 @@ async def lifespan(app: FastAPI):
             app.state.stations.set_hours(store.hours)
         store.stations_error = app.state.stations_error
         store.site_settings_error = site_settings_error
+        # Ask's daily token count, in the database so a restart does not hand
+        # the day's allowance back. In memory if the file will not open:
+        # answering matters more than the meter surviving a restart.
+        try:
+            from vg.ask.usage import AskUsageLedger
+
+            store.ask_ledger = AskUsageLedger(_database(cfg))
+            app.state.ask_ledger = store.ask_ledger
+        except Exception:                              # noqa: BLE001
+            log.exception("ask usage ledger failed to open; counting in memory")
         store.recognition_error = app.state.recognition_error
         store.people_error = app.state.people_error
         store.zones_error = app.state.zones_error
@@ -596,6 +606,17 @@ async def lifespan(app: FastAPI):
                 store.alerts_error = f"the alert sender failed to start: {exc}"
                 app.state.alerts = store.alerts = None
         set_store(store)
+
+        # Ask's local model, loaded now so the first question does not wait
+        # for it. Returns at once; the load runs on its own thread, and a
+        # failure is shown on System Health by `_ask_state` (rule 8).
+        if cfg.ask.enabled and cfg.ask.provider == "local":
+            try:
+                from vg.ask.local import model_for
+
+                model_for(cfg.ask.local)
+            except Exception:
+                log.exception("ask: the local model failed to start")
 
         # The banner. A console showing invented attendance next to real camera
         # feeds is worse than one that shows nothing, because there is no way to
@@ -681,6 +702,16 @@ async def lifespan(app: FastAPI):
         site_settings = getattr(app.state, "site_settings", None)
         if site_settings is not None:
             site_settings.close_db()
+        # Ask's token count shares the file; an open handle stops Windows
+        # removing it (and a test's temporary database with it).
+        ask_ledger = getattr(app.state, "ask_ledger", None)
+        if ask_ledger is not None:
+            ask_ledger.close_db()
+        # Ask's local model server, if one was started. Last: nothing else
+        # depends on it, and it holds no data.
+        from vg.ask.local import stop_all as stop_ask_model
+
+        stop_ask_model()
 
 
 # Features that need to know where bodies are. Face recognition is
@@ -2492,11 +2523,20 @@ def _mount(app: FastAPI) -> None:
         reader = getattr(store, "camera_detections", None)
         if callable(reader):
             try:
-                return reader(camera_id, feature, colour, boost)
+                result = reader(camera_id, feature, colour, boost)
             except TypeError:
                 # A store that predates the colour filter (MockStore) still
                 # answers the question it does understand.
-                return reader(camera_id, feature)
+                result = reader(camera_id, feature)
+            if (feature == "stations" and caller is not None
+                    and getattr(caller, "role", "") != "admin"):
+                # The stations overlay can carry the assignee's name. IT never
+                # reads a name (spec 022): the same bodies, unnamed.
+                result = result.model_copy(update={"boxes": [
+                    b.model_copy(update={"label": None, "kind": "person",
+                                         "match": S.MatchKind.NONE})
+                    for b in result.boxes]})
+            return result
         return S.CameraDetections(camera_id=camera_id)
 
     @app.get(
@@ -3022,6 +3062,15 @@ def _mount(app: FastAPI) -> None:
         `test_ask.py` holds that line.
         """
         return store.ask(body.question, actor, role=user.role)
+
+    @app.get("/ask/usage", response_model=S.AskUsage, tags=["ask"])
+    async def ask_usage(store: StoreDep) -> S.AskUsage:
+        """The site's Ask plan and the tokens used today.
+
+        Read-only and open to every signed-in role: the meter under the chat
+        is the same for everybody on the site. Always 200.
+        """
+        return store.ask_usage()
 
     @app.get("/audit", response_model=list[S.AuditEntry], tags=["track"])
     async def get_audit(

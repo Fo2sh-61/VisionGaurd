@@ -52,7 +52,7 @@ import type {
 import * as W from './wire';
 
 /** Which overlay a page wants on a camera. One camera, different questions. */
-export type CameraFeature = 'attendance' | 'track' | 'counting' | 'intrusion' | 'weapons' | 'lost' | 'vehicles';
+export type CameraFeature = 'attendance' | 'track' | 'counting' | 'intrusion' | 'weapons' | 'lost' | 'vehicles' | 'stations';
 import { ApiError, assetUrl, del, download, get, patch, post, postFile, request, setSessionToken } from './http';
 import type { Account } from '@/app/AuthContext';
 import { translate, type Language } from '@/i18n';

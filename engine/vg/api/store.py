@@ -265,6 +265,7 @@ class Store(Protocol):
     # resolve to whichever store is mounted. See `MockStore.ask`.
     def ask(self, question: str, actor: str,
             parser: object | None = None) -> S.AskAnswer: ...
+    def ask_usage(self) -> S.AskUsage: ...
 
 
 # ===========================================================================
@@ -1639,22 +1640,48 @@ class MockStore:
         #    during an outage is still a question asked. `detail` gains the
         #    resolved query below — the row's identity and timestamp are fixed
         #    here and never rewritten.
-        entry = self._log(actor, "ask", question, f"sent: {masked}")
+        # 2a. The limited plan's allowance, checked before anything is sent.
+        #     A question after the day's tokens are used is still recorded
+        #     (the audit row is written next), but nothing leaves and nothing
+        #     is spent.
+        usage = self.ask_usage()
+        spent = (usage.allowance is not None and usage.used >= usage.allowance)
+        # A model on this machine sends nothing anywhere. Saying "sent" — in
+        # the audit trail or on screen — would be untrue (rule 4).
+        if parser is None:
+            parser = self._ask_parser()
+        leaves = getattr(parser, "leaves_site", True)
+        entry = self._log(actor, "ask", question,
+                          "refused: allowance used" if spent
+                          else f"sent: {masked}" if leaves
+                          else f"answered on site: {masked}")
 
         def answer(outcome: S.AskOutcome, **kw) -> S.AskAnswer:
             note = kw.pop("note", None)
             # The words that left are worth saying whatever else happened, but
             # never in place of the real reason for a failure.
-            if note is None and stray and outcome is S.AskOutcome.ANSWERED:
+            if (note is None and stray and leaves
+                    and outcome is S.AskOutcome.ANSWERED):
                 note = notes.note("ask.words_left_site", words=", ".join(stray))
             return S.AskAnswer(outcome=outcome, note=note,
-                               sent_off_site=masked, audit_id=entry.id, **kw)
+                               sent_off_site="" if spent or not leaves else masked,
+                               audit_id=entry.id, usage=self.ask_usage(), **kw)
 
-        # 3. Parse. Every failure is a payload, never a 5xx.
-        if parser is None:
-            parser = self._ask_parser()
+        if spent:
+            return answer(S.AskOutcome.UNAVAILABLE,
+                          note=notes.note("ask.quota_spent",
+                                          allowance=usage.allowance))
+
+        # 3. Parse. Every failure is a payload, never a 5xx. Whatever the
+        #    parser reports it used is counted, answered or not: a question
+        #    the model read and could not place still cost what it cost.
         try:
-            parsed = parser.parse(masked)
+            try:
+                parsed = parser.parse(masked)
+            finally:
+                tokens = getattr(parser, "last_tokens", None)
+                if tokens:
+                    self._ask_ledger().spend(self._ask_today(), tokens)
         except ParserUnavailable as exc:
             return answer(S.AskOutcome.UNAVAILABLE,
                           note=notes.note("ask.cloud_unavailable",
@@ -1789,6 +1816,42 @@ class MockStore:
     def _ask_today(self) -> str:
         """The site's today. Overridden on LiveStore, which holds the clock."""
         return str(TODAY)
+
+    def ask_usage(self) -> S.AskUsage:
+        """The site's Ask plan and the tokens it has used today.
+
+        The day is the site's own, so the allowance comes back at the site's
+        midnight, not the server's.
+        """
+        cfg = self._ask_config()
+        ledger = self._ask_ledger()
+        used = ledger.used(self._ask_today())
+        memory = not ledger.persistent
+        if cfg.plan == "limited":
+            return S.AskUsage(plan="limited", allowance=cfg.daily_tokens,
+                              used=used, counted_in_memory=memory)
+        return S.AskUsage(plan="unlimited", used=used, counted_in_memory=memory)
+
+    def _ask_config(self):
+        """Ask's settings. LiveStore reads its own config; this reads the file
+        and falls back to the defaults (unlimited) when there is none."""
+        from vg import config as vgconfig
+
+        try:
+            return vgconfig.load().ask
+        except Exception:                          # noqa: BLE001
+            return vgconfig.AskConfig()
+
+    def _ask_ledger(self):
+        """Today's token count. In memory unless the app attached one backed
+        by the database (`ask_ledger`)."""
+        ledger = getattr(self, "ask_ledger", None)
+        if ledger is None:
+            from vg.ask.usage import AskUsageLedger
+
+            ledger = AskUsageLedger()
+            self.ask_ledger = ledger
+        return ledger
 
     def _ask_parser(self):
         """Whatever can read a question today, or something that says it cannot.

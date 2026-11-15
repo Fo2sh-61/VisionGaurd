@@ -426,3 +426,12 @@
   font-size: 11.5px;
   color: var(--tx3);
 }
+
+/* The panel's picture opens the camera large over the page. */
+.zdet__pic--open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  cursor: zoom-in;
+}

@@ -57,7 +57,9 @@ PER_FIGURE = {
 COMPONENTS = REPO / "web" / "src" / "components"
 LISTS_IN = {
     "Settings": "AlertSettings",   # recipients, rules, the delivery log (spec 013)
-    "VehicleGate": "VehicleLive",  # today's reads and the camera strip (spec 024)
+    # Car plates is one page since the 15 Nov 2026 design: visits and the
+    # register in one list (design/console-v2).
+    "VehicleGate": "plates/PlateList",
 }
 
 

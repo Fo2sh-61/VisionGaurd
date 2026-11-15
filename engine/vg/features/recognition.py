@@ -27,7 +27,7 @@ from vg.events.sightings import Sighting, SightingStore
 from vg.features.base import FeatureWorker
 from vg.features.wake import MotionWake
 from vg.identity.gallery import FaceGallery, Person
-from vg.infer.faces import FacePipeline
+from vg.infer.faces import FAR_FACE_PIXELS, FacePipeline
 from vg.ingest.source import Frame
 
 log = logging.getLogger(__name__)
@@ -49,6 +49,9 @@ class RecognisedFace:
     person: Person | None
     score: float
     reason: str
+    #: Found but smaller than the naming floor, so never compared with
+    #: anybody. Drawn amber as "too far to recognise"; never a name.
+    too_far: bool = False
 
     @property
     def identified(self) -> bool:
@@ -219,7 +222,7 @@ class RecognitionWorker(FeatureWorker[FacesResult]):
         taken from the wrong patch of image.
         """
         if self.shared is None or frame.camera_id not in self.gated:
-            return self.pipeline.observe(frame.image)
+            return self.pipeline.observe(frame.image, far_min_size=FAR_FACE_PIXELS)
 
         boxes = self.shared.detect(frame)
         crops = person_crops(frame.image, [(b.x, b.y, b.w, b.h) for b in boxes])
@@ -229,7 +232,7 @@ class RecognitionWorker(FeatureWorker[FacesResult]):
 
         seen: list = []
         for crop, (ox, oy) in crops:
-            for observation in self.pipeline.observe(crop):
+            for observation in self.pipeline.observe(crop, far_min_size=FAR_FACE_PIXELS):
                 # The face, moved back into the frame it came from. `embed`
                 # already ran against the crop, so the embedding is correct;
                 # what has to be corrected is where the face IS.
@@ -255,8 +258,21 @@ class RecognitionWorker(FeatureWorker[FacesResult]):
             return FacesResult(faces=())
 
         for observation in self._look(frame):
-            match = self.gallery.match(observation.embedding, observation.model)
             fx, fy, fw, fh = observation.face.to_fractions(frame.width, frame.height)
+
+            if getattr(observation, "too_far", False):
+                # Too small to carry a name (infer/faces.py MIN_FACE_PIXELS).
+                # Drawn, so the operator sees the camera has found somebody;
+                # never matched, never recorded, never offered to the gate.
+                faces.append(RecognisedFace(
+                    x=fx, y=fy, w=fw, h=fh,
+                    detection_confidence=observation.face.confidence,
+                    person=None, score=0.0,
+                    reason="too far to recognise", too_far=True,
+                ))
+                continue
+
+            match = self.gallery.match(observation.embedding, observation.model)
 
             faces.append(RecognisedFace(
                 x=fx, y=fy, w=fw, h=fh,

@@ -183,6 +183,30 @@ ask:
   # unavailable" after eight seconds than to leave them looking at a spinner.
   timeout_seconds: 8
 
+  # The site's Ask plan, set by the VisionGuard provider. `unlimited` is the
+  # Premium plan. `limited` answers until the day's `daily_tokens` are used,
+  # then says so until the site's midnight. Tokens are what the parser itself
+  # reports for each question, whichever model it is.
+  plan: unlimited
+  daily_tokens: 40000
+
+  # Where questions are read. `local` = a model on this machine: no internet,
+  # nothing leaves the site, no key. `cloud` = Gemini (`model` above).
+  #
+  # Local needs two things per machine, neither of them in git:
+  #   - the llama.cpp server program in runtime/llama.cpp/ (or on PATH)
+  #   - the model file below
+  # Missing either, Ask says which on System Health; nothing else is affected.
+  # Measured with `python engine/tools/ask_corpus.py --provider local`.
+  provider: local
+  local:
+    # Nile-Chat-4B (MBZUAI, Egyptian Arabic in Arabic script AND Franco),
+    # converted here from MBZUAI's own weights to 4-bit: 2.5 GB.
+    weights: models/ask/nile-chat-4b-q4_k_m.gguf
+    # gpu: ~1.7 s a question on the dev PC, 2.5 GB of graphics memory held.
+    # cpu: leaves the graphics chip to detection, several seconds a question.
+    device: gpu
+
 # ---------------------------------------------------------------------------
 # Alerts — how the engine tells people by email (P9)
 #
@@ -604,8 +628,11 @@ zones:
 # is there or has gone. Starting values, tuned on the recorded clip.
 # ---------------------------------------------------------------------------
 stations:
-  leave_confirm_seconds: 8     # nobody this long = Away
-  return_confirm_seconds: 3    # somebody this long = back
+  # Mohamed, 15 Nov 2026: leaving must show at once, as in his reference video.
+  # 1.5 s still ignores one missed detection. Coming back can be no slower than
+  # leaving (config.py refuses that), so it is 1.5 s too.
+  leave_confirm_seconds: 1.5   # nobody this long = Away
+  return_confirm_seconds: 1.5  # somebody this long = back
   gap_tolerance_seconds: 2     # a missed detection shorter than this does not break a run
   stall_seconds: 10            # no frame this long = not watched
   min_face_px: 80              # below this, faces are too small to check an assignee

@@ -52,7 +52,7 @@ import type {
 import * as W from './wire';
 
 /** Which overlay a page wants on a camera. One camera, different questions. */
-export type CameraFeature = 'attendance' | 'track' | 'counting' | 'intrusion' | 'weapons' | 'lost' | 'vehicles';
+export type CameraFeature = 'attendance' | 'track' | 'counting' | 'intrusion' | 'weapons' | 'lost' | 'vehicles' | 'stations';
 import { ApiError, assetUrl, del, download, get, patch, post, postFile, request, setSessionToken } from './http';
 import type { Account } from '@/app/AuthContext';
 import { translate, type Language } from '@/i18n';
@@ -1689,3 +1689,7 @@ export async function setAccountLanguage(language: Language): Promise<Account> {
 
 export const ask = (question: string) =>
   post<W.AskAnswer>('/ask', { question });
+
+/** The site's Ask plan and the tokens used today, for the meter under the
+ *  chat. Every signed-in role may read it. */
+export const getAskUsage = () => get<W.AskUsage>('/ask/usage');

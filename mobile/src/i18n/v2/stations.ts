@@ -44,6 +44,13 @@ export const en = {
   'v2.stations.absentL': 'Absent past limit',
   'v2.stations.notWatchedL': 'Not watched',
   'v2.stations.liveBadge': 'LIVE',
+  'v2.stations.checking': 'Checking…',
+  'v2.stations.clockOn': 'On station · {time}',
+  'v2.stations.clockAway': 'Away from station · {time}',
+  'v2.stations.clockAbsent': 'Absent from station · {time}',
+  'v2.stations.noPhoto': '{name} has no face photo, so anyone counts.',
+  'v2.stations.noPhotoNoName': 'The assigned person has no face photo, so anyone counts.',
+  'v2.stations.openLarge': 'Open {name} large',
   'v2.stations.day': 'Day',
 
   // event log
@@ -112,6 +119,13 @@ export const ar: Partial<Record<Key, string>> = {
   'v2.stations.absentL': 'غياب بعد الحد',
   'v2.stations.notWatchedL': 'غير مراقبة',
   'v2.stations.liveBadge': 'مباشر',
+  'v2.stations.checking': 'جارٍ التحقق…',
+  'v2.stations.clockOn': 'في المحطة · {time}',
+  'v2.stations.clockAway': 'بعيد عن المحطة · {time}',
+  'v2.stations.clockAbsent': 'غائب عن المحطة · {time}',
+  'v2.stations.noPhoto': 'لا توجد صورة وجه لـ{name}، فيُحتسب أي شخص.',
+  'v2.stations.noPhotoNoName': 'لا توجد صورة وجه للشخص المعيّن، فيُحتسب أي شخص.',
+  'v2.stations.openLarge': 'فتح {name} بحجم كبير',
   'v2.stations.day': 'اليوم',
 
   'v2.stations.eventLog': 'سجل الأحداث',

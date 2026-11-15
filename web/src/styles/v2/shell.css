@@ -34,6 +34,81 @@
   flex: none;
 }
 
+/* The page column: the scrolling page, and over it the cover slot a
+   PageCover (a camera opened large) draws into. The detail column beside it
+   is never covered. */
+.shell__pagecol {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+
+.shell__cover {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+}
+
+.shell__cover:empty {
+  display: none;
+}
+
+.v2-cover {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 22px 22px;
+  background: var(--bg);
+}
+
+/* Outside the shell (no cover slot) it covers the window. */
+.v2-cover--window {
+  position: fixed;
+  z-index: 60;
+}
+
+.v2-cover__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.v2-cover__title {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.v2-cover__sub {
+  font-size: 12.5px;
+  color: var(--tx3);
+  margin-top: 2px;
+}
+
+.v2-cover__body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--frame, #000);
+}
+
+/* What a page puts in the body fills it, whatever shape the page's own
+   picture class gives it on a card. */
+.v2-cover__body > * {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+
 .sidebar {
   overflow-y: auto;
 }

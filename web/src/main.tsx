@@ -11,10 +11,12 @@ import { AppRoutes } from '@/app/routes';
 import '@/styles/app.css';
 import '@/styles/v2/shell.css';
 import '@/styles/v2/home.css';
+import '@/styles/v2/ask.css';
 import '@/styles/v2/attendance.css';
 import '@/styles/v2/people.css';
 import '@/styles/v2/population.css';
 import '@/styles/v2/plates.css';
+import '@/styles/v2/plates-page.css';
 import '@/styles/v2/zones.css';
 import '@/styles/v2/stations.css';
 import '@/styles/v2/editor.css';
@@ -22,6 +24,7 @@ import '@/styles/v2/cameras.css';
 import '@/styles/v2/health.css';
 import '@/styles/v2/scene.css';
 import '@/styles/v2/detect.css';
+import '@/styles/v2/plate-glow.css';
 
 /*  The nesting order is a real constraint, not a preference:
  *

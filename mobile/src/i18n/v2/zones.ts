@@ -36,6 +36,7 @@ export const en = {
   'v2.zones.pauseNamed': 'Pause · {name}',
   'v2.zones.resumeNamed': 'Resume · {name}',
   'v2.zones.openZone': 'Open {name}',
+  'v2.zones.openLarge': 'Open {name} large',
 
   // the docked panel
   'v2.zones.watched': 'Watched',
@@ -94,6 +95,7 @@ export const ar: Partial<Record<Key, string>> = {
   'v2.zones.schedWorking': 'خلال ساعات العمل',
   'v2.zones.cannotTellWhy': 'الكاميرا أو الكاشف لا يعمل، لذلك لا يمكن عدّ أحد.',
   'v2.zones.openZone': 'فتح {name}',
+  'v2.zones.openLarge': 'فتح {name} بحجم كبير',
   'v2.zones.pauseNamed': 'إيقاف مؤقت · {name}',
   'v2.zones.resumeNamed': 'استئناف · {name}',
 

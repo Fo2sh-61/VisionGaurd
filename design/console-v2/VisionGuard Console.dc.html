@@ -18,8 +18,50 @@ a:hover{color:#285948;text-decoration:underline}
 input,button,select{font-family:inherit;font-size:inherit}
 @keyframes vg-pulse{0%,100%{opacity:1}50%{opacity:.3}}
 @keyframes vg-scan{0%{left:-30%}100%{left:110%}}
+@keyframes vg-flow{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+@keyframes vg-drift{0%,100%{transform:translate(0,0)}50%{transform:translate(-18px,14px)}}
+@keyframes vg-twinkle{0%,100%{transform:scale(1);filter:drop-shadow(0 0 0 rgba(255,255,255,0))}50%{transform:scale(1.08);filter:drop-shadow(0 0 6px rgba(255,255,255,.6))}}
+@keyframes vg-dot{0%,80%,100%{transform:translateY(0);opacity:.35}40%{transform:translateY(-4px);opacity:1}}
+.vg-ask-ring{animation:vg-flow 9s ease infinite}
+@keyframes vg-foil{0%{background-position:120% 0}55%,100%{background-position:-120% 0}}
+@keyframes vg-tw{0%,100%{opacity:.25}50%{opacity:1}}
+@keyframes vg-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.vg-foil{animation:vg-foil 4.5s ease-in-out infinite}
+.vg-tw{animation:vg-tw 3s ease-in-out infinite}
+.vg-msg,.vg-brief{animation:vg-in .35s ease-out both}
+.vg-ask-glow{animation:vg-drift 9s ease-in-out infinite}
+.vg-ask-glow2{animation:vg-drift 13s ease-in-out infinite reverse}
+.vg-ask-mark svg{animation:vg-twinkle 3.2s ease-in-out infinite}
+.vg-ask-box:focus-within{border-color:var(--ac);box-shadow:0 0 0 3px rgba(92,174,145,.16)!important}
+/* Ask: the orb, its mark everywhere in the panel */
+@keyframes vg-spin{to{transform:rotate(360deg)}}
+@keyframes vg-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+@keyframes vg-glint{0%,100%{transform:translate(0,0) rotate(0deg)}33%{transform:translate(10%,4%) rotate(8deg)}66%{transform:translate(2%,10%) rotate(-6deg)}}
+@keyframes vg-halo{0%,100%{box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),0 0 0 0 rgba(92,174,145,0),0 2px 8px rgba(31,90,70,.22)}50%{box-shadow:inset 0 0 0 1px rgba(255,255,255,.3),0 0 0 4px rgba(92,174,145,.16),0 2px 14px rgba(31,90,70,.32)}}
+@keyframes vg-halo-lg{0%,100%{box-shadow:inset 0 0 0 1px rgba(255,255,255,.25),0 0 0 0 rgba(92,174,145,0),0 10px 30px rgba(47,125,96,.28)}50%{box-shadow:inset 0 0 0 1px rgba(255,255,255,.32),0 0 0 8px rgba(92,174,145,.12),0 12px 36px rgba(47,125,96,.38)}}
+@keyframes vg-shim{from{background-position:100% 0}to{background-position:-100% 0}}
+.vg-orb{position:relative;display:inline-block;flex:none;border-radius:50%;overflow:hidden;background:#2f7d60;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),0 2px 8px rgba(31,90,70,.22)}
+.vg-orb::before{content:"";position:absolute;inset:-25%;background:conic-gradient(from 20deg,#1f6a50,#5cc6a0,#bfe9d6,#e6c36e,#3f9b78,#1f6a50);filter:blur(3px);animation:vg-spin 5s linear infinite}
+.vg-orb::after{content:"";position:absolute;inset:0;border-radius:50%;animation:vg-glint 4s ease-in-out infinite;background:radial-gradient(circle at 32% 26%,rgba(255,255,255,.85),rgba(255,255,255,0) 36%),radial-gradient(circle at 70% 80%,rgba(10,40,30,.35),rgba(10,40,30,0) 55%)}
+.vg-orb-live{animation:vg-breathe 3.2s ease-in-out infinite,vg-halo 3.2s ease-in-out infinite}
+.vg-orb-lg{box-shadow:inset 0 0 0 1px rgba(255,255,255,.25),0 10px 30px rgba(47,125,96,.30)}
+.vg-orb-lg.vg-orb-live{animation:vg-breathe 3.6s ease-in-out infinite,vg-halo-lg 3.6s ease-in-out infinite}
+.vg-orb-busy::before{animation-duration:1.2s}
+.vg-orb-busy.vg-orb-live{animation:vg-breathe 1.1s ease-in-out infinite,vg-halo 1.1s ease-in-out infinite}
+.vg-orb-busy::after{animation-duration:1.4s}
+.vg-grad{background:linear-gradient(90deg,var(--ac) 0%,#4fb48f 45%,#c99a3e 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.vg-shimmer{background:linear-gradient(90deg,var(--tx3) 0%,var(--tx3) 35%,var(--tx) 50%,var(--tx3) 65%,var(--tx3) 100%);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:vg-shim 1.6s linear infinite}
+@media (prefers-reduced-motion: reduce){.vg-orb::before,.vg-orb::after,.vg-orb-live,.vg-orb-lg,.vg-shimmer{animation:none!important}}
+.vg-stat+.vg-stat{border-inline-start:1px solid var(--line)}
+.vg-row+.vg-row{border-top:1px solid var(--line)}
+[dir="rtl"] .vg-chev{transform:scaleX(-1)}
+.vg-dots{display:inline-flex;gap:4px}.vg-dots span{width:6px;height:6px;border-radius:50%;background:var(--tx3);animation:vg-dot 1.1s infinite}.vg-dots span:nth-child(2){animation-delay:.15s}.vg-dots span:nth-child(3){animation-delay:.3s}
+.vg-noscroll{scrollbar-width:none;-webkit-mask-image:linear-gradient(to right,#000 82%,transparent);mask-image:linear-gradient(to right,#000 82%,transparent)}[dir="rtl"] .vg-noscroll{-webkit-mask-image:linear-gradient(to left,#000 82%,transparent);mask-image:linear-gradient(to left,#000 82%,transparent)}.vg-noscroll::-webkit-scrollbar{display:none}
+@media (prefers-reduced-motion: reduce){.vg-foil,.vg-tw,.vg-msg,.vg-brief,.vg-ask-ring,.vg-ask-glow,.vg-ask-glow2,.vg-ask-mark svg,.vg-dots span{animation:none}}
 /* Arabic: spacing between letters breaks the joins, so it is off everywhere in RTL */
 [dir="rtl"] *{letter-spacing:0 !important}
+/* camera pictures keep their 16:9 size; a scrolling panel scrolls instead of squeezing them */
+[style*="aspect-ratio"]{flex-shrink:0}
 /* Arabic top bar: avatar, then the name to its left, then the bell last on the far left */
 [dir="rtl"] .vg-bell{order:9}
 [dir="rtl"] .vg-user{flex-direction:row-reverse}
@@ -171,27 +213,17 @@ input,button,select{font-family:inherit;font-size:inherit}
 
         <div style="flex:1; min-height:0; display:flex">
 
-          <!-- HOME -->
+          <!-- HOME: the site at a glance, with Ask docked beside it as a chat room -->
           <sc-if value="{{ isHome }}" hint-placeholder-val="{{ true }}">
-            <div style="flex:1; overflow:auto">
+            <div style="flex:1; min-height:0; display:flex">
+            <div style="flex:1; min-width:0; overflow:auto">
               <div style="padding:var(--pg); max-width:var(--maxw); margin:0 auto; display:flex; flex-direction:column; gap:28px">
-                <div style="display:flex; flex-direction:column; gap:14px">
-                  <div>
-                    <h1 style="margin:0; font-size:var(--h1); font-weight:700; letter-spacing:-0.02em">{{ t.greeting }}</h1>
-                    <div style="color:var(--tx2); margin-top:4px">{{ t.askLead }}</div>
-                  </div>
-                  <div style="display:flex; gap:10px">
-                    <input value="{{ askQ }}" onChange="{{ onAsk }}" onKeyDown="{{ onAskKey }}" placeholder="{{ t.askPh }}" style="flex:1; min-width:0; padding:var(--askPad); border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--tx); box-shadow:var(--sh); outline:none; font-size:calc(var(--fs) + 1px)"></input>
-                    <button onClick="{{ askNow }}" style="padding:0 28px; border-radius:12px; border:none; background:var(--ac); color:var(--on-ac); font-weight:700; cursor:pointer" style-hover="background:var(--ac2)">{{ t.ask }}</button>
-                  </div>
-                  <div style="display:flex; flex-wrap:wrap; gap:8px">
-                    <sc-for list="{{ suggestions }}" as="s" hint-placeholder-count="5">
-                      <button onClick="{{ s.go }}" style="padding:6px 13px; border-radius:9px; border:none; background:var(--chip); color:var(--ac2); font-size:13px; font-weight:500; cursor:pointer" style-hover="background:var(--line)">{{ s.label }}</button>
-                    </sc-for>
-                  </div>
+                <div>
+                  <h1 style="margin:0; font-size:var(--h1); font-weight:700; letter-spacing:-0.02em">{{ t.greeting }}</h1>
+                  <div style="color:var(--tx2); margin-top:4px">{{ t.homeLead }}</div>
                 </div>
 
-                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:14px">
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:14px">
                   <sc-if value="{{ isAdmin }}" hint-placeholder-val="{{ true }}"><button onClick="{{ goAttendance }}" style="text-align:start; border:none; cursor:pointer; background:var(--card); color:var(--tx); border-radius:14px; box-shadow:var(--sh); padding:20px; display:flex; flex-direction:column; gap:10px" style-hover="box-shadow:var(--pop)">
                     <div style="display:flex; justify-content:space-between; font-size:13px; font-weight:600; color:var(--tx2)"><span>{{ t.attendance }}</span><span style="color:var(--ac)">{{ t.open }}</span></div>
                     <div style="display:flex; align-items:baseline; gap:8px"><span style="font-size:34px; font-weight:700; letter-spacing:-0.02em; font-variant-numeric:tabular-nums">812</span><span style="color:var(--tx3); font-size:14px">/ 846 {{ t.inToday }}</span></div>
@@ -254,6 +286,105 @@ input,button,select{font-family:inherit;font-size:inherit}
                   </div>
                 </div>
               </div>
+            </div>
+            <!-- Ask VisionGuard: a quiet chat panel in the style of modern assistants. Answers stay here; a button opens the page behind them. -->
+            <aside aria-label="{{ t.askTitle }}" style="width:392px; flex:none; display:flex; padding-block:16px; padding-inline-end:16px">
+              <div style="flex:1; min-width:0; display:flex; flex-direction:column; border-radius:16px; background:radial-gradient(130% 55% at 50% 0%, rgba(92,174,145,.13), rgba(92,174,145,0) 62%), radial-gradient(70% 35% at 100% 0%, rgba(212,167,72,.10), rgba(212,167,72,0) 70%), var(--card); border:1px solid var(--line); box-shadow:0 1px 2px rgba(20,30,25,.04), 0 10px 32px rgba(31,90,70,.09); overflow:hidden">
+
+                <div style="flex:none; height:54px; display:flex; align-items:center; gap:9px; padding-inline:16px 10px; border-bottom:1px solid var(--line); background:color-mix(in srgb, var(--card) 70%, transparent); backdrop-filter:blur(6px)">
+                  <span aria-hidden="true" class="vg-orb vg-orb-live" style="width:24px; height:24px"></span>
+                  <span style="font-size:14.5px; font-weight:600; letter-spacing:-0.005em; white-space:nowrap">{{ t.askTitle }}</span>
+                  <span title="{{ ASK.planTitle }}" style="font-size:11px; font-weight:600; padding:2px 8px; border-radius:6px; background:{{ ASK.planBg }}; color:{{ ASK.planFg }}; box-shadow:inset 0 0 0 1px {{ ASK.planRing }}; white-space:nowrap">{{ ASK.plan }}</span>
+                  <span style="flex:1"></span>
+                                    <sc-if value="{{ ASK.active }}" hint-placeholder-val="{{ false }}"><button onClick="{{ ASK.reset }}" title="{{ t.askNew }}" aria-label="{{ t.askNew }}" style="flex:none; width:32px; height:32px; border-radius:8px; border:none; background:none; color:var(--tx2); cursor:pointer; display:grid; place-items:center" style-hover="background:var(--bg)"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"></path><path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L13 14l-4 1 1-4z"></path></svg></button></sc-if>
+                </div>
+
+                <!-- the conversation: column-reverse keeps the newest message in view -->
+                <div role="log" aria-live="polite" style="flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column-reverse; padding:18px 16px 8px">
+                  <div style="margin-top:{{ ASK.mt }}; margin-bottom:auto; display:flex; flex-direction:column; gap:18px">
+
+                    <sc-if value="{{ ASK.empty }}" hint-placeholder-val="{{ true }}">
+                      <div style="display:flex; flex-direction:column; align-items:center; text-align:center; gap:8px; padding:4px 8px 2px">
+                        <span aria-hidden="true" class="vg-orb vg-orb-lg vg-orb-live" style="width:46px; height:46px"></span>
+                        <div class="vg-grad" style="font-size:26px; font-weight:600; letter-spacing:-0.02em; line-height:1.2; margin-top:10px">{{ ASK.heroT }}</div>
+                        <div style="font-size:17px; font-weight:500; color:var(--tx2); letter-spacing:-0.01em">{{ t.askHeroQ }}</div>
+                        <div style="font-size:12.5px; color:var(--tx3); line-height:1.5; margin-top:2px">{{ t.askHeroS }}</div>
+                      </div>
+                      <div style="border:1px solid var(--line); border-radius:12px; overflow:hidden">
+                        <div style="display:flex; justify-content:space-between; align-items:baseline; padding:10px 14px 8px; font-size:12px"><span style="font-weight:600; color:var(--tx2)">{{ t.askBrief }}</span><span style="color:var(--tx3)">{{ t.askBriefAt }}</span></div>
+                        <sc-for list="{{ ASK.brief }}" as="b" hint-placeholder-count="3">
+                          <button onClick="{{ b.go }}" style="width:100%; display:flex; align-items:center; gap:10px; padding:10px 12px 10px 14px; border:none; border-top:1px solid var(--line); background:none; cursor:pointer; text-align:start; color:var(--tx); font-size:13px; line-height:1.45" style-hover="background:var(--bg)">
+                            <span style="width:6px; height:6px; border-radius:50%; flex:none; background:{{ b.dot }}"></span>
+                            <span style="flex:1; min-width:0">{{ b.text }}</span><svg class="vg-chev" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none; color:var(--tx3)"><path d="M9 6l6 6-6 6"></path></svg>
+                          </button>
+                        </sc-for>
+                      </div>
+                      <div style="display:flex; flex-direction:column; gap:6px">
+                        <sc-for list="{{ ASK.starters }}" as="s" hint-placeholder-count="3">
+                          <button onClick="{{ s.go }}" style="display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; padding:9px 12px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--tx); font-size:13px; cursor:pointer; text-align:start" style-hover="background:var(--bg)"><span>{{ s.label }}</span><svg class="vg-chev" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none; color:var(--tx3)"><path d="M9 6l6 6-6 6"></path></svg></button>
+                        </sc-for>
+                      </div>
+                    </sc-if>
+
+                    <sc-for list="{{ ASK.msgs }}" as="m" hint-placeholder-count="0">
+                      <sc-if value="{{ m.mine }}" hint-placeholder-val="{{ true }}">
+                        <div class="vg-msg" style="align-self:flex-end; max-width:85%; background:var(--bub); color:var(--tx); border-radius:18px; padding:8px 14px; font-size:13.5px; line-height:1.5">{{ m.text }}</div>
+                      </sc-if>
+                      <sc-if value="{{ m.bot }}" hint-placeholder-val="{{ false }}">
+                        <div class="vg-msg" style="display:flex; align-items:flex-start; gap:10px">
+                          <span aria-hidden="true" class="vg-orb" style="width:22px; height:22px"></span>
+                          <div style="flex:1; min-width:0; display:flex; flex-direction:column; gap:10px; font-size:13.5px; line-height:1.6; color:var(--tx)">
+                            <div>{{ m.text }}</div>
+                            <sc-if value="{{ m.hasPlate }}" hint-placeholder-val="{{ false }}"><div style="display:flex; align-items:center; gap:10px"><span style="display:inline-flex; flex-direction:column; background:#fff; border:2px solid #2b2f2c; border-radius:5px; overflow:hidden; flex:none"><span style="font-family:'Noto Sans Arabic', sans-serif; font-size:7.5px; font-weight:700; color:#57655d; text-align:center; line-height:1.6; border-bottom:1px solid #d6ded8; padding:0 8px">مصر · EGYPT</span><span style="font-family:'Noto Sans Arabic', sans-serif; font-size:17px; font-weight:700; color:#1f2b26; text-align:center; padding:0 10px 2px; direction:rtl; unicode-bidi:isolate; white-space:nowrap">{{ m.plate }}</span></span><span style="font-size:12px; font-weight:600; color:{{ m.plateFg }}">{{ m.plateTag }}</span></div></sc-if>
+                            <sc-if value="{{ m.hasStats }}" hint-placeholder-val="{{ false }}">
+                              <div style="display:grid; grid-template-columns:repeat({{ m.statCols }}, minmax(0, 1fr)); border:1px solid var(--line); border-radius:10px; overflow:hidden">
+                                <sc-for list="{{ m.stats }}" as="x" hint-placeholder-count="3"><div class="vg-stat" style="padding:8px 10px; min-width:0"><div style="font-size:17px; font-weight:600; color:{{ x.fg }}; font-variant-numeric:tabular-nums; white-space:nowrap; line-height:1.3">{{ x.n }}</div><div style="font-size:11.5px; color:var(--tx2); line-height:1.3">{{ x.l }}</div></div></sc-for>
+                              </div>
+                            </sc-if>
+                            <sc-if value="{{ m.hasRows }}" hint-placeholder-val="{{ false }}">
+                              <div style="border:1px solid var(--line); border-radius:10px; padding:0 12px">
+                                <sc-for list="{{ m.rows }}" as="x" hint-placeholder-count="2"><div class="vg-row" style="display:flex; justify-content:space-between; gap:10px; padding:7px 0; font-size:12.5px"><span style="color:var(--tx2)">{{ x.k }}</span><span style="font-weight:500; text-align:end">{{ x.v }}</span></div></sc-for>
+                              </div>
+                            </sc-if>
+                            <sc-if value="{{ m.hasOpen }}" hint-placeholder-val="{{ false }}"><button onClick="{{ m.open }}" style="align-self:flex-start; padding:5px 11px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--tx); font-weight:500; font-size:12.5px; cursor:pointer" style-hover="background:var(--bg)">{{ m.openL }}</button></sc-if>
+                          </div>
+                        </div>
+                      </sc-if>
+                    </sc-for>
+
+                    <sc-if value="{{ ASK.typing }}" hint-placeholder-val="{{ false }}">
+                      <div style="display:flex; align-items:center; gap:10px" aria-label="{{ t.askThinking }}">
+                        <span aria-hidden="true" class="vg-orb vg-orb-busy vg-orb-live" style="width:22px; height:22px"></span>
+                        <span class="vg-shimmer" style="font-size:13px; font-weight:500">{{ t.askThinking }}…</span>
+                      </div>
+                    </sc-if>
+                  </div>
+                </div>
+
+                <div style="flex:none; padding:8px 14px 12px">
+                  <sc-if value="{{ ASK.limited }}" hint-placeholder-val="{{ false }}">
+                    <div style="display:flex; align-items:center; gap:10px; margin:0 4px 8px; font-size:11.5px; color:var(--tx2)" title="{{ ASK.note }}">
+                      <span style="flex:none">{{ t.askAllowance }}</span>
+                      <span role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ ASK.tokPct }}" aria-label="{{ ASK.quotaL }}" style="flex:1; height:4px; border-radius:2px; background:var(--line); overflow:hidden"><span style="display:block; height:100%; width:{{ ASK.tokPct }}; background:{{ ASK.tokFg }}; border-radius:2px"></span></span>
+                      <span style="flex:none; font-variant-numeric:tabular-nums">{{ ASK.quotaL }}</span>
+                    </div>
+                  </sc-if>
+                  <sc-if value="{{ ASK.out }}" hint-placeholder-val="{{ false }}">
+                    <div style="display:flex; align-items:center; gap:12px; padding:12px 12px 12px 14px; border-radius:16px; border:1px solid var(--line); background:var(--bg)">
+                      <span style="flex:1; min-width:0; display:flex; flex-direction:column; line-height:1.4"><span style="font-size:13px; font-weight:600">{{ ASK.outT }}</span><span style="font-size:12px; color:var(--tx2)">{{ t.askOutS }}</span></span>
+                      <button onClick="{{ ASK.upsell }}" style="flex:none; padding:7px 14px; border-radius:999px; border:none; cursor:pointer; font-weight:600; font-size:12.5px; background:var(--tx); color:var(--card)">{{ t.askGetUnl }}</button>
+                    </div>
+                  </sc-if>
+                  <sc-if value="{{ ASK.canType }}" hint-placeholder-val="{{ true }}">
+                    <div class="vg-ask-box" style="display:flex; align-items:center; gap:8px; padding-block:6px; padding-inline:14px 6px; border-radius:20px; background:var(--card); border:1px solid var(--line); box-shadow:0 1px 2px rgba(20,30,25,.04), 0 4px 14px rgba(20,30,25,.05)">
+                      <input value="{{ askQ }}" onChange="{{ onAsk }}" onKeyDown="{{ onAskKey }}" placeholder="{{ t.askPh }}" aria-label="{{ t.askTitle }}" style="flex:1; min-width:0; height:34px; border:none; background:transparent; outline:none; color:var(--tx); font-size:14px"></input>
+                      <button onClick="{{ askNow }}" title="{{ t.askSend }}" aria-label="{{ t.askSend }}" style="width:32px; height:32px; flex:none; border-radius:50%; border:none; cursor:pointer; display:grid; place-items:center; background:{{ ASK.sendBg }}; color:{{ ASK.sendFg }}"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"></path></svg></button>
+                    </div>
+                  </sc-if>
+                  <div style="font-size:11px; color:var(--tx3); text-align:center; margin-top:8px; line-height:1.4">{{ ASK.note }}</div>
+                </div>
+              </div>
+            </aside>
             </div>
           </sc-if>
 
@@ -636,301 +767,358 @@ input,button,select{font-family:inherit;font-size:inherit}
             </sc-if>
           </sc-if>
 
-          <!-- PLATES -->
+          <!-- PLATES — one list of visits, one search, one car profile (redesign of web/src/pages/VehicleGate.tsx) -->
           <sc-if value="{{ isPlates }}" hint-placeholder-val="{{ false }}">
-            <div style="flex:1; min-width:0; overflow:auto">
-              <div style="padding:var(--pg); max-width:var(--maxw); margin:0 auto; display:flex; flex-direction:column; gap:18px">
-                <div>
-                  <h1 style="margin:0; font-size:var(--h1); font-weight:700; letter-spacing:-0.02em">{{ t.plates }}</h1>
-                  <div style="color:var(--tx2); margin-top:2px; max-width:780px">{{ t.gateLead }}</div>
-                </div>
-                <div role="tablist" style="display:flex; gap:2px; padding:3px; background:var(--panel); border-radius:10px; align-self:flex-start">
-                  <sc-for list="{{ PL.tabs }}" as="g" hint-placeholder-count="3">
-                    <button role="tab" aria-selected="{{ g.on }}" onClick="{{ g.go }}" style="border:none; cursor:pointer; padding:7px 16px; border-radius:8px; font-weight:600; font-size:13.5px; color:{{ g.fg }}; background:{{ g.bg }}; box-shadow:{{ g.sh }}">{{ g.label }}</button>
-                  </sc-for>
-                </div>
-
-                <!-- MOVEMENTS -->
-                <sc-if value="{{ PL.isMoves }}" hint-placeholder-val="{{ false }}">
-                  <div style="background:var(--card); border-radius:14px; box-shadow:var(--sh); padding:16px 18px">
-                    <div style="display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap">
-                      <label style="display:flex; flex-direction:column; gap:6px; font-size:12.5px; font-weight:600; color:var(--tx2)">{{ t.mDay }}
-                        <input type="date" value="{{ PL.mDay }}" onChange="{{ PL.setDay }}" style="height:40px; border:1px solid var(--line); border-radius:10px; padding:0 12px; font-size:14px; background:var(--card); color:var(--tx); outline:none; font-weight:400"></input>
-                      </label>
-                      <label style="flex:1; min-width:200px; display:flex; flex-direction:column; gap:6px; font-size:12.5px; font-weight:600; color:var(--tx2)">{{ t.mSearch }}
-                        <input value="{{ PL.mQ }}" onChange="{{ PL.setMQ }}" placeholder="{{ t.mSearchPh }}" style="height:40px; border:1px solid var(--line); border-radius:10px; padding:0 12px; font-size:14px; background:var(--card); color:var(--tx); outline:none; font-weight:400"></input>
-                      </label>
-                      <label style="display:flex; flex-direction:column; gap:6px; font-size:12.5px; font-weight:600; color:var(--tx2)">{{ t.colGate }}
-                        <select value="{{ PL.mGate }}" onChange="{{ PL.setMGate }}" style="height:40px; border:1px solid var(--line); border-radius:10px; padding:0 12px; font-size:14px; background:var(--card); color:var(--tx); outline:none; min-width:150px; font-weight:400"><option value="">{{ t.allGates }}</option><option value="main">{{ t.mainGate }}</option><option value="staff">{{ t.staffGate }}</option></select>
-                      </label>
-                      <sc-if value="{{ isAdmin }}" hint-placeholder-val="{{ true }}"><button onClick="{{ PL.exportDay }}" style="height:40px; padding:0 18px; border:none; border-radius:10px; background:var(--ac); color:var(--on-ac); font-weight:700; font-size:13.5px; cursor:pointer; white-space:nowrap">{{ t.exportDay }}</button></sc-if>
-                    </div>
-                    <div style="font-size:13px; color:var(--tx3); margin-top:12px">{{ PL.dayNote }}</div>
+            <!-- Gate camera, enlarged: takes the main area, the car panel stays -->
+            <sc-if value="{{ PX.camOpen }}" hint-placeholder-val="{{ false }}">
+              <div style="flex:1; min-width:0; display:flex; flex-direction:column; gap:12px; padding:20px 24px 16px; overflow:hidden">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px">
+                  <div style="min-width:0">
+                    <div style="font-size:21px; font-weight:700; letter-spacing:-0.01em">{{ PX.cv.name }}</div>
+                    <div style="font-size:13px; color:var(--tx2)">{{ PX.cv.sub }}</div>
                   </div>
+                  <div style="display:flex; gap:8px; align-items:center; flex:none">
+                    <button onClick="{{ PX.cv.record }}" style="display:flex; align-items:center; gap:7px; height:34px; padding:0 13px; border-radius:9px; border:none; background:{{ PX.cv.recBg }}; color:#fff; font-weight:700; font-size:12.5px; cursor:pointer; opacity:{{ PX.cv.recOp }}"><span style="width:7px; height:7px; border-radius:50%; background:#fff"></span>{{ PX.cv.recL }}</button>
+                    <button onClick="{{ PX.cv.full }}" title="{{ t.wallBtn }}" aria-label="{{ t.wallBtn }}" style="width:34px; height:34px; border-radius:9px; border:none; background:var(--card); color:var(--tx2); cursor:pointer; display:grid; place-items:center; box-shadow:var(--sh)"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"></path></svg></button>
+                    <button onClick="{{ PX.cv.close }}" title="{{ t.close }}" aria-label="{{ t.close }}" style="width:34px; height:34px; border-radius:9px; border:none; background:var(--card); color:var(--tx2); cursor:pointer; font-size:16px; box-shadow:var(--sh)">✕</button>
+                  </div>
+                </div>
 
-                  <div style="display:grid; grid-template-columns:minmax(0, 1.4fr) minmax(0, 1fr); gap:14px; align-items:start">
-                    <div style="background:var(--card); border-radius:14px; box-shadow:var(--sh); padding:18px">
-                      <div style="font-weight:700; font-size:15px">{{ t.traffic }}</div>
-                      <div style="font-size:12.5px; color:var(--tx2); margin:2px 0 12px">{{ t.trafficNote }}</div>
-                      <div dir="ltr" style="display:flex; gap:8px; align-items:stretch">
-                        <sc-for list="{{ PL.traffic }}" as="h" hint-placeholder-count="6">
-                          <div title="{{ h.tip }}" style="flex:1; min-width:0; display:flex; flex-direction:column; align-items:center">
-                            <div style="height:78px; width:100%; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:2px"><span style="font-size:10.5px; color:var(--tx2)">{{ h.inN }}</span><div style="width:70%; max-width:30px; height:{{ h.inH }}; background:var(--ac); border-radius:3px 3px 0 0"></div></div>
-                            <div style="height:1px; width:100%; background:var(--tx3)"></div>
-                            <div style="height:78px; width:100%; display:flex; flex-direction:column; align-items:center; gap:2px"><div style="width:70%; max-width:30px; height:{{ h.outH }}; background:var(--am); border-radius:0 0 3px 3px"></div><span style="font-size:10.5px; color:var(--tx2)">{{ h.outN }}</span></div>
-                            <span style="font-size:11px; color:var(--tx3); margin-top:4px">{{ h.label }}</span>
-                          </div>
-                        </sc-for>
-                      </div>
-                      <div style="display:flex; gap:16px; font-size:12px; color:var(--tx2); margin-top:10px"><span style="display:flex; align-items:center; gap:6px"><span style="width:10px; height:10px; border-radius:3px; background:var(--ac)"></span>{{ t.inLbl }}</span><span style="display:flex; align-items:center; gap:6px"><span style="width:10px; height:10px; border-radius:3px; background:var(--am)"></span>{{ t.outLbl }}</span></div>
+                <div dir="ltr" style="flex:1; min-height:0; position:relative; border-radius:14px; background:#141b18; overflow:hidden">
+                  <span style="position:absolute; top:12px; left:14px; font-size:11.5px; color:#6f7c75">{{ t.feedNote }} · 1920×1080 · 15 fps</span>
+
+                  <sc-if value="{{ PX.cv.live }}" hint-placeholder-val="{{ true }}">
+                    <div style="position:absolute; left:50%; top:62%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; gap:6px">
+                      <span style="font-size:11.5px; font-weight:700; padding:2px 9px; border-radius:5px; background:{{ PX.cv.boxC }}; color:#0b1a12; white-space:nowrap">{{ PX.cv.tag }}</span>
+                      <span style="padding:7px; border:2.5px solid {{ PX.cv.boxC }}; border-radius:7px"><span style="display:inline-flex; flex-direction:column; background:#fff; border:2px solid #2b2f2c; border-radius:5px; overflow:hidden"><span style="font-family:'Noto Sans Arabic', sans-serif; font-size:10px; font-weight:700; color:#57655d; text-align:center; line-height:1.6; border-bottom:1px solid #d6ded8; padding:0 10px">مصر · EGYPT</span><span style="font-family:'Noto Sans Arabic', sans-serif; font-size:28px; font-weight:700; color:#1f2b26; text-align:center; padding:1px 18px 4px; direction:rtl; unicode-bidi:isolate; white-space:nowrap">{{ PX.cv.read }}</span></span></span>
                     </div>
-                    <div style="background:var(--card); border-radius:14px; box-shadow:var(--sh); padding:18px">
-                      <div style="font-weight:700; font-size:15px">{{ t.gateByGate }}</div>
-                      <div style="font-size:12.5px; color:var(--tx2); margin:2px 0 8px">{{ t.gateByGateNote }}</div>
-                      <sc-for list="{{ PL.gates }}" as="g" hint-placeholder-count="3">
-                        <div style="display:grid; grid-template-columns:minmax(0,1.4fr) repeat(3, minmax(0,1fr)); gap:8px; padding:10px 0; border-bottom:1px solid var(--line); font-size:13.5px; font-weight:{{ g.fw }}">
-                          <span>{{ g.name }}</span><span><b>{{ g.inN }}</b> <span style="color:var(--tx3)">{{ t.mIn }}</span></span><span><b>{{ g.outN }}</b> <span style="color:var(--tx3)">{{ t.mOut }}</span></span><span style="color:var(--ac)"><b>{{ g.insideN }}</b> {{ t.mInside }}</span>
+                    <!-- status card over the picture -->
+                    <div style="position:absolute; top:14px; right:14px; width:250px; border-radius:12px; background:rgba(15,20,18,.92); padding:8px; display:flex; flex-direction:column; gap:8px">
+                      <span style="display:flex; align-items:center; gap:7px; padding:6px 10px; border-radius:8px; background:{{ PX.cv.boxC }}; color:#0b1a12; font-size:12px; font-weight:700; letter-spacing:.04em"><span style="width:7px; height:7px; border-radius:50%; background:#0b1a12"></span>{{ PX.cv.pill }}</span>
+                      <div style="display:grid; grid-template-columns:1fr 1fr; gap:0">
+                        <div style="padding:2px 8px; border-right:1px solid #2e3933"><div style="font-size:11px; color:#9aa59f">{{ t.nowReading }}</div><div dir="ltr" style="font-size:15px; font-weight:700; color:#e4eae5; font-family:ui-monospace, Menlo, monospace; white-space:nowrap">{{ PX.cv.lat }}</div></div>
+                        <div style="padding:2px 8px"><div style="font-size:11px; color:#9aa59f">{{ t.readConf }}</div><div style="font-size:15px; font-weight:700; color:#e4eae5">{{ PX.cv.conf }} <span style="font-size:11.5px; font-weight:500; color:#9aa59f">· {{ PX.cv.at }}</span></div></div>
+                      </div>
+                    </div>
+                  </sc-if>
+                  <sc-if value="{{ PX.cv.down }}" hint-placeholder-val="{{ false }}"><div style="position:absolute; inset:0; display:grid; place-items:center; text-align:center; color:#9aa59f; font-size:14px; padding:20px">{{ t.noSignal }}</div></sc-if>
+
+                  <button onClick="{{ PX.cv.prev }}" title="{{ t.prevCam }}" aria-label="{{ t.prevCam }}" style="position:absolute; left:12px; top:50%; transform:translateY(-50%); width:40px; height:40px; border-radius:50%; border:none; background:rgba(15,20,18,.75); color:#e4eae5; cursor:pointer; font-size:22px; line-height:1">‹</button>
+                  <button onClick="{{ PX.cv.next }}" title="{{ t.nextCam }}" aria-label="{{ t.nextCam }}" style="position:absolute; right:12px; top:50%; transform:translateY(-50%); width:40px; height:40px; border-radius:50%; border:none; background:rgba(15,20,18,.75); color:#e4eae5; cursor:pointer; font-size:22px; line-height:1">›</button>
+
+                  <span style="position:absolute; bottom:12px; left:14px; font-family:'JetBrains Mono', monospace; font-size:11px; color:#6f7c75">{{ PX.cv.addr }}</span>
+                  <sc-if value="{{ PX.cv.recording }}" hint-placeholder-val="{{ false }}"><span style="position:absolute; bottom:12px; left:50%; transform:translateX(-50%); font-size:12px; color:#ef8c80; font-weight:600">● {{ t.recNote }}</span></sc-if>
+                  <sc-if value="{{ PX.cv.live }}" hint-placeholder-val="{{ true }}"><span style="position:absolute; bottom:12px; right:14px; display:flex; align-items:center; gap:6px; font-size:11.5px; font-weight:700; color:#e4eae5"><span style="width:6px; height:6px; border-radius:50%; background:#e5564a; animation:vg-pulse 1.6s infinite"></span>{{ t.liveBadge }}</span></sc-if>
+                </div>
+
+                <div style="display:flex; gap:8px; align-items:center">
+                  <div style="flex:1; display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px">
+                    <sc-for list="{{ PX.gateCams }}" as="c" hint-placeholder-count="4">
+                      <button onClick="{{ c.open }}" aria-label="{{ c.name }}" aria-pressed="{{ c.sel }}" style="display:flex; align-items:center; gap:8px; padding:7px 10px; border-radius:9px; border:none; cursor:pointer; text-align:start; background:{{ c.thumbBg }}; color:{{ c.thumbFg }}; outline:2px solid {{ c.thumbRing }}; outline-offset:-2px; font-size:12px; min-width:0; box-shadow:var(--sh)">
+                        <span style="width:7px; height:7px; border-radius:50%; flex:none; background:{{ c.stFg }}"></span>
+                        <span style="display:flex; flex-direction:column; min-width:0; line-height:1.25"><span style="font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{ c.name }}</span><span style="font-size:11px; opacity:.75">{{ c.dirL }} · {{ c.kind }}</span></span>
+                      </button>
+                    </sc-for>
+                  </div>
+                  <span style="font-size:11.5px; color:var(--tx3); white-space:nowrap">{{ t.arrowsHint }}</span>
+                </div>
+              </div>
+            </sc-if>
+            <sc-if value="{{ PX.camClosed }}" hint-placeholder-val="{{ true }}">
+            <div style="flex:1; min-width:0; overflow:auto">
+              <div style="padding:var(--pg); max-width:var(--maxw); margin:0 auto; display:flex; flex-direction:column; gap:16px">
+
+                <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:16px; flex-wrap:wrap">
+                  <div>
+                    <h1 style="margin:0; font-size:var(--h1); font-weight:700; letter-spacing:-0.02em">{{ t.plates }}</h1>
+                    <div style="color:var(--tx2); margin-top:2px; max-width:640px">{{ t.gateLeadShort }}</div>
+                  </div>
+                  <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap">
+                    <sc-if value="{{ isAdmin }}" hint-placeholder-val="{{ true }}">
+                      <button onClick="{{ PX.openImport }}" style="height:36px; padding:0 14px; border-radius:9px; border:1px solid var(--line); background:var(--card); color:var(--tx); font-weight:600; font-size:13px; cursor:pointer; white-space:nowrap">{{ t.importBtn }}</button>
+                      <button onClick="{{ PX.newVehicle }}" style="height:36px; padding:0 14px; border-radius:9px; border:none; background:var(--ac); color:var(--on-ac); font-weight:700; font-size:13px; cursor:pointer; white-space:nowrap">+ {{ t.addVehicle }}</button>
+                    </sc-if>
+                  </div>
+                </div>
+
+                <!-- Needs action: only what is waiting for a person -->
+                <sc-if value="{{ PX.hasAlerts }}" hint-placeholder-val="{{ true }}">
+                  <div style="display:flex; flex-direction:column; gap:8px">
+                    <div style="font-size:13px; font-weight:700">{{ t.needsAction }} <span style="color:var(--tx3); font-weight:500">· {{ PX.alertCount }}</span></div>
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:10px">
+                      <sc-for list="{{ PX.alerts }}" as="a" hint-placeholder-count="3">
+                        <div style="background:var(--card); border-radius:12px; box-shadow:var(--sh); border-inline-start:4px solid {{ a.fg }}; padding:12px 14px; display:flex; flex-direction:column; gap:10px">
+                          <button onClick="{{ a.open }}" style="display:flex; align-items:center; gap:12px; border:none; background:none; padding:0; cursor:pointer; text-align:start; color:var(--tx)">
+                            <span style="display:inline-flex; flex-direction:column; background:#fff; border:1.5px solid #2b2f2c; border-radius:4px; overflow:hidden; flex:none"><span style="font-family:'Noto Sans Arabic', sans-serif; font-size:6.5px; font-weight:700; color:#57655d; text-align:center; line-height:1.6; border-bottom:1px solid #d6ded8; padding:0 6px">مصر · EGYPT</span><span style="font-family:'Noto Sans Arabic', sans-serif; font-size:12px; font-weight:700; color:#1f2b26; text-align:center; padding:1px 7px 2px; direction:rtl; unicode-bidi:isolate; white-space:nowrap">{{ a.plate }}</span></span>
+                            <span style="display:flex; flex-direction:column; min-width:0"><span style="font-size:13.5px; font-weight:700; color:{{ a.fg }}">{{ a.title }}</span><span style="font-size:12.5px; color:var(--tx2)">{{ a.sub }}</span></span>
+                          </button>
+                          <div style="display:flex; gap:8px; align-items:center">
+                            <sc-if value="{{ a.hasAction }}" hint-placeholder-val="{{ true }}"><button onClick="{{ a.act }}" style="padding:6px 12px; border-radius:8px; border:none; background:{{ a.fg }}; color:var(--on-ac); font-weight:700; font-size:12.5px; cursor:pointer; white-space:nowrap">{{ a.action }}</button></sc-if>
+                            <button onClick="{{ a.dismiss }}" style="padding:6px 12px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--tx2); font-weight:600; font-size:12.5px; cursor:pointer; white-space:nowrap">{{ a.dismissL }}</button>
+                          </div>
                         </div>
                       </sc-for>
                     </div>
                   </div>
-
-                  <div style="background:var(--card); border-radius:14px; box-shadow:var(--sh); padding:18px">
-                    <div style="font-weight:700; font-size:15px">{{ t.tInside }} <span style="font-weight:400; color:var(--tx3); font-size:13px">· {{ PL.insideCount }}</span></div>
-                    <div style="font-size:12.5px; color:var(--tx2); margin:2px 0 6px">{{ t.insideNote }}</div>
-                    <sc-for list="{{ PL.inside }}" as="r" hint-placeholder-count="5">
-                      <div style="display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) minmax(0,1.4fr) auto; gap:12px; align-items:center; padding:10px 0; border-bottom:1px solid var(--line); font-size:13.5px">
-                        <span style="display:flex; flex-direction:column; gap:2px; align-items:flex-start"><span style="display:inline-flex; flex-direction:column; background:#fff; border:1.5px solid #2b2f2c; border-radius:4px; overflow:hidden; flex:none"><span style="font-family:'Noto Sans Arabic', sans-serif; font-size:6.5px; font-weight:700; color:#57655d; text-align:center; line-height:1.6; border-bottom:1px solid #d6ded8; letter-spacing:.05em; padding:0 6px">مصر · EGYPT</span><span style="font-family:'Noto Sans Arabic', sans-serif; font-size:12px; font-weight:700; color:#1f2b26; text-align:center; padding:1px 7px 2px; direction:rtl; unicode-bidi:isolate; letter-spacing:.05em; white-space:nowrap">{{ r.plate }}</span></span><span dir="ltr" style="font-size:10.5px; color:var(--tx3); font-family:ui-monospace, Menlo, monospace">{{ r.lat }}</span></span>
-                        <span style="font-weight:600; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap">{{ r.owner }}</span>
-                        <span style="color:var(--tx2)">{{ r.line }}</span>
-                        <button onClick="{{ r.gone }}" title="{{ t.goneT }}" style="padding:6px 12px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--tx2); font-weight:600; font-size:12.5px; cursor:pointer">{{ t.gone }}</button>
-                      </div>
-                    </sc-for>
-                    <sc-if value="{{ PL.insideEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding:18px 0; color:var(--tx3); font-size:13.5px">{{ t.noMatchMoves }}</div></sc-if>
-                    <div style="font-size:12.5px; color:var(--tx3); margin-top:10px">{{ PL.moreInside }}</div>
-                  </div>
-
-                  <div style="background:var(--card); border-radius:14px; box-shadow:var(--sh); padding:18px">
-                    <div style="font-weight:700; font-size:15px">{{ t.visitsT }}</div>
-                    <div style="font-size:12.5px; color:var(--tx2); margin:2px 0 6px">{{ t.visitsNote }}</div>
-                    <sc-for list="{{ PL.visits }}" as="r" hint-placeholder-count="4">
-                      <div style="display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) minmax(0,1.4fr) minmax(0,.8fr); gap:12px; align-items:center; padding:10px 0; border-bottom:1px solid var(--line); font-size:13.5px">
-                        <span style="display:flex; flex-direction:column; gap:2px; align-items:flex-start"><span style="display:inline-flex; flex-direction:column; background:#fff; border:1.5px solid #2b2f2c; border-radius:4px; overflow:hidden; flex:none"><span style="font-family:'Noto Sans Arabic', sans-serif; font-size:6.5px; font-weight:700; color:#57655d; text-align:center; line-height:1.6; border-bottom:1px solid #d6ded8; letter-spacing:.05em; padding:0 6px">مصر · EGYPT</span><span style="font-family:'Noto Sans Arabic', sans-serif; font-size:12px; font-weight:700; color:#1f2b26; text-align:center; padding:1px 7px 2px; direction:rtl; unicode-bidi:isolate; letter-spacing:.05em; white-space:nowrap">{{ r.plate }}</span></span><span dir="ltr" style="font-size:10.5px; color:var(--tx3); font-family:ui-monospace, Menlo, monospace">{{ r.lat }}</span></span>
-                        <span style="font-weight:600; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap">{{ r.owner }}</span>
-                        <span style="color:var(--tx2)">{{ r.span }} <span style="color:var(--tx3)">· {{ r.dur }}</span></span>
-                        <span><sc-if value="{{ r.est }}" hint-placeholder-val="{{ false }}"><span style="font-size:12px; font-weight:600; padding:3px 9px; border-radius:7px; background:var(--am-bg); color:var(--am); white-space:nowrap">{{ t.exitEst }}</span></sc-if></span>
-                      </div>
-                    </sc-for>
-                    <sc-if value="{{ PL.visitsEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding:18px 0; color:var(--tx3); font-size:13.5px">{{ t.noMatchMoves }}</div></sc-if>
-                  </div>
                 </sc-if>
 
-                <!-- REGISTERED VEHICLES -->
-                <sc-if value="{{ PL.isReg }}" hint-placeholder-val="{{ false }}">
-                  <div style="background:var(--card); border-radius:14px; box-shadow:var(--sh); padding:18px; display:flex; gap:16px; align-items:center; flex-wrap:wrap">
-                    <div style="flex:1; min-width:280px">
-                      <div style="font-weight:700; font-size:15px">{{ t.importT }}</div>
-                      <div style="font-size:12.5px; color:var(--tx2); margin-top:2px; line-height:1.45">{{ t.importLead }}</div>
-                      <sc-if value="{{ PL.lastImport }}" hint-placeholder-val="{{ false }}"><div style="font-size:12.5px; color:var(--ac2); font-weight:600; margin-top:6px">{{ PL.lastImport }}</div></sc-if>
-                    </div>
-                    <div style="display:flex; gap:8px">
-                      <sc-if value="{{ isAdmin }}" hint-placeholder-val="{{ true }}"><button onClick="{{ PL.dlTemplate }}" style="height:40px; padding:0 16px; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--tx); font-weight:600; font-size:13.5px; cursor:pointer; white-space:nowrap">{{ t.regTemplate }}</button>
-                      <button onClick="{{ PL.upload }}" style="height:40px; padding:0 16px; border:none; border-radius:10px; background:var(--ac); color:var(--on-ac); font-weight:700; font-size:13.5px; cursor:pointer; white-space:nowrap">{{ t.upload }}</button></sc-if><sc-if value="{{ notAdmin }}" hint-placeholder-val="{{ false }}"><span style="font-size:12.5px; padding:8px 12px; border-radius:8px; background:var(--bg); color:var(--tx2); max-width:300px">{{ t.regReadOnly }}</span></sc-if>
-                    </div>
-                  </div>
-
-                  <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap">
-                    <label style="flex:1; min-width:240px; display:flex; align-items:center; gap:10px; height:40px; padding:0 14px; border-radius:10px; border:1px solid var(--line); background:var(--card)">
-                      <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--tx3)" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
-                      <input value="{{ PL.regQ }}" onChange="{{ PL.setRegQ }}" placeholder="{{ t.regSearch }}" aria-label="{{ t.regSearch }}" style="flex:1; min-width:0; border:none; background:transparent; color:var(--tx); outline:none"></input>
-                    </label>
-                    <sc-for list="{{ PL.cats }}" as="f" hint-placeholder-count="5">
-                      <button onClick="{{ f.go }}" style="padding:7px 13px; border-radius:9px; border:none; cursor:pointer; font-size:13px; font-weight:600; background:{{ f.bg }}; color:{{ f.fg }}">{{ f.label }}</button>
-                    </sc-for>
-                    <sc-if value="{{ isAdmin }}" hint-placeholder-val="{{ true }}"><button onClick="{{ PL.newVehicle }}" style="height:40px; padding:0 16px; border:none; border-radius:10px; background:var(--ac); color:var(--on-ac); font-weight:700; font-size:13.5px; cursor:pointer; white-space:nowrap">+ {{ t.addVehicle }}</button></sc-if>
-                  </div>
-
-                  <sc-if value="{{ PL.formOpen }}" hint-placeholder-val="{{ false }}">
-                    <div style="background:var(--card); border-radius:14px; box-shadow:var(--sh); padding:20px; border:2px solid var(--ac); display:flex; flex-direction:column; gap:14px">
-                      <div><div style="font-weight:700; font-size:16px">{{ PL.formTitle }}</div><div style="font-size:12.5px; color:var(--tx2)">{{ PL.formLead }}</div></div>
-                      <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:12px">
-                        <div style="display:flex; flex-direction:column; gap:6px; font-size:12.5px; font-weight:600; color:var(--tx2)">{{ t.plateL }}
-                          <div style="display:flex; gap:6px">
-                            <input value="{{ PL.f.letters }}" onChange="{{ PL.f.sLetters }}" aria-label="{{ t.letters }}" placeholder="ب ج د" dir="rtl" style="height:40px; width:50%; min-width:0; border:1px solid var(--line); border-radius:10px; padding:0 10px; font-size:14px; background:var(--card); color:var(--tx); outline:none; font-family:'Noto Sans Arabic', sans-serif"></input>
-                            <input value="{{ PL.f.digits }}" onChange="{{ PL.f.sDigits }}" aria-label="{{ t.digits }}" placeholder="١٢٣٤" dir="rtl" style="height:40px; width:50%; min-width:0; border:1px solid var(--line); border-radius:10px; padding:0 10px; font-size:14px; background:var(--card); color:var(--tx); outline:none; font-family:'Noto Sans Arabic', sans-serif"></input>
-                          </div>
-                          <span style="font-weight:400; font-size:11.5px; color:var(--tx3)">{{ t.plateHint }}</span>
+                <!-- Summary: every count is also a filter -->
+                <div style="display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)) minmax(0, 1.5fr); gap:10px">
+                  <sc-for list="{{ PX.kpis }}" as="s" hint-placeholder-count="5">
+                    <button onClick="{{ s.go }}" aria-pressed="{{ s.on }}" style="text-align:start; cursor:pointer; border-radius:12px; padding:11px 13px; background:var(--card); color:var(--tx); border:2px solid {{ s.border }}; box-shadow:var(--sh); display:flex; flex-direction:column; gap:1px">
+                      <span style="font-size:12px; color:var(--tx2); font-weight:600">{{ s.label }}</span>
+                      <span style="font-size:24px; font-weight:700; color:{{ s.fg }}; font-variant-numeric:tabular-nums; line-height:1.2">{{ s.n }}</span>
+                      <span style="font-size:11.5px; color:var(--tx3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{ s.note }}</span>
+                    </button>
+                  </sc-for>
+                  <div style="border-radius:12px; padding:10px 13px; background:var(--card); box-shadow:var(--sh); display:flex; flex-direction:column; gap:4px; min-width:0">
+                    <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; color:var(--tx2); font-weight:600"><span>{{ t.traffic }}</span><span style="display:flex; gap:10px; font-weight:500"><span style="display:flex; align-items:center; gap:4px"><span style="width:8px; height:8px; border-radius:2px; background:var(--ac)"></span>{{ t.inLbl }}</span><span style="display:flex; align-items:center; gap:4px"><span style="width:8px; height:8px; border-radius:2px; background:var(--am)"></span>{{ t.outLbl }}</span></span></div>
+                    <div dir="ltr" style="flex:1; display:flex; gap:3px; align-items:stretch; min-height:58px">
+                      <sc-for list="{{ PX.traffic }}" as="h" hint-placeholder-count="12">
+                        <div title="{{ h.tip }}" style="flex:1; min-width:0; display:flex; flex-direction:column">
+                          <div style="flex:1; display:flex; align-items:flex-end; justify-content:center"><div style="width:70%; max-width:16px; height:{{ h.inH }}; background:var(--ac); border-radius:2px 2px 0 0"></div></div>
+                          <div style="height:1px; background:var(--line)"></div>
+                          <div style="flex:1; display:flex; align-items:flex-start; justify-content:center"><div style="width:70%; max-width:16px; height:{{ h.outH }}; background:var(--am); border-radius:0 0 2px 2px"></div></div>
                         </div>
-                        <label style="display:flex; flex-direction:column; gap:6px; font-size:12.5px; font-weight:600; color:var(--tx2)">{{ t.owner }}<input value="{{ PL.f.owner }}" onChange="{{ PL.f.sOwner }}" placeholder="{{ t.ownerPh }}" style="height:40px; border:1px solid var(--line); border-radius:10px; padding:0 12px; font-size:14px; background:var(--card); color:var(--tx); outline:none; font-weight:400"></input></label>
-                        <label style="display:flex; flex-direction:column; gap:6px; font-size:12.5px; font-weight:600; color:var(--tx2)">{{ t.phone }}<input value="{{ PL.f.phone }}" onChange="{{ PL.f.sPhone }}" dir="ltr" placeholder="01x xxx xxxx" style="height:40px; border:1px solid var(--line); border-radius:10px; padding:0 12px; font-size:14px; background:var(--card); color:var(--tx); outline:none; font-weight:400"></input></label>
-                        <label style="display:flex; flex-direction:column; gap:6px; font-size:12.5px; font-weight:600; color:var(--tx2)">{{ t.unit }}<input value="{{ PL.f.unit }}" onChange="{{ PL.f.sUnit }}" placeholder="IT" style="height:40px; border:1px solid var(--line); border-radius:10px; padding:0 12px; font-size:14px; background:var(--card); color:var(--tx); outline:none; font-weight:400"></input></label>
-                        <label style="display:flex; flex-direction:column; gap:6px; font-size:12.5px; font-weight:600; color:var(--tx2)">{{ t.category }}<select value="{{ PL.f.cat }}" onChange="{{ PL.f.sCat }}" style="height:40px; border:1px solid var(--line); border-radius:10px; padding:0 12px; font-size:14px; background:var(--card); color:var(--tx); outline:none; font-weight:400"><option value="staff">{{ t.catStaff }}</option><option value="visitor">{{ t.catVisitor }}</option><option value="vip">{{ t.catVip }}</option><option value="blacklist">{{ t.catBlack }}</option></select></label>
-                        <label style="display:flex; flex-direction:column; gap:6px; font-size:12.5px; font-weight:600; color:var(--tx2)">{{ t.validUntil }}<input type="date" value="{{ PL.f.until }}" onChange="{{ PL.f.sUntil }}" style="height:40px; border:1px solid var(--line); border-radius:10px; padding:0 12px; font-size:14px; background:var(--card); color:var(--tx); outline:none; font-weight:400"></input><span style="font-weight:400; font-size:11.5px; color:var(--tx3)">{{ t.validHint }}</span></label>
-                        <label style="display:flex; flex-direction:column; gap:6px; font-size:12.5px; font-weight:600; color:var(--tx2)">{{ t.carMake }}<input value="{{ PL.f.make }}" onChange="{{ PL.f.sMake }}" placeholder="Hyundai Elantra" style="height:40px; border:1px solid var(--line); border-radius:10px; padding:0 12px; font-size:14px; background:var(--card); color:var(--tx); outline:none; font-weight:400"></input></label>
-                        <label style="display:flex; flex-direction:column; gap:6px; font-size:12.5px; font-weight:600; color:var(--tx2)">{{ t.colour }}<input value="{{ PL.f.colour }}" onChange="{{ PL.f.sColour }}" style="height:40px; border:1px solid var(--line); border-radius:10px; padding:0 12px; font-size:14px; background:var(--card); color:var(--tx); outline:none; font-weight:400"></input></label>
-                      </div>
-                      <label style="display:flex; flex-direction:column; gap:6px; font-size:12.5px; font-weight:600; color:var(--tx2)">{{ t.notes }}<input value="{{ PL.f.notes }}" onChange="{{ PL.f.sNotes }}" placeholder="{{ t.notesPh }}" style="height:40px; border:1px solid var(--line); border-radius:10px; padding:0 12px; font-size:14px; background:var(--card); color:var(--tx); outline:none; font-weight:400"></input></label>
-                      <div style="display:flex; gap:12px; align-items:center">
-                        <button onClick="{{ PL.saveForm }}" style="height:42px; padding:0 22px; border:none; border-radius:10px; background:var(--ac); color:var(--on-ac); font-weight:700; font-size:14px; cursor:pointer">{{ PL.saveLabel }}</button>
-                        <button onClick="{{ PL.cancelForm }}" style="border:none; background:none; padding:0; color:var(--tx2); font-weight:600; font-size:13.5px; cursor:pointer">{{ t.cancel }}</button>
-                      </div>
+                      </sc-for>
                     </div>
-                  </sc-if>
-
-                  <div style="background:var(--card); border-radius:14px; box-shadow:var(--sh); overflow:hidden">
-                    <div style="display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,.9fr) minmax(0,.8fr) minmax(0,1.1fr) minmax(0,1fr); gap:12px; padding:10px 16px; font-size:11.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--tx3); border-bottom:1px solid var(--line)">
-                      <span>{{ t.colPlate }}</span><span>{{ t.colOwner }}</span><span>{{ t.unit }}</span><span>{{ t.category }}</span><span>{{ t.validUntil }}</span><span></span>
-                    </div>
-                    <sc-for list="{{ PL.vehicles }}" as="v" hint-placeholder-count="8">
-                      <div style="border-bottom:1px solid var(--line)">
-                        <div style="display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,.9fr) minmax(0,.8fr) minmax(0,1.1fr) minmax(0,1fr); gap:12px; align-items:center; padding:var(--row)">
-                          <span style="display:flex; flex-direction:column; gap:2px; align-items:flex-start"><span style="display:inline-flex; flex-direction:column; background:#fff; border:1.5px solid #2b2f2c; border-radius:4px; overflow:hidden; flex:none"><span style="font-family:'Noto Sans Arabic', sans-serif; font-size:6.5px; font-weight:700; color:#57655d; text-align:center; line-height:1.6; border-bottom:1px solid #d6ded8; letter-spacing:.05em; padding:0 6px">مصر · EGYPT</span><span style="font-family:'Noto Sans Arabic', sans-serif; font-size:12px; font-weight:700; color:#1f2b26; text-align:center; padding:1px 7px 2px; direction:rtl; unicode-bidi:isolate; letter-spacing:.05em; white-space:nowrap">{{ v.plate }}</span></span><span dir="ltr" style="font-size:10.5px; color:var(--tx3); font-family:ui-monospace, Menlo, monospace">{{ v.lat }}</span></span>
-                          <span style="display:flex; flex-direction:column; min-width:0; line-height:1.3"><span style="font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{ v.owner }}</span><span style="font-size:12px; color:var(--tx3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{ v.sub }}</span></span>
-                          <span style="color:var(--tx2); font-size:13px">{{ v.unit }}</span>
-                          <span><span style="font-size:12px; font-weight:600; padding:3px 9px; border-radius:7px; background:{{ v.cBg }}; color:{{ v.cFg }}; white-space:nowrap">{{ v.cat }}</span></span>
-                          <span style="font-size:13px; color:{{ v.vFg }}; font-weight:{{ v.vW }}">{{ v.valid }}</span>
-                          <span style="display:flex; gap:14px; justify-content:flex-end">
-                            <sc-if value="{{ isAdmin }}" hint-placeholder-val="{{ true }}"><button onClick="{{ v.edit }}" style="border:none; background:none; padding:0; color:var(--ac); font-weight:600; font-size:13px; cursor:pointer">{{ t.edit }}</button>
-                            <button onClick="{{ v.ask }}" style="border:none; background:none; padding:0; color:var(--tx2); font-weight:600; font-size:13px; cursor:pointer">{{ t.remove }}</button></sc-if>
-                          </span>
-                        </div>
-                        <sc-if value="{{ v.confirming }}" hint-placeholder-val="{{ false }}">
-                          <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:0 16px 12px; padding:10px 14px; border-radius:10px; background:var(--rd-bg)">
-                            <span style="flex:1; min-width:240px; font-size:13px; color:var(--tx)">{{ v.confirmQ }}</span>
-                            <button onClick="{{ v.drop }}" style="padding:7px 14px; border-radius:9px; border:none; background:var(--rd); color:#fff; font-weight:700; font-size:13px; cursor:pointer">{{ t.removeReg }}</button>
-                            <button onClick="{{ v.keep }}" style="border:none; background:none; padding:0; color:var(--tx2); font-weight:600; font-size:13px; cursor:pointer">{{ t.cancel }}</button>
-                          </div>
-                        </sc-if>
-                      </div>
-                    </sc-for>
-                    <sc-if value="{{ PL.regEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding:28px; text-align:center; color:var(--tx3)">{{ t.noMatchMoves }}</div></sc-if>
-                    <div style="padding:10px 16px; font-size:12.5px; color:var(--tx3)">{{ PL.regFoot }}</div>
+                    <div dir="ltr" style="display:flex; justify-content:space-between; font-size:10.5px; color:var(--tx3)"><sc-for list="{{ PX.trafficTicks }}" as="k" hint-placeholder-count="3"><span>{{ k }}</span></sc-for></div>
                   </div>
-                </sc-if>
+                </div>
 
-                <!-- LIVE -->
-                <sc-if value="{{ PL.isLive }}" hint-placeholder-val="{{ true }}">
-                <sc-if value="{{ PL.hasAlerts }}" hint-placeholder-val="{{ true }}">
-                  <div style="display:flex; flex-direction:column; gap:8px">
-                    <sc-for list="{{ PL.alerts }}" as="a" hint-placeholder-count="3">
-                      <div style="display:flex; align-items:center; gap:14px; padding:11px 16px; border-radius:10px; background:{{ a.bg }}; border-inline-start:4px solid {{ a.fg }}; flex-wrap:wrap">
-                        <span style="display:inline-flex; flex-direction:column; background:#fff; border:1.5px solid #2b2f2c; border-radius:4px; overflow:hidden; flex:none"><span style="font-family:'Noto Sans Arabic', sans-serif; font-size:6.5px; font-weight:700; color:#57655d; text-align:center; line-height:1.6; border-bottom:1px solid #d6ded8; letter-spacing:.05em; padding:0 6px">مصر · EGYPT</span><span style="font-family:'Noto Sans Arabic', sans-serif; font-size:12px; font-weight:700; color:#1f2b26; text-align:center; padding:1px 7px 2px; direction:rtl; unicode-bidi:isolate; letter-spacing:.05em; white-space:nowrap">{{ a.plate }}</span></span>
-                        <button onClick="{{ a.open }}" style="flex:1; min-width:220px; text-align:start; border:none; background:none; padding:0; cursor:pointer; font-size:13.5px; font-weight:600; color:{{ a.fg }}">{{ a.msg }}</button>
-                        <span style="font-size:12.5px; color:var(--tx2); font-family:ui-monospace, Menlo, monospace; white-space:nowrap">{{ a.t }}</span>
-                        <sc-if value="{{ a.hasAction }}" hint-placeholder-val="{{ true }}"><button onClick="{{ a.act }}" style="padding:7px 14px; border-radius:9px; border:none; background:{{ a.fg }}; color:var(--on-ac); font-weight:600; font-size:12.5px; cursor:pointer; white-space:nowrap">{{ a.action }}</button></sc-if>
-                        <button onClick="{{ a.dismiss }}" style="padding:7px 12px; border-radius:9px; border:none; background:var(--card); color:var(--tx2); font-weight:600; font-size:12.5px; cursor:pointer; white-space:nowrap">{{ a.dismissL }}</button>
-                      </div>
-                    </sc-for>
-                  </div>
-                </sc-if>
+                <!-- Gate cameras: what each one is reading right now -->
                 <div style="display:flex; flex-direction:column; gap:8px">
                   <div style="display:flex; justify-content:space-between; align-items:center; gap:10px">
-                    <span style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:700"><span style="width:7px; height:7px; border-radius:50%; background:var(--det-red); animation:vg-pulse 1.6s infinite"></span>{{ featCamsTitle }}</span>
-                    <button onClick="{{ featCamsAll }}" style="border:none; background:none; color:var(--ac); font-weight:600; font-size:13px; cursor:pointer; padding:0">{{ t.allCams }}</button>
+                    <span style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:700"><span style="width:7px; height:7px; border-radius:50%; background:var(--det-red); animation:vg-pulse 1.6s infinite"></span>{{ PX.camsLine }}<span style="font-size:12px; color:var(--tx3); font-weight:400">· {{ t.camHint }}</span></span>
+                    <button onClick="{{ PX.openGateCams }}" title="{{ t.gateCamsT }}" style="display:flex; align-items:center; gap:6px; border:none; background:none; color:var(--ac); font-weight:600; font-size:13px; cursor:pointer; padding:0"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"></path></svg>{{ t.wallBtn }}</button>
                   </div>
-                  <div style="display:grid; grid-template-columns:repeat({{ featCamCols }}, minmax(0, 1fr)); gap:10px">
-                    <sc-for list="{{ featCams }}" as="c" hint-placeholder-count="4">
-                      <div onClick="{{ c.go }}" style="position:relative; aspect-ratio:16/9; border-radius:10px; background:var(--frame); overflow:hidden; cursor:pointer; display:flex; flex-direction:column; justify-content:space-between; padding:8px 10px; color:#dfe7e2; font-size:12px" style-hover="outline:2px solid var(--ac); outline-offset:-2px">
-                        <div style="display:flex; justify-content:space-between; gap:8px; align-items:center">
+                  <div style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px">
+                    <sc-for list="{{ PX.gateCams }}" as="c" hint-placeholder-count="4">
+                      <div style="position:relative">
+                      <button onClick="{{ c.go }}" onDoubleClick="{{ c.open }}" aria-label="{{ c.name }}" aria-pressed="{{ c.selT }}" style="position:relative; width:100%; aspect-ratio:16/9; border:none; border-radius:10px; background:var(--frame); overflow:hidden; cursor:pointer; padding:8px 10px; display:flex; flex-direction:column; justify-content:space-between; color:#dfe7e2; font-size:12px; text-align:start; outline:{{ c.tileRingW }} solid {{ c.tileRing }}; outline-offset:-2px; box-shadow:{{ c.tileSh }}" style-hover="outline-color:var(--ac)">
+                        <span style="display:flex; justify-content:space-between; align-items:center; gap:6px; width:100%">
                           <span style="font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{ c.name }}</span>
-                          <span style="display:flex; align-items:center; gap:5px; flex:none; font-size:11px; color:{{ c.stFg }}"><span style="width:6px; height:6px; border-radius:50%; background:{{ c.stFg }}"></span>{{ c.st }}</span>
-                        </div>
-                        <sc-if value="{{ c.down }}" hint-placeholder-val="{{ false }}">
-                          <span style="align-self:center; color:#9aa59f">{{ c.since }}</span>
+                          <span style="display:flex; align-items:center; gap:5px; flex:none; font-size:11px; font-weight:600"><span style="padding:1px 6px; border-radius:5px; background:rgba(255,255,255,.12)">{{ c.dirL }}</span><span style="width:6px; height:6px; border-radius:50%; background:{{ c.stFg }}"></span></span>
+                        </span>
+                        <sc-if value="{{ c.reading }}" hint-placeholder-val="{{ true }}">
+                          <span style="align-self:center; padding:4px; border:2px solid {{ c.boxC }}; border-radius:5px"><span style="display:inline-flex; flex-direction:column; background:#fff; border:1.5px solid #2b2f2c; border-radius:4px; overflow:hidden"><span style="font-family:'Noto Sans Arabic', sans-serif; font-size:6.5px; font-weight:700; color:#57655d; text-align:center; line-height:1.6; border-bottom:1px solid #d6ded8; padding:0 6px">مصر · EGYPT</span><span style="font-family:'Noto Sans Arabic', sans-serif; font-size:12px; font-weight:700; color:#1f2b26; text-align:center; padding:1px 7px 2px; direction:rtl; unicode-bidi:isolate; white-space:nowrap">{{ c.read }}</span></span></span>
                         </sc-if>
-                        <span style="align-self:flex-end; font-weight:600; color:{{ c.readFg }}; white-space:nowrap">{{ c.read }}</span>
+                        <sc-if value="{{ c.down }}" hint-placeholder-val="{{ false }}"><span style="align-self:center; text-align:center; color:#9aa59f"><b style="display:block; color:#e4eae5">{{ t.noSignalShort }}</b>{{ c.since }}</span></sc-if>
+                        <span style="display:flex; justify-content:space-between; gap:6px; width:100%; font-size:11px; color:#9aa59f"><span style="color:{{ c.kFg }}; font-weight:600">{{ c.kind }}</span><span>{{ c.line }}</span></span>
+                      </button>
+                      <button onClick="{{ c.open }}" title="{{ t.enlarge }}" aria-label="{{ c.enlargeL }}" style="position:absolute; bottom:26px; inset-inline-end:8px; width:26px; height:26px; border-radius:7px; border:none; background:rgba(15,20,18,.7); color:#e4eae5; cursor:pointer; display:grid; place-items:center"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"></path></svg></button>
                       </div>
                     </sc-for>
                   </div>
                 </div>
-                <div><div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px">
-                    <sc-for list="{{ plateStats }}" as="s" hint-placeholder-count="6">
-                      <button onClick="{{ s.go }}" style="text-align:start; cursor:pointer; border-radius:12px; padding:12px 14px; background:var(--card); color:var(--tx); border:2px solid {{ s.border }}; box-shadow:var(--sh); display:flex; flex-direction:column; justify-content:space-between; gap:2px">
-                        <span style="font-size:12.5px; color:var(--tx2); font-weight:600">{{ s.label }}</span>
-                        <span style="font-size:26px; font-weight:700; color:{{ s.fg }}; font-variant-numeric:tabular-nums">{{ s.n }}</span>
-                        <span style="font-size:11.5px; color:var(--tx3); line-height:1.3">{{ s.note }}</span>
+
+                <!-- The list: one row per visit, or the register -->
+                <div style="background:var(--card); border-radius:14px; box-shadow:var(--sh); overflow:hidden">
+                  <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding:12px 14px; border-bottom:1px solid var(--line)">
+                    <div role="tablist" style="display:flex; gap:2px; padding:3px; background:var(--panel); border-radius:9px">
+                      <sc-for list="{{ PX.views }}" as="g" hint-placeholder-count="2">
+                        <button role="tab" aria-selected="{{ g.on }}" onClick="{{ g.go }}" style="border:none; cursor:pointer; padding:6px 13px; border-radius:7px; font-weight:600; font-size:13px; color:{{ g.fg }}; background:{{ g.bg }}; box-shadow:{{ g.sh }}; white-space:nowrap">{{ g.label }} <span style="font-weight:500; opacity:.7">{{ g.n }}</span></button>
+                      </sc-for>
+                    </div>
+                    <label style="flex:1; min-width:240px; display:flex; align-items:center; gap:9px; height:38px; padding:0 12px; border-radius:9px; border:1px solid var(--line); background:var(--bg)">
+                      <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--tx3)" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+                      <input value="{{ PX.q }}" onChange="{{ PX.setQ }}" placeholder="{{ t.plSearch }}" aria-label="{{ t.plSearch }}" style="flex:1; min-width:0; border:none; background:transparent; color:var(--tx); outline:none; font-size:14px"></input>
+                      <sc-if value="{{ PX.q }}" hint-placeholder-val="{{ false }}"><button onClick="{{ PX.clearQ }}" aria-label="{{ t.clearSearch }}" style="border:none; background:none; color:var(--tx3); cursor:pointer; font-size:15px; padding:0">×</button></sc-if>
+                    </label>
+                    <sc-if value="{{ PX.isToday }}" hint-placeholder-val="{{ true }}">
+                      <input type="date" value="{{ PX.day }}" onChange="{{ PX.setDay }}" aria-label="{{ t.mDay }}" style="height:38px; border:1px solid var(--line); border-radius:9px; padding:0 10px; font-size:13.5px; background:var(--card); color:var(--tx); outline:none"></input>
+                      <select value="{{ PX.gate }}" onChange="{{ PX.setGate }}" aria-label="{{ t.colGate }}" style="height:38px; border:1px solid var(--line); border-radius:9px; padding:0 10px; font-size:13.5px; background:var(--card); color:var(--tx); outline:none"><option value="">{{ t.allGates }}</option><option value="main">{{ t.mainGate }}</option><option value="staff">{{ t.staffGate }}</option></select>
+                      <sc-if value="{{ isAdmin }}" hint-placeholder-val="{{ true }}"><button onClick="{{ PX.exportDay }}" style="height:38px; padding:0 13px; border-radius:9px; border:1px solid var(--line); background:var(--card); color:var(--tx); font-weight:600; font-size:13px; cursor:pointer; white-space:nowrap">{{ t.exportDay }}</button></sc-if>
+                    </sc-if>
+                  </div>
+
+                  <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; padding:10px 14px; border-bottom:1px solid var(--line)">
+                    <sc-for list="{{ PX.chips }}" as="f" hint-placeholder-count="5">
+                      <button onClick="{{ f.go }}" aria-pressed="{{ f.on }}" style="display:flex; align-items:center; gap:6px; padding:5px 11px; border-radius:8px; border:none; cursor:pointer; font-size:12.5px; font-weight:600; background:{{ f.bg }}; color:{{ f.fg }}">{{ f.label }}<span style="font-weight:500; opacity:.75">{{ f.n }}</span></button>
+                    </sc-for>
+                    <span style="flex:1"></span>
+                    <span style="font-size:12.5px; color:var(--tx3)">{{ PX.foot }}</span>
+                  </div>
+                  <sc-if value="{{ PX.dayNote }}" hint-placeholder-val="{{ false }}"><div style="padding:9px 14px; font-size:12.5px; background:var(--chip); color:var(--ac2); font-weight:600">{{ PX.dayNote }}</div></sc-if>
+
+                  <sc-if value="{{ PX.isToday }}" hint-placeholder-val="{{ true }}">
+                    <div style="display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.7fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.1fr); gap:12px; padding:9px 16px; font-size:11.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--tx3); border-bottom:1px solid var(--line)">
+                      <span>{{ t.colPlate }}</span><span>{{ t.colOwner }}</span><span>{{ t.colStatus }}</span><span>{{ t.inLbl }}</span><span>{{ t.outLbl }}</span>
+                    </div>
+                    <sc-for list="{{ PX.rows }}" as="r" hint-placeholder-count="8">
+                      <button onClick="{{ r.go }}" style="width:100%; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.7fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.1fr); gap:12px; align-items:center; padding:var(--row); border:none; border-bottom:1px solid var(--line); cursor:pointer; text-align:start; color:var(--tx); background:{{ r.bg }}; font-size:inherit" style-hover="background:var(--panel)">
+                        <span style="display:flex; flex-direction:column; gap:2px; align-items:flex-start"><span style="display:inline-flex; flex-direction:column; background:#fff; border:1.5px solid #2b2f2c; border-radius:4px; overflow:hidden; flex:none"><span style="font-family:'Noto Sans Arabic', sans-serif; font-size:6.5px; font-weight:700; color:#57655d; text-align:center; line-height:1.6; border-bottom:1px solid #d6ded8; padding:0 6px">مصر · EGYPT</span><span style="font-family:'Noto Sans Arabic', sans-serif; font-size:12px; font-weight:700; color:#1f2b26; text-align:center; padding:1px 7px 2px; direction:rtl; unicode-bidi:isolate; white-space:nowrap">{{ r.plate }}</span></span><span dir="ltr" style="font-size:10.5px; color:var(--tx3); font-family:ui-monospace, Menlo, monospace">{{ r.lat }}</span></span>
+                        <span style="display:flex; flex-direction:column; min-width:0; line-height:1.3"><span style="font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{ r.owner }}</span><span style="font-size:12px; color:var(--tx3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{ r.car }}</span></span>
+                        <span><span style="font-size:12px; font-weight:600; padding:3px 9px; border-radius:7px; background:{{ r.sBg }}; color:{{ r.sFg }}; white-space:nowrap">{{ r.sLabel }}</span></span>
+                        <span style="display:flex; flex-direction:column; line-height:1.3"><span style="font-weight:600; font-variant-numeric:tabular-nums">{{ r.inT }}</span><span style="font-size:12px; color:var(--tx3)">{{ r.gate }}</span></span>
+                        <span style="display:flex; flex-direction:column; line-height:1.3; align-items:flex-start">
+                          <sc-if value="{{ r.inside }}" hint-placeholder-val="{{ false }}"><span style="font-size:12px; font-weight:700; padding:3px 9px; border-radius:7px; background:var(--chip); color:var(--ac2); white-space:nowrap">● {{ t.insideNowShort }}</span></sc-if>
+                          <sc-if value="{{ r.left }}" hint-placeholder-val="{{ true }}"><span style="font-weight:600; font-variant-numeric:tabular-nums">{{ r.outT }} <span style="font-weight:400; color:var(--tx3); font-size:12px">· {{ r.dur }}</span></span></sc-if>
+                          <sc-if value="{{ r.est }}" hint-placeholder-val="{{ false }}"><span style="font-size:11px; font-weight:600; color:var(--am)">{{ t.exitEst }}</span></sc-if>
+                        </span>
                       </button>
                     </sc-for>
-                  </div>
-                </div>
-                <div style="display:flex; justify-content:space-between; align-items:baseline; gap:10px"><span style="font-weight:700; font-size:15px">{{ t.latestReads }}</span><sc-if value="{{ plateFilterOn }}" hint-placeholder-val="{{ false }}"><button onClick="{{ clearPlateFilter }}" style="border:none; background:none; padding:0; color:var(--ac); font-weight:600; font-size:13px; cursor:pointer">{{ t.showAll }}</button></sc-if></div>
-                <div style="background:var(--card); border-radius:14px; box-shadow:var(--sh); overflow:hidden">
-                  <div style="display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,.6fr) minmax(0,1fr) minmax(0,.6fr) minmax(0,1.8fr) minmax(0,1fr); gap:12px; padding:10px 16px; font-size:11.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--tx3); border-bottom:1px solid var(--line)">
-                    <span>{{ t.colPlate }}</span><span>{{ t.colTime }}</span><span>{{ t.colGate }}</span><span>{{ t.colDir }}</span><span>{{ t.colOwner }}</span><span>{{ t.colStatus }}</span>
-                  </div>
-                  <sc-for list="{{ plateRows }}" as="r" hint-placeholder-count="8">
-                    <div onClick="{{ r.go }}" style="display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,.6fr) minmax(0,1fr) minmax(0,.6fr) minmax(0,1.8fr) minmax(0,1fr); gap:12px; align-items:center; padding:var(--row); border-bottom:1px solid var(--line); cursor:pointer; background:{{ r.bg }}" style-hover="background:var(--panel)">
-                      <span style="display:flex; flex-direction:column; gap:2px; align-items:flex-start"><span style="display:inline-flex; flex-direction:column; background:#fff; border:1.5px solid #2b2f2c; border-radius:4px; overflow:hidden; flex:none"><span style="font-family:'Noto Sans Arabic', sans-serif; font-size:6.5px; font-weight:700; color:#57655d; text-align:center; line-height:1.6; border-bottom:1px solid #d6ded8; letter-spacing:.05em; padding:0 6px">مصر · EGYPT</span><span style="font-family:'Noto Sans Arabic', sans-serif; font-size:12px; font-weight:700; color:#1f2b26; text-align:center; padding:1px 7px 2px; direction:rtl; unicode-bidi:isolate; letter-spacing:.05em; white-space:nowrap">{{ r.plate }}</span></span><span dir="ltr" style="font-size:10.5px; color:var(--tx3); font-family:ui-monospace, Menlo, monospace">{{ r.lat }}</span></span>
-                      <span style="font-variant-numeric:tabular-nums">{{ r.t }}</span>
-                      <span style="color:var(--tx2); font-size:13px">{{ r.gate }}</span>
-                      <span style="font-size:13px; font-weight:600; color:{{ r.dFg }}">{{ r.dir }}</span>
-                      <span style="display:flex; flex-direction:column; min-width:0; line-height:1.3"><span style="font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{ r.owner }}</span><span style="font-size:12px; color:var(--tx3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{ r.car }}</span></span>
-                      <span><span style="font-size:12px; font-weight:600; padding:3px 9px; border-radius:7px; background:{{ r.sBg }}; color:{{ r.sFg }}; white-space:nowrap">{{ r.sLabel }}</span></span>
+                  </sc-if>
+
+                  <sc-if value="{{ PX.isRegister }}" hint-placeholder-val="{{ false }}">
+                    <div style="display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) minmax(0,.9fr) minmax(0,.8fr) minmax(0,1.1fr) minmax(0,.9fr); gap:12px; padding:9px 16px; font-size:11.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--tx3); border-bottom:1px solid var(--line)">
+                      <span>{{ t.colPlate }}</span><span>{{ t.owner }}</span><span>{{ t.unit }}</span><span>{{ t.category }}</span><span>{{ t.validUntil }}</span><span>{{ t.colToday }}</span>
                     </div>
-                  </sc-for>
-                  <div style="padding:10px 16px; font-size:12.5px; color:var(--tx3)">{{ plateFoot }}</div>
+                    <sc-for list="{{ PX.vehicles }}" as="v" hint-placeholder-count="8">
+                      <button onClick="{{ v.go }}" style="width:100%; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) minmax(0,.9fr) minmax(0,.8fr) minmax(0,1.1fr) minmax(0,.9fr); gap:12px; align-items:center; padding:var(--row); border:none; border-bottom:1px solid var(--line); cursor:pointer; text-align:start; color:var(--tx); background:{{ v.bg }}; font-size:inherit" style-hover="background:var(--panel)">
+                        <span style="display:flex; flex-direction:column; gap:2px; align-items:flex-start"><span style="display:inline-flex; flex-direction:column; background:#fff; border:1.5px solid #2b2f2c; border-radius:4px; overflow:hidden; flex:none"><span style="font-family:'Noto Sans Arabic', sans-serif; font-size:6.5px; font-weight:700; color:#57655d; text-align:center; line-height:1.6; border-bottom:1px solid #d6ded8; padding:0 6px">مصر · EGYPT</span><span style="font-family:'Noto Sans Arabic', sans-serif; font-size:12px; font-weight:700; color:#1f2b26; text-align:center; padding:1px 7px 2px; direction:rtl; unicode-bidi:isolate; white-space:nowrap">{{ v.plate }}</span></span><span dir="ltr" style="font-size:10.5px; color:var(--tx3); font-family:ui-monospace, Menlo, monospace">{{ v.lat }}</span></span>
+                        <span style="display:flex; flex-direction:column; min-width:0; line-height:1.3"><span style="font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{ v.owner }}</span><span style="font-size:12px; color:var(--tx3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{ v.sub }}</span></span>
+                        <span style="color:var(--tx2); font-size:13px">{{ v.unit }}</span>
+                        <span><span style="font-size:12px; font-weight:600; padding:3px 9px; border-radius:7px; background:{{ v.cBg }}; color:{{ v.cFg }}; white-space:nowrap">{{ v.cat }}</span></span>
+                        <span style="font-size:13px; color:{{ v.vFg }}; font-weight:{{ v.vW }}">{{ v.valid }}</span>
+                        <span style="font-size:12.5px; color:{{ v.todayFg }}; font-weight:600">{{ v.today }}</span>
+                      </button>
+                    </sc-for>
+                  </sc-if>
+                  <sc-if value="{{ PX.empty }}" hint-placeholder-val="{{ false }}"><div style="padding:28px; text-align:center; color:var(--tx3)">{{ t.noMatchMoves }}</div></sc-if>
                 </div>
-                </sc-if>
+                <div style="font-size:12px; color:var(--tx3); line-height:1.5">{{ t.neverBlocked }}</div>
               </div>
             </div>
-            <sc-if value="{{ plateDetail }}" hint-placeholder-val="{{ false }}">
-              <div style="width:var(--detailW); flex:none; border-inline-start:1px solid var(--line); background:var(--panel); overflow:auto; padding:22px; display:flex; flex-direction:column; gap:18px">
-                <div style="display:flex; justify-content:space-between; align-items:center">
-                  <span style="display:flex; align-items:center; gap:10px">
-                    <span style="display:inline-flex; flex-direction:column; background:#fff; border:2px solid #2b2f2c; border-radius:6px; overflow:hidden; flex:none"><span style="font-family:'Noto Sans Arabic', sans-serif; font-size:8.5px; font-weight:700; color:#57655d; text-align:center; line-height:1.6; border-bottom:1px solid #d6ded8; letter-spacing:.05em; padding:0 8px">مصر · EGYPT</span><span style="font-family:'Noto Sans Arabic', sans-serif; font-size:21px; font-weight:700; color:#1f2b26; text-align:center; padding:1px 12px 3px; direction:rtl; unicode-bidi:isolate; letter-spacing:.06em; white-space:nowrap">{{ plateDetail.plate }}</span></span>
-                    <span dir="ltr" style="font-size:12.5px; color:var(--tx3); font-family:ui-monospace, Menlo, monospace">{{ plateDetail.lat }}</span>
-                  </span>
-                  <sc-if value="{{ canClose }}" hint-placeholder-val="{{ true }}">
-                    <button onClick="{{ closePlate }}" title="{{ t.close }}" aria-label="{{ t.close }}" style="width:30px; height:30px; border-radius:8px; border:none; background:var(--card); color:var(--tx2); cursor:pointer; font-size:17px">×</button>
-                  </sc-if>
-                </div>
-                <span style="align-self:flex-start; font-size:12.5px; font-weight:600; padding:4px 11px; border-radius:7px; background:{{ plateDetail.sBg }}; color:{{ plateDetail.sFg }}">{{ plateDetail.sLabel }}</span>
-                <div style="aspect-ratio:16/9; border-radius:12px; background:var(--frame); display:flex; align-items:flex-end; padding:10px 12px; color:#cfd8d2; font-size:12px">{{ plateDetail.snap }}</div>
-                <div style="background:var(--card); border-radius:12px; padding:4px 14px">
-                  <div style="display:flex; justify-content:space-between; gap:10px; padding:10px 0; border-bottom:1px solid var(--line); font-size:13.5px"><span style="color:var(--tx2)">{{ t.vehicle }}</span><span style="font-weight:600; text-align:end">{{ plateDetail.car }}</span></div>
-                  <div style="display:flex; justify-content:space-between; gap:10px; padding:10px 0; font-size:13.5px"><span style="color:var(--tx2)">{{ t.owner }}</span><span style="font-weight:600; text-align:end">{{ plateDetail.owner }}</span></div>
-                </div>
-                <div>
-                  <div style="font-size:13px; font-weight:700; margin-bottom:8px">{{ t.visits }}</div>
-                  <div style="display:flex; flex-direction:column; gap:6px">
-                    <sc-for list="{{ plateDetail.visits }}" as="v" hint-placeholder-count="3">
-                      <div style="display:flex; justify-content:space-between; padding:9px 12px; background:var(--card); border-radius:10px; font-size:13px"><span>{{ v.d }}</span><span style="color:var(--tx2)">{{ v.x }}</span></div>
-                    </sc-for>
+
+            </sc-if>
+
+            <!-- Side panel: the car profile, the register form, or the import -->
+            <sc-if value="{{ PX.panel }}" hint-placeholder-val="{{ true }}">
+              <div style="width:var(--detailW); flex:none; border-inline-start:1px solid var(--line); background:var(--panel); overflow:auto; padding:20px; display:flex; flex-direction:column; gap:14px">
+
+                <sc-if value="{{ PX.isProfile }}" hint-placeholder-val="{{ true }}">
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:10px">
+                    <span style="display:flex; align-items:center; gap:10px">
+                      <span style="display:inline-flex; flex-direction:column; background:#fff; border:2px solid #2b2f2c; border-radius:6px; overflow:hidden; flex:none"><span style="font-family:'Noto Sans Arabic', sans-serif; font-size:8.5px; font-weight:700; color:#57655d; text-align:center; line-height:1.6; border-bottom:1px solid #d6ded8; padding:0 8px">مصر · EGYPT</span><span style="font-family:'Noto Sans Arabic', sans-serif; font-size:21px; font-weight:700; color:#1f2b26; text-align:center; padding:1px 12px 3px; direction:rtl; unicode-bidi:isolate; white-space:nowrap">{{ PX.p.plate }}</span></span>
+                      <span dir="ltr" style="font-size:12.5px; color:var(--tx3); font-family:ui-monospace, Menlo, monospace">{{ PX.p.lat }}</span>
+                    </span>
+                    <sc-if value="{{ canClose }}" hint-placeholder-val="{{ true }}"><button onClick="{{ PX.close }}" title="{{ t.close }}" aria-label="{{ t.close }}" style="width:30px; height:30px; border-radius:8px; border:none; background:var(--card); color:var(--tx2); cursor:pointer; font-size:17px">×</button></sc-if>
                   </div>
-                </div>
-                <div>
-                  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px"><span style="font-size:13px; font-weight:700">{{ t.reader }}</span><sc-if value="{{ plateDetail.notFixing }}" hint-placeholder-val="{{ true }}"><button onClick="{{ plateDetail.fix }}" title="{{ t.fixTitle }}" style="border:none; background:none; padding:0; color:var(--ac); font-weight:600; font-size:13px; cursor:pointer">{{ t.fix }}</button></sc-if></div>
-                  <div style="background:var(--card); border-radius:12px; padding:4px 14px">
-                    <div style="display:flex; justify-content:space-between; gap:10px; padding:9px 0; border-bottom:1px solid var(--line); font-size:13px"><span style="color:var(--tx2)">{{ t.readConf }}</span><span style="font-weight:600">{{ plateDetail.conf }}</span></div>
-                    <div style="display:flex; justify-content:space-between; gap:10px; padding:9px 0; border-bottom:1px solid var(--line); font-size:13px"><span style="color:var(--tx2)">{{ t.readVotes }}</span><span style="font-weight:600">{{ plateDetail.votes }}</span></div>
-                    <div style="display:flex; justify-content:space-between; gap:10px; padding:9px 0; font-size:13px"><span style="color:var(--tx2)">{{ t.readWidth }}</span><span style="font-weight:600" title="{{ t.widthNote }}">{{ plateDetail.width }}</span></div>
+                  <div style="display:flex; gap:6px; flex-wrap:wrap">
+                    <span style="font-size:12.5px; font-weight:700; padding:4px 11px; border-radius:7px; background:{{ PX.p.sBg }}; color:{{ PX.p.sFg }}">{{ PX.p.sLabel }}</span>
+                    <sc-if value="{{ PX.p.cat }}" hint-placeholder-val="{{ false }}"><span style="font-size:12.5px; font-weight:600; padding:4px 11px; border-radius:7px; background:{{ PX.p.cBg }}; color:{{ PX.p.cFg }}">{{ PX.p.cat }}</span></sc-if>
                   </div>
-                  <sc-if value="{{ plateDetail.fixing }}" hint-placeholder-val="{{ false }}">
-                    <div style="margin-top:10px; background:var(--card); border:2px solid var(--ac); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:10px">
-                      <div style="font-size:12.5px; font-weight:600; color:var(--tx2)">{{ t.fixTitle }}</div>
-                      <div style="display:flex; gap:6px">
-                        <input value="{{ plateDetail.fixL }}" onChange="{{ plateDetail.setFixL }}" aria-label="{{ t.letters }}" dir="rtl" style="height:38px; width:50%; min-width:0; border:1px solid var(--line); border-radius:9px; padding:0 10px; font-size:15px; background:var(--card); color:var(--tx); outline:none; font-family:'Noto Sans Arabic', sans-serif"></input>
-                        <input value="{{ plateDetail.fixD }}" onChange="{{ plateDetail.setFixD }}" aria-label="{{ t.digits }}" dir="rtl" style="height:38px; width:50%; min-width:0; border:1px solid var(--line); border-radius:9px; padding:0 10px; font-size:15px; background:var(--card); color:var(--tx); outline:none; font-family:'Noto Sans Arabic', sans-serif"></input>
+
+                  <sc-if value="{{ PX.p.seen }}" hint-placeholder-val="{{ true }}">
+                    <div dir="ltr" style="flex:none; aspect-ratio:16/9; border-radius:12px; background:#141b18; position:relative; overflow:hidden">
+                      <div style="position:absolute; left:50%; top:56%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; gap:5px">
+                        <span style="font-size:10.5px; font-weight:700; padding:1px 8px; border-radius:4px; background:{{ PX.p.boxC }}; color:#0b1a12; white-space:nowrap">{{ PX.p.snapTag }}</span>
+                        <span style="padding:5px; border:2px solid {{ PX.p.boxC }}; border-radius:6px"><span style="display:inline-flex; flex-direction:column; background:#fff; border:2px solid #2b2f2c; border-radius:4px; overflow:hidden"><span style="font-family:'Noto Sans Arabic', sans-serif; font-size:7.5px; font-weight:700; color:#57655d; text-align:center; line-height:1.6; border-bottom:1px solid #d6ded8; padding:0 8px">مصر · EGYPT</span><span style="font-family:'Noto Sans Arabic', sans-serif; font-size:19px; font-weight:700; color:#1f2b26; text-align:center; padding:0 12px 2px; direction:rtl; unicode-bidi:isolate; white-space:nowrap">{{ PX.p.snapPlate }}</span></span></span>
                       </div>
-                      <div style="display:flex; gap:12px; align-items:center"><button onClick="{{ plateDetail.saveFix }}" style="padding:7px 14px; border-radius:9px; border:none; background:var(--ac); color:var(--on-ac); font-weight:700; font-size:13px; cursor:pointer">{{ t.save }}</button><button onClick="{{ plateDetail.cancelFix }}" style="border:none; background:none; padding:0; color:var(--tx2); font-weight:600; font-size:13px; cursor:pointer">{{ t.cancel }}</button></div>
+                      <span dir="auto" style="position:absolute; bottom:10px; inset-inline-start:12px; font-size:12px; color:#cfd8d2">{{ PX.p.snap }}</span>
+                      <button onClick="{{ PX.p.snapOpen }}" title="{{ t.enlarge }}" aria-label="{{ PX.p.snapEnl }}" style="position:absolute; bottom:8px; right:8px; width:26px; height:26px; border-radius:7px; border:none; background:rgba(15,20,18,.75); color:#e4eae5; cursor:pointer; display:grid; place-items:center"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"></path></svg></button>
+                    </div>
+                    <div style="background:var(--card); border-radius:12px; padding:12px 14px; display:flex; flex-direction:column; gap:8px">
+                      <div style="font-size:12px; font-weight:700; color:var(--tx2)">{{ t.todayVisit }}</div>
+                      <div style="display:flex; align-items:center; gap:10px; font-size:13.5px">
+                        <span style="display:flex; flex-direction:column"><span style="font-size:11.5px; color:var(--tx3)">{{ t.inLbl }}</span><b style="font-variant-numeric:tabular-nums">{{ PX.p.inT }}</b></span>
+                        <span style="color:var(--tx3)">{{ PX.p.arrow }}</span>
+                        <span style="display:flex; flex-direction:column"><span style="font-size:11.5px; color:var(--tx3)">{{ t.outLbl }}</span><b style="font-variant-numeric:tabular-nums; color:{{ PX.p.outFg }}">{{ PX.p.outT }}</b></span>
+                        <span style="margin-inline-start:auto; font-size:12.5px; color:var(--tx2); text-align:end">{{ PX.p.gate }}</span>
+                      </div>
+                      <sc-if value="{{ PX.p.canGone }}" hint-placeholder-val="{{ false }}"><button onClick="{{ PX.p.gone }}" title="{{ t.goneT }}" style="align-self:flex-start; padding:5px 11px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--tx2); font-weight:600; font-size:12.5px; cursor:pointer">{{ t.gone }}</button></sc-if>
                     </div>
                   </sc-if>
-                </div>
-                <div style="display:flex; flex-direction:column; gap:8px">
-                  <sc-if value="{{ plateDetail.isUnknown }}" hint-placeholder-val="{{ false }}">
-                    <div style="display:flex; gap:8px">
-                      <button onClick="{{ plateDetail.addReg }}" style="flex:1; padding:10px; border-radius:10px; border:none; background:var(--ac); color:var(--on-ac); font-weight:700; cursor:pointer">{{ t.doAdd }}</button>
-                      <button onClick="{{ plateDetail.blacklist }}" style="flex:1; padding:10px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--rd); font-weight:600; cursor:pointer">{{ t.blacklistIt }}</button>
+                  <sc-if value="{{ PX.p.notSeen }}" hint-placeholder-val="{{ false }}"><div style="background:var(--card); border-radius:12px; padding:12px 14px; font-size:13px; color:var(--tx2)">{{ t.notSeenToday }}</div></sc-if>
+
+                  <div style="background:var(--card); border-radius:12px; padding:4px 14px">
+                    <sc-for list="{{ PX.p.facts }}" as="f" hint-placeholder-count="4">
+                      <div style="display:flex; justify-content:space-between; gap:10px; padding:9px 0; border-bottom:1px solid var(--line); font-size:13px"><span style="color:var(--tx2)">{{ f.k }}</span><span style="font-weight:600; text-align:end; color:{{ f.fg }}">{{ f.v }}</span></div>
+                    </sc-for>
+                    <sc-if value="{{ PX.p.unregistered }}" hint-placeholder-val="{{ false }}"><div style="padding:10px 0; font-size:13px; color:var(--tx2)">{{ t.notOnRegister }}</div></sc-if>
+                  </div>
+
+                  <sc-if value="{{ isAdmin }}" hint-placeholder-val="{{ true }}">
+                    <div style="display:flex; gap:8px; flex-wrap:wrap">
+                      <sc-if value="{{ PX.p.isUnknown }}" hint-placeholder-val="{{ false }}"><button onClick="{{ PX.p.addReg }}" style="flex:1; padding:9px; border-radius:10px; border:none; background:var(--ac); color:var(--on-ac); font-weight:700; cursor:pointer">{{ t.doAdd }}</button><button onClick="{{ PX.p.blacklist }}" style="flex:1; padding:9px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--rd); font-weight:600; cursor:pointer">{{ t.blacklistIt }}</button></sc-if>
+                      <sc-if value="{{ PX.p.isExpired }}" hint-placeholder-val="{{ false }}"><button onClick="{{ PX.p.renew }}" style="flex:1; padding:9px; border-radius:10px; border:none; background:var(--ac); color:var(--on-ac); font-weight:700; cursor:pointer">{{ t.doRenew }}</button></sc-if>
+                      <sc-if value="{{ PX.p.onRegister }}" hint-placeholder-val="{{ true }}"><button onClick="{{ PX.p.edit }}" style="flex:1; padding:9px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--tx); font-weight:600; cursor:pointer">{{ t.editInReg }}</button></sc-if>
                     </div>
                   </sc-if>
-                  <sc-if value="{{ plateDetail.isExpired }}" hint-placeholder-val="{{ false }}">
-                    <button onClick="{{ plateDetail.renew }}" style="padding:10px; border-radius:10px; border:none; background:var(--ac); color:var(--on-ac); font-weight:700; cursor:pointer">{{ t.doRenew }}</button>
+
+                  <sc-if value="{{ PX.p.seen }}" hint-placeholder-val="{{ true }}">
+                    <div>
+                      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px"><span style="font-size:13px; font-weight:700">{{ t.reader }}</span><sc-if value="{{ PX.p.canFix }}" hint-placeholder-val="{{ true }}"><button onClick="{{ PX.p.fix }}" title="{{ t.fixTitle }}" style="border:none; background:none; padding:0; color:var(--ac); font-weight:600; font-size:13px; cursor:pointer">{{ t.fix }}</button></sc-if></div>
+                      <div style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px">
+                        <div style="background:var(--card); border-radius:10px; padding:8px 10px"><div style="font-size:11px; color:var(--tx3)">{{ t.readConf }}</div><div style="font-weight:700">{{ PX.p.conf }}</div></div>
+                        <div style="background:var(--card); border-radius:10px; padding:8px 10px"><div style="font-size:11px; color:var(--tx3)">{{ t.readVotes }}</div><div style="font-weight:700">{{ PX.p.votes }}</div></div>
+                        <div title="{{ t.widthNote }}" style="background:var(--card); border-radius:10px; padding:8px 10px"><div style="font-size:11px; color:var(--tx3)">{{ t.readWidth }}</div><div style="font-weight:700">{{ PX.p.width }}</div></div>
+                      </div>
+                      <sc-if value="{{ PX.p.fixing }}" hint-placeholder-val="{{ false }}">
+                        <div style="margin-top:8px; background:var(--card); border:2px solid var(--ac); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:10px">
+                          <div style="font-size:12.5px; font-weight:600; color:var(--tx2)">{{ t.fixTitle }}</div>
+                          <div style="display:flex; gap:6px">
+                            <input value="{{ PX.p.fixL }}" onChange="{{ PX.p.setFixL }}" aria-label="{{ t.letters }}" dir="rtl" style="height:38px; width:50%; min-width:0; border:1px solid var(--line); border-radius:9px; padding:0 10px; font-size:15px; background:var(--card); color:var(--tx); outline:none; font-family:'Noto Sans Arabic', sans-serif"></input>
+                            <input value="{{ PX.p.fixD }}" onChange="{{ PX.p.setFixD }}" aria-label="{{ t.digits }}" dir="rtl" style="height:38px; width:50%; min-width:0; border:1px solid var(--line); border-radius:9px; padding:0 10px; font-size:15px; background:var(--card); color:var(--tx); outline:none; font-family:'Noto Sans Arabic', sans-serif"></input>
+                          </div>
+                          <div style="display:flex; gap:12px; align-items:center"><button onClick="{{ PX.p.saveFix }}" style="padding:7px 14px; border-radius:9px; border:none; background:var(--ac); color:var(--on-ac); font-weight:700; font-size:13px; cursor:pointer">{{ t.save }}</button><button onClick="{{ PX.p.cancelFix }}" style="border:none; background:none; padding:0; color:var(--tx2); font-weight:600; font-size:13px; cursor:pointer">{{ t.cancel }}</button></div>
+                        </div>
+                      </sc-if>
+                    </div>
                   </sc-if>
-                  <sc-if value="{{ plateDetail.isKnown }}" hint-placeholder-val="{{ true }}">
-                    <button onClick="{{ plateDetail.editReg }}" style="padding:10px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--tx); font-weight:600; cursor:pointer">{{ t.editInReg }}</button>
+
+                  <div>
+                    <div style="font-size:13px; font-weight:700; margin-bottom:6px">{{ t.visits }}</div>
+                    <div style="display:flex; flex-direction:column; gap:5px">
+                      <sc-for list="{{ PX.p.history }}" as="v" hint-placeholder-count="3">
+                        <div style="display:flex; justify-content:space-between; gap:10px; padding:8px 12px; background:var(--card); border-radius:9px; font-size:12.5px"><span style="font-weight:600">{{ v.d }}</span><span style="color:var(--tx2); text-align:end">{{ v.x }}</span></div>
+                      </sc-for>
+                      <sc-if value="{{ PX.p.noHistory }}" hint-placeholder-val="{{ false }}"><div style="font-size:12.5px; color:var(--tx3)">{{ t.noVisitsWeek }}</div></sc-if>
+                    </div>
+                  </div>
+                  <sc-if value="{{ PX.p.canRemovePass }}" hint-placeholder-val="{{ false }}"><button onClick="{{ PX.p.removePass }}" title="{{ t.removePassT }}" style="align-self:flex-start; border:none; background:none; padding:0; color:var(--tx3); font-weight:600; font-size:12.5px; cursor:pointer">{{ t.removePass }}</button></sc-if>
+                </sc-if>
+
+                <sc-if value="{{ PX.isForm }}" hint-placeholder-val="{{ false }}">
+                  <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px">
+                    <div><div style="font-size:17px; font-weight:700">{{ PX.formTitle }}</div><div style="font-size:12.5px; color:var(--tx2)">{{ PX.formLead }}</div></div>
+                    <button onClick="{{ PX.cancelForm }}" title="{{ t.close }}" aria-label="{{ t.close }}" style="width:30px; height:30px; border-radius:8px; border:none; background:var(--card); color:var(--tx2); cursor:pointer; font-size:17px; flex:none">×</button>
+                  </div>
+                  <div style="display:flex; flex-direction:column; gap:6px; font-size:12.5px; font-weight:600; color:var(--tx2)">{{ t.plateL }}
+                    <div style="display:flex; gap:6px">
+                      <input value="{{ PX.f.letters }}" onChange="{{ PX.f.sLetters }}" aria-label="{{ t.letters }}" placeholder="ب ج د" dir="rtl" style="height:40px; width:50%; min-width:0; border:1px solid var(--line); border-radius:10px; padding:0 10px; font-size:15px; background:var(--card); color:var(--tx); outline:none; font-family:'Noto Sans Arabic', sans-serif"></input>
+                      <input value="{{ PX.f.digits }}" onChange="{{ PX.f.sDigits }}" aria-label="{{ t.digits }}" placeholder="١٢٣٤" dir="rtl" style="height:40px; width:50%; min-width:0; border:1px solid var(--line); border-radius:10px; padding:0 10px; font-size:15px; background:var(--card); color:var(--tx); outline:none; font-family:'Noto Sans Arabic', sans-serif"></input>
+                    </div>
+                    <span style="font-weight:400; font-size:11.5px; color:var(--tx3)">{{ t.plateHint }}</span>
+                  </div>
+                  <label style="display:flex; flex-direction:column; gap:6px; font-size:12.5px; font-weight:600; color:var(--tx2)">{{ t.category }}<select value="{{ PX.f.cat }}" onChange="{{ PX.f.sCat }}" style="height:40px; border:1px solid var(--line); border-radius:10px; padding:0 12px; font-size:14px; background:var(--card); color:var(--tx); outline:none; font-weight:400"><option value="staff">{{ t.catStaff }}</option><option value="visitor">{{ t.catVisitor }}</option><option value="vip">{{ t.catVip }}</option><option value="blacklist">{{ t.catBlack }}</option></select></label>
+                  <label style="display:flex; flex-direction:column; gap:6px; font-size:12.5px; font-weight:600; color:var(--tx2)">{{ t.owner }}<input value="{{ PX.f.owner }}" onChange="{{ PX.f.sOwner }}" placeholder="{{ t.ownerPh }}" style="height:40px; border:1px solid var(--line); border-radius:10px; padding:0 12px; font-size:14px; background:var(--card); color:var(--tx); outline:none; font-weight:400"></input></label>
+                  <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px">
+                    <label style="display:flex; flex-direction:column; gap:6px; font-size:12.5px; font-weight:600; color:var(--tx2)">{{ t.phone }}<input type="tel" value="{{ PX.f.phone }}" onChange="{{ PX.f.sPhone }}" dir="ltr" placeholder="01x xxx xxxx" style="height:40px; border:1px solid var(--line); border-radius:10px; padding:0 10px; font-size:14px; background:var(--card); color:var(--tx); outline:none; font-weight:400; min-width:0"></input></label>
+                    <label style="display:flex; flex-direction:column; gap:6px; font-size:12.5px; font-weight:600; color:var(--tx2)">{{ t.unit }}<input value="{{ PX.f.unit }}" onChange="{{ PX.f.sUnit }}" style="height:40px; border:1px solid var(--line); border-radius:10px; padding:0 10px; font-size:14px; background:var(--card); color:var(--tx); outline:none; font-weight:400; min-width:0"></input></label>
+                    <label style="display:flex; flex-direction:column; gap:6px; font-size:12.5px; font-weight:600; color:var(--tx2)">{{ t.carMake }}<input value="{{ PX.f.make }}" onChange="{{ PX.f.sMake }}" style="height:40px; border:1px solid var(--line); border-radius:10px; padding:0 10px; font-size:14px; background:var(--card); color:var(--tx); outline:none; font-weight:400; min-width:0"></input></label>
+                    <label style="display:flex; flex-direction:column; gap:6px; font-size:12.5px; font-weight:600; color:var(--tx2)">{{ t.colour }}<input value="{{ PX.f.colour }}" onChange="{{ PX.f.sColour }}" style="height:40px; border:1px solid var(--line); border-radius:10px; padding:0 10px; font-size:14px; background:var(--card); color:var(--tx); outline:none; font-weight:400; min-width:0"></input></label>
+                  </div>
+                  <label style="display:flex; flex-direction:column; gap:6px; font-size:12.5px; font-weight:600; color:var(--tx2)">{{ t.validUntil }}<input type="date" value="{{ PX.f.until }}" onChange="{{ PX.f.sUntil }}" style="height:40px; border:1px solid var(--line); border-radius:10px; padding:0 12px; font-size:14px; background:var(--card); color:var(--tx); outline:none; font-weight:400"></input><span style="font-weight:400; font-size:11.5px; color:var(--tx3)">{{ t.validHint }}</span></label>
+                  <label style="display:flex; flex-direction:column; gap:6px; font-size:12.5px; font-weight:600; color:var(--tx2)">{{ t.notes }}<input value="{{ PX.f.notes }}" onChange="{{ PX.f.sNotes }}" placeholder="{{ t.notesPh }}" style="height:40px; border:1px solid var(--line); border-radius:10px; padding:0 12px; font-size:14px; background:var(--card); color:var(--tx); outline:none; font-weight:400"></input></label>
+                  <div style="display:flex; gap:12px; align-items:center">
+                    <button onClick="{{ PX.saveForm }}" style="flex:1; height:42px; border:none; border-radius:10px; background:var(--ac); color:var(--on-ac); font-weight:700; font-size:14px; cursor:pointer">{{ PX.saveLabel }}</button>
+                    <button onClick="{{ PX.cancelForm }}" style="border:none; background:none; padding:0; color:var(--tx2); font-weight:600; font-size:13.5px; cursor:pointer">{{ t.cancel }}</button>
+                  </div>
+                  <sc-if value="{{ PX.canRemoveVehicle }}" hint-placeholder-val="{{ false }}">
+                    <sc-if value="{{ PX.notConfirming }}" hint-placeholder-val="{{ true }}"><button onClick="{{ PX.askRemove }}" style="align-self:flex-start; border:none; background:none; padding:0; color:var(--rd); font-weight:600; font-size:13px; cursor:pointer">{{ t.removeReg }}</button></sc-if>
+                    <sc-if value="{{ PX.confirming }}" hint-placeholder-val="{{ false }}">
+                      <div style="display:flex; flex-direction:column; gap:8px; padding:10px 12px; border-radius:10px; background:var(--rd-bg)">
+                        <span style="font-size:13px">{{ PX.confirmQ }}</span>
+                        <div style="display:flex; gap:12px; align-items:center"><button onClick="{{ PX.dropVehicle }}" style="padding:7px 14px; border-radius:9px; border:none; background:var(--rd); color:#fff; font-weight:700; font-size:13px; cursor:pointer">{{ t.removeReg }}</button><button onClick="{{ PX.keepVehicle }}" style="border:none; background:none; padding:0; color:var(--tx2); font-weight:600; font-size:13px; cursor:pointer">{{ t.cancel }}</button></div>
+                      </div>
+                    </sc-if>
                   </sc-if>
-                  <sc-if value="{{ isAdmin }}" hint-placeholder-val="{{ true }}"><button onClick="{{ plateDetail.removePass }}" title="{{ t.removePassT }}" style="align-self:flex-start; border:none; background:none; padding:0; color:var(--tx3); font-weight:600; font-size:12.5px; cursor:pointer">{{ t.removePass }}</button></sc-if>
-                </div>
+                </sc-if>
+
+                <sc-if value="{{ PX.isImport }}" hint-placeholder-val="{{ false }}">
+                  <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px">
+                    <div style="font-size:17px; font-weight:700">{{ t.importT }}</div>
+                    <button onClick="{{ PX.closeImport }}" title="{{ t.close }}" aria-label="{{ t.close }}" style="width:30px; height:30px; border-radius:8px; border:none; background:var(--card); color:var(--tx2); cursor:pointer; font-size:17px; flex:none">×</button>
+                  </div>
+                  <div style="font-size:13px; color:var(--tx2); line-height:1.5">{{ t.importLead }}</div>
+                  <div style="display:flex; flex-direction:column; gap:8px">
+                    <button onClick="{{ PX.dlTemplate }}" style="height:40px; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--tx); font-weight:600; font-size:13.5px; cursor:pointer">1 · {{ t.regTemplate }}</button>
+                    <button onClick="{{ PX.upload }}" style="height:40px; border:none; border-radius:10px; background:var(--ac); color:var(--on-ac); font-weight:700; font-size:13.5px; cursor:pointer">2 · {{ t.upload }}</button>
+                  </div>
+                  <sc-if value="{{ PX.lastImport }}" hint-placeholder-val="{{ false }}"><div style="font-size:12.5px; padding:9px 12px; border-radius:9px; background:var(--chip); color:var(--ac2); font-weight:600">{{ PX.lastImport }}</div></sc-if>
+                </sc-if>
               </div>
             </sc-if>
           </sc-if>
@@ -1782,17 +1970,17 @@ input,button,select{font-family:inherit;font-size:inherit}
   </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:900},&quot;variant&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;A&quot;,&quot;B&quot;],&quot;default&quot;:&quot;A&quot;,&quot;tsType&quot;:&quot;'A'|'B'&quot;},&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;light&quot;,&quot;dark&quot;],&quot;default&quot;:&quot;light&quot;,&quot;tsType&quot;:&quot;'light'|'dark'&quot;},&quot;lang&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;en&quot;,&quot;ar&quot;],&quot;default&quot;:&quot;en&quot;,&quot;tsType&quot;:&quot;'en'|'ar'&quot;},&quot;startScreen&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;home&quot;,&quot;attendance&quot;,&quot;people&quot;,&quot;population&quot;,&quot;plates&quot;,&quot;zones&quot;,&quot;stations&quot;,&quot;cameras&quot;,&quot;health&quot;,&quot;settings&quot;,&quot;accounts&quot;],&quot;default&quot;:&quot;home&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;rounded&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;},&quot;role&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;admin&quot;,&quot;it&quot;],&quot;default&quot;:&quot;admin&quot;,&quot;tsType&quot;:&quot;'admin'|'it'&quot;}}">
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:900},&quot;variant&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;A&quot;,&quot;B&quot;],&quot;default&quot;:&quot;A&quot;,&quot;tsType&quot;:&quot;'A'|'B'&quot;},&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;light&quot;,&quot;dark&quot;],&quot;default&quot;:&quot;light&quot;,&quot;tsType&quot;:&quot;'light'|'dark'&quot;},&quot;lang&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;en&quot;,&quot;ar&quot;],&quot;default&quot;:&quot;en&quot;,&quot;tsType&quot;:&quot;'en'|'ar'&quot;},&quot;startScreen&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;home&quot;,&quot;attendance&quot;,&quot;people&quot;,&quot;population&quot;,&quot;plates&quot;,&quot;zones&quot;,&quot;stations&quot;,&quot;cameras&quot;,&quot;health&quot;,&quot;settings&quot;,&quot;accounts&quot;],&quot;default&quot;:&quot;home&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;rounded&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;},&quot;role&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;admin&quot;,&quot;it&quot;],&quot;default&quot;:&quot;admin&quot;,&quot;tsType&quot;:&quot;'admin'|'it'&quot;},&quot;askAccess&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;unlimited&quot;,&quot;limited&quot;],&quot;default&quot;:&quot;unlimited&quot;,&quot;tsType&quot;:&quot;'unlimited'|'limited'&quot;}}">
 const PAL = {
-  light: { bg:'#f2f5f2', panel:'#e9efe9', card:'#ffffff', line:'#e0e7e1', tx:'#1f2b26', tx2:'#57655d', tx3:'#8a968e', ac:'#33705b', ac2:'#285948', chip:'#dfe9e0', rd:'#a5372c', 'rd-bg':'#f7e3e0', am:'#8a6a14', 'am-bg':'#f3ecd9', sh:'0 1px 3px rgba(30,42,36,.07)', 'on-ac':'#ffffff', chrome:'#e4eae5', ctl:'#d2dad4', ctlTx:'#3b4741', frame:'#1b2420', pop:'0 14px 36px rgba(20,30,25,.16)', 'det-green':'#3ec776', 'det-red':'#e5564a', 'det-amber':'#dfa23f' },
-  dark: { bg:'#161c19', panel:'#1c2420', card:'#212a25', line:'#2e3933', tx:'#e4eae5', tx2:'#a3b0a8', tx3:'#718076', ac:'#5cae91', ac2:'#7cc3a9', chip:'#2a3d34', rd:'#d97e70', 'rd-bg':'#41302c', am:'#cfa955', 'am-bg':'#3a3527', sh:'0 1px 3px rgba(0,0,0,.3)', 'on-ac':'#10201a', chrome:'#111714', ctl:'#2c3631', ctlTx:'#c9d3cd', frame:'#0d1210', pop:'0 14px 36px rgba(0,0,0,.45)', 'det-green':'#3ec776', 'det-red':'#e5564a', 'det-amber':'#dfa23f' }
+  light: { bg:'#f2f5f2', panel:'#e9efe9', card:'#ffffff', line:'#e0e7e1', tx:'#1f2b26', tx2:'#57655d', tx3:'#8a968e', ac:'#33705b', ac2:'#285948', chip:'#dfe9e0', rd:'#a5372c', 'rd-bg':'#f7e3e0', am:'#8a6a14', 'am-bg':'#f3ecd9', sh:'0 1px 3px rgba(30,42,36,.07)', 'on-ac':'#ffffff', chrome:'#e4eae5', ctl:'#d2dad4', ctlTx:'#3b4741', frame:'#1b2420', pop:'0 14px 36px rgba(20,30,25,.16)', 'det-green':'#3ec776', 'det-red':'#e5564a', 'det-amber':'#dfa23f', gold:'#9a6b1f', bub:'#eef2ef' },
+  dark: { bg:'#161c19', panel:'#1c2420', card:'#212a25', line:'#2e3933', tx:'#e4eae5', tx2:'#a3b0a8', tx3:'#718076', ac:'#5cae91', ac2:'#7cc3a9', chip:'#2a3d34', rd:'#d97e70', 'rd-bg':'#41302c', am:'#cfa955', 'am-bg':'#3a3527', sh:'0 1px 3px rgba(0,0,0,.3)', 'on-ac':'#10201a', chrome:'#111714', ctl:'#2c3631', ctlTx:'#c9d3cd', frame:'#0d1210', pop:'0 14px 36px rgba(0,0,0,.45)', 'det-green':'#3ec776', 'det-red':'#e5564a', 'det-amber':'#dfa23f', gold:'#e9c46a', bub:'#2c3631' }
 };
 const DENS = {
   A: { '--fs':'15px', '--pg':'34px 40px 60px', '--h1':'28px', '--row':'11px 16px', '--maxw':'1080px', '--detailW':'360px', '--askPad':'16px 20px' },
   B: { '--fs':'13.5px', '--pg':'20px 24px 28px', '--h1':'21px', '--row':'7px 16px', '--maxw':'none', '--detailW':'380px', '--askPad':'12px 16px' }
 };
 const T = {
-  en: { appName:'VisionGuard', home:'Home', attendance:'Attendance', population:'Population', plates:'Car plates', health:'System health', settings:'Settings', system:'SYSTEM', signOut:'Sign out', menu:'Menu', date:'Sunday, 8 November 2026 · 8:47am', camsUp:'192 of 208 cameras up', engineOk:'Engine running · GPU 61%', user:'Mohamed Fouad', role:'Admin', calm:'Site is calm', calmSub:'Nothing urgent right now', greeting:'Good morning, Mohamed.', askLead:'Ask in plain words — I\'ll open the right screen.', askPh:'e.g. Who was absent today?', ask:'Ask', open:'Open →', inToday:'in today', sAbsentL:'not arrived', sLateL:'late', onSite:'on site now', busiestLine:'Busiest: Cafeteria at 86%', carsToday:'cars in today', lastRead:'last read 8:41', unknownPlates:'unknown plates today', attention:'Needs your attention', attentionCount:'3 items', alerts:'Alerts', markRead:'Mark all read', close:'Close',
+  en: { appName:'VisionGuard', home:'Home', attendance:'Attendance', population:'Population', plates:'Car plates', health:'System health', settings:'Settings', system:'SYSTEM', signOut:'Sign out', menu:'Menu', date:'Sunday, 8 November 2026 · 8:47am', camsUp:'192 of 208 cameras up', engineOk:'Engine running · GPU 61%', user:'Mohamed Fouad', role:'Admin', calm:'Site is calm', calmSub:'Nothing urgent right now', greeting:'Good morning, Mohamed.', askLead:'Ask in plain words — I\'ll open the right screen.', askPh:'Ask anything about today…', ask:'Ask', open:'Open →', inToday:'in today', sAbsentL:'not arrived', sLateL:'late', onSite:'on site now', busiestLine:'Busiest: Cafeteria at 86%', carsToday:'cars in today', lastRead:'last read 8:41', unknownPlates:'unknown plates today', attention:'Needs your attention', attentionCount:'3 items', alerts:'Alerts', markRead:'Mark all read', close:'Close',
     sugg:['Who was absent today?','How busy is the cafeteria right now?','Any unknown cars at the gate today?','Was plate KDA 4821 here this week?','Is Layla in today?'],
     attLead:'Everyone seen at the gates today. First sighting counts as arrival.', export:'Export CSV', search:'Search name or department', colName:'Name', colClass:'Department', colArrived:'Arrived', colCamera:'Camera', colStatus:'Status', noMatch:'No one matches.', all:'Everyone', ontime:'On time', late:'Late', absent:'Not arrived', excused:'Excused', firstSeen:'First seen', lastSeen:'Last seen', last7:'Last 7 working days', notify:'Notify manager', markExcused:'Mark excused', staff:'Staff', grade:'', showing:'Showing {n} of {m}',
     popLead:'Live headcount per area, refreshed every 10 seconds.', onSiteNow:'on site now', capacity:'capacity', near:'Near capacity', busy:'Busy', quiet:'Quiet', empty:'Empty', byTen:'Today, every 10 min', peak:'Peak', cams:'Cameras covering this area', camOk:'Live', camDown:'Offline', ofCap:'of {c} capacity',
@@ -1801,7 +1989,7 @@ const T = {
     language:'Language', theme:'Theme', light:'Light', dark:'Dark', notifyMe:'Notify me when', switchLang:'العربية', switchTheme:'Dark theme', switchThemeL:'Light theme',
     healthNav:'System health & configuration', capT:'How full this machine is', needsAttention:'Needs attention', behind:'Behind', keepingUp:'Keeping up', pipeline:'AI pipeline', camsOnlineT:'{online} of {total} cameras online', camsDisabled:'{count} switched off on purpose — not counted as offline.', capacityNote:'The bars are readings from the graphics driver and the operating system — the whole card and the whole machine, every program, refreshed every 3 seconds. Under each: how much of that is this engine, measured over the last 10 seconds, and what the configuration asks for.', capGpu:'Graphics card', capacityRows:'By worker — measured now, and what is configured', measuredHere:'measured here', estimate:'estimate', capacityEstimateNote:'Rows marked “estimate” have not analysed a frame on this machine yet, so their cost is carried in from an earlier run. They become measured as soon as the camera delivers a frame.', srcTitle:'Camera sources', srcSub:'{cameras} cameras across {sources} sources · works with any DVR, NVR or IP camera that speaks ONVIF or RTSP.', connected:'✓ Connected', offlineB:'✕ Offline', wrongPw:'! Wrong password', retrying:'Retrying…', checkPw:'Check the password', mScan:'Scan network', mDvr:'Add DVR / NVR', mIp:'Add IP camera', mRtsp:'Paste RTSP URL', unassigned:'No area yet', switchedOn:'Switched on', saveChanges:'Save changes', fromConfig:'This camera comes from the configuration file. Saving here stores your change in the database, and the stored version is what runs from then on.', identityTier:'People are recognised here', identityTierHelp:'for doorways people pass close to, not wide corridor views', gate:'Gate', direction:'Direction', dirEntry:'Coming in', dirExit:'Going out', dirHelp:'one camera per direction', rateL:'Analytics rate (per second)', rateHelp:'How often the models look — not how smooth the picture is. 2 or 3 a second is plenty for counting people. Keep 5 where a moment matters, like a moving plate. Doubling this doubles what the camera costs.', rateLower:'These jobs do not need the moment — {rate} a second is enough, and costs less.', rateRaise:'One of these jobs needs the moment. {rate} a second is the rate it needs.', rateUse:'Use {rate}', fCounting:'People counting', fCountingCost:'person detector', fFaces:'Face recognition', fFacesCost:'needs faces ~80px wide', fPlates:'Read number plates', fPlatesCost:'2 models, needs a gate number', scanningNetwork:'Searching the network…', devicesFound:'{count} devices found', oneChannel:'1 channel', nChannels:'{count} channels', alreadyAdded:'Already added', addedOk:'✓ Added', template:'How channel addresses are written', channelsTry:'Channels to try', connectPull:'Connect & pull channels', startFrom:'Start from:', generic:'Generic', connecting:'Connecting to recorder…', chAnswered:'{answered} of {total} channels returned a picture', nameEach:'Name each camera and say where it is — this is what powers “cafeteria” and “Building B” in the tools.', chNoPicture:'No picture on this channel', chNotChecked:'Not checked — the time allowed ran out before this one', addN:'Add {count} cameras', addedCount:'Added {added} of {total}', testConnection:'Test connection', testStream:'Test stream', fetchingFrame:'Fetching a test frame…', openingStream:'Opening the stream…', mainEntrance:'Main entrance', noSignalShort:'NO SIGNAL', siteProfile:'Site profile', to:'to', alertsT:'Alerts', alertsLead:'Choose which alerts leave the building, and how. Every change is saved as you make it.', kVehicles:'Gate alert', kVehiclesSub:'When a car at the gate is one of the kinds switched on here.', kCamera:'Camera offline', kCameraSub:'After {minutes} minutes with no picture, and again when it is back.', kAttendance:'Daily attendance', kAttendanceSub:'Present, late and absent counts per group, and no names.', kTest:'Test message', reportScheduled:'Sent at {time} on working days, Sunday to Thursday.', chInApp:'In-app', chEmail:'Email', gBlacklist:'Blacklisted', gUnknown:'Not on the register', gExpired:'Permit expired', recipientsT:'Who receives alerts', recipientsLead:'Each person gets every alert whose row has Email switched on.', providerReady:'Email is ready to send.', arabicUnreviewed:'The Arabic wording has not been checked by a native speaker yet, so this person receives English for now.', testQueued:'Test queued. The courier’s answer appears under What was sent.', emailAddr:'Email address', logT:'What was sent', logLead:'The latest attempts, newest first. Sent means the courier accepted the message, not that anyone has read it.', oSent:'Sent', oFailed:'Failed', oSkipped:'Not sent', oQueued:'Waiting', rTimeout:'The courier did not answer in time.', attempts:'{count} tries', appearance:'Appearance & language', darkModeSub:'Easier on the eyes when the console is open all day.', languageSub:'The language this account reads the console in. It follows you to any computer.', settingsLead:'Your site, your alerts, and how the console looks.', clickToEdit:'Click a value to change it — edits save on their own.', scanLead:'Looks for ONVIF cameras and recorders on the network. Takes about a minute.', dvrLead:'Connect a recorder and every camera plugged into it comes along — including old analog ones.', rtspLead:'The escape hatch — works with anything that produces a video stream, whatever the brand.', needAttention:'Cameras needing attention', needAttentionNote:'Offline cameras show their last received frame, clearly marked — never a frozen image pretending to be live.', healthLead:'Cameras, recorders and the AI server.', edit:'Edit', remove:'Remove', save:'Save', cancel:'Cancel', done:'Done', add:'Add', camName:'Camera name', whereIsIt:'Where is it', changeAddress:'Change address (leave blank to keep)', rotation:'Rotation', camOn:'Camera switched on', watchFor:'Watch this camera for', rate:'Analysis rate (frames/s)', rateFast:'Recommended 5/s — plates are only readable while the car is in shot', rateSlow:'Recommended 2/s — people don’t cross a room between frames', rateNone:'Streams only — nothing is analysed', startScan:'Start scan', scanning:'Scanning the network…', ipAddr:'IP address', port:'Port', username:'Username', urlTemplate:'Channel URL template', channels:'Channels', templateHelp:'Fill in for:', streamPath:'Stream path', testConn:'Test connection', testOk:'Connected · 1920×1080 · 42 ms', addCamera:'Add camera', rtspUrl:'RTSP address', gateLead:'Which gate alerts count:', sendTest:'Send test', nameF:'Name', refresh:'Refresh', darkMode:'Dark mode', noSignal:'No signal — this is the last frame received, not a live view.', liveNote:'Live view. Boxes and counts update as the engine runs.', recNote:'Recording from the moment you pressed it. Nothing before that is kept.', record:'Record', stopRec:'Stop recording', prevCam:'Previous camera', nextCam:'Next camera', cameras:'Cameras', camsLead:'Live view of every camera behind the three tools.', all2:'All', arrivalsW:'arrivals', peopleW:'people', nowReading:'Reading now', resolution:'Resolution', address:'Stream', openIn:'Open in {s}', allCams:'All cameras →', featCamsTitle:'Live · {u} of {n} cameras up', camFoot:'Showing {n} of {m} cameras',
     signInTitle:'Sign in', email:'Email', password:'Password', signIn:'Sign in', device:'This computer: guardroom-01 · Ubuntu 24.04 LTS', opened:'Opened {s}', askFail:'Try asking about attendance, population or car plates.' },
-  ar: { appName:'VisionGuard', home:'الرئيسية', attendance:'الحضور', population:'الكثافة', plates:'لوحات السيارات', health:'حالة النظام', settings:'الإعدادات', system:'النظام', signOut:'تسجيل الخروج', menu:'القائمة', date:'الأحد، 8 نوفمبر 2026 · 8:47 ص', camsUp:'192 من 208 كاميرا تعمل', engineOk:'المحرك يعمل · المعالج الرسومي 61%', user:'محمد فؤاد', role:'مدير', calm:'الموقع هادئ', calmSub:'لا شيء عاجل الآن', greeting:'صباح الخير يا محمد.', askLead:'اسأل بكلماتك — وسأفتح الشاشة المناسبة.', askPh:'مثال: من غاب اليوم؟', ask:'اسأل', open:'فتح ←', inToday:'حاضر اليوم', sAbsentL:'لم يصلوا', sLateL:'متأخرون', onSite:'في الموقع الآن', busiestLine:'الأكثر ازدحامًا: الكافتيريا 86%', carsToday:'سيارة دخلت اليوم', lastRead:'آخر قراءة 8:41', unknownPlates:'لوحات غير معروفة اليوم', attention:'يحتاج انتباهك', attentionCount:'3 عناصر', alerts:'التنبيهات', markRead:'تعليم الكل كمقروء', close:'إغلاق',
+  ar: { appName:'VisionGuard', home:'الرئيسية', attendance:'الحضور', population:'الكثافة', plates:'لوحات السيارات', health:'حالة النظام', settings:'الإعدادات', system:'النظام', signOut:'تسجيل الخروج', menu:'القائمة', date:'الأحد، 8 نوفمبر 2026 · 8:47 ص', camsUp:'192 من 208 كاميرا تعمل', engineOk:'المحرك يعمل · المعالج الرسومي 61%', user:'محمد فؤاد', role:'مدير', calm:'الموقع هادئ', calmSub:'لا شيء عاجل الآن', greeting:'صباح الخير يا محمد.', askLead:'اسأل بكلماتك — وسأفتح الشاشة المناسبة.', askPh:'اسأل أي شيء عن اليوم…', ask:'اسأل', open:'فتح ←', inToday:'حاضر اليوم', sAbsentL:'لم يصلوا', sLateL:'متأخرون', onSite:'في الموقع الآن', busiestLine:'الأكثر ازدحامًا: الكافتيريا 86%', carsToday:'سيارة دخلت اليوم', lastRead:'آخر قراءة 8:41', unknownPlates:'لوحات غير معروفة اليوم', attention:'يحتاج انتباهك', attentionCount:'3 عناصر', alerts:'التنبيهات', markRead:'تعليم الكل كمقروء', close:'إغلاق',
     sugg:['من غاب اليوم؟','ما مدى ازدحام الكافتيريا الآن؟','هل دخلت سيارات مجهولة اليوم؟','هل كانت اللوحة ك د ا ٤٨٢١ هنا هذا الأسبوع؟','هل ليلى حاضرة اليوم؟'],
     attLead:'كل من رصدته كاميرات البوابات اليوم. أول رصد يُحتسب وقت وصول.', export:'تصدير CSV', search:'ابحث بالاسم أو القسم', colName:'الاسم', colClass:'القسم', colArrived:'الوصول', colCamera:'الكاميرا', colStatus:'الحالة', noMatch:'لا توجد نتائج.', all:'الجميع', ontime:'في الوقت', late:'متأخر', absent:'لم يصل', excused:'بعذر', firstSeen:'أول رصد', lastSeen:'آخر رصد', last7:'آخر 7 أيام عمل', notify:'إبلاغ المدير', markExcused:'تسجيل بعذر', staff:'موظف', grade:'', showing:'عرض {n} من {m}',
     popLead:'العدد المباشر في كل منطقة، يتحدّث كل 10 ثوانٍ.', onSiteNow:'في الموقع الآن', capacity:'السعة', near:'قرب السعة', busy:'مزدحم', quiet:'هادئ', empty:'فارغ', byTen:'اليوم، كل 10 دقائق', peak:'الذروة', cams:'الكاميرات التي تغطي المنطقة', camOk:'مباشر', camDown:'متوقفة', ofCap:'من سعة {c}',
@@ -1882,16 +2070,16 @@ const READS = [
   { id:'r4', plate:'م ه ر ٩٠٢٤', t:'8:30', gate:'staff', dir:'in', kind:'registered', owner:'Ali Reda', ownerAr:'علي رضا', car:'Silver Nissan Sunny', carAr:'نيسان صني فضية', conf:95, votes:[7,7], width:120, v:[['Sun 8 Nov','6:59 in'],['Thu 5 Nov','7:00 in · 15:30 out']] },
   { id:'r5', plate:'ل ق ع ٦٦١٢', t:'8:22', gate:'main', dir:'in', kind:'expired', owner:'Visitor · Nile Deliveries', ownerAr:'زائر · نايل للتوصيل', car:'White delivery van', carAr:'شاحنة توصيل بيضاء', conf:88, votes:[5,7], width:96, v:[['Sun 8 Nov','8:22 in'],['Wed 4 Nov','8:15 in · 8:31 out']] },
   { id:'r6', plate:'ط ا ف ٢٠٤٥', t:'8:15', gate:'main', dir:'out', kind:'registered', owner:'Visitor · Jana Samir', ownerAr:'زائر · جنى سمير', car:'Blue Mazda 3', carAr:'مازدا 3 زرقاء', conf:93, votes:[7,8], width:118, v:[['Sun 8 Nov','7:30 in · 8:15 out']] },
-  { id:'r7', plate:'ج ه ن ٧٧٣١', t:'8:09', gate:'staff', dir:'in', kind:'registered', owner:'Shuttle bus 4', ownerAr:'حافلة النقل 4', car:'White minibus', carAr:'حافلة صغيرة بيضاء', conf:90, votes:[6,8], width:104, v:[['Sun 8 Nov','6:40 out · 8:09 in']] },
+  { id:'r7', plate:'ج ه ن ٧٧٣١', t:'8:09', gate:'staff', dir:'out', kind:'registered', owner:'Shuttle bus 4', ownerAr:'حافلة النقل 4', car:'White minibus', carAr:'حافلة صغيرة بيضاء', conf:90, votes:[6,8], width:104, v:[['Sun 8 Nov','6:40 in · 8:09 out']] },
   { id:'r11', plate:'د ر س ٣١٠٥', t:'8:02', gate:'main', dir:'out', kind:'unknown', owner:null, car:'White Kia Picanto', carAr:'كيا بيكانتو بيضاء', conf:82, votes:[5,8], width:88, v:[['Sun 8 Nov','7:20 in · 8:02 out (estimated)']] },
   { id:'r8', plate:'ف و د ٥٥٩٠', t:'7:58', gate:'main', dir:'in', kind:'registered', owner:'Layla Hassan', ownerAr:'ليلى حسن', car:'Red Chevrolet Aveo', carAr:'شيفروليه أفيو حمراء', conf:95, votes:[8,8], width:126, v:[['Sun 8 Nov','7:24 in · 7:58 in']] },
   { id:'r9', plate:'ن س ا ١٢٠٩', t:'7:51', gate:'main', dir:'out', kind:'registered', owner:'Mariam Saeed', ownerAr:'مريم سعيد', car:'White Honda Civic', carAr:'هوندا سيفيك بيضاء', conf:94, votes:[7,8], width:122, v:[['Sun 8 Nov','7:18 in · 7:51 out']] }
 ];
-const VISITS = [['r3','7:36','8:33',57,false],['r6','7:30','8:15',45,false],['r11','7:20','8:02',42,true],['r9','7:18','7:51',33,false]];
+const VISITS = [['r3','7:36','8:33',57,false],['r7','6:40','8:09',89,false],['r6','7:30','8:15',45,false],['r11','7:20','8:02',42,true],['r9','7:18','7:51',33,false]];
 const TRAFFIC_TODAY = [['6:00',3,1],['7:00',21,6],['8:00',23,12]];
 const TRAFFIC_DAY = [['6:00',4,0],['7:00',24,2],['8:00',19,5],['9:00',6,4],['10:00',3,3],['11:00',2,4],['12:00',4,3],['13:00',3,5],['14:00',2,6],['15:00',1,17],['16:00',1,13],['17:00',0,3]];
 const CAMS = [
-  ['c01','Main gate · cam 01','plates','ك د ا ٤٨٢١'], ['c02','Staff gate · cam 01','plates','م ه ر ٩٠٢٤'], ['c03','Gate A · cam 02','attendance','318'], ['c04','Gate A · cam 03','attendance','296'],
+  ['c01','Main gate · cam 01','plates','ك د ا ٤٨٢١'], ['c09','Main gate · cam 02','plates','ب س ل ٣٣٠٧'], ['c02','Staff gate · cam 01','plates','م ه ر ٩٠٢٤'], ['c10','Staff gate · cam 02','plates','ج ه ن ٧٧٣١'], ['c03','Gate A · cam 02','attendance','318'], ['c04','Gate A · cam 03','attendance','296'],
   ['c05','Gate A · cam 04','attendance',null,'since 8:05am','منذ 8:05 ص'], ['c06','Gate B · cam 06','attendance','104'], ['c07','Gate B · cam 07','attendance','94'], ['c08','Gate B · cam 08','attendance',null,'since yesterday','منذ أمس'],
   ['c21','Cafeteria · cam 21','population','71'], ['c22','Cafeteria · cam 22','population','64'], ['c23','Cafeteria · cam 23','population','54'], ['c24','Courtyard · cam 24','population','118'],
   ['c25','Courtyard · cam 25','population','92'], ['c26','Building A · cam 41','population','46'], ['c27','Building A · cam 44','population',null,'since 7:40am','منذ 7:40 ص'], ['c28','Meeting rooms · cam 51','population','42'],
@@ -1925,6 +2113,10 @@ const EMPTY_FORM = { name: '', host: '192.168.1.50', port: '554', username: 'adm
 const HD = { en:['Sun','Mon','Tue','Wed','Thu','Sun'], ar:['ح','ن','ث','ر','خ','ح'] };
 const MON = { en:['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'], ar:['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'] };
 const TODAY = '2026-11-08';
+// limited plan: a daily token allowance; each answer uses tokens in proportion to what it returns
+const ASK_TOKENS = 40000;
+const ASK_COST = { att: 2600, layla: 1900, kda: 3200, plates: 2400, moves: 1700, register: 1500, zones: 2300, stations: 2100, people: 1200, enrol: 1400, cafe: 2000, pop: 1600, denied: 400, fail: 500 };
+const fmtTok = n => Math.max(0, Math.round(n)).toLocaleString('en');
 // Functions carried over from web/src (People, Enrol, Users, VehicleGate tabs, Counting windows, Login sign-up).
 const T2 = {
   en: { appNameFull:'VisionGuard', people:'People', accounts:'Accounts', acknowledge:'Acknowledge', attnNone:'Nothing needs your attention.', attnCount:'{n} items, that’s all', attnCountOne:'1 item, that’s all', actGate:'Open the gate log', actOpen:'Open', actAtt:'Open attendance', blackToday:'blacklisted',
@@ -1938,6 +2130,19 @@ const T2 = {
     importT:'Import the vehicle list', importLead:'Download the template, fill in a row per car, and upload it. Headings work in English or Arabic, and either digit system is accepted — the same car typed two ways lands on one row.', regTemplate:'Download template', upload:'Upload Excel or CSV', lastImport:'Last import: {a} added · {s} already on the list · {r} rejected', templateDl:'Template downloaded — vehicles-template.xlsx', regSearch:'Search plate, owner, phone or unit…', cAll:'All', cStaff:'Staff', cVisitor:'Visitors', cVip:'VIP', cBlack:'Blacklisted', catStaff:'Staff', catVisitor:'Visitor', catVip:'VIP', catBlack:'Blacklisted', addVehicle:'Add a vehicle', editingV:'Editing this vehicle', addLead:'The plate is the only field that must be filled in. Everything else makes the log readable later.', editLead:'Changes apply from this car’s next pass. Its recorded passes are not altered.', plateL:'Plate', plateHint:'Arabic or English digits both work — the plate is normalised on save.', ownerPh:'e.g. Tarek Nassar', phone:'Phone', unit:'Unit', category:'Category', validUntil:'Permit valid until', validHint:'Leave empty for no expiry.', carMake:'Car make', colour:'Colour', notes:'Notes', notesPh:'Anything the guard should know', addToReg:'Add to the register', noExpiry:'No expiry', validTo:'Valid to {d}', expiredOn:'Expired {d}', removeReg:'Remove from the register', removeRegQ:'Remove {p}? Its recorded passes stay; from its next pass it counts as not registered.', regFoot:'{n} of {m} vehicles', regSaved:'Saved to the register.', noOwnerR:'No owner recorded', needsPlate:'A vehicle needs a plate. Everything else is optional.',
     accLead:'Who can sign in, and what they are allowed to do.', canSignIn:'{n} people can sign in', adminsOnly:'Only admins can add or change accounts.', roleAdmin:'Admin', roleIt:'IT', roleTable:'What each role can do', capH:'CAPABILITY', yes:'Yes', no:'No', activeNow:'Active now', roleSaved:'Role changed. It applies from their next request.',
     cap1:'See alerts and camera views', cap2:'View attendance and people records', cap3:'Enrol faces', cap4:'Edit the vehicle register', cap5:'Export attendance and gate logs', cap6:'Add or remove cameras and recorders', cap7:'Manage accounts',
+    gateLeadShort:'Every car at the gates, read and matched to the register. Nothing is ever blocked.', gateCamsT:'Open the gate cameras full screen', camsReading:'Gate cameras · {a} of {b} reading', importBtn:'Import list',
+    needsAction:'Needs action', todayTraffic:'Today’s visits', dayTraffic:'Visits that day', plSearch:'Search a plate (ب ج د ١٢٣٤ or BGD 1234), owner or car…', clearSearch:'Clear search',
+    insideNowShort:'Inside', leftShort:'Left', neverBlocked:'Cars not on the register still pass and are still recorded — the gate is never blocked by the software.',
+    todayVisit:'Today', stillInside:'Still inside', notSeenToday:'Not seen at the gates today.', notOnRegister:'Not on the register — logged, never blocked.', noVisitsWeek:'No visits this week.',
+    mainGateShort:'Main', staffGateShort:'Staff', showingVisits:'{n} of {m} visits', removedFromReg:'Removed from the register. Its recorded passes stay.', markedGone:'Marked as gone', camHint:'click to see its car · double-click or ⤢ to enlarge · ← → to move', enlarge:'Enlarge', arrowsHint:'← → to switch · Esc to close', entryCam:'Entry camera', exitCam:'Exit camera', dayPastV:'Showing {d} — the visits completed that day. Cars inside right now are on today’s list.',
+    askOwned:'Premium is active on your account', askUnlimitedL:'Unlimited', askLimitedB:'Limited', askLeft:'{n} of {m} left', askAllowance:'Today\'s tokens', askOutT:'You\'ve used today\'s {m} tokens', askOutS:'Your allowance resets at midnight.', askGetUnl:'Upgrade', askNoteU:'Premium plan · Answers come from your cameras\' records.', askNoteL:'Limited plan · {m} tokens a day, reset at midnight.', rQuota:'You\'ve used today\'s allowance of {m} tokens, so I can\'t answer this one. It resets at midnight.', rUpsell:'Premium removes the daily limit, so you can ask as much as you like. Your VisionGuard provider can switch it on for this site.', upNow:'Now', upNowV:'{m} tokens a day', upWith:'With Premium', upWithV:'No daily limit', askPremium:'Premium', askForYou:'Your personal site analyst, {name}', askBrief:'Morning brief', askBriefAt:'8:45', askHeroT:'Hello, {name}', askHeroQ:'What would you like to know today?', askHeroS:'Ask about today in plain words. Answers come from your cameras\' records.', askWhy:'Tell me', bAtt:'28 people haven\'t arrived yet, and 22 came in late.', bZone:'Someone is inside the Server room door zone right now.', bZoneQ:'Is anyone in the server room?', bCafe:'The cafeteria is at 86%, close to capacity.', bBlack:'A blacklisted car came through the Main gate at 8:39.', bBlackQ:'Any blacklisted car today?', askTitle:'Ask VisionGuard', askLive:'Watching {n} cameras live', askHello:'Hi {name}. I watch every camera on site, so you can ask me about today in plain words.', askTry:'Try asking', askNew:'New chat', askNote:'Premium · answers from your own cameras\' records', askSend:'Send', askThinking:'Looking through the cameras', homeLead:'Here is the site this morning.', openIn:'Open in {s} →',
+    rIn:'in', rAbsent:'28 people are absent today and 22 came in late. 812 of 846 are in.', rLate:'22 people came in late today, and 28 are absent.', rPerson:'Yes, {n} is in. Arrived at {t} through {cam} · {st}.', rLastSeen:'Last seen', rNoCar:'No car like that came through today.',
+    rPlateWeek:'Yes. It came through the {g} at {t} today, and it is not on the register. Visits this week: {w}.', rUnknown:'{n} cars not on the register came through today. The latest:', rBlack:'{n} blacklisted car came through today, at the {g}:', rRead:'Read', rNow:'Now', rLeftSite:'Left the site',
+    rPlates:'47 cars came through the gates today.', rCars:'cars', rMoves:'28 cars are inside now, and 19 have left today.', rRegister:'{n} vehicles are on the register. {e} permit has expired.', rRegisterOk:'{n} vehicles are on the register, all permits valid.',
+    rZoneIn:'Yes, someone is inside the {z} zone right now.', rZoneClear:'The {z} zone is clear right now.', rInsideNow:'inside now', rEntriesToday:'entries today', rZones:'{a} of {b} restricted zones have someone inside right now.', rZoneRow:'{n} inside · {d} today',
+    rStaffedBy:'The {s} is staffed. {n} is there now.', rStaffed:'The {s} is staffed right now.', rEmptyBy:'The {s} has been empty for {m}. It is assigned to {n}.', rEmpty:'The {s} has been empty for {m}, and no one is assigned to it.', rStations:'Here is every work station right now.', rStaffedL:'staffed', rAwayL:'away', rEmptyL:'empty',
+    rPeople:'{n} people are enrolled, in {g} groups.', rEnrol:'You enrol a new face from People: add a photo or a short clip, and the person is recognised from then on.', rCafe:'The cafeteria has {n} of {c} people, {p}%. Plenty of room.', rCafeFull:'The cafeteria has {n} of {c} people, {p}%. It is close to capacity.', rNowL:'now', rFullL:'full',
+    rPop:'1,204 people are on site now. The cafeteria is the busiest, at 86%.', rFail:'I didn\'t catch that. I can answer about attendance, crowds, car plates, restricted zones and work stations.', rFailIt:'I didn\'t catch that. I can answer about crowds, car plates, restricted zones and work stations.',
     notForRole:'Attendance and people records are open to administrators only.', regReadOnly:'Only an administrator can change the register or export the gate log.', zonesReadOnly:'Only an administrator can draw, pause or change zones.', stationsReadOnly:'Only an administrator can draw or change stations.', alertsReadOnly:'Only an administrator can change who is alerted, and how.', greetingIt:'Good morning, Youssef.', recipOn:'Receiving', recipOff:'Switched off',
     zones:'Restricted zones', stations:'Work stations', liveAt:'LIVE · 8:47', liveBadge:'LIVE', seeWhoArrow:'See who’s in it →',
     zonesLead:'Draw an area on a camera that must stay empty. Anyone who steps in is logged, recorded and raised as an alert.', stationsLead:'Draw a work station on a camera. The console times how long it is staffed, and alerts when it stays empty longer than you allow.',
@@ -1974,6 +2179,19 @@ const T2 = {
     importT:'استيراد قائمة المركبات', importLead:'نزّل القالب واملأ صفًا لكل سيارة ثم ارفعه. العناوين بالعربية أو الإنجليزية، وتُقبل الأرقام بالنظامين — السيارة نفسها المكتوبة بطريقتين تصبح صفًا واحدًا.', regTemplate:'تنزيل القالب', upload:'رفع Excel أو CSV', lastImport:'آخر استيراد: أضيفت {a} · {s} موجودة مسبقًا · {r} مرفوضة', templateDl:'تم تنزيل القالب — vehicles-template.xlsx', regSearch:'ابحث باللوحة أو المالك أو الهاتف أو الوحدة…', cAll:'الكل', cStaff:'موظفون', cVisitor:'زوار', cVip:'كبار الزوار', cBlack:'محظورة', catStaff:'موظف', catVisitor:'زائر', catVip:'كبار الزوار', catBlack:'محظورة', addVehicle:'إضافة مركبة', editingV:'تعديل هذه المركبة', addLead:'اللوحة هي الحقل الإلزامي الوحيد. البقية تجعل السجل مقروءًا لاحقًا.', editLead:'تسري التغييرات من المرور التالي لهذه السيارة. لا تتغير مراتها المسجلة.', plateL:'اللوحة', plateHint:'الأرقام العربية أو الإنجليزية مقبولة — تُوحَّد اللوحة عند الحفظ.', ownerPh:'مثال: طارق نصار', phone:'الهاتف', unit:'الوحدة', category:'الفئة', validUntil:'التصريح ساري حتى', validHint:'اتركه فارغًا لعدم الانتهاء.', carMake:'نوع السيارة', colour:'اللون', notes:'ملاحظات', notesPh:'أي شيء يجب أن يعرفه الحارس', addToReg:'إضافة إلى السجل', noExpiry:'بلا انتهاء', validTo:'ساري حتى {d}', expiredOn:'انتهى {d}', removeReg:'إزالة من السجل', removeRegQ:'إزالة {p}؟ تبقى مراتها المسجلة، ومن مرورها التالي تُعد غير مسجلة.', regFoot:'{n} من {m} مركبة', regSaved:'تم الحفظ في السجل.', noOwnerR:'لا مالك مسجل', needsPlate:'المركبة تحتاج لوحة. البقية اختيارية.',
     accLead:'من يمكنه الدخول، وما المسموح له.', canSignIn:'{n} أشخاص يمكنهم الدخول', adminsOnly:'المدير فقط يضيف الحسابات أو يغيّرها.', roleAdmin:'مدير', roleIt:'تقنية المعلومات', roleTable:'صلاحيات كل دور', capH:'الصلاحية', yes:'نعم', no:'لا', activeNow:'نشط الآن', roleSaved:'تم تغيير الدور. يسري من طلبه التالي.',
     cap1:'رؤية التنبيهات والكاميرات', cap2:'عرض الحضور وسجلات الأشخاص', cap3:'تسجيل الوجوه', cap4:'تعديل سجل المركبات', cap5:'تصدير الحضور وسجل البوابة', cap6:'إضافة أو إزالة الكاميرات والمسجلات', cap7:'إدارة الحسابات',
+    gateLeadShort:'كل سيارة عند البوابات تُقرأ لوحتها وتُطابق مع السجل. لا يُمنع أي شيء.', gateCamsT:'فتح كاميرات البوابة بملء الشاشة', camsReading:'كاميرات البوابة · {a} من {b} تقرأ', importBtn:'استيراد قائمة',
+    needsAction:'يحتاج إجراء', todayTraffic:'زيارات اليوم', dayTraffic:'زيارات ذلك اليوم', plSearch:'ابحث باللوحة (ب ج د ١٢٣٤ أو BGD 1234) أو المالك أو السيارة…', clearSearch:'مسح البحث',
+    insideNowShort:'بالداخل', leftShort:'خرجت', neverBlocked:'السيارات غير المسجلة تمر وتُسجَّل — البرنامج لا يغلق البوابة أبدًا.',
+    todayVisit:'اليوم', stillInside:'ما زالت بالداخل', notSeenToday:'لم تُرصد عند البوابات اليوم.', notOnRegister:'غير مسجلة — تُسجَّل ولا تُمنع.', noVisitsWeek:'لا زيارات هذا الأسبوع.',
+    mainGateShort:'الرئيسية', staffGateShort:'الموظفين', showingVisits:'{n} من {m} زيارة', removedFromReg:'أُزيلت من السجل. تبقى مراتها المسجلة.', markedGone:'عُلّمت كمغادرة', camHint:'اضغط لترى سيارتها · ضغطتان أو ⤢ للتكبير · ← → للتنقل', enlarge:'تكبير', arrowsHint:'← → للتبديل · Esc للإغلاق', entryCam:'كاميرا الدخول', exitCam:'كاميرا الخروج', dayPastV:'عرض {d} — الزيارات المكتملة في ذلك اليوم. السيارات الموجودة الآن في قائمة اليوم.',
+    askOwned:'بريميوم مفعّل على حسابك', askUnlimitedL:'أسئلة بلا حدود', askLimitedB:'محدود', askLeft:'متبقٍ {n} من {m}', askAllowance:'توكن اليوم', askOutT:'استخدمت توكن اليوم كاملة ({m})', askOutS:'يتجدد رصيدك منتصف الليل.', askGetUnl:'ترقية', askNoteU:'خطة بريميوم · الإجابات من سجلات كاميراتك.', askNoteL:'الخطة المحدودة · {m} توكن يوميًا تتجدد منتصف الليل.', rQuota:'استخدمت رصيد اليوم ({m} توكن)، فلا أستطيع الإجابة عن هذا السؤال. يتجدد منتصف الليل.', rUpsell:'بريميوم يلغي الحد اليومي، فتسأل كما تشاء. يمكن لمزوّد VisionGuard تفعيله لهذا الموقع.', upNow:'الآن', upNowV:'{m} توكن يوميًا', upWith:'مع بريميوم', upWithV:'بلا حد يومي', askPremium:'بريميوم', askForYou:'محلل موقعك الخاص يا {name}', askBrief:'ملخص الصباح', askBriefAt:'8:45', askHeroT:'أهلًا يا {name}', askHeroQ:'ماذا تريد أن تعرف اليوم؟', askHeroS:'اسأل عن اليوم بكلماتك. الإجابات من سجلات كاميراتك.', askWhy:'أخبرني', bAtt:'28 شخصًا لم يصلوا بعد، و22 تأخروا.', bZone:'يوجد شخص داخل منطقة باب غرفة الخوادم الآن.', bZoneQ:'هل يوجد أحد في غرفة الخوادم؟', bCafe:'الكافتيريا عند 86%، قريبة من السعة.', bBlack:'سيارة محظورة مرت من البوابة الرئيسية الساعة 8:39.', bBlackQ:'هل مرت سيارة محظورة اليوم؟', askTitle:'اسأل VisionGuard', askLive:'يراقب {n} كاميرا مباشرة', askHello:'أهلًا يا {name}. أراقب كل كاميرات الموقع، فاسألني عن اليوم بكلماتك.', askTry:'جرّب أن تسأل', askNew:'محادثة جديدة', askNote:'بريميوم · الإجابات من سجلات كاميراتك', askSend:'إرسال', askThinking:'أبحث في الكاميرات', homeLead:'هذا حال الموقع هذا الصباح.', openIn:'افتح في {s} ←',
+    rIn:'حاضر', rAbsent:'28 شخصًا غائبون اليوم و22 تأخروا. حضر 812 من 846.', rLate:'22 شخصًا تأخروا اليوم، و28 غائبون.', rPerson:'نعم، {n} حاضرة. وصلت {t} عبر {cam} · {st}.', rLastSeen:'آخر رصد', rNoCar:'لم تمر سيارة كهذه اليوم.',
+    rPlateWeek:'نعم. مرت من {g} الساعة {t} اليوم، وهي غير مسجلة. زياراتها هذا الأسبوع: {w}.', rUnknown:'{n} سيارات غير مسجلة مرت اليوم. آخرها:', rBlack:'{n} سيارة محظورة مرت اليوم من {g}:', rRead:'القراءة', rNow:'الآن', rLeftSite:'غادرت الموقع',
+    rPlates:'47 سيارة مرت من البوابات اليوم.', rCars:'سيارة', rMoves:'28 سيارة بالداخل الآن، و19 خرجت اليوم.', rRegister:'{n} مركبات في السجل. {e} تصريح منتهٍ.', rRegisterOk:'{n} مركبات في السجل، وكل التصاريح سارية.',
+    rZoneIn:'نعم، يوجد شخص داخل منطقة {z} الآن.', rZoneClear:'منطقة {z} خالية الآن.', rInsideNow:'بالداخل الآن', rEntriesToday:'دخول اليوم', rZones:'{a} من {b} مناطق محظورة بداخلها أحد الآن.', rZoneRow:'{n} بالداخل · {d} اليوم',
+    rStaffedBy:'محطة {s} مشغولة. الموجود الآن: {n}.', rStaffed:'محطة {s} مشغولة الآن.', rEmptyBy:'محطة {s} فارغة منذ {m}. المخصص لها: {n}.', rEmpty:'محطة {s} فارغة منذ {m}، ولا أحد مخصص لها.', rStations:'هذه حالة كل محطات العمل الآن.', rStaffedL:'مشغولة', rAwayL:'غياب قصير', rEmptyL:'فارغة',
+    rPeople:'{n} شخصًا مسجلون في {g} مجموعات.', rEnrol:'تسجيل وجه جديد من صفحة الأشخاص: أضف صورة أو مقطعًا قصيرًا، ويُتعرّف على الشخص بعدها.', rCafe:'في الكافتيريا {n} من {c} شخصًا، {p}%. المكان متسع.', rCafeFull:'في الكافتيريا {n} من {c} شخصًا، {p}%. قريبة من السعة.', rNowL:'الآن', rFullL:'ممتلئة',
+    rPop:'1,204 شخصًا في الموقع الآن. الكافتيريا الأكثر ازدحامًا بنسبة 86%.', rFail:'لم أفهم السؤال. أجيب عن الحضور والازدحام ولوحات السيارات والمناطق المحظورة ومحطات العمل.', rFailIt:'لم أفهم السؤال. أجيب عن الازدحام ولوحات السيارات والمناطق المحظورة ومحطات العمل.',
     notForRole:'الحضور وسجلات الأشخاص متاحة للمدير فقط.', regReadOnly:'المدير فقط يغيّر سجل المركبات أو يصدّر سجل البوابة.', zonesReadOnly:'المدير فقط يرسم المناطق أو يوقفها أو يعدّلها.', stationsReadOnly:'المدير فقط يرسم المحطات أو يعدّلها.', alertsReadOnly:'المدير فقط يغيّر من يستلم التنبيهات وكيف.', greetingIt:'صباح الخير يا يوسف.', recipOn:'يستلم', recipOff:'متوقف',
     zones:'المناطق المحظورة', stations:'محطات العمل', liveAt:'مباشر · 8:47', liveBadge:'مباشر', seeWhoArrow:'من فيها ←',
     zonesLead:'ارسم منطقة على كاميرا يجب أن تبقى خالية. أي شخص يدخلها يُسجَّل ويُصوَّر ويظهر كتنبيه.', stationsLead:'ارسم محطة عمل على كاميرا. يحسب النظام مدة شغلها، وينبّه إذا بقيت خالية أطول مما تسمح به.',
@@ -2005,7 +2223,7 @@ class Component extends DCLogic {
   state = {
     screen: this.props.startScreen ?? 'home',
     theme: this.props.theme ?? 'light', lang: this.props.lang ?? 'en',
-    signedIn: true, pop: null, askQ: '', toast: null, read: false,
+    signedIn: true, pop: null, askQ: '', chat: [], typing: false, tokUsed: 24600, toast: null, read: false,
     camFilter: 'all', camSel: null, camGrid: 3,
     attFilter: 'all', attQ: '', attSel: null, popSel: null, plateFilter: 'all', plateSel: null,
     tg: { autostart: true, kiosk: false },
@@ -2020,6 +2238,7 @@ class Component extends DCLogic {
     popRange: 'now',
     plateTab: 'live', reads: READS.map(r => ({ ...r })), gateAlerts: ['r10', 'r1', 'r5'], fixing: false, fixL: '', fixD: '',
     mDay: TODAY, mQ: '', mGate: '', goneIds: [],
+    plView: 'today', plChip: 'all', plQ: '', plSel: UNKNOWN_PLATE, plImport: false, plCam: null, plCamSel: null, plRec: false,
     vehicles: VEHICLES.map(v => ({ ...v })), regQ: '', regCat: 'all', regForm: null, regEdit: null, regConfirm: null, lastImport: null,
     accounts: ACCOUNTS.map(a => ({ ...a })), accEdit: null,
     sources: [
@@ -2045,6 +2264,31 @@ class Component extends DCLogic {
   };
   componentDidMount() {
     this._key = e => {
+      // Car plates: an enlarged gate camera switches with ← / → and closes with Esc
+      if (!this.state.camFull && !this.state.wall && this.state.screen === 'plates' && this.state.plCam) {
+        const tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+        if (e.key === 'Escape') { this.setState({ plCam: null, plRec: false }); return; }
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          const cams = CAMS.filter(c => c.feat === 'plates'), i = cams.findIndex(c => c.id === this.state.plCam);
+          const n = cams[(i + (e.key === 'ArrowRight' ? 1 : -1) + cams.length) % cams.length];
+          this.setState({ plCam: n.id, plCamSel: n.id, plRec: false, ...(n.down ? {} : { plSel: n.read, regForm: null, regEdit: null, plImport: false, fixing: false }) });
+        }
+        return;
+      }
+      // Car plates: a selected (not enlarged) gate camera moves with ← / →, Enter enlarges it
+      if (!this.state.camFull && !this.state.wall && this.state.screen === 'plates' && this.state.plCamSel) {
+        const tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+        const cams = CAMS.filter(c => c.feat === 'plates'), i = cams.findIndex(c => c.id === this.state.plCamSel);
+        if (e.key === 'Enter' && i >= 0) { this.setState({ plCam: cams[i].id, plRec: false }); return; }
+        if (e.key === 'Escape') { this.setState({ plCamSel: null }); return; }
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          const n = cams[(i + (e.key === 'ArrowRight' ? 1 : -1) + cams.length) % cams.length];
+          this.setState({ plCamSel: n.id, ...(n.down ? {} : { plSel: n.read, regForm: null, regEdit: null, plImport: false, fixing: false }) });
+        }
+        return;
+      }
       if (!this.state.camFull) {
         if (this.state.wall) {
           if (e.key === 'Escape') this.setState({ wall: false });
@@ -2062,7 +2306,7 @@ class Component extends DCLogic {
     };
     document.addEventListener('keydown', this._key);
   }
-  componentWillUnmount() { document.removeEventListener('keydown', this._key); }
+  componentWillUnmount() { document.removeEventListener('keydown', this._key); clearTimeout(this._ty); }
   openCam(id, ids) { this.setState({ camFull: id, camFullList: ids || null, recording: false, pop: null }); }
   componentDidUpdate(p) {
     const s = {};
@@ -2073,27 +2317,37 @@ class Component extends DCLogic {
     if (Object.keys(s).length) this.setState(s);
   }
   flash(msg) { clearTimeout(this._t); this.setState({ toast: msg }); this._t = setTimeout(() => this.setState({ toast: null }), 2400); }
-  go(screen, extra) { this.setState({ screen, pop: null, wall: false, zEdit: null, ...(extra || {}) }); }
-  ask(q) {
-    const t = { ...T[this.state.lang], ...T2[this.state.lang] };
-    q = (q ?? this.state.askQ).toLowerCase().trim(); if (!q) return;
+  go(screen, extra) { this.setState({ screen, pop: null, wall: false, zEdit: null, plCam: null, plRec: false, ...(extra || {}) }); }
+  // what a question is about, and the page that holds the full answer
+  askRoute(q) {
     const has = (...w) => w.some(x => q.includes(x));
-    let r = null;
-    if (has('layla', 'ليلى')) r = { screen:'attendance', attFilter:'all', attQ:'', attGroup:'', attDate: TODAY, attSel:'p1' };
-    else if (has('kda', 'k d a', '4821', '٤٨٢١')) r = { screen:'plates', plateTab:'live', plateFilter:'all', plateSel:'r1' };
-    else if (has('enrol', 'enroll', 'face', 'تسجيل وجه', 'وجه')) r = { screen:'people', peopleView:'enrol' };
-    else if (has('restricted', 'zone', 'server room', 'intrusion', 'محظورة', 'منطقة')) r = { screen:'zones', zSel: has('server', 'خوادم') ? 'z1' : null };
-    else if (has('station', 'desk', 'booth', 'worker', 'post', 'staffed', 'محطة', 'مكتب', 'عامل', 'كشك')) r = { screen:'stations', stSel: has('gate booth', 'booth', 'كشك') ? 's4' : has('reception', 'استقبال') ? 's1' : null };
-    else if (has('who is in', 'directory', 'people list', 'الأشخاص', 'دليل')) r = { screen:'people', peopleView:'list' };
-    else if (has('absent', 'غاب', 'غياب', 'arriv', 'late', 'تأخر', 'attendance', 'حضور', 'present')) r = { screen:'attendance', attQ:'', attGroup:'', attDate: TODAY, attFilter: has('late','تأخر') ? 'late' : 'absent', attSel:null };
-    else if (has('register', 'permit', 'تصريح', 'سجل المركبات')) r = { screen:'plates', plateTab:'register' };
-    else if (has('inside', 'left', 'movement', 'بالداخل', 'حركة', 'خرج')) r = { screen:'plates', plateTab:'moves' };
-    else if (has('plate', 'car', 'vehicle', 'gate', 'blacklist', 'لوحة', 'اللوحة', 'سيار', 'بوابة', 'محظور')) r = { screen:'plates', plateTab:'live', plateFilter: has('unknown','مجهول','غير معروف') ? 'unknown' : has('blacklist','محظور') ? 'blacklist' : 'all', plateSel:null };
-    else if (has('cafeteria', 'كافتيريا')) r = { screen:'population', popSel:'caf' };
-    else if (has('busy', 'crowd', 'how many', 'population', 'people', 'مزدحم', 'ازدحام', 'كثافة', 'عدد', 'كم')) r = { screen:'population', popSel:null };
-    if (r && this.state.role !== 'admin' && ['attendance', 'people', 'accounts'].includes(r.screen)) { this.setState({ askQ: '' }); this.flash(t.notForRole); return; }
-    if (r) { this.go(r.screen, { ...r, askQ:'' }); this.flash(t.opened.replace('{s}', t[r.screen])); }
-    else this.flash(t.askFail);
+    let r = null, key = null;
+    if (has('layla', 'ليلى')) key = 'layla', r = { screen:'attendance', attFilter:'all', attQ:'', attGroup:'', attDate: TODAY, attSel:'p1' };
+    else if (has('kda', 'k d a', '4821', '٤٨٢١')) key = 'kda', r = { screen:'plates', plView:'today', plChip:'all', plQ:'', plSel: UNKNOWN_PLATE, regForm:null, plImport:false };
+    else if (has('enrol', 'enroll', 'face', 'تسجيل وجه', 'وجه')) key = 'enrol', r = { screen:'people', peopleView:'enrol' };
+    else if (has('restricted', 'zone', 'server room', 'intrusion', 'محظورة', 'منطقة')) key = 'zones', r = { screen:'zones', zSel: has('server', 'خوادم') ? 'z1' : null };
+    else if (has('station', 'desk', 'booth', 'worker', 'post', 'staffed', 'محطة', 'مكتب', 'عامل', 'كشك')) key = 'stations', r = { screen:'stations', stSel: has('gate booth', 'booth', 'كشك') ? 's4' : has('reception', 'استقبال') ? 's1' : null };
+    else if (has('who is in', 'directory', 'people list', 'الأشخاص', 'دليل')) key = 'people', r = { screen:'people', peopleView:'list' };
+    else if (has('absent', 'غاب', 'غياب', 'arriv', 'late', 'تأخر', 'attendance', 'حضور', 'present')) key = 'att', r = { screen:'attendance', attQ:'', attGroup:'', attDate: TODAY, attFilter: has('late','تأخر') ? 'late' : 'absent', attSel:null };
+    else if (has('register', 'permit', 'تصريح', 'سجل المركبات')) key = 'register', r = { screen:'plates', plView:'register', regCat:'all', plQ:'' };
+    else if (has('inside', 'left', 'movement', 'بالداخل', 'حركة', 'خرج')) key = 'moves', r = { screen:'plates', plView:'today', plQ:'', plChip: has('left', 'خرج') ? 'left' : 'inside' };
+    else if (has('plate', 'car', 'vehicle', 'gate', 'blacklist', 'لوحة', 'اللوحة', 'سيار', 'بوابة', 'محظور')) key = 'plates', r = { screen:'plates', plView:'today', plQ:'', plChip: has('unknown','مجهول','غير معروف') ? 'unknown' : has('blacklist','محظور') ? 'blacklist' : 'all' };
+    else if (has('cafeteria', 'كافتيريا')) key = 'cafe', r = { screen:'population', popSel:'caf' };
+    else if (has('busy', 'crowd', 'how many', 'population', 'people', 'مزدحم', 'ازدحام', 'كثافة', 'عدد', 'كم')) key = 'pop', r = { screen:'population', popSel:null };
+    return { key, r };
+  }
+  ask(q, label) {
+    const raw = String(q ?? this.state.askQ).trim(); if (!raw) return;
+    // limited plan: a few questions a day; once they are used, say so in the chat instead of answering
+    const limited = this.props.askAccess === 'limited';
+    if (limited && this.state.tokUsed >= ASK_TOKENS) { this.setState(x => ({ askQ: '', chat: [...x.chat, { id: Date.now(), who: 'bot', key: 'quota', r: null }] })); return; }
+    const { key, r } = this.askRoute(raw.toLowerCase());
+    if (limited) { const k = r && this.state.role !== 'admin' && ['attendance', 'people', 'accounts'].includes(r.screen) ? 'denied' : r ? key : 'fail'; this.setState(x => ({ tokUsed: Math.min(ASK_TOKENS, x.tokUsed + (ASK_COST[k] || 1500)) })); }
+    const denied = !!r && this.state.role !== 'admin' && ['attendance', 'people', 'accounts'].includes(r.screen);
+    const id = Date.now();
+    this.setState(x => ({ askQ: '', typing: true, chat: [...x.chat, { id, who: 'me', text: label || raw }] }));
+    clearTimeout(this._ty);
+    this._ty = setTimeout(() => this.setState(x => ({ typing: false, chat: [...x.chat, { id: id + 1, who: 'bot', key: denied ? 'denied' : r ? key : 'fail', r: denied ? null : r }] })), 750);
   }
   tone(k) {
     return ({ ok:['var(--ac)','var(--chip)'], am:['var(--am)','var(--am-bg)'], rd:['var(--rd)','var(--rd-bg)'], mute:['var(--tx2)','var(--line)'] })[k];
@@ -2191,7 +2445,7 @@ class Component extends DCLogic {
     const EMPTY_V = { letters: '', digits: '', owner: '', phone: '', unit: '', cat: 'visitor', until: '', make: '', colour: '', notes: '' };
     const splitPlate = p => { const parts = String(p || '').trim().split(' '); const digits = parts.filter(x => /[0-9٠-٩]/.test(x)).join(''); return { letters: parts.filter(x => !/[0-9٠-٩]/.test(x)).join(' '), digits }; };
     const formFor = v => ({ ...EMPTY_V, ...v, ...splitPlate(v.plate) });
-    const openReg = (form, editId) => this.setState({ screen: 'plates', plateTab: 'register', regForm: form, regEdit: editId || null, regConfirm: null, pop: null });
+    const openReg = (form, editId) => this.setState({ screen: 'plates', regForm: form, regEdit: editId || null, regConfirm: null, plImport: false, fixing: false, pop: null });
     const vehicleOf = plate => S.vehicles.find(v => v.plate === plate);
     const addReg = r => openReg({ ...EMPTY_V, ...splitPlate(r.plate), make: r.car.split(' ').slice(1).join(' '), colour: r.car.split(' ')[0] });
     const renew = r => { const v = vehicleOf(r.plate); if (v) openReg({ ...formFor(v), until: '' }, v.id); else addReg(r); };
@@ -2249,7 +2503,7 @@ class Component extends DCLogic {
       if (!letters || !digits) { this.flash(t.needsPlate); return; }
       const plate = letters + ' ' + digits, rec = { plate, owner: RF.owner, phone: RF.phone, unit: RF.unit, cat: RF.cat, until: RF.until, make: RF.make, colour: RF.colour, notes: RF.notes };
       const kindNow = rec.cat === 'blacklist' ? 'blacklist' : (rec.until && rec.until < TODAY) ? 'expired' : 'registered';
-      this.setState(x => ({ regForm: null, regEdit: null,
+      this.setState(x => ({ regForm: null, regEdit: null, plSel: plate,
         vehicles: x.regEdit ? x.vehicles.map(v => v.id === x.regEdit ? { ...v, ...rec } : v) : [{ id: 'v' + Date.now(), ...rec }, ...x.vehicles],
         reads: x.reads.map(r => r.plate === plate ? { ...r, kind: kindNow, owner: rec.owner || r.owner, ownerAr: null } : r),
         gateAlerts: x.gateAlerts.filter(id => { const r = x.reads.find(y => y.id === id); return !(r && r.plate === plate && kindNow === 'registered'); }) }));
@@ -2276,13 +2530,137 @@ class Component extends DCLogic {
       vehicles, regEmpty: vehicles.length === 0, regFoot: t.regFoot.replace('{n}', vehicles.length).replace('{m}', S.vehicles.length)
     };
 
+    // ---- Car plates: one list of visits (or the register), one search, one car profile
+    const toMin = s => { const [h, m] = String(s).split(':').map(Number); return h * 60 + (m || 0); };
+    const plq = S.plQ.toLowerCase().trim();
+    const hit = (plate, owner, extra) => !plq || [plate, latin(plate), latin(plate).replace(/\s/g, ''), owner || '', nm(owner || ''), extra || ''].join(' ').toLowerCase().includes(plq);
+    const onToday = S.mDay === TODAY, inView = S.plView === 'today';
+    const visitsAll = [];
+    if (onToday) S.reads.filter(r => r.dir === 'in' && !S.goneIds.includes(r.id)).forEach(r => visitsAll.push({ r, inT: r.t, outT: null, mins: null, est: false, inside: true, at: toMin(r.t) }));
+    VISITS.forEach(([id, a, b, mins, est]) => { const r = S.reads.find(x => x.id === id); if (r) visitsAll.push({ r, inT: a, outT: b, mins, est, inside: false, at: toMin(b) }); });
+    visitsAll.sort((x, y) => y.at - x.at);
+    const vBase = visitsAll.filter(v => (!S.mGate || v.r.gate === S.mGate) && hit(v.r.plate, v.r.owner, (v.r.car || '') + ' ' + (v.r.carAr || '')));
+    const CH = [['all', t.cAll, () => true], ['inside', t.insideNowShort, v => v.inside], ['left', t.leftShort, v => !v.inside], ['unknown', t.tNotReg, v => v.r.kind === 'unknown'], ['blacklist', t.tBlack, v => v.r.kind === 'blacklist']];
+    const chipOn = (CH.find(c => c[0] === S.plChip) || CH[0]);
+    const shown = vBase.filter(chipOn[2]);
+    const selOk = !S.regForm && !S.plImport;
+    const pickPlate = plate => () => this.setState({ plSel: plate, regForm: null, regEdit: null, plImport: false, fixing: false });
+    const visitRows = shown.map(v => { const r = v.r, [sFg, sBg] = kindTone(r.kind);
+      return { plate: r.plate, lat: latin(r.plate), owner: ownerOf(r), car: L === 'ar' ? r.carAr : r.car, sLabel: kindLabel(r.kind), sFg, sBg, inT: v.inT, gate: gateName(r.gate),
+        inside: v.inside, left: !v.inside, outT: v.outT || '', dur: v.mins ? t.minutes.replace('{n}', v.mins) : '', est: v.est,
+        bg: selOk && S.plSel === r.plate ? 'var(--chip)' : 'transparent', go: pickPlate(r.plate) }; });
+    const latestRead = p => S.reads.find(r => r.plate === p);
+    const regList = S.vehicles.filter(v => (S.regCat === 'all' || v.cat === S.regCat) && hit(v.plate, v.owner, [v.make, v.colour, v.phone, v.unit, dep(v.unit || '')].join(' ')));
+    const regRows = regList.map(v => { const [cFg, cBg] = catTone(v.cat), exp = v.until && v.until < TODAY, sr = latestRead(v.plate), ins = sr && sr.dir === 'in' && !S.goneIds.includes(sr.id);
+      return { plate: v.plate, lat: latin(v.plate), owner: v.owner ? nm(v.owner) : t.noOwnerR, sub: [v.phone ? iso(v.phone) : '', (L === 'ar' ? [v.make, COL_AR[v.colour] || v.colour] : [v.colour, v.make]).filter(Boolean).join(' ')].filter(Boolean).join(' · '),
+        unit: v.unit ? dep(v.unit) : '—', cat: catName(v.cat), cFg, cBg, valid: !v.until ? t.noExpiry : (exp ? t.expiredOn : t.validTo).replace('{d}', fmtD(v.until)), vFg: exp ? 'var(--rd)' : 'var(--tx2)', vW: exp ? 700 : 400,
+        today: sr ? (ins ? '● ' + t.insideNowShort : t.leftShort + ' ' + sr.t) : '—', todayFg: ins ? 'var(--ac)' : 'var(--tx3)', bg: selOk && S.plSel === v.plate ? 'var(--chip)' : 'transparent', go: pickPlate(v.plate) }; });
+    const dayTot = onToday ? [47, 19, 38, 9, 15, 4] : [69, 65, 55, 14, 52, 13];
+    const gl = (a, b) => `${t.mainGateShort} ${a} · ${t.staffGateShort} ${b}`;
+    const trMax = Math.max(...tr0.map(x => Math.max(x[1], x[2])), 1);
+
+    // the car profile
+    const pr2 = latestRead(S.plSel), pv = vehicleOf(S.plSel);
+    let prof = null;
+    if (S.plSel && (pr2 || pv)) {
+      const kind = pr2 ? pr2.kind : pv.cat === 'blacklist' ? 'blacklist' : (pv.until && pv.until < TODAY) ? 'expired' : 'registered';
+      const [sFg, sBg] = kindTone(kind), [cFg, cBg] = pv ? catTone(pv.cat) : ['', ''];
+      const vis = pr2 ? visitsAll.find(v => v.r.id === pr2.id) : null, inside = !!(pr2 && pr2.dir === 'in' && !S.goneIds.includes(pr2.id));
+      const sp = splitPlate(S.plSel);
+      // the gate camera that took this read: entry reads are cam 01, exit reads cam 02
+      const snapCam = pr2 ? CAMS.find(c => c.feat === 'plates' && c.name.startsWith(pr2.gate === 'main' ? 'Main' : 'Staff') && c.name.endsWith(pr2.dir === 'out' ? '02' : '01')) : null;
+      const facts = pv ? [[t.owner, pv.owner ? nm(pv.owner) : t.noOwnerR], [t.phone, pv.phone ? iso(pv.phone) : '—'], [t.unit, pv.unit ? dep(pv.unit) : '—'],
+        [t.vehicle, (L === 'ar' ? [pv.make, COL_AR[pv.colour] || pv.colour] : [pv.colour, pv.make]).filter(Boolean).join(' ') || '—'],
+        [t.validUntil, !pv.until ? t.noExpiry : (pv.until < TODAY ? t.expiredOn : t.validTo).replace('{d}', fmtD(pv.until)), pv.until && pv.until < TODAY ? 'var(--rd)' : null],
+        ...(pv.notes ? [[t.notes, pv.notes]] : [])] : (pr2 ? [[t.vehicle, L === 'ar' ? pr2.carAr : pr2.car]] : []);
+      prof = { plate: S.plSel, lat: latin(S.plSel), sLabel: kindLabel(kind), sFg, sBg, cat: pv ? catName(pv.cat) : '', cFg, cBg, seen: !!pr2, notSeen: !pr2,
+        snap: snapCam ? `${cn(snapCam.name)} · ${pr2.t}` : '', snapPlate: S.plSel, snapOpen: () => { if (snapCam) this.setState({ plCam: snapCam.id, plCamSel: snapCam.id, plRec: false }); },
+        snapTag: kindLabel(kind) + (pr2 ? ' · ' + pr2.conf + '%' : ''), snapEnl: t.enlarge + (snapCam ? ' · ' + cn(snapCam.name) : ''), boxC: kind === 'registered' ? '#3ec776' : kind === 'blacklist' ? '#e5564a' : '#dfa23f',
+        inT: vis ? vis.inT : pr2 ? pr2.t : '—', outT: inside ? t.stillInside : vis && vis.outT ? vis.outT + ' · ' + t.minutes.replace('{n}', vis.mins) : pr2 && S.goneIds.includes(pr2.id) ? t.markedGone : '—', outFg: inside ? 'var(--ac)' : 'var(--tx)',
+        arrow: L === 'ar' ? '←' : '→', gate: pr2 ? gateName(pr2.gate) : '',
+        canGone: isAdmin && inside, gone: () => { this.setState(x => ({ goneIds: [...x.goneIds, pr2.id] })); this.flash(t.goneDone); },
+        facts: facts.map(([k, v, fg]) => ({ k, v, fg: fg || 'var(--tx)' })), unregistered: !pv,
+        isUnknown: !pv, isExpired: kind === 'expired' && !!pv, onRegister: !!pv,
+        addReg: () => pr2 ? addReg(pr2) : openReg({ ...EMPTY_V, ...sp }), blacklist: () => openReg({ ...EMPTY_V, ...sp, cat: 'blacklist', make: pr2 ? pr2.car : '' }),
+        renew: () => pv && openReg({ ...formFor(pv), until: '' }, pv.id), edit: () => pv && openReg(formFor(pv), pv.id),
+        conf: pr2 ? pr2.conf + '%' : '', votes: pr2 ? pr2.votes[0] + '/' + pr2.votes[1] : '', width: pr2 ? t.widthV.replace('{w}', pr2.width) : '',
+        canFix: isAdmin && !S.fixing, fixing: isAdmin && S.fixing, fixL: S.fixL, fixD: S.fixD,
+        fix: () => this.setState({ fixing: true, fixL: sp.letters, fixD: sp.digits }), setFixL: e => this.setState({ fixL: e.target.value }), setFixD: e => this.setState({ fixD: e.target.value }),
+        saveFix: () => { const letters = S.fixL.replace(/\s+/g, '').split('').join(' '), digits = toIndic(S.fixD.replace(/\s+/g, '')); if (!letters || !digits) return; const np = letters + ' ' + digits;
+          this.setState(x => ({ fixing: false, plSel: np, reads: x.reads.map(r => r.id === pr2.id ? { ...r, plate: np } : r) })); this.flash(t.fixed); },
+        cancelFix: () => this.setState({ fixing: false }),
+        history: (pr2 ? pr2.v : []).map(([d, x]) => ({ d: cn(d), x: cn(x) })), noHistory: !pr2,
+        canRemovePass: isAdmin && !!pr2, removePass: () => { this.setState(x => ({ reads: x.reads.filter(r => r.id !== pr2.id), plSel: null, gateAlerts: x.gateAlerts.filter(i => i !== pr2.id) })); this.flash(t.passRemoved); } };
+    }
+    const segV = on => ({ bg: on ? 'var(--card)' : 'transparent', sh: on ? 'var(--sh)' : 'none', fg: on ? 'var(--tx)' : 'var(--tx2)', on: on ? 'true' : 'false' });
+    // gate cameras: one per direction at each gate (entry and exit is a fact, not a guess)
+    const GATE_DIR = { c01: 'in', c09: 'out', c02: 'in', c10: 'out' };
+    const gateCamList = CAMS.filter(c => c.feat === 'plates');
+    const gateCamIds = gateCamList.map(c => c.id);
+    const camPicked = c => S.plCamSel === c.id && (c.down || S.plSel === c.read);
+    const gateCams = gateCamList.map(c => { const r = c.down ? null : S.reads.find(x => x.plate === c.read), k = r ? r.kind : (vehicleOf(c.read) ? 'registered' : 'unknown');
+      const [kFg] = kindTone(k), boxC = k === 'registered' ? '#3ec776' : k === 'blacklist' ? '#e5564a' : '#dfa23f';
+      return { name: cn(c.name), dirL: GATE_DIR[c.id] === 'out' ? t.outLbl : t.inLbl, stFg: c.down ? '#e5564a' : '#3ec776', down: c.down, since: L === 'ar' ? c.sinceAr : c.since,
+        reading: !c.down, read: c.read, boxC, ring: k === 'registered' || c.down ? 'transparent' : boxC,
+        kind: c.down ? t.camDown : kindLabel(k), kFg: k === 'registered' ? '#7cc3a9' : boxC, line: r ? r.t + ' · ' + r.conf + '%' : '',
+        sel: S.plCam === c.id ? 'true' : 'false', thumbBg: S.plCam === c.id ? '#0b0f0d' : 'var(--card)', thumbFg: S.plCam === c.id ? '#e4eae5' : 'var(--tx)', thumbRing: S.plCam === c.id ? 'var(--ac)' : (k === 'registered' || c.down ? 'transparent' : boxC),
+        // one click selects (the panel shows the car it reads); double-click or ⤢ enlarges
+        go: () => this.setState({ plCamSel: c.id, ...(c.down ? {} : { plSel: c.read, regForm: null, regEdit: null, plImport: false, fixing: false }) }),
+        open: () => this.setState({ plCam: c.id, plCamSel: c.id, plRec: false, ...(c.down ? {} : { plSel: c.read, regForm: null, regEdit: null, plImport: false, fixing: false }) }),
+        selT: camPicked(c) ? 'true' : 'false', tileRing: camPicked(c) ? 'var(--ac)' : (k === 'registered' || c.down ? 'transparent' : boxC), tileRingW: camPicked(c) ? '3px' : '2px',
+        tileSh: camPicked(c) ? '0 0 0 4px rgba(92,174,145,.28)' : 'none', enlargeL: t.enlarge + ' · ' + cn(c.name),
+        _r: r, _k: k, _boxC: boxC, _c: c }; });
+    let cv = null; const ci = gateCams.findIndex(g => g._c.id === S.plCam);
+    if (ci >= 0) { const g = gateCams[ci], c = g._c, step = d => () => { const n = gateCams[(ci + d + gateCams.length) % gateCams.length]; n.open(); };
+      cv = { name: g.name, dirL: g.dirL, live: !c.down, down: c.down, read: c.read, boxC: g._boxC, tag: g.kind + (g._r ? ' · ' + g._r.conf + '%' : ''),
+        sub: (GATE_DIR[c.id] === 'out' ? t.exitCam : t.entryCam) + ' · ' + (c.name.startsWith('Main') ? t.mainGate : t.staffGate),
+        pill: g.kind, lat: latin(c.read), conf: g._r ? g._r.conf + '%' : '—', at: g._r ? g._r.t : '', recording: S.plRec,
+        pos: (ci + 1) + ' / ' + gateCams.length, prev: step(-1), next: step(1),
+        addr: 'rtsp://10.0.4.' + parseInt(c.id.slice(1)) + '/stream1',
+        note: c.down ? '' : S.plRec ? t.recNote : t.nowReading + ' · ' + (g._r ? g._r.t : ''),
+        record: () => { if (!c.down) this.setState(x => ({ plRec: !x.plRec })); }, recL: S.plRec ? t.stopRec : t.record, recBg: S.plRec ? '#a5372c' : '#c4483b', recOp: c.down ? 0.4 : 1,
+        full: () => this.openCam(c.id, gateCamIds), close: () => this.setState({ plCam: null, plRec: false }) }; }
+    const PX = {
+      camsLine: t.camsReading.replace('{a}', gateCamList.filter(c => !c.down).length).replace('{b}', gateCamList.length), gateCams, camOpen: !!cv, camClosed: !cv, cv: cv || {},
+      openGateCams: () => this.setState({ screen: 'cameras', camFilter: 'plates', camQ: '', wall: true, wallPage: 0, pop: null }),
+      openImport: () => this.setState({ plImport: true, regForm: null, regEdit: null, fixing: false }), closeImport: () => this.setState({ plImport: false }),
+      newVehicle: () => this.setState({ regForm: { ...EMPTY_V }, regEdit: null, regConfirm: null, plImport: false, fixing: false }),
+      hasAlerts: plateAlerts.length > 0, alertCount: plateAlerts.length,
+      alerts: plateAlerts.map((a, i) => ({ ...a, title: a.msg, sub: a.t, open: pickPlate(a.plate) })),
+      kpis: [['all', t.tEntered, dayTot[0], gl(dayTot[2], dayTot[3]), 'var(--tx)'], ['left', t.tLeft, dayTot[1], gl(dayTot[4], dayTot[5]), 'var(--tx)'], ['inside', t.tInside, onToday ? 28 : '—', t.nNoExit, 'var(--ac)'],
+        ['unknown', t.tNotReg, 2, t.nLogged, 'var(--am)'], ['blacklist', t.tBlack, 1, t.nHome, 'var(--rd)']].map(([k, label, n, note, fg]) => {
+        const on = inView && S.plChip === k && k !== 'all';
+        return { label, n, note, fg, on: on ? 'true' : 'false', border: on ? fg : 'transparent', go: () => this.setState(x => ({ plView: 'today', plChip: x.plChip === k ? 'all' : k })) }; }),
+      traffic: tr0.map(([label, i, o]) => ({ inH: Math.round(i / trMax * 26) + 'px', outH: Math.round(o / trMax * 26) + 'px', tip: `${label} · ${i} ${t.mIn} · ${o} ${t.mOut}` })),
+      trafficTicks: [tr0[0][0], tr0[Math.floor((tr0.length - 1) / 2)][0], tr0[tr0.length - 1][0]],
+      views: [['today', onToday ? t.todayTraffic : t.dayTraffic, visitsAll.length], ['register', t.tabRegister, S.vehicles.length]].map(([k, label, n]) => ({ label, n, ...segV(S.plView === k), go: () => this.setState({ plView: k }) })),
+      q: S.plQ, setQ: e => this.setState({ plQ: e.target.value }), clearQ: () => this.setState({ plQ: '' }),
+      isToday: inView, isRegister: !inView,
+      day: S.mDay, setDay: e => this.setState({ mDay: e.target.value || TODAY }), gate: S.mGate, setGate: e => this.setState({ mGate: e.target.value }),
+      exportDay: () => this.flash(t.dayExported.replace('{d}', fmtD(S.mDay))),
+      chips: inView
+        ? CH.map(([k, label, fn]) => { const on = S.plChip === k; return { label, n: vBase.filter(fn).length, on: on ? 'true' : 'false', bg: on ? 'var(--ac)' : 'var(--chip)', fg: on ? 'var(--on-ac)' : 'var(--ac2)', go: () => this.setState({ plChip: k }) }; })
+        : [['all', t.cAll], ['staff', t.cStaff], ['visitor', t.cVisitor], ['vip', t.cVip], ['blacklist', t.cBlack]].map(([k, label]) => { const on = S.regCat === k; return { label, n: S.vehicles.filter(v => k === 'all' || v.cat === k).length, on: on ? 'true' : 'false', bg: on ? 'var(--ac)' : 'var(--chip)', fg: on ? 'var(--on-ac)' : 'var(--ac2)', go: () => this.setState({ regCat: k }) }; }),
+      foot: inView ? t.showingVisits.replace('{n}', visitRows.length).replace('{m}', visitsAll.length) : t.regFoot.replace('{n}', regRows.length).replace('{m}', S.vehicles.length),
+      dayNote: inView && !onToday ? t.dayPastV.replace('{d}', fmtD(S.mDay)) : '',
+      rows: visitRows, vehicles: regRows, empty: (inView ? visitRows : regRows).length === 0,
+      panel: !!(S.regForm || S.plImport || prof), isProfile: !!prof && selOk, isForm: !!S.regForm, isImport: !!S.plImport && !S.regForm,
+      p: prof || {}, close: () => this.setState({ plSel: null, fixing: false }),
+      f: PL.f, formTitle: PL.formTitle, formLead: PL.formLead, saveLabel: PL.saveLabel, saveForm, cancelForm: () => this.setState({ regForm: null, regEdit: null, regConfirm: null }),
+      canRemoveVehicle: isAdmin && !!S.regEdit, confirming: !!S.regEdit && S.regConfirm === S.regEdit, notConfirming: !(S.regEdit && S.regConfirm === S.regEdit),
+      confirmQ: t.removeRegQ.replace('{p}', latin((S.vehicles.find(v => v.id === S.regEdit) || {}).plate || '')),
+      askRemove: () => this.setState({ regConfirm: S.regEdit }), keepVehicle: () => this.setState({ regConfirm: null }),
+      dropVehicle: () => { this.setState(x => ({ vehicles: x.vehicles.filter(v => v.id !== x.regEdit), regForm: null, regEdit: null, regConfirm: null, plSel: null })); this.flash(t.removedFromReg); },
+      lastImport: PL.lastImport, dlTemplate: PL.dlTemplate, upload: PL.upload
+    };
+
     // alerts
     const read = S.read;
     const ACT = { a0: t.actGate, a1: t.actGate, a2: t.actOpen, a3: t.actAtt, a4: t.watchClip, a5: t.actOpen };
     const z1 = S.zones.find(z => z.id === 'z1'), s4 = S.stations.find(s => s.id === 's4');
     const zoneAlert = z1 && z1.on && z1.inNow > 0, stationAlert = s4 && s4.state === 'absent' && !s4.acked;
     const mk = (id, tk, tag, title, sub, tm, fn) => { const [fg, bg] = this.tone(tk); return { id, tag, title, sub, t: tm, fg, bg, action: ACT[id], dot: read ? 'var(--line)' : fg, go: () => { fn(); this.setState({ pop: null }); }, ack: () => this.setState(x => ({ acked: [...x.acked, id] })) }; };
-    const toPlate = id => () => this.go('plates', { plateTab:'live', plateFilter:'all', plateSel:id, fixing:false });
+    const toPlate = id => () => this.go('plates', { plView:'today', plChip:'all', plSel: (S.reads.find(r => r.id === id) || {}).plate || null, regForm:null, plImport:false, fixing:false });
     const allAlerts = L === 'ar' ? [
       mk('a0', 'rd', 'لوحات السيارات', 'سيارة محظورة عند البوابة الرئيسية', 'ص ع ر ٨٨١٤ · دخول', '8:39', toPlate('r10')),
       mk('a1', 'am', 'لوحات السيارات', 'سيارة غير مسجلة عند البوابة الرئيسية', UNKNOWN_PLATE + ' · دخول', '8:41', toPlate('r1')),
@@ -2660,6 +3038,87 @@ class Component extends DCLogic {
       caps: [[t.cap1, 1, 1], [t.cap2, 1, 0], [t.cap3, 1, 0], [t.cap4, 1, 0], [t.cap5, 1, 0], [t.cap6, 1, 1], [t.cap8, 1, 0], [t.cap7, 1, 0]].map(([label, a, i]) => ({ label, a: a ? t.yes : t.no, aFg: a ? 'var(--ac2)' : 'var(--tx3)', aW: a ? 600 : 400, i: i ? t.yes : t.no, iFg: i ? 'var(--ac2)' : 'var(--tx3)', iW: i ? 600 : 400 }))
     };
 
+    // ---- Ask: the chat room on Home. Answers stay in the chat; a button opens the page behind them.
+    const askAcc = this.props.askAccess === 'limited' ? 'limited' : 'unlimited';
+    const firstName = isAdmin ? (L === 'ar' ? 'محمد' : 'Mohamed') : (L === 'ar' ? 'يوسف' : 'Youssef');
+    const fill = (s, o) => Object.keys(o).reduce((a, k) => a.split('{' + k + '}').join(o[k]), s);
+    const stat = (n, l, fg) => ({ n, l, fg: fg || 'var(--tx)' });
+    const answer = (key, r) => {
+      const A = { text: '', stats: [], rows: [], plate: '', plateTag: '', plateFg: '' };
+      if (key === 'att') {
+        A.text = r.attFilter === 'late' ? t.rLate : t.rAbsent;
+        A.stats = [stat('812', t.rIn, 'var(--ac)'), stat('28', t.sAbsentL, 'var(--rd)'), stat('22', t.sLateL, 'var(--am)')];
+      } else if (key === 'layla') {
+        const p = PEOPLE.find(x => x.id === 'p1');
+        A.text = fill(t.rPerson, { n: nm(p.name), t: p.t, cam: cn(p.cam), st: t[p.st] });
+        A.rows = [[t.rLastSeen, cn(p.last)]];
+      } else if (key === 'kda' || key === 'plates' && r.plChip !== 'all') {
+        const kind = key === 'kda' ? null : r.plChip;
+        const list = S.reads.filter(x => kind ? x.kind === kind : x.plate === UNKNOWN_PLATE), x = list[0];
+        if (!x) A.text = t.rNoCar;
+        else {
+          const inside = x.dir === 'in' && !S.goneIds.includes(x.id);
+          A.text = fill(key === 'kda' ? t.rPlateWeek : kind === 'blacklist' ? t.rBlack : t.rUnknown, { n: list.length, g: gateName(x.gate), t: x.t, w: x.v.length });
+          A.plate = x.plate; A.plateTag = kindLabel(x.kind); A.plateFg = x.kind === 'blacklist' ? 'var(--rd)' : x.kind === 'registered' ? 'var(--ac)' : 'var(--am)';
+          A.rows = [[t.rRead, x.t + ' · ' + gateName(x.gate) + ' · ' + x.conf + '%'], [t.rNow, inside ? t.stillInside : S.goneIds.includes(x.id) ? t.markedGone : t.rLeftSite]];
+        }
+      } else if (key === 'plates') {
+        A.text = t.rPlates; A.stats = [stat('47', t.rCars), stat('2', t.tNotReg, 'var(--am)'), stat('1', t.tBlack, 'var(--rd)')];
+      } else if (key === 'moves') {
+        A.text = t.rMoves; A.stats = [stat('28', t.tInside, 'var(--ac)'), stat('19', t.tLeft)];
+      } else if (key === 'register') {
+        const e = S.vehicles.filter(v => v.until && v.until < TODAY).length;
+        A.text = fill(e ? t.rRegister : t.rRegisterOk, { n: S.vehicles.length, e });
+      } else if (key === 'zones') {
+        const zs = S.zones.filter(z => z.on), z = r.zSel ? S.zones.find(x => x.id === r.zSel) : null;
+        if (z) { A.text = fill(z.inNow ? t.rZoneIn : t.rZoneClear, { z: known(z.name), n: z.inNow, d: z.today }); A.stats = [stat(String(z.inNow), t.rInsideNow, z.inNow ? 'var(--rd)' : 'var(--ac)'), stat(String(z.today), t.rEntriesToday)]; }
+        else { const busy = zs.filter(x => x.inNow > 0); A.text = fill(t.rZones, { a: busy.length, b: zs.length }); A.rows = busy.map(x => [known(x.name), fill(t.rZoneRow, { n: x.inNow, d: x.today })]); }
+      } else if (key === 'stations') {
+        const st = r.stSel ? S.stations.find(x => x.id === r.stSel) : null;
+        if (st && st.state === 'on') A.text = fill(st.assignee ? t.rStaffedBy : t.rStaffed, { s: known(st.name), n: nm(st.assignee || '') });
+        else if (st) A.text = fill(st.assignee ? t.rEmptyBy : t.rEmpty, { s: known(st.name), m: L === 'ar' ? String(st.awayFor || '—').replace(' min', ' دقائق') : st.awayFor || '—', n: nm(st.assignee || '') });
+        else { const c = k => S.stations.filter(x => x.state === k).length; A.text = t.rStations; A.stats = [stat(String(c('on')), t.rStaffedL, 'var(--ac)'), stat(String(c('away')), t.rAwayL, 'var(--am)'), stat(String(c('absent')), t.rEmptyL, 'var(--rd)')]; }
+      } else if (key === 'people') {
+        A.text = fill(t.rPeople, { n: '846', g: GROUPS.length });
+      } else if (key === 'enrol') {
+        A.text = t.rEnrol;
+      } else if (key === 'cafe') {
+        const a = AREAS.find(x => x.id === 'caf'), n = a.sp[a.sp.length - 1], pc = Math.round(n / a.cap * 100);
+        A.text = fill(pc >= 80 ? t.rCafeFull : t.rCafe, { n, c: a.cap, p: pc }); A.stats = [stat(n + ' / ' + a.cap, t.rNowL, pc >= 80 ? 'var(--am)' : 'var(--ac)'), stat(pc + '%', t.rFullL, pc >= 80 ? 'var(--am)' : 'var(--ac)')];
+      } else if (key === 'pop') {
+        A.text = t.rPop; A.stats = [stat('1,204', t.onSite)];
+      } else if (key === 'denied') A.text = t.notForRole;
+      else if (key === 'quota') A.text = fill(t.rQuota, { m: fmtTok(ASK_TOKENS) });
+      else if (key === 'upsell') { A.text = t.rUpsell; A.rows = [[t.upNow, fill(t.upNowV, { m: fmtTok(ASK_TOKENS) })], [t.upWith, t.upWithV]]; }
+      else A.text = isAdmin ? t.rFail : t.rFailIt;
+      return { ...A, hasStats: A.stats.length > 0, statCols: Math.max(A.stats.length, 1), hasRows: A.rows.length > 0, rows: A.rows.map(([k, v]) => ({ k, v })), hasPlate: !!A.plate,
+        hasOpen: !!r, openL: r ? fill(t.openIn, { s: t[r.screen] }) : '', open: () => { if (r) this.go(r.screen, { ...r }); } };
+    };
+    const chatMsgs = S.chat.map(m => m.who === 'me' ? { mine: true, bot: false, text: m.text } : { mine: false, bot: true, text: '', ...answer(m.key, m.r) });
+    const ASK = { msgs: chatMsgs, empty: S.chat.length === 0 && !S.typing, active: S.chat.length > 0 || S.typing, typing: S.typing,
+      hello: fill(t.askHello, { name: firstName }), live: fill(t.askLive, { n: 192 }), forYou: fill(t.askForYou, { name: firstName }), starters: [],
+      unlimited: askAcc !== 'limited', limited: askAcc === 'limited',
+      quotaL: fill(t.askLeft, { n: fmtTok(ASK_TOKENS - S.tokUsed), m: fmtTok(ASK_TOKENS) }), tokPct: Math.max(0, Math.round((ASK_TOKENS - S.tokUsed) / ASK_TOKENS * 100)) + '%',
+      tokFg: (ASK_TOKENS - S.tokUsed) / ASK_TOKENS < 0.15 ? 'var(--am)' : 'var(--ac)',
+      out: askAcc === 'limited' && S.tokUsed >= ASK_TOKENS, canType: !(askAcc === 'limited' && S.tokUsed >= ASK_TOKENS),
+      outT: fill(t.askOutT, { m: fmtTok(ASK_TOKENS) }),
+      note: askAcc === 'limited' ? fill(t.askNoteL, { m: fmtTok(ASK_TOKENS) }) : t.askNoteU,
+      ringBg: askAcc === 'limited' ? 'var(--line)' : 'linear-gradient(120deg, #9a6b1f, #e9c46a, #fff0bf, #c8973a, #1d5a45, #c8973a, #f3d27a, #9a6b1f)',
+      ringSh: askAcc === 'limited' ? 'var(--sh)' : '0 0 0 1px rgba(200,151,58,.18), 0 22px 50px rgba(120,86,20,.20), 0 6px 18px rgba(31,90,70,.14)',
+      plan: askAcc === 'limited' ? t.askLimitedB : t.askPremium, planTitle: askAcc === 'limited' ? fill(t.askNoteL, { m: fmtTok(ASK_TOKENS) }) : t.askOwned,
+      planBg: askAcc === 'limited' ? 'var(--bg)' : 'linear-gradient(90deg, rgba(92,174,145,.16), rgba(212,167,72,.18))', planFg: askAcc === 'limited' ? 'var(--tx2)' : 'var(--ac2)', planRing: askAcc === 'limited' ? 'var(--line)' : 'rgba(92,174,145,.28)',
+      sendBg: S.askQ.trim() ? 'var(--ac)' : 'var(--line)', sendFg: S.askQ.trim() ? 'var(--on-ac)' : 'var(--tx3)',
+      heroT: fill(t.askHeroT, { name: firstName }), mt: (S.chat.length === 0 && !S.typing) ? 'auto' : '0',
+      chipsOn: false,
+      upsell: () => this.setState(x => (x.chat.length && x.chat[x.chat.length - 1].key === 'upsell') ? {} : ({ chat: [...x.chat, { id: Date.now(), who: 'bot', key: 'upsell', r: null }] })),
+      brief: [
+        ...(isAdmin ? [{ text: t.bAtt, q: 'absent', label: t.sugg[0], dot: 'var(--rd)', halo: 'var(--rd-bg)' }] : [{ text: t.bZone, q: 'server room', label: t.bZoneQ, dot: 'var(--rd)', halo: 'var(--rd-bg)' }]),
+        { text: t.bCafe, q: 'cafeteria', label: t.sugg[1], dot: 'var(--am)', halo: 'var(--am-bg)' },
+        { text: t.bBlack, q: 'blacklist', label: t.bBlackQ, dot: 'var(--rd)', halo: 'var(--rd-bg)' }
+      ].map(b => ({ ...b, go: () => this.ask(b.q, b.label) })), sendOp: S.askQ.trim() ? 1 : 0.75,
+      reset: () => { clearTimeout(this._ty); this.setState({ chat: [], typing: false, askQ: '' }); } };
+
+    { const bl = ASK.brief.map(b => b.label); ASK.starters = t.sugg.filter((_, i) => isAdmin || (i !== 0 && i !== 4)).filter(x => !bl.includes(x)).slice(0, 3).map(x => ({ label: x, go: () => this.ask(x) })); }
     const tt = { ...t, switchTheme: S.theme === 'dark' ? t.switchThemeL : t.switchTheme,
       ...(isAdmin ? {} : { user: nm('Youssef Hamdy'), role: t.roleIt, greeting: t.greetingIt }) };
     return {
@@ -2692,11 +3151,11 @@ class Component extends DCLogic {
       isPeople: scr === 'people', PP, isAccounts: scr === 'accounts', AC,
       isZones: scr === 'zones' && !ED, ZN, zDetail, closeZone: () => this.setState({ zSel: null, clipOpen: null }),
       isStations: scr === 'stations' && !ED, SN, sDetail, closeStation: () => this.setState({ stSel: null }), ED,
-      popRanges, popRangeHint, PL,
+      popRanges, popRangeHint, PL, PX,
       plateFilterOn: S.plateFilter !== 'all', clearPlateFilter: () => this.setState({ plateFilter: 'all', plateSel: null }),
       camQ: S.camQ, onCamQ: e => this.setState({ camQ: e.target.value }), camEmpty: camTiles.length === 0,
       wall, openWall: () => this.setState({ wall: true, wallPage: 0, pop: null }), closeWall: () => this.setState({ wall: false }),
-      askQ: S.askQ, onAsk: e => this.setState({ askQ: e.target.value }), onAskKey: e => { if (e.key === 'Enter') this.ask(); }, askNow: () => this.ask(),
+      ASK, askQ: S.askQ, onAsk: e => this.setState({ askQ: e.target.value }), onAskKey: e => { if (e.key === 'Enter') this.ask(); }, askNow: () => this.ask(),
       suggestions: t.sugg.filter((_, i) => isAdmin || (i !== 0 && i !== 4)).map(s => ({ label: s, go: () => this.ask(s) })),
       alerts, toast: S.toast, canClose: !isB,
       attStats, attRows, attEmpty: attRows.length === 0, attQ: S.attQ, onAttQ: e => this.setState({ attQ: e.target.value }),

@@ -320,13 +320,19 @@ class StationStore:
 
     def figures(self, station_id: str,
                 windows: Iterable[tuple[datetime, datetime]],
-                until: datetime) -> Figures:
+                until: datetime,
+                on_counted_until: datetime | None = None) -> Figures:
         """Sums of segments clipped to the watched `windows`, up to `until`.
 
         `windows` are the stretches the station was meant to be watched; time
         in them that no segment covers is *not watched*. An open segment
         counts up to `until` while it was confirmed recently, and otherwise
         only up to its last confirmation - the engine may be down.
+
+        `on_counted_until` is the live machine's last counted moment. The
+        OPEN `on` segment stops there, so work time does not keep rising
+        through the leave grace only to drop back when the person is declared
+        gone. The stored segment is untouched.
         """
         clipped = [(a, min(b, until)) for a, b in windows if a < until]
         clipped = [(a, b) for a, b in clipped if a < b]
@@ -343,6 +349,9 @@ class StationStore:
             cursor = w_start
             for seg in segments:
                 s_end = self._effective_end(seg, until)
+                if (on_counted_until is not None and seg.ended_at is None
+                        and seg.state == "on"):
+                    s_end = min(s_end, max(on_counted_until, seg.started_at))
                 a, b = max(seg.started_at, w_start), min(s_end, w_end)
                 if b <= a:
                     continue

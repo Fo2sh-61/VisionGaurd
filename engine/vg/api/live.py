@@ -520,6 +520,10 @@ class LiveStore(MockStore):
         """
         if feature == "track":
             return self._tracked_boxes(camera_id)
+        if feature == "stations":
+            # The work-stations feature's own bodies, and the assignee's name
+            # only on the body whose face it read on this frame.
+            return self._station_boxes(camera_id)
         if feature == "intrusion":
             # The zones feature's own decision per body, so the picture can
             # mark who is inside. Same rule as below: bodies, never names.
@@ -637,6 +641,48 @@ class LiveStore(MockStore):
                         entered_at=_instant(body.entered_at, self.clock)))
                 return boxes
         return self._person_boxes(camera_id)
+
+    def _station_boxes(self, camera_id: str) -> list[S.Box]:
+        """Bodies the work-stations feature saw on its last frame.
+
+        Its own overlay (rule 3): the bodies its detection pass found, and a
+        name on exactly one of them only when the station's face check read the
+        assigned person's face IN THAT BODY ON THAT FRAME. Nothing is carried
+        from an earlier frame (rule 2), and the name is a directory lookup of
+        the assignment, made because the face matched - never a guess from
+        where somebody sits. Nothing running is an empty list, not an error.
+        """
+        worker = self.stations_worker
+        seen = worker.bodies_on(camera_id) if worker is not None else None
+        if seen is None or not seen.bodies:
+            return []
+
+        names: dict[int, str] = {}
+        areas = {a.id: a for a in self._station_areas()}
+        for reading in seen.stations:
+            if reading.assignee_at is None:
+                continue
+            area = areas.get(reading.station_id)
+            person = (self.gallery.person(area.assignee_id)
+                      if area is not None and area.assignee_id
+                      and self.gallery is not None else None)
+            if person is not None:
+                names[reading.assignee_at] = person.name
+
+        boxes: list[S.Box] = []
+        for i, (bx, by, bw, bh) in enumerate(seen.bodies):
+            x, y, w, h = _inside_frame(bx, by, bw, bh)
+            if w <= 0 or h <= 0:
+                continue
+            name = names.get(i)
+            boxes.append(S.Box(
+                x=x, y=y, w=w, h=h,
+                label=name,
+                kind="match" if name else "person",
+                match=S.MatchKind.FACE if name else S.MatchKind.NONE,
+                severity=S.Severity.INFO,
+            ))
+        return boxes
 
     def _person_boxes(self, camera_id: str) -> list[S.Box]:
         """Unlabelled bodies, for counting. A count needs no names."""
@@ -777,6 +823,7 @@ class LiveStore(MockStore):
                 # Amber for a face nobody was named for. INFO painted it blue,
                 # which is the colour of clothing: "same body", not "no name".
                 severity=S.Severity.INFO if face.identified else S.Severity.WARN,
+                too_far=True if getattr(face, "too_far", False) else None,
             )
             for face in self.recogniser.faces_on(camera_id)
         ]
@@ -1667,8 +1714,13 @@ class LiveStore(MockStore):
             raise AreaError(
                 "The people directory is not loaded, so a person cannot be "
                 "assigned to a station right now.")
-        if self.gallery.person(assignee_id) is None:
+        person = self.gallery.person(assignee_id)
+        if person is None:
             raise AreaError("That person is not in the directory.")
+        if not person.photo_on_file:
+            raise AreaError(
+                f"{person.name} has no face photo on file, so cannot be "
+                "recognised.")
 
     def _station_areas(self, include_deleted: bool = False) -> list[Area]:
         if self.area_store is None:
@@ -1736,8 +1788,13 @@ class LiveStore(MockStore):
         day_start, day_end = self._day_bounds(day)
         windows = (self._day_windows(area, day_start, hours)
                    if self.station_store is not None else [])
+        # An open `on` segment stops at the machine's last counted moment, so
+        # the live work total never rises during the leave grace and then drops.
+        counted_until = (reading.last_counted
+                         if reading is not None and state == "on" else None)
         figures = (self.station_store.figures(area.id, windows,
-                                              min(now, day_end))
+                                              min(now, day_end),
+                                              on_counted_until=counted_until)
                    if self.station_store is not None else None)
         gallery = self.gallery
         person = (gallery.person(area.assignee_id)
@@ -1767,8 +1824,11 @@ class LiveStore(MockStore):
             notify_in_app=area.notify_in_app, notify_email=area.notify_email,
             face_check=reading.face_check if reading is not None else "anyone",
             face_px=reading.face_px if reading is not None else None,
+            confirming=bool(reading and reading.confirming),
             state=state,
             state_since=_instant(since, self.clock) if since else None,
+            state_seconds=(max(0.0, (now - since).total_seconds())
+                           if since and not day else None),
             unknown_reason=reason,
             present_not_recognised=bool(reading and reading.unrecognised),
             opens_at=opens,
@@ -4045,6 +4105,19 @@ class LiveStore(MockStore):
             return (S.DataState.UNAVAILABLE,
                     "Ask is switched off in engine.yaml. Every other feature "
                     "is unaffected.")
+        if self.config.ask.provider == "local":
+            from vg.ask.local import model_for
+
+            model = model_for(self.config.ask.local)
+            if model.state == "ready":
+                return S.DataState.LIVE, None
+            if model.state == "starting":
+                return (S.DataState.UNAVAILABLE,
+                        "The Ask model on this machine is still loading. "
+                        "Every other feature is unaffected.")
+            return (S.DataState.UNAVAILABLE,
+                    f"Ask's model on this machine could not start: "
+                    f"{model.reason}. Every other feature is unaffected.")
         if not os.environ.get("GEMINI_API_KEY"):
             return (S.DataState.UNAVAILABLE,
                     "No GEMINI_API_KEY is set, so questions cannot be "
@@ -4061,6 +4134,11 @@ class LiveStore(MockStore):
         above it is not.
         """
         return self.clock.today()
+
+    def _ask_config(self):
+        """The running engine's own Ask settings, never a fresh read of the
+        file: the plan the engine started with is the plan it enforces."""
+        return self.config.ask
 
     def _breaches_state(self) -> tuple[S.DataState, str | None]:
         """Whether anything is actually watching the restricted areas.

@@ -110,3 +110,15 @@
 @media (prefers-reduced-motion: reduce) {
   .dbx { transition: none; animation: none; }
 }
+
+/* No longer sent by the engine: it fades out where it last was (350 ms, the
+   same as smoothBoxes.ts FADE_MS) instead of blinking off. An animation, not
+   an opacity change: the entry animation's fill would override a plain one. */
+.dbx.is-leaving {
+  animation: dbx-out 350ms ease-out forwards;
+}
+
+@keyframes dbx-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}

@@ -1087,6 +1087,39 @@ class VehiclesConfig:
 
 
 @dataclass(frozen=True)
+class AskLocalConfig:
+    """The model Ask runs on this machine when `provider: local`.
+
+    `server` is the llama.cpp server program. Left unset, Ask uses the one in
+    `runtime/llama.cpp/` beside the repo, then one on PATH — so the same
+    engine.yaml works on the Windows PC and on the Jetson.
+    """
+
+    weights: Path = Path("models/ask/ask.gguf")
+    server: str | None = None
+    #: `gpu` puts the whole model on the graphics chip: ~1 s a question, and
+    #: the model's memory is held there. `cpu` leaves the graphics chip to
+    #: detection alone, at several seconds a question.
+    device: str = "gpu"
+
+    @classmethod
+    def parse(cls, raw: dict[str, Any] | None, where: str) -> "AskLocalConfig":
+        raw = raw or {}
+        unknown = sorted(set(raw) - {"weights", "server", "device"})
+        if unknown:
+            raise ConfigError(f"{where}: unknown key(s) {unknown}")
+        device = str(raw.get("device", "gpu")).strip().lower()
+        if device not in ("gpu", "cpu"):
+            raise ConfigError(f"{where}.device: expected 'gpu' or 'cpu', got {device!r}.")
+        server = raw.get("server")
+        return cls(
+            weights=_resolve(raw.get("weights"), REPO_DIR / "models" / "ask" / "ask.gguf"),
+            server=str(server).strip() if server else None,
+            device=device,
+        )
+
+
+@dataclass(frozen=True)
 class AskConfig:
     """The natural-language query console (P12).
 
@@ -1118,10 +1151,26 @@ class AskConfig:
     #: valuable that it is worth waiting longer for.
     timeout_seconds: float = 8.0
 
+    #: The site's Ask plan, set by the VisionGuard provider. `unlimited` (the
+    #: Premium plan) answers every question; `limited` answers until the day's
+    #: `daily_tokens` are used and then says so, until local midnight.
+    #:
+    #: Counted in the tokens the parser itself reports, whichever model that
+    #: is — the allowance knows nothing about the provider.
+    plan: str = "unlimited"
+    daily_tokens: int = 40_000
+
+    #: `cloud` sends the masked question to Gemini (`model` above). `local`
+    #: answers it with a model on this machine (`local` below) and nothing
+    #: leaves the site — Ask then works with no internet at all.
+    provider: str = "cloud"
+    local: AskLocalConfig = field(default_factory=AskLocalConfig)
+
     @classmethod
     def parse(cls, raw: dict[str, Any] | None, where: str) -> "AskConfig":
         raw = raw or {}
-        known = {"enabled", "model", "timeout_seconds"}
+        known = {"enabled", "model", "timeout_seconds", "plan", "daily_tokens",
+                 "provider", "local"}
         unknown = sorted(set(raw) - known)
         if unknown:
             raise ConfigError(f"{where}: unknown key(s) {unknown}")
@@ -1141,10 +1190,34 @@ class AskConfig:
                 f"two minutes the operator has given up and asked again."
             )
 
+        plan = str(raw.get("plan", "unlimited")).strip().lower()
+        if plan not in ("unlimited", "limited"):
+            raise ConfigError(
+                f"{where}.plan: expected 'unlimited' or 'limited', got {plan!r}."
+            )
+
+        daily = raw.get("daily_tokens", 40_000)
+        if isinstance(daily, bool) or not isinstance(daily, int) or daily < 1:
+            raise ConfigError(
+                f"{where}.daily_tokens: expected a whole number of tokens above "
+                f"0, got {daily!r}. A limited plan with no allowance would "
+                f"refuse every question."
+            )
+
+        provider = str(raw.get("provider", "cloud")).strip().lower()
+        if provider not in ("cloud", "local"):
+            raise ConfigError(
+                f"{where}.provider: expected 'cloud' or 'local', got {provider!r}."
+            )
+
         return cls(
             enabled=bool(raw.get("enabled", True)),
             model=model,
             timeout_seconds=seconds,
+            plan=plan,
+            daily_tokens=daily,
+            provider=provider,
+            local=AskLocalConfig.parse(raw.get("local"), f"{where}.local"),
         )
 
 

@@ -17,21 +17,43 @@
     <div style="font-size:28px; font-weight:700">VisionGuard desktop console · Ubuntu</div>
     <div style="font-size:16px; color:#57655d">Attendance, population, car plates, restricted zones and work stations. Language, theme, sign out live in the user menu; System health, Settings and Accounts too.</div>
   </div>
+  <!-- review switch: which Ask plan both views show -->
+  <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap">
+    <span style="font-size:15px; font-weight:700">Ask VisionGuard access</span>
+    <div role="radiogroup" aria-label="Ask VisionGuard access" style="display:inline-flex; padding:4px; border-radius:12px; background:#e4eae5; box-shadow:inset 0 0 0 1px rgba(0,0,0,.06)">
+      <button role="radio" aria-checked="{{ U.on }}" onClick="{{ U.go }}" style="display:flex; align-items:center; gap:7px; padding:8px 16px; border-radius:9px; border:none; cursor:pointer; font-family:inherit; font-size:14px; font-weight:700; background:{{ U.bg }}; color:{{ U.fg }}; box-shadow:{{ U.sh }}"><span style="width:8px; height:8px; border-radius:50%; background:{{ U.ic }}"></span>Unlimited · Premium</button>
+      <button role="radio" aria-checked="{{ L.on }}" onClick="{{ L.go }}" style="display:flex; align-items:center; gap:7px; padding:8px 16px; border-radius:9px; border:none; cursor:pointer; font-family:inherit; font-size:14px; font-weight:700; background:{{ L.bg }}; color:{{ L.fg }}; box-shadow:{{ L.sh }}"><span style="width:8px; height:8px; border-radius:50%; background:{{ L.ic }}"></span>Limited · 40,000 tokens a day</button>
+    </div>
+    <span style="font-size:14px; color:#57655d">{{ note }}</span>
+  </div>
   <div style="display:flex; flex-wrap:wrap; gap:60px; align-items:flex-start">
     <div id="1a" style="display:flex; flex-direction:column; gap:14px">
       <div style="display:flex; align-items:center; gap:10px; font-size:17px; font-weight:600"><span style="background:#1f2b26; color:#fff; padding:2px 10px; border-radius:6px; font-size:14px">Admin</span>Mohamed Fouad · everything, including attendance, people, the vehicle register and accounts</div>
       <div style="width:1440px; height:900px; border-radius:12px; box-shadow:0 30px 70px rgba(0,0,0,.28), 0 0 0 1px rgba(0,0,0,.12)">
-        <dc-import name="VisionGuard Console" variant="A" theme="light" lang="en" role="admin" style="width:1440px; height:900px" hint-size="1440px,900px"></dc-import>
+        <dc-import name="VisionGuard Console" variant="A" theme="light" lang="en" role="admin" ask-access="{{ access }}" style="width:1440px; height:900px" hint-size="1440px,900px"></dc-import>
       </div>
     </div>
     <div id="it" style="display:flex; flex-direction:column; gap:14px">
       <div style="display:flex; align-items:center; gap:10px; font-size:17px; font-weight:600"><span style="background:#57655d; color:#fff; padding:2px 10px; border-radius:6px; font-size:14px">IT</span>Youssef Hamdy · cameras, recorders and system health; reads gates, zones and stations; no attendance, people or accounts</div>
       <div style="width:1440px; height:900px; border-radius:12px; box-shadow:0 30px 70px rgba(0,0,0,.28), 0 0 0 1px rgba(0,0,0,.12)">
-        <dc-import name="VisionGuard Console" variant="A" theme="light" lang="en" role="it" style="width:1440px; height:900px" hint-size="1440px,900px"></dc-import>
+        <dc-import name="VisionGuard Console" variant="A" theme="light" lang="en" role="it" ask-access="{{ access }}" style="width:1440px; height:900px" hint-size="1440px,900px"></dc-import>
       </div>
     </div>
   </div>
 </section>
 </x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  state = { access: 'unlimited' };
+  renderVals() {
+    const a = this.state.access;
+    const seg = k => ({ on: a === k ? 'true' : 'false', go: () => this.setState({ access: k }),
+      bg: a === k ? '#ffffff' : 'transparent', fg: a === k ? '#1f2b26' : '#57655d', sh: a === k ? '0 1px 4px rgba(0,0,0,.12)' : 'none',
+      ic: a === k ? (k === 'unlimited' ? '#c8973a' : '#33705b') : '#8a968e' });
+    return { access: a, U: seg('unlimited'), L: seg('limited'),
+      note: a === 'unlimited' ? 'Premium plan: no daily limit.' : 'A daily token allowance: each answer uses tokens, a meter above the message box shows what is left, and a calm stop when it runs out.' };
+  }
+}
+</script>
 </body>
 </html>

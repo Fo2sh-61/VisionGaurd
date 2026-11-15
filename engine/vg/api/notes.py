@@ -82,6 +82,10 @@ CODES: frozenset[str] = frozenset({
     #: who typed it is the person who should know.
     "ask.words_left_site",
 
+    #: The limited plan's daily allowance (`allowance`, in tokens) is used
+    #: up. Nothing was sent. The wording must say when it comes back.
+    "ask.quota_spent",
+
     # -- Home's "Needs your attention" (spec 013) ---------------------------
     #
     # The item's title is its subject - a camera or a plate - and these say

@@ -60,6 +60,21 @@ SFACE_COSINE_THRESHOLD = 0.363
 # UI already knows how to say.
 MIN_FACE_PIXELS = 80
 
+# Smallest face worth DRAWING, in pixels. Never embedded, never named.
+#
+# Below MIN_FACE_PIXELS a face carries too little detail to name, but it is
+# still a face, and the operator watching somebody walk towards a doorway
+# should see that the camera has found them long before it can say who they
+# are. Mohamed asked for this on 15 Nov 2026: with the 80 px floor doing both
+# jobs, a face only got a box once it was close enough to name, which on a
+# 640x480 webcam is arm's length.
+#
+# 50 px is his cautious choice: noticeably further than 80 px, while YuNet's
+# false faces on posters and patterns stay rare. A face this size gets an
+# amber "too far to recognise" box and nothing else — no embedding, no
+# match, no attendance.
+FAR_FACE_PIXELS = 50
+
 # OpenCV's own thread pool, for the whole process.
 #
 # Measured 4 Nov 2026 on the labelled clip (i7-9750H, 12 logical cores): with
@@ -253,11 +268,21 @@ class SFaceEmbedder:
 
 @dataclass(frozen=True)
 class FaceObservation:
-    """A face found in a frame, with its vector. Identity comes later."""
+    """A face found in a frame, with its vector. Identity comes later.
+
+    `embedding` is None only for a face too small to name (see
+    FAR_FACE_PIXELS), and only when the caller asked for those with
+    `observe(far_min_size=...)`. Nothing else ever gets one.
+    """
 
     face: DetectedFace
-    embedding: np.ndarray
+    embedding: np.ndarray | None
     model: str
+
+    @property
+    def too_far(self) -> bool:
+        """Found, but too small to compare with anybody."""
+        return self.embedding is None
 
 
 class FacePipeline:
@@ -271,17 +296,30 @@ class FacePipeline:
         self.embedder = embedder or SFaceEmbedder()
 
     def observe(
-        self, image: np.ndarray, max_faces: int = 8, min_size: int = MIN_FACE_PIXELS
+        self,
+        image: np.ndarray,
+        max_faces: int = 8,
+        min_size: int = MIN_FACE_PIXELS,
+        far_min_size: int | None = None,
     ) -> list[FaceObservation]:
         """Every usable face in the frame.
 
         Capped because a crowd shot at an entrance can contain dozens, and
         embedding all of them costs more than it is worth — the largest faces
         are the ones close enough to identify.
+
+        `far_min_size` also returns faces from that size up to `min_size`,
+        with no embedding (`too_far`). One detection pass serves both, so
+        asking for them costs nothing but the list entries.
         """
-        faces = self.detector.detect(image, min_size=min_size)[:max_faces]
+        smallest = min(min_size, far_min_size) if far_min_size else min_size
+        faces = self.detector.detect(image, min_size=smallest)[:max_faces]
         out = []
         for face in faces:
+            if face.w < min_size or face.h < min_size:
+                out.append(FaceObservation(face=face, embedding=None,
+                                           model=self.embedder.name))
+                continue
             try:
                 out.append(FaceObservation(
                     face=face,

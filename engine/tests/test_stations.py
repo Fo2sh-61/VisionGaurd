@@ -403,11 +403,15 @@ class FakePipeline:
 
 
 class FakeGallery:
-    def __init__(self, people):
+    def __init__(self, people, photos=None):
         self.people = people
+        self.photos = photos or {}
 
     def person(self, pid):
-        return Person(id=pid, name=self.people[pid]) if pid in self.people else None
+        if pid not in self.people:
+            return None
+        return Person(id=pid, name=self.people[pid],
+                      photo_count=self.photos.get(pid, 1))
 
     def match(self, embedding, model=None):
         if embedding in self.people:
@@ -516,3 +520,141 @@ class TestAssignee:
         w, d, _ = assigned(store, ["p2"], pipe={"width": 120})
         r = run(w, d, [(t * 0.5, [IN]) for t in range(12)])
         assert r.stations[0].face_check == "face"
+
+
+# ---------------------------------------------------------------------------
+# live webcam fixes (F1-F7)
+# ---------------------------------------------------------------------------
+
+LOW_STATION = ((0.1, 0.3), (0.9, 0.3), (0.9, 0.9), (0.1, 0.9))   # stops at 0.9
+
+
+class TestWebcamFixes:
+    def test_f1_a_head_and_shoulders_box_clipped_at_the_bottom_is_inside(
+            self, store):
+        w, d = make(store, [station(polygon=LOW_STATION)])
+        r = run(w, d, [(0, [(0.3, 0.4, 0.4, 0.6)])])      # bottom = 1.0
+        assert r.stations[0].people == 1
+
+    def test_f1_a_full_body_with_feet_outside_is_still_outside(self, store):
+        w, d = make(store, [station(polygon=LOW_STATION)])
+        r = run(w, d, [(0, [(0.3, 0.3, 0.2, 0.65)])])     # feet at y 0.95
+        assert r.stations[0].people == 0
+
+    def test_f1_standing_at_the_bottom_edge_on_a_floor_station_still_counts(
+            self, store):
+        # Feet OR centre for a clipped box, never centre instead of feet: a
+        # full-length person at the bottom edge, on a station drawn on the
+        # floor there, has their centre well above it.
+        floor = ((0.1, 0.85), (0.9, 0.85), (0.9, 1.0), (0.1, 1.0))
+        w, d = make(store, [station(polygon=floor)])
+        r = run(w, d, [(0, [(0.4, 0.4, 0.15, 0.59)])])    # feet at y 0.99
+        assert r.stations[0].people == 1
+
+    def test_f2_no_photo_assignee_counts_anyone_and_says_so(self, store):
+        gallery = FakeGallery({"p1": "Layla"}, photos={"p1": 0})
+        w, d = make(store, [station(assignee_id="p1")],
+                    pipeline=FakePipeline([]), gallery=gallery)
+        r = run(w, d, present(0, 4))
+        s = r.stations[0]
+        assert s.state == "on" and s.face_check == "noPhoto"
+        assert not s.unrecognised and not s.assignee_missing
+
+    def test_f3_face_reach_recovers_when_the_face_comes_closer(self, store):
+        w, d, pipe = assigned(store, [], pipe={"small": [30]})
+        run(w, d, [(t * 0.5, [IN]) for t in range(8)])
+        assert w.analyse(frame(10)).stations[0].face_check == "facesTooSmall"
+        pipe.detector.widths = [120]
+        r = run(w, d, [(11 + t * 0.5, [IN]) for t in range(4)])
+        assert r.stations[0].face_check == "face"
+        assert r.stations[0].face_px == 120
+
+    def test_a_turned_head_does_not_read_as_leaving(self, store):
+        # Leaving now shows in 1.5 s, so the face check must not need a face
+        # on every frame: a seated assignee whose face was read stays On.
+        from vg.features.stations import FACE_HOLD_SECONDS
+        w, d, pipe = assigned(store, ["p1"])
+        assert run(w, d, present(0, 4)).stations[0].state == "on"
+        pipe.who = []                                   # face turned away
+        r = run(w, d, present(4.5, 4 + FACE_HOLD_SECONDS - 1))
+        assert r.stations[0].state == "on"
+        assert not r.stations[0].unrecognised
+        assert r.stations[0].assignee_at is None, "no name without a face"
+
+    def test_the_hold_runs_out_without_a_face(self, store):
+        from vg.features.stations import FACE_HOLD_SECONDS
+        w, d, pipe = assigned(store, ["p1"])
+        run(w, d, present(0, 4))
+        pipe.who = []
+        end = 4 + FACE_HOLD_SECONDS + CFG.leave_confirm_seconds + 2
+        r = run(w, d, present(4.5, end))
+        assert r.stations[0].state == "away"
+
+    def test_leaving_the_area_is_not_held(self, store):
+        w, d, pipe = assigned(store, ["p1"])
+        run(w, d, present(0, 4))
+        r = run(w, d, empty(4.5, 4 + CFG.leave_confirm_seconds + 1))
+        assert r.stations[0].state == "away"
+
+    def test_f4_one_frame_without_a_match_is_not_present_not_recognised(
+            self, store):
+        # Somebody who is not the assignee: one frame says nothing, a run
+        # longer than the gap tolerance does.
+        w, d, pipe = assigned(store, ["p2"])
+        r = run(w, d, [(0, [IN])])
+        assert r.stations[0].unrecognised is False
+        r = run(w, d, [(0.5, [IN]), (1.0, [IN]), (2.5, [IN])])
+        assert r.stations[0].unrecognised is True, "after the gap tolerance"
+
+    def test_f4_after_the_assignee_the_face_hold_comes_first(self, store):
+        # The assignee's face was just read: a body still inside is them with
+        # a turned head until the hold runs out, not "somebody else".
+        from vg.features.stations import FACE_HOLD_SECONDS
+        w, d, pipe = assigned(store, ["p1"])
+        run(w, d, present(0, 4))
+        pipe.who = []
+        r = run(w, d, present(4.5, 6.0))
+        assert r.stations[0].unrecognised is False
+        r = run(w, d, present(6.5, 4 + FACE_HOLD_SECONDS + 3))
+        assert r.stations[0].unrecognised is True
+
+    def test_f5_the_reading_carries_the_last_counted_moment(self, store):
+        w, d = make(store)
+        run(w, d, present(0, 4))
+        r = run(w, d, [(6, [])])
+        assert r.stations[0].state == "on"
+        assert r.stations[0].last_counted == T0 + timedelta(seconds=4)
+
+    def test_f6_the_first_frames_say_confirming_then_stop(self, store):
+        w, d = make(store)
+        r = run(w, d, [(0, [])])
+        assert r.stations[0].confirming is True
+        r = run(w, d, [(5, [])])
+        assert r.stations[0].confirming is False and r.stations[0].state == "away"
+
+    def test_f6_a_return_that_confirms_is_not_checking(self, store):
+        w, d = make(store)
+        r = run(w, d, present(0, 4))
+        assert r.stations[0].state == "on" and not r.stations[0].confirming
+
+    def test_f7_bodies_inside_and_assignee_are_this_frames_only(self, store):
+        w, d, pipe = assigned(store, ["p1"])
+        d.boxes = [OUT, IN]
+        r = w.analyse(frame(0, 0))
+        assert r.bodies == (OUT, IN)
+        s = r.stations[0]
+        assert s.inside == (1,) and s.assignee_at == 1
+        pipe.who = []
+        d.boxes = [IN, OUT]
+        s = w.analyse(frame(0.5, 1)).stations[0]
+        assert s.inside == (0,) and s.assignee_at is None
+        assert w.bodies_on("cam-a") is None, "nothing published off a thread"
+
+    def test_f7_a_body_with_no_crop_does_not_shift_the_name(self, store):
+        # person_crops drops a box whose crop is empty. Matching used to
+        # enumerate its output, so the name landed one body early.
+        w, d, pipe = assigned(store, ["p1"])
+        d.boxes = [(0.3, 0.2, 0.0, 0.6), IN]       # zero width: no crop
+        s = w.analyse(frame(0, 0)).stations[0]
+        assert s.inside == (0, 1)
+        assert s.assignee_at == 1, "the name belongs to the body it was read on"

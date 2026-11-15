@@ -616,6 +616,22 @@ select.input {
 .camframe__box {
   position: absolute;
   border-radius: 3px;
+  /* Glide over the engine's real update interval (components/smoothBoxes.ts). */
+  transition:
+    left var(--box-glide, 200ms) linear,
+    top var(--box-glide, 200ms) linear,
+    width var(--box-glide, 200ms) linear,
+    height var(--box-glide, 200ms) linear,
+    opacity 350ms ease-out;
+}
+
+/* No longer sent by the engine: fading out where it last was, never a blink. */
+.camframe__box.is-leaving {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .camframe__box { transition: none; }
 }
 
 .camframe__label {

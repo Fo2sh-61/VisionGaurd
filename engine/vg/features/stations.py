@@ -70,6 +70,22 @@ HOURS_REUSE_SECONDS = 2.0
 REACH_WINDOW_SECONDS = 600.0
 REACH_MIN_SIGHTINGS = 5
 
+#: The decision "faces are too small" and the reported width look only at this
+#: recent stretch, so somebody leaning in is believed within a minute and not
+#: after ten. Sightings are still kept for the long window above.
+DECISION_WINDOW_SECONDS = 60.0
+
+#: With an assignee, a station is On while their face is read. Once it has
+#: been read, a body that stays inside keeps it On for this long without the
+#: face (a turned head, a look at the screen below the camera). Leaving the
+#: area still reads Away within `leave_confirm_seconds`. A time, never who:
+#: nothing names the body, and the face must be read again within this window.
+FACE_HOLD_SECONDS = 10.0
+
+#: A box whose bottom reaches this far down is clipped by the frame: the
+#: person is sitting close, and their feet are not in the picture.
+CLIPPED_AT_BOTTOM = 0.98
+
 #: The smallest face the measuring pass reports. Lower than the recognition
 #: floor on purpose: it is counting faces, never naming one.
 MEASURE_MIN_PIXELS = 20
@@ -91,6 +107,13 @@ class _Machine:
     #: The camera this segment was recorded on. The station's camera can be
     #: edited, so the segment must remember its own.
     camera_id: str | None = None
+    #: When the station was last reset and began again from this frame. Only
+    #: used to say "checking" for the first return-confirmation seconds.
+    confirm_from: datetime | None = None
+    #: The last frame the assignee's face was read here. A time, never who.
+    last_face: datetime | None = None
+    #: Since when somebody has been inside with nobody counted. A time only.
+    unmatched_since: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -105,14 +128,28 @@ class StationReading:
     #: Somebody is inside and nobody matched the assignee. Live; never stored.
     unrecognised: bool = False
     assignee_missing: bool = False
-    face_check: str = "anyone"         # anyone | face | facesTooSmall
+    face_check: str = "anyone"         # anyone | face | facesTooSmall | noPhoto
     face_px: float | None = None
+    #: The last moment somebody counted here. A time, never who. Live figures
+    #: stop here, so work time does not run on through the leave grace.
+    last_counted: datetime | None = None
+    #: The station was just (re)started and nothing is confirmed either way yet.
+    confirming: bool = False
+    #: Live only, from this frame alone: indexes into `StationsResult.bodies`.
+    #: `inside` are the bodies that count as inside; `assignee_at` is the body
+    #: whose face matched the assignee ON THIS FRAME, else None. Never carried
+    #: forward: a name is an annotation, not a binding.
+    inside: tuple[int, ...] = ()
+    assignee_at: int | None = None
 
 
 @dataclass(frozen=True)
 class StationsResult:
     restricted: bool = False
     stations: tuple[StationReading, ...] = ()
+    #: Every person box this frame's detection pass found, in fractions of the
+    #: frame (x, y, w, h). Live only, never stored.
+    bodies: tuple[tuple[float, float, float, float], ...] = ()
 
 
 class StationsWorker(FeatureWorker[StationsResult]):
@@ -231,7 +268,9 @@ class StationsWorker(FeatureWorker[StationsResult]):
         for area in watching:
             self._owner[area.id] = camera_id
             readings.append(self._step(area, frame, people))
-        return StationsResult(restricted=True, stations=tuple(readings))
+        bodies = tuple((p.x, p.y, p.w, p.h) for p in people)
+        return StationsResult(restricted=True, stations=tuple(readings),
+                              bodies=bodies)
 
     def _step(self, area: Area, frame: Frame, people) -> StationReading:
         now = frame.captured_at
@@ -254,10 +293,20 @@ class StationsWorker(FeatureWorker[StationsResult]):
             self._end(m, m.last_frame)
         m.last_frame = now
 
-        inside = [p for p in people
-                  if point_in_polygon(*_nudge(feet_point(p)), area.polygon)]
-        counted, unrecognised, missing, face_check = self._counts(
+        inside_at = [i for i, p in enumerate(people)
+                     if _inside(p, area.polygon)]
+        inside = [people[i] for i in inside_at]
+        counted, unrecognised, missing, face_check, found_at = self._counts(
             area, frame, inside)
+
+        if found_at is not None:
+            m.last_face = now
+        elif (not counted and inside and face_check == "face"
+              and m.state == "on" and m.last_face is not None
+              and (now - m.last_face).total_seconds() < FACE_HOLD_SECONDS):
+            # Somebody is still inside a moment after the assignee's face was
+            # read: a turned head is not leaving. Kept On by time, unnamed.
+            counted, unrecognised = True, False
 
         if counted:
             if (m.run_start is None or m.last_counted is None
@@ -266,17 +315,35 @@ class StationsWorker(FeatureWorker[StationsResult]):
                 m.run_start = now
             m.last_counted = now
 
+        # One frame with a turned or missed face is not "present, not
+        # recognised": that needs somebody inside, unmatched, for longer than
+        # the gap tolerance. A timestamp is a time, not an identity.
+        if unrecognised:
+            if m.unmatched_since is None:
+                m.unmatched_since = now
+            unrecognised = ((now - m.unmatched_since).total_seconds()
+                            >= self.config.gap_tolerance_seconds)
+        else:
+            m.unmatched_since = None
+
         if m.state is None:
             self._begin(m, area, "away", now)
             m.away_since = now
+            m.confirm_from = now
 
         self._advance(m, area, now, counted)
         self.store.touch(m.segment_id, now)
+        confirming = (m.state == "away" and m.confirm_from is not None
+                      and (now - m.confirm_from).total_seconds()
+                      < self.config.return_confirm_seconds)
         return StationReading(
             station_id=area.id, state=m.state, since=m.since,
             people=len(inside), unrecognised=unrecognised,
             assignee_missing=missing, face_check=face_check,
-            face_px=self._widest(area.id, now))
+            face_px=self._widest(area.id, now),
+            last_counted=m.last_counted, confirming=confirming,
+            inside=tuple(inside_at),
+            assignee_at=(inside_at[found_at] if found_at is not None else None))
 
     def _advance(self, m: _Machine, area: Area, now: datetime,
                  counted: bool) -> None:
@@ -332,7 +399,8 @@ class StationsWorker(FeatureWorker[StationsResult]):
     @staticmethod
     def _reset(m: _Machine) -> None:
         m.state = m.segment_id = m.since = m.away_since = None
-        m.last_counted = m.run_start = None
+        m.last_counted = m.run_start = m.confirm_from = m.last_face = None
+        m.unmatched_since = None
 
     def _end_for_hours(self, area: Area, now: datetime) -> None:
         m = self._machines.get(area.id)
@@ -379,30 +447,49 @@ class StationsWorker(FeatureWorker[StationsResult]):
     # -- who counts ---------------------------------------------------------
 
     def _counts(self, area: Area, frame: Frame, inside) -> tuple:
-        """(counted, unrecognised, assignee_missing, face_check) for one frame.
+        """(counted, unrecognised, assignee_missing, face_check, found_at).
 
-        All four are local to this call. With an assignee, `counted` is whether
-        the assignee's face was found among the people inside - a boolean, and
-        the only thing that leaves the face step.
+        All local to this call. With an assignee, `counted` is whether the
+        assignee's face was found among the people inside; `found_at` is that
+        person's index in `inside` on THIS frame, or None. Nothing is kept.
         """
         if not inside:
-            return False, False, False, self._face_check(area, frame.captured_at)
+            return (False, False, False,
+                    self._face_check(area, frame.captured_at), None)
         if (not area.assignee_id or self.pipeline is None
                 or self.gallery is None):
-            return True, False, False, "anyone"
-        if self.gallery.person(area.assignee_id) is None:
+            return True, False, False, "anyone", None
+        person = self.gallery.person(area.assignee_id)
+        if person is None:
             # Gone from the directory since the station was drawn: count anyone
             # and say so. The id stays, so restoring the person restores this.
-            return True, False, True, "anyone"
+            return True, False, True, "anyone", None
         check = self._face_check(area, frame.captured_at)
+        if check == "noPhoto":
+            # Nobody can be matched to a person with no photo: count anyone
+            # and say that plainly, rather than read Away forever.
+            return True, False, False, check, None
         if check == "facesTooSmall":
-            return True, False, False, check
-        found = self._assignee_here(area, frame, inside)
-        return found, not found, False, check
+            # Keep measuring (YuNet only, cheap) so the verdict can recover
+            # when the face comes closer; no embedding, no name.
+            for crop, _origin in person_crops(
+                    frame.image, [(p.x, p.y, p.w, p.h) for p in inside]):
+                self._measure(area.id, crop, frame.captured_at)
+            return True, False, False, check, None
+        found_at = self._assignee_here(area, frame, inside)
+        return found_at is not None, found_at is None, False, check, found_at
 
-    def _assignee_here(self, area: Area, frame: Frame, inside) -> bool:
-        crops = person_crops(frame.image, [(p.x, p.y, p.w, p.h) for p in inside])
-        for crop, _origin in crops:
+    def _assignee_here(self, area: Area, frame: Frame, inside) -> int | None:
+        """Index in `inside` of the body whose face is the assignee, or None.
+
+        One body at a time: `person_crops` silently drops a box whose crop is
+        empty, so enumerating its output would let the index drift onto the
+        wrong body - and that body would wear the assignee's name."""
+        for index, p in enumerate(inside):
+            crops = person_crops(frame.image, [(p.x, p.y, p.w, p.h)])
+            if not crops:
+                continue
+            crop = crops[0][0]
             observations = self.pipeline.observe(crop)
             if not observations:
                 self._measure(area.id, crop, frame.captured_at)
@@ -411,8 +498,8 @@ class StationsWorker(FeatureWorker[StationsResult]):
                 self._note_reach(area.id, frame.captured_at, float(obs.face.w))
                 match = self.gallery.match(obs.embedding, obs.model)
                 if match.person is not None and match.person.id == area.assignee_id:
-                    return True
-        return False
+                    return index
+        return None
 
     def _measure(self, station_id: str, crop, at: datetime) -> None:
         """Faces below the recognition floor, counted to see if the station is
@@ -429,14 +516,16 @@ class StationsWorker(FeatureWorker[StationsResult]):
     def _note_reach(self, station_id: str, at: datetime, px: float) -> None:
         self._reach.setdefault(station_id, deque(maxlen=200)).append((at, px))
 
-    def _window(self, station_id: str, now: datetime) -> list[float]:
+    def _window(self, station_id: str, now: datetime,
+                seconds: float = DECISION_WINDOW_SECONDS) -> list[float]:
         seen = self._reach.get(station_id)
         if not seen:
             return []
         cutoff = now - timedelta(seconds=REACH_WINDOW_SECONDS)
         while seen and seen[0][0] < cutoff:
             seen.popleft()
-        return [px for _, px in seen]
+        recent = now - timedelta(seconds=seconds)
+        return [px for at, px in seen if at >= recent]
 
     def _widest(self, station_id: str, now: datetime) -> float | None:
         widths = self._window(station_id, now)
@@ -445,6 +534,9 @@ class StationsWorker(FeatureWorker[StationsResult]):
     def _face_check(self, area: Area, now: datetime) -> str:
         if not area.assignee_id or self.pipeline is None or self.gallery is None:
             return "anyone"
+        person = self.gallery.person(area.assignee_id)
+        if person is not None and not person.photo_on_file:
+            return "noPhoto"
         widths = self._window(area.id, now)
         if (len(widths) >= REACH_MIN_SIGHTINGS
                 and max(widths) < self.config.min_face_px):
@@ -461,12 +553,33 @@ class StationsWorker(FeatureWorker[StationsResult]):
 
     # -- reads --------------------------------------------------------------
 
+    def bodies_on(self, camera_id: str) -> StationsResult | None:
+        """What the worker saw on the camera's last frame (bodies and which
+        count as inside), if it is fresh. Live only; nothing here is stored."""
+        return self.payload(camera_id)
+
     def reading(self, station_id: str, camera_id: str) -> StationReading | None:
         """The last frame's reading of one station, if it is fresh."""
         seen = self.payload(camera_id)
         if seen is None:
             return None
         return next((r for r in seen.stations if r.station_id == station_id), None)
+
+
+def _inside(person, polygon) -> bool:
+    """Whether a person counts as inside a station's area.
+
+    Feet, as everywhere. But when the box is clipped by the bottom of the frame
+    (somebody seated close, seen head and shoulders) the feet are out of the
+    picture, so the centre of the box counts too. Feet OR centre, not centre
+    instead of feet: somebody standing full-length at the bottom edge, on a
+    station drawn on the floor there, still counts."""
+    if point_in_polygon(*_nudge(feet_point(person)), polygon):
+        return True
+    if person.y + person.h >= CLIPPED_AT_BOTTOM:
+        return point_in_polygon(person.x + person.w / 2,
+                                person.y + person.h / 2, polygon)
+    return False
 
 
 def _nudge(point: tuple[float, float]) -> tuple[float, float]:

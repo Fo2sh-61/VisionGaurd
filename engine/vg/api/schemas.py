@@ -222,6 +222,11 @@ class Box(Wire):
     #: overlay does not say; an empty list means the engine looked and the body
     #: is outside every zone.
     zone_ids: list[str] | None = None
+    #: Face boxes only: a face the camera found but that is too small to
+    #: name (under 80 px, see infer/faces.py). The console says "too far to
+    #: recognise" instead of "no match", because nobody was compared with it.
+    #: `None` on every other box.
+    too_far: bool | None = None
     #: When this body stepped into the first of those zones, on the frame's own
     #: clock - the same clock as `CameraDetections.at`, so the console can tell
     #: "just entered" from "still inside" without trusting the viewer's clock.
@@ -294,7 +299,7 @@ class CameraView(Wire):
 #: checks that, by reading `_boxes` itself.
 OVERLAY_FEATURES = (
     "attendance", "track", "counting", "intrusion", "weapons", "lost",
-    "vehicles",
+    "vehicles", "stations",
 )
 
 OVERLAY_FEATURE_PATTERN = f"^({'|'.join(OVERLAY_FEATURES)})$"
@@ -590,9 +595,17 @@ class Station(Wire):
     limit_minutes: int
     notify_in_app: bool = True
     notify_email: bool = False
-    face_check: Literal["anyone", "face", "facesTooSmall"] = "anyone"
-    #: Widest face measured in the last 10 minutes, if any.
+    #: noPhoto: the assignee has no face photo, so anyone present counts.
+    face_check: Literal["anyone", "face", "facesTooSmall", "noPhoto"] = "anyone"
+    #: Widest face measured in the last minute, if any.
     face_px: float | None = None
+    #: The station was just started and nothing is confirmed yet: say
+    #: "Checking", not "Away". Live, never stored.
+    confirming: bool = False
+    #: Seconds the station has been in `state`, measured on the engine's clock
+    #: when this answer was built. The console ticks on from it between polls,
+    #: so a wrong clock on the viewer's computer cannot change it.
+    state_seconds: float | None = None
     state: StationState
     state_since: Instant | None = None
     unknown_reason: Literal["cameraOffline", "detectorStopped", "notRunning"] | None = None
@@ -2690,6 +2703,22 @@ class AskRow(Wire):
     note: Note | None = None
 
 
+class AskUsage(Wire):
+    """The site's Ask plan and what it has used today.
+
+    `allowance` is None on the unlimited plan: there is no number to show,
+    and a meter against an invented ceiling would be one. `used` is the
+    tokens the parser reported today, whatever model it is.
+    """
+
+    plan: Literal["unlimited", "limited"]
+    allowance: int | None = None
+    used: int = 0
+    #: The count lives in this process, not the database, so a restart
+    #: starts it again from zero. The console says so beside the meter.
+    counted_in_memory: bool = False
+
+
 class AskAnswer(Wire):
     """The answer to one question.
 
@@ -2717,6 +2746,9 @@ class AskAnswer(Wire):
     sent_off_site: str = ""
     #: The audit receipt. Proof the entry was written before this was built.
     audit_id: str = ""
+    #: The plan and today's use after this question, so the meter under the
+    #: chat follows the answer without a second request.
+    usage: AskUsage | None = None
 
 
 class AskRequest(Wire):

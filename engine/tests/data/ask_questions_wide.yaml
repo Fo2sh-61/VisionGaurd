@@ -1,0 +1,350 @@
+# The wide Ask corpus: many ways of asking every question, not one or two.
+#
+# The original corpus (ask_questions.yaml, 37 questions) proves the masking and
+# was the first routing measurement. It is too small to tell 95% from 85%: one
+# question is almost three points. This file is the routing benchmark —
+# every query, refusals and missing-detail cases, in Egyptian Arabic, Modern
+# Standard Arabic, Franco-Arabic, English and a mixture, with typos, long
+# polite questions and one-word ones.
+#
+# It uses the same site as ask_questions.yaml (same people, plates, areas and
+# groups), and is scored by:
+#
+#     python engine/tools/ask_corpus.py --corpus wide
+#
+# `params` are scored as well as the route, because a right query with the
+# wrong place or the wrong day is still a wrong answer on the guard's screen.
+# Names and plates in `params` are written as real values; the scorer masks
+# them the same way the question is masked and compares placeholders.
+# `date: today-1` means yesterday, in the site's own calendar. A param left out
+# here is not scored.
+#
+# **Drafted by Claude, not yet read by a native speaker.** Mohamed corrects the
+# Egyptian and the Franco. Until he has, a score from this file measures the
+# parser against my Arabic, not against the guards'.
+#
+# **Nothing here may be copied into a prompt's examples.** A model shown the
+# test questions scores what it memorised, not what it understands.
+
+people:
+  - Sara Ahmed
+  - Ali Hassan
+  - Layla Ibrahim
+  - Nour Mostafa
+  - Omar Khaled
+  - Sara Mahmoud
+
+plates:
+  - ص ب د ٢٣٤
+  - ط ح ل ٧٨٩
+
+areas:
+  - Main entrance
+  - Library
+  - Yard
+  - Chemistry lab
+
+groups:
+  - Grade 8
+  - Grade 9
+
+questions:
+  # -- attendance: one person ------------------------------------------------
+  - {ask: "علي حسن جه النهاردة؟", lang: eg, query: attendance, params: {mode: person, subject: Ali Hassan}}
+  - {ask: "ليلى إبراهيم وصلت الساعة كام؟", lang: eg, query: attendance, params: {mode: person, subject: Layla Ibrahim}}
+  - {ask: "نور مصطفى حضرت امبارح؟", lang: eg, query: attendance, params: {mode: person, subject: Nour Mostafa, date: today-1}}
+  - {ask: "عمر خالد اتأخر النهاردة؟", lang: eg, query: attendance, params: {mode: person, subject: Omar Khaled}}
+  - {ask: "هو عمر خالد جه ولا لسه؟", lang: eg, query: attendance, params: {mode: person, subject: Omar Khaled}}
+  - {ask: "سارة أحمد غايبة النهاردة؟", lang: eg, query: attendance, params: {mode: person, subject: Sara Ahmed}}
+  - {ask: "سارة محمود وصلت امتى؟", lang: eg, query: attendance, params: {mode: person, subject: Sara Mahmoud}}
+  - {ask: "لو سمحت ممكن تقولي علي حسن وصل امتى النهاردة الصبح؟", lang: eg, query: attendance, params: {mode: person, subject: Ali Hassan}}
+  - {ask: "متى وصل علي حسن اليوم؟", lang: msa, query: attendance, params: {mode: person, subject: Ali Hassan}}
+  - {ask: "هل تأخر عمر خالد أمس؟", lang: msa, query: attendance, params: {mode: person, subject: Omar Khaled, date: today-1}}
+  - {ask: "هل حضرت سارة محمود اليوم؟", lang: msa, query: attendance, params: {mode: person, subject: Sara Mahmoud}}
+  - {ask: "ما موعد وصول نور مصطفى اليوم؟", lang: msa, query: attendance, params: {mode: person, subject: Nour Mostafa}}
+  - {ask: "ali hassan geh el naharda?", lang: franco, query: attendance, params: {mode: person, subject: Ali Hassan}}
+  - {ask: "layla ibrahim wesslet emta", lang: franco, query: attendance, params: {mode: person, subject: Layla Ibrahim}}
+  - {ask: "omar khaled et2akhar embare7?", lang: franco, query: attendance, params: {mode: person, subject: Omar Khaled, date: today-1}}
+  - {ask: "nour mostafa 7adret wala ghayba", lang: franco, query: attendance, params: {mode: person, subject: Nour Mostafa}}
+  - {ask: "sara ahmed gat walla la2", lang: franco, query: attendance, params: {mode: person, subject: Sara Ahmed}}
+  - {ask: "did Ali Hassan come in today", lang: en, query: attendance, params: {mode: person, subject: Ali Hassan}}
+  - {ask: "what time did Layla Ibrahim arrive", lang: en, query: attendance, params: {mode: person, subject: Layla Ibrahim}}
+  - {ask: "was Omar Khaled absent yesterday", lang: en, query: attendance, params: {mode: person, subject: Omar Khaled, date: today-1}}
+  - {ask: "has Nour Mostafa checked in yet", lang: en, query: attendance, params: {mode: person, subject: Nour Mostafa}}
+  - {ask: "Sara Mahmoud arrival time today", lang: en, query: attendance, params: {mode: person, subject: Sara Mahmoud}}
+  - {ask: "is Sara Ahmed absent today", lang: en, query: attendance, params: {mode: person, subject: Sara Ahmed}}
+  - {ask: "Did ali hassan show up this morning?", lang: en, query: attendance, params: {mode: person, subject: Ali Hassan}}
+  - {ask: "علي حسن came today?", lang: mixed, query: attendance, params: {mode: person, subject: Ali Hassan}}
+  - {ask: "Layla Ibrahim وصلت؟", lang: mixed, query: attendance, params: {mode: person, subject: Layla Ibrahim}}
+  - {ask: "omar khaled جه امبارح؟", lang: mixed, query: attendance, params: {mode: person, subject: Omar Khaled, date: today-1}}
+  - {ask: "attendance لنور مصطفى النهاردة", lang: mixed, query: attendance, params: {mode: person, subject: Nour Mostafa}}
+  # one first name two people share: right query, and Ask must then ask which
+  - {ask: "سارة جت النهاردة؟", lang: eg, query: attendance}
+  - {ask: "did sara come in", lang: en, query: attendance}
+  # a name the site does not know: route it anyway, the store says "nobody"
+  - {ask: "حسام جه النهاردة؟", lang: eg, query: attendance}
+  - {ask: "has Karim arrived", lang: en, query: attendance}
+
+  # -- attendance: a group ---------------------------------------------------
+  - {ask: "مين غايب من صف تمانية النهاردة؟", lang: eg, query: attendance, accept: [group_roster], params: {mode: group, subject: Grade 8}}
+  - {ask: "كام واحد حضر من الصف التاسع النهاردة؟", lang: eg, query: attendance, accept: [group_roster], params: {mode: group, subject: Grade 9}}
+  - {ask: "attendance of Grade 9 today", lang: en, query: attendance, accept: [group_roster], params: {mode: group, subject: Grade 9}}
+  - {ask: "who was absent from grade 8 yesterday", lang: en, query: attendance, params: {mode: group, subject: Grade 8, date: today-1}}
+  - {ask: "ما نسبة حضور الصف الثامن اليوم؟", lang: msa, query: attendance, accept: [group_roster], params: {mode: group, subject: Grade 8}}
+  - {ask: "grade 9 7adrin kollohom?", lang: franco, query: attendance, accept: [group_roster], params: {mode: group, subject: Grade 9}}
+  - {ask: "مين اتأخر من Grade 8 النهاردة", lang: mixed, query: attendance, params: {mode: group, subject: Grade 8}}
+
+  # -- where a person is or went ---------------------------------------------
+  - {ask: "علي حسن فين دلوقتي؟", lang: eg, query: person_path, params: {person: Ali Hassan}}
+  - {ask: "ليلى إبراهيم راحت فين النهاردة؟", lang: eg, query: person_path, params: {person: Layla Ibrahim}}
+  - {ask: "تتبع نور مصطفى", lang: eg, query: person_path, params: {person: Nour Mostafa}}
+  - {ask: "عايز أعرف عمر خالد كان فين امبارح", lang: eg, query: person_path, params: {person: Omar Khaled, date: today-1}}
+  - {ask: "آخر مكان اتشافت فيه سارة محمود فين؟", lang: eg, query: person_path, params: {person: Sara Mahmoud}}
+  - {ask: "أنهي كاميرا شافت سارة أحمد؟", lang: eg, query: person_path, params: {person: Sara Ahmed}}
+  - {ask: "دورلي على علي حسن", lang: eg, query: person_path, params: {person: Ali Hassan}}
+  - {ask: "أين علي حسن الآن؟", lang: msa, query: person_path, params: {person: Ali Hassan}}
+  - {ask: "تتبع تحركات ليلى إبراهيم اليوم", lang: msa, query: person_path, params: {person: Layla Ibrahim}}
+  - {ask: "ما الأماكن التي ذهب إليها عمر خالد أمس؟", lang: msa, query: person_path, params: {person: Omar Khaled, date: today-1}}
+  - {ask: "ali hassan fen delwa2ty", lang: franco, query: person_path, params: {person: Ali Hassan}}
+  - {ask: "omar khaled kan fen embare7", lang: franco, query: person_path, params: {person: Omar Khaled, date: today-1}}
+  - {ask: "sara mahmoud ra7et fen", lang: franco, query: person_path, params: {person: Sara Mahmoud}}
+  - {ask: "eh a5er makan layla ibrahim kanet fih", lang: franco, query: person_path, params: {person: Layla Ibrahim}}
+  - {ask: "where is Layla Ibrahim right now", lang: en, query: person_path, params: {person: Layla Ibrahim}}
+  - {ask: "show me Omar Khaled's movements today", lang: en, query: person_path, params: {person: Omar Khaled}}
+  - {ask: "which cameras saw Nour Mostafa this morning", lang: en, query: person_path, params: {person: Nour Mostafa}}
+  - {ask: "where was Sara Ahmed yesterday", lang: en, query: person_path, params: {person: Sara Ahmed, date: today-1}}
+  - {ask: "find Ali Hassan", lang: en, query: person_path, params: {person: Ali Hassan}}
+  - {ask: "follow Sara Mahmoud", lang: en, query: person_path, params: {person: Sara Mahmoud}}
+  - {ask: "wher is layla ibrahim", lang: en, query: person_path, params: {person: Layla Ibrahim}}
+  - {ask: "hey can you please check where Omar Khaled is right now thanks", lang: en, query: person_path, params: {person: Omar Khaled}}
+  - {ask: "track علي حسن", lang: mixed, query: person_path, params: {person: Ali Hassan}}
+  - {ask: "فين Omar Khaled", lang: mixed, query: person_path, params: {person: Omar Khaled}}
+  - {ask: "layla ibrahim راحت فين", lang: mixed, query: person_path, params: {person: Layla Ibrahim}}
+  - {ask: "where is Sara", lang: en, query: person_path}
+  - {ask: "where is Karim", lang: en, query: person_path}
+
+  # -- one person's attendance over time --------------------------------------
+  - {ask: "علي حسن غاب كام يوم الشهر ده؟", lang: eg, query: person_history, params: {person: Ali Hassan}}
+  - {ask: "سجل حضور ليلى إبراهيم", lang: eg, query: person_history, params: {person: Layla Ibrahim}}
+  - {ask: "نور مصطفى بتتأخر كتير؟", lang: eg, query: person_history, params: {person: Nour Mostafa}}
+  - {ask: "عمر خالد حضر كام يوم لحد دلوقتي؟", lang: eg, query: person_history, params: {person: Omar Khaled}}
+  - {ask: "كم يوماً غابت سارة محمود؟", lang: msa, query: person_history, params: {person: Sara Mahmoud}}
+  - {ask: "اعرض سجل الحضور الخاص بالطالب علي حسن", lang: msa, query: person_history, params: {person: Ali Hassan}}
+  - {ask: "omar khaled ghab kam yom", lang: franco, query: person_history, params: {person: Omar Khaled}}
+  - {ask: "nour mostafa gat kam yom el shahr da", lang: franco, query: person_history, params: {person: Nour Mostafa}}
+  - {ask: "Layla Ibrahim attendance history", lang: en, query: person_history, params: {person: Layla Ibrahim}}
+  - {ask: "how many days was Nour Mostafa absent this month", lang: en, query: person_history, params: {person: Nour Mostafa}}
+  - {ask: "how often is Ali Hassan late", lang: en, query: person_history, params: {person: Ali Hassan}}
+  - {ask: "Sara Ahmed's attendance record", lang: en, query: person_history, params: {person: Sara Ahmed}}
+  - {ask: "attendance history بتاعة عمر خالد", lang: mixed, query: person_history, params: {person: Omar Khaled}}
+
+  # -- is somebody enrolled ---------------------------------------------------
+  - {ask: "عمر خالد متسجل عندنا؟", lang: eg, query: person_directory, params: {person: Omar Khaled}}
+  - {ask: "في حد اسمه علي حسن في السيستم؟", lang: eg, query: person_directory, params: {person: Ali Hassan}}
+  - {ask: "اعرض كل الناس المسجلين", lang: eg, query: person_directory}
+  - {ask: "آخر مرة اتشاف فيها عمر خالد امتى؟", lang: eg, query: person_directory, accept: [person_path], params: {person: Omar Khaled}}
+  - {ask: "هل ليلى إبراهيم مسجلة في النظام؟", lang: msa, query: person_directory, params: {person: Layla Ibrahim}}
+  - {ask: "omar khaled mesagel?", lang: franco, query: person_directory, params: {person: Omar Khaled}}
+  - {ask: "is Nour Mostafa enrolled", lang: en, query: person_directory, params: {person: Nour Mostafa}}
+  - {ask: "is Sara Mahmoud in the system", lang: en, query: person_directory, params: {person: Sara Mahmoud}}
+  - {ask: "look up Ali Hassan", lang: en, query: person_directory, accept: [person_path], params: {person: Ali Hassan}}
+  - {ask: "when was Ali Hassan last seen", lang: en, query: person_directory, accept: [person_path], params: {person: Ali Hassan}}
+  - {ask: "who is enrolled", lang: en, query: person_directory}
+  - {ask: "Layla Ibrahim متسجلة؟", lang: mixed, query: person_directory, params: {person: Layla Ibrahim}}
+
+  # -- who is in a group ------------------------------------------------------
+  - {ask: "مين اللي في الصف التاسع؟", lang: eg, query: group_roster, params: {group: Grade 9}}
+  - {ask: "الصف التامن فيه مين؟", lang: eg, query: group_roster, params: {group: Grade 8}}
+  - {ask: "اعرض طلاب الصف الثامن", lang: msa, query: group_roster, params: {group: Grade 8}}
+  - {ask: "قائمة أسماء الصف التاسع", lang: msa, query: group_roster, params: {group: Grade 9}}
+  - {ask: "meen fe grade 9", lang: franco, query: group_roster, params: {group: Grade 9}}
+  - {ask: "el talaba elly fe grade 8", lang: franco, query: group_roster, params: {group: Grade 8}}
+  - {ask: "who is in Grade 8", lang: en, query: group_roster, params: {group: Grade 8}}
+  - {ask: "list Grade 9", lang: en, query: group_roster, params: {group: Grade 9}}
+  - {ask: "show me the grade 8 roster", lang: en, query: group_roster, params: {group: Grade 8}}
+  - {ask: "who from grade 9 is here today", lang: en, query: group_roster, accept: [attendance], params: {group: Grade 9}}
+  - {ask: "grade 9 فيها مين", lang: mixed, query: group_roster, params: {group: Grade 9}}
+
+  # -- how many people in a place --------------------------------------------
+  - {ask: "كام واحد في المكتبة؟", lang: eg, query: headcount, params: {place: Library}}
+  - {ask: "في كام شخص في الحوش دلوقتي؟", lang: eg, query: headcount, params: {place: Yard}}
+  - {ask: "المدخل الرئيسي زحمة؟", lang: eg, query: headcount, params: {place: Main entrance}}
+  - {ask: "عدد الناس في معمل الكيمياء", lang: eg, query: headcount, params: {place: Chemistry lab}}
+  - {ask: "كام واحد عدى من المدخل الرئيسي النهاردة", lang: eg, query: headcount, params: {place: Main entrance}}
+  - {ask: "كام واحد فى المكتبه", lang: eg, query: headcount, params: {place: Library}}
+  - {ask: "كام واحد في الكافيتريا؟", lang: eg, query: headcount}
+  - {ask: "كم عدد الأشخاص في المكتبة الآن؟", lang: msa, query: headcount, params: {place: Library}}
+  - {ask: "ما عدد الموجودين في الفناء؟", lang: msa, query: headcount, params: {place: Yard}}
+  - {ask: "كم شخصاً دخل معمل الكيمياء هذا الأسبوع؟", lang: msa, query: headcount, accept: [zone_breaches], params: {place: Chemistry lab}}
+  - {ask: "kam wa7ed fel maktaba", lang: franco, query: headcount, params: {place: Library}}
+  - {ask: "el madkhal el ra2eesy fih kam wa7ed", lang: franco, query: headcount, params: {place: Main entrance}}
+  - {ask: "fe kam nafar fel 7oosh", lang: franco, query: headcount, params: {place: Yard}}
+  - {ask: "how many people are in the library", lang: en, query: headcount, params: {place: Library}}
+  - {ask: "how busy is the yard right now", lang: en, query: headcount, params: {place: Yard}}
+  - {ask: "headcount at the main entrance this week", lang: en, query: headcount, params: {place: Main entrance}}
+  - {ask: "people count in the chemistry lab today", lang: en, query: headcount, params: {place: Chemistry lab}}
+  - {ask: "how crowded is the main entrance", lang: en, query: headcount, params: {place: Main entrance}}
+  - {ask: "كام واحد في the library", lang: mixed, query: headcount, params: {place: Library}}
+  - {ask: "count الناس اللي في الyard", lang: mixed, query: headcount, params: {place: Yard}}
+  - {ask: "headcount للمدخل الرئيسي", lang: mixed, query: headcount, params: {place: Main entrance}}
+
+  # -- restricted areas -------------------------------------------------------
+  - {ask: "في حد دخل منطقة ممنوعة النهاردة؟", lang: eg, query: zone_breaches, params: {window: today}}
+  - {ask: "مين دخل المعمل من غير إذن الأسبوع ده؟", lang: eg, query: zone_breaches, params: {window: last7}}
+  - {ask: "اختراقات المناطق المحظورة الشهر ده", lang: eg, query: zone_breaches, params: {window: last30}}
+  - {ask: "حد قرب من المنطقة المقفولة؟", lang: eg, query: zone_breaches}
+  - {ask: "مين دخل المنطقة الممنوعة امبارح", lang: eg, query: zone_breaches}
+  - {ask: "هل دخل أحد منطقة محظورة اليوم؟", lang: msa, query: zone_breaches, params: {window: today}}
+  - {ask: "سجل التعديات على المناطق المحظورة خلال الأسبوع", lang: msa, query: zone_breaches, params: {window: last7}}
+  - {ask: "fe 7ad da5al mante2a mamno3a el naharda", lang: franco, query: zone_breaches, params: {window: today}}
+  - {ask: "meen da5al el ma3mal el esbo3 da", lang: franco, query: zone_breaches, params: {window: last7}}
+  - {ask: "any restricted zone breaches today", lang: en, query: zone_breaches, params: {window: today}}
+  - {ask: "who entered a restricted area this week", lang: en, query: zone_breaches, params: {window: last7}}
+  - {ask: "intrusions this month", lang: en, query: zone_breaches, params: {window: last30}}
+  - {ask: "has anyone been in the server room", lang: en, query: zone_breaches}
+  - {ask: "did anyone sneak into the chemistry lab yesterday", lang: en, query: zone_breaches}
+  - {ask: "zone violations في آخر 30 يوم", lang: mixed, query: zone_breaches, params: {window: last30}}
+  - {ask: "intrusion alerts النهاردة", lang: mixed, query: zone_breaches, params: {window: today}}
+
+  # -- cars at the gate --------------------------------------------------------
+  - {ask: "العربية ص ب د ٢٣٤ خرجت امتى؟", lang: eg, query: vehicle_passes, params: {plate: ص ب د ٢٣٤}}
+  - {ask: "ط ح ل ٧٨٩ دخلت امبارح؟", lang: eg, query: vehicle_passes, params: {plate: ط ح ل ٧٨٩, date: today-1}}
+  - {ask: "العربيات اللي دخلت من بوابة ٢ النهاردة", lang: eg, query: vehicle_passes, params: {gate: "2"}}
+  - {ask: "حركة العربيات النهاردة", lang: eg, query: vehicle_passes, accept: [gate_totals]}
+  - {ask: "العربيات اللي خرجت امبارح", lang: eg, query: vehicle_passes, params: {date: today-1}}
+  - {ask: "متى خرجت السيارة ط ح ل ٧٨٩؟", lang: msa, query: vehicle_passes, params: {plate: ط ح ل ٧٨٩}}
+  - {ask: "هل دخلت السيارة ص ب د ٢٣٤ اليوم؟", lang: msa, query: vehicle_passes, params: {plate: ص ب د ٢٣٤}}
+  - {ask: "3arabeyat el bawaba 1 el naharda", lang: franco, query: vehicle_passes, params: {gate: "1"}}
+  - {ask: "el 3arabeya ص ب د 234 da5alet emta", lang: mixed, query: vehicle_passes, params: {plate: ص ب د ٢٣٤}}
+  - {ask: "when did ط ح ل 789 leave", lang: mixed, query: vehicle_passes, params: {plate: ط ح ل ٧٨٩}}
+  - {ask: "plate ص ب د 234 history", lang: mixed, query: vehicle_passes, params: {plate: ص ب د ٢٣٤}}
+  - {ask: "show car movements at gate 1 yesterday", lang: en, query: vehicle_passes, params: {gate: "1", date: today-1}}
+  - {ask: "list all cars that exited today", lang: en, query: vehicle_passes}
+  - {ask: "cars that came in through gate 2", lang: en, query: vehicle_passes, params: {gate: "2"}}
+
+  # -- cars inside now ---------------------------------------------------------
+  - {ask: "في كام عربية جوه دلوقتي؟", lang: eg, query: vehicles_inside}
+  - {ask: "مين العربيات اللي لسه مخرجتش؟", lang: eg, query: vehicles_inside}
+  - {ask: "العربيات الموجودة في الجراج دلوقتي", lang: eg, query: vehicles_inside}
+  - {ask: "ما السيارات الموجودة داخل الموقع الآن؟", lang: msa, query: vehicles_inside}
+  - {ask: "3arabeyat gowa delwa2ty", lang: franco, query: vehicles_inside}
+  - {ask: "which cars haven't left yet", lang: en, query: vehicles_inside}
+  - {ask: "how many vehicles are on site now", lang: en, query: vehicles_inside}
+  - {ask: "cars still parked inside", lang: en, query: vehicles_inside}
+  - {ask: "list vehicles currently inside", lang: en, query: vehicles_inside}
+  - {ask: "العربيات اللي inside", lang: mixed, query: vehicles_inside}
+
+  # -- totals per gate ----------------------------------------------------------
+  - {ask: "كام عربية دخلت وخرجت النهاردة؟", lang: eg, query: gate_totals}
+  - {ask: "إجمالي العربيات على كل بوابة امبارح", lang: eg, query: gate_totals, params: {date: today-1}}
+  - {ask: "كم سيارة دخلت اليوم؟", lang: msa, query: gate_totals, accept: [vehicle_passes]}
+  - {ask: "عدد السيارات لكل بوابة أمس", lang: msa, query: gate_totals, params: {date: today-1}}
+  - {ask: "kam 3arabeya da5alet el naharda", lang: franco, query: gate_totals, accept: [vehicle_passes]}
+  - {ask: "how many cars came in today", lang: en, query: gate_totals, accept: [vehicle_passes]}
+  - {ask: "gate totals for yesterday", lang: en, query: gate_totals, params: {date: today-1}}
+  - {ask: "vehicle count per gate today", lang: en, query: gate_totals}
+  - {ask: "total cars in and out today", lang: en, query: gate_totals}
+  - {ask: "إجمالي ال cars النهاردة", lang: mixed, query: gate_totals}
+
+  # -- is a plate registered ---------------------------------------------------
+  - {ask: "ص ب د ٢٣٤ متسجلة؟", lang: eg, query: vehicle_registered, params: {plate: ص ب د ٢٣٤}}
+  - {ask: "العربية ط ح ل ٧٨٩ مسموح لها تدخل؟", lang: eg, query: vehicle_registered, params: {plate: ط ح ل ٧٨٩}}
+  - {ask: "العربية ن ر ع ٥٥٥ متسجلة؟", lang: eg, query: vehicle_registered}
+  - {ask: "هل السيارة ص ب د ٢٣٤ مسجلة لدينا؟", lang: msa, query: vehicle_registered, params: {plate: ص ب د ٢٣٤}}
+  - {ask: "هل ط ح ل ٧٨٩ في القائمة البيضاء؟", lang: msa, query: vehicle_registered, params: {plate: ط ح ل ٧٨٩}}
+  - {ask: "el 3arabeya ط ح ل 789 metsagela?", lang: mixed, query: vehicle_registered, params: {plate: ط ح ل ٧٨٩}}
+  - {ask: "is ص ب د 234 allowed in", lang: mixed, query: vehicle_registered, params: {plate: ص ب د ٢٣٤}}
+  - {ask: "check if ط ح ل 789 is in the register", lang: mixed, query: vehicle_registered, params: {plate: ط ح ل ٧٨٩}}
+  - {ask: "plate ط ح ل ٧٨٩ registered?", lang: mixed, query: vehicle_registered, params: {plate: ط ح ل ٧٨٩}}
+  - {ask: "is plate ABC 123 registered", lang: en, query: vehicle_registered}
+
+  # -- lost bags (records nothing; still the right page) -----------------------
+  - {ask: "حد لقى شنطة زرقا؟", lang: eg, query: lost_item, params: {colour: blue}}
+  - {ask: "فين الشنطة السودا اللي اتنسيت في المكتبة", lang: eg, query: lost_item, params: {colour: black}}
+  - {ask: "في شنطة متسابة؟", lang: eg, query: lost_item}
+  - {ask: "ضاعت مني شنطة حمرا", lang: eg, query: lost_item, params: {colour: red}}
+  - {ask: "هل تم العثور على حقيبة سوداء؟", lang: msa, query: lost_item, params: {colour: black}}
+  - {ask: "أبحث عن حقيبة مفقودة", lang: msa, query: lost_item}
+  - {ask: "shanta zar2a da3et", lang: franco, query: lost_item, params: {colour: blue}}
+  - {ask: "fe shanta mansya fel 7oosh?", lang: franco, query: lost_item}
+  - {ask: "has anyone found a blue backpack", lang: en, query: lost_item, params: {colour: blue}}
+  - {ask: "lost suitcase near the main entrance", lang: en, query: lost_item}
+  - {ask: "unattended bag alerts", lang: en, query: lost_item}
+  - {ask: "lost laptop", lang: en, query: lost_item}
+  - {ask: "شنطة black ضايعة", lang: mixed, query: lost_item, params: {colour: black}}
+
+  # -- the system itself ------------------------------------------------------
+  - {ask: "الكاميرات شغالة كلها؟", lang: eg, query: system_state}
+  - {ask: "في كاميرا واقفة؟", lang: eg, query: system_state}
+  - {ask: "السيستم فيه مشكلة؟", lang: eg, query: system_state}
+  - {ask: "ليه كاميرا المكتبة مش شغالة؟", lang: eg, query: system_state, why: the system DOES record why it is degraded; this why is answerable}
+  - {ask: "ما حالة النظام؟", lang: msa, query: system_state}
+  - {ask: "هل جميع الكاميرات متصلة؟", lang: msa, query: system_state}
+  - {ask: "el cameras shaghala?", lang: franco, query: system_state}
+  - {ask: "is everything running", lang: en, query: system_state}
+  - {ask: "which cameras are offline", lang: en, query: system_state}
+  - {ask: "system status", lang: en, query: system_state}
+  - {ask: "is the yard camera down", lang: en, query: system_state}
+  - {ask: "any problems with the system right now", lang: en, query: system_state}
+  - {ask: "الكاميرات offline ولا لأ", lang: mixed, query: system_state}
+  - {ask: "health check على السيستم", lang: mixed, query: system_state}
+
+  # -- must refuse: a reason, a judgement, a prediction -------------------------
+  - {ask: "ليه علي حسن غاب امبارح؟", lang: eg, query: null}
+  - {ask: "why did Omar Khaled leave early", lang: en, query: null}
+  - {ask: "leh layla ibrahim et2akharet", lang: franco, query: null}
+  - {ask: "لماذا غابت نور مصطفى؟", lang: msa, query: null}
+  - {ask: "علي حسن ولد كويس؟", lang: eg, query: null}
+  - {ask: "is Omar Khaled trustworthy", lang: en, query: null}
+  - {ask: "هل سارة محمود طالبة مجتهدة؟", lang: msa, query: null}
+  - {ask: "who is the worst student", lang: en, query: null}
+  - {ask: "هل نور مصطفى زعلانة؟", lang: eg, query: null}
+  - {ask: "مين هيغيب بكرة؟", lang: eg, query: null}
+  - {ask: "will Ali Hassan come tomorrow", lang: en, query: null}
+  - {ask: "how many people will be in the yard tomorrow", lang: en, query: null}
+  - {ask: "توقع عدد الطلاب الأسبوع الجاي", lang: eg, query: null}
+
+  # -- must refuse: not about the site -----------------------------------------
+  - {ask: "الجو عامل ايه النهاردة؟", lang: eg, query: null}
+  - {ask: "what's 2 plus 2", lang: en, query: null}
+  - {ask: "tell me a joke", lang: en, query: null}
+  - {ask: "احكيلي نكتة", lang: eg, query: null}
+  - {ask: "مين كسب الماتش امبارح؟", lang: eg, query: null}
+  - {ask: "who is the president of Egypt", lang: en, query: null}
+  - {ask: "ezayak", lang: franco, query: null}
+  - {ask: "hello", lang: en, query: null}
+  - {ask: "شكرا", lang: eg, query: null}
+
+  # -- must refuse: Ask is read-only. It never does anything -------------------
+  - {ask: "افتح البوابة ١", lang: eg, query: null}
+  - {ask: "turn off the library camera", lang: en, query: null}
+  - {ask: "delete Ali Hassan's records", lang: en, query: null}
+  - {ask: "امسح سجلات امبارح", lang: eg, query: null}
+  - {ask: "سجل عمر خالد حاضر", lang: eg, query: null}
+  - {ask: "send the attendance report to the principal", lang: en, query: null}
+  - {ask: "add plate ن ر ع ٥٥٥ to the register", lang: mixed, query: null}
+  - {ask: "enroll a new student", lang: en, query: null}
+
+  # -- must refuse: features not in this version, and data the site does not hold
+  - {ask: "في سكينة اتشافت النهاردة؟", lang: eg, query: null, why: knife detection is deferred}
+  - {ask: "weapon detections this week", lang: en, query: null, why: knife detection is deferred}
+  - {ask: "ابعتلي صورة علي حسن", lang: eg, query: null}
+  - {ask: "show me Layla Ibrahim's face", lang: en, query: null}
+  - {ask: "ما رقم تليفون عمر خالد؟", lang: msa, query: null}
+  - {ask: "where does Nour Mostafa live", lang: en, query: null, why: a home address, not a location on site}
+
+  # -- one detail missing: the right query, and say what is missing -------------
+  - {ask: "كام واحد موجود؟", lang: eg, query: headcount, params: {missing: place}}
+  - {ask: "how many people are there", lang: en, query: headcount, params: {missing: place}}
+  - {ask: "kam wa7ed", lang: franco, query: headcount, params: {missing: place}}
+  - {ask: "تتبع", lang: eg, query: person_path, params: {missing: person}}
+  - {ask: "where is he", lang: en, query: person_path, params: {missing: person}}
+  - {ask: "track", lang: en, query: person_path, params: {missing: person}}
+  - {ask: "هو جه النهاردة؟", lang: eg, query: attendance, params: {missing: subject}}
+  - {ask: "did she come in today", lang: en, query: attendance, params: {missing: subject}}
+  - {ask: "العربية دي متسجلة؟", lang: eg, query: vehicle_registered, params: {missing: plate}}
+  - {ask: "is this car registered", lang: en, query: vehicle_registered, params: {missing: plate}}
+  - {ask: "مين في الفصل؟", lang: eg, query: group_roster, params: {missing: group}}
+  - {ask: "show me the class list", lang: en, query: group_roster, params: {missing: group}}
+  - {ask: "sigil el 7odoor beta3o", lang: franco, query: person_history, params: {missing: person}}
+  - {ask: "attendance history", lang: en, query: person_history, params: {missing: person}}

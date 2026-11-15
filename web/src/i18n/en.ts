@@ -1169,6 +1169,8 @@ export const en: Record<MessageKey, string> = {
     'Attendance and people records are open to administrators only.',
   'note.ask.words_left_site':
     'These words were not recognised as anything on this site, so they were sent as typed: {words}.',
+  'note.ask.quota_spent':
+    'You’ve used today’s allowance of {allowance} tokens, so I can’t answer this one. Nothing was sent. It resets at midnight.',
   'note.attention.weapon':
     'Possible knife, {confidence}% sure — not yet confirmed by a person.',
   'note.attention.intrusion':

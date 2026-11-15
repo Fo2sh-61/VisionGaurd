@@ -60,6 +60,20 @@ export interface DetectionBox {
   /** Body boxes only: the person detector's confidence that this is a
    *  person, 0..1. Not a face match and never shown as one. */
   personConfidence?: number;
+  /** Plate boxes only: the plate as read, ready to show. Absent while the
+   *  reader has found the plate but not read it yet. */
+  plateText?: string;
+  /** Plate boxes only: the reader's own confidence in `plateText`, 0..1.
+   *  Absent on a plate not read yet - never invented for one. */
+  plateConfidence?: number;
+  /** Face boxes only: the camera found this face but it is too small to
+   *  name, so it was never compared with anybody. Says "too far to
+   *  recognise", never "no match". */
+  tooFar?: boolean;
+  /** Drawing only: the engine has stopped sending this box and it is fading
+   *  out where it last was (see components/smoothBoxes.ts). Never set on a
+   *  box the engine sent. */
+  leaving?: boolean;
 }
 
 /** A restricted-area polygon drawn on the frame (percentages). */
@@ -386,13 +400,18 @@ export interface StationCard {
   limitMinutes: number;
   notifyInApp: boolean;
   notifyEmail: boolean;
-  faceCheck: 'anyone' | 'face' | 'facesTooSmall';
+  faceCheck: 'anyone' | 'face' | 'facesTooSmall' | 'noPhoto';
   facePx?: number;
   state: StationState;
   /** Site-local time the state began, when known. */
   since?: string;
   unknownReason?: 'cameraOffline' | 'detectorStopped' | 'notRunning';
   presentNotRecognised: boolean;
+  /** Just (re)started, nothing confirmed yet: say "Checking", not "Away". */
+  confirming: boolean;
+  /** Seconds in the current state when this answer was built (engine clock).
+   *  The page ticks on from it between polls. */
+  stateSeconds?: number;
   opensAt?: string;
   /** null when the station log could not be read: not measured, never 0. */
   workSeconds: number | null;

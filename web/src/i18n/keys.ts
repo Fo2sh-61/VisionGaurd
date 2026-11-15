@@ -34,6 +34,7 @@ export type NoteCode =
   | 'ask.not_recorded'
   | 'ask.adminsOnly'
   | 'ask.words_left_site'
+  | 'ask.quota_spent'
   | 'attention.weapon'
   | 'attention.intrusion'
   | 'attention.vehicles.blacklist'

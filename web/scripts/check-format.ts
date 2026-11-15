@@ -15,7 +15,7 @@ import {
   formatMetric, toDetectionBox, toCameraZone, severityToTone, boxColor, formatLongDate,
   identifiedByFace, formatCapacityRow, formatEngineBusy, capacityShare, populationLevel,
   attendanceLabel, attendanceTone, offlineReasonLabel, enrolmentReasonLine, groupAttendanceLine,
-  lateCutoffPassed, attendanceBadgeCount,
+  lateCutoffPassed, attendanceBadgeCount, plateRead, UNREAD_PLATE_LABEL,
 } from '../src/services/format';
 import { pictureRect, tileBoxRefreshMs, tileRefreshMs } from '../src/services/frame';
 import type { CapacityRowItem } from '../src/types';
@@ -74,6 +74,19 @@ eq('unmatched face carries no score',
 eq('person box keeps its track id and kind',
    (({ kind, trackId }) => ({ kind, trackId }))(toDetectionBox({ x:0,y:0,w:1,h:1, kind:'person', match:'appearance', severity:'info', trackId:'7' })),
    { kind:'person', trackId:'7' });
+// Plates: read or not is decided once, here, from the wire contract.
+eq('read plate carries its text and the reader\'s confidence',
+   (({ plateText, plateConfidence, color }) => ({ plateText, plateConfidence, color }))(
+     toDetectionBox({ x:0,y:0,w:0.1,h:0.05, label:'ABC 123', confidence:0.97, kind:'plate', match:'none', severity:'info' })),
+   { plateText:'ABC 123', plateConfidence:0.97, color:'green' });
+eq('unread plate has no text and no number',
+   (({ plateText, plateConfidence }) => ({ plateText, plateConfidence }))(
+     toDetectionBox({ x:0,y:0,w:0.1,h:0.05, label:UNREAD_PLATE_LABEL, confidence:0.4, kind:'plate', match:'none', severity:'warn' })),
+   { plateText:undefined, plateConfidence:undefined });
+eq('a zero confidence is no number', toDetectionBox({ x:0,y:0,w:0.1,h:0.05, label:'ABC 123', confidence:0, kind:'plate', match:'none', severity:'warn' }).plateConfidence, undefined);
+eq('a face named "Plate" is not a plate', toDetectionBox({ x:0,y:0,w:1,h:1, label:'Plate', confidence:0.9, kind:'match', match:'face', severity:'info' }).plateText, undefined);
+eq('a person box is never read as a plate', plateRead({ x:0,y:0,w:1,h:1, label:'ABC 123', kind:'person', match:'none', severity:'info' }), false);
+eq('blacklisted plate is red', boxColor({ x:0,y:0,w:0.1,h:0.05, label:'ABC 123', kind:'plate', match:'none', severity:'critical' }), 'red');
 eq('threat box is red', boxColor({ x:0,y:0,w:1,h:1, kind:'weapon', match:'none', severity:'critical' }), 'red');
 eq('appearance box is blue', boxColor({ x:0,y:0,w:1,h:1, kind:'person', match:'appearance', severity:'info' }), 'blue');
 

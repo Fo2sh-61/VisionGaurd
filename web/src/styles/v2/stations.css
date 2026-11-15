@@ -437,3 +437,80 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* The panel's picture opens the camera large over the page. */
+.st-d__open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+.st-card .st-pic {
+  cursor: zoom-in;
+}
+
+/* ---------- the area's glow, from Mohamed's reference video (15 Nov 2026) ----------
+   The drawn area glows in its state's colour (`--st-glow`, set per state) and
+   flashes brighter whenever the state changes: green when the worker arrives,
+   amber when they leave, red when they are absent past the limit. The svg is
+   keyed by state, so the flash replays on every change. */
+.st-pic__shape {
+  filter: drop-shadow(0 0 4px var(--st-glow, transparent));
+  animation: st-flash 1.1s ease-out;
+}
+
+@keyframes st-flash {
+  0% { filter: drop-shadow(0 0 2px var(--st-glow)) brightness(1); }
+  25% { filter: drop-shadow(0 0 16px var(--st-glow)) drop-shadow(0 0 6px var(--st-glow)) brightness(1.7); }
+  100% { filter: drop-shadow(0 0 4px var(--st-glow)) brightness(1); }
+}
+
+/* Absent: the alarm keeps breathing while it lasts. */
+.st-pic__shape--absent {
+  animation: st-flash 1.1s ease-out, st-breathe 1.6s ease-in-out 1.1s infinite alternate;
+}
+
+@keyframes st-breathe {
+  from { filter: drop-shadow(0 0 4px var(--st-glow)); }
+  to { filter: drop-shadow(0 0 13px var(--st-glow)) brightness(1.25); }
+}
+
+/* The live clock across the top of the large picture. */
+.st-pic__banner {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  animation: st-banner-in 420ms ease-out;
+}
+
+@keyframes st-banner-in {
+  from { opacity: 0; transform: translate(-50%, -8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+/* The current state's clock beside the panel's status line. */
+.st-d__clock {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .st-pic__shape, .st-pic__shape--absent, .st-pic__banner { animation: none; }
+}
+
+/* Solid on the picture, as in the reference: a pale chip is unreadable over video. */
+.st-pic__banner.st-tone--good { background: #2f9e5c; color: #fff; box-shadow: 0 0 16px #2f9e5c; }
+.st-pic__banner.st-tone--warn { background: #c98a22; color: #fff; box-shadow: 0 0 16px #c98a22; }
+.st-pic__banner.st-tone--bad { background: #d9443a; color: #fff; box-shadow: 0 0 16px #d9443a; }
+.st-pic__banner.st-tone--neutral { background: rgba(15, 20, 24, 0.85); color: #fff; }

@@ -41,12 +41,19 @@ import { getZoneCards } from '@/services/api';
 import type { MessageKey } from '@/i18n';
 import type { Camera, DetectionBox, ZoneCard } from '@/types';
 import { CameraFrame } from './CameraFrame';
+import type { SmoothBox } from './smoothBoxes';
 import type { PictureState } from './CameraFrame';
 
 export type ZoneSceneVariant = 'card' | 'tile' | 'detail' | 'wall';
 
 /** How long after stepping in a body wears ENTERED ZONE before IN ZONE. */
 const ENTERED_SECONDS = 2;
+
+/** How long LEFT ZONE shows on a body that stepped out of a zone. */
+const LEFT_MS = 2_000;
+
+/** How long the zone flashes when somebody steps in. Matches the keyframes. */
+const FLASH_MS = 1_000;
 
 /** How long the +1 stays before it is gone. Matches the keyframes. */
 const POP_MS = 1_800;
@@ -93,43 +100,6 @@ function subscribeZones(listener: () => void): () => void {
 
 const readZones = (): ZonesState => zonesState;
 
-/* ---------- bodies keep their key from one poll to the next ---------- */
-
-interface Remembered {
-  key: number;
-  x: number;
-  y: number;
-}
-
-/** The same body keeps the same React key across polls, so its brackets glide
- *  and its colour changes instead of one body's element being reused for
- *  another's. Position only (nearest feet within a few percent of the frame):
- *  this never looks at who anybody is. */
-function useBodyKeys(boxes: DetectionBox[]): number[] {
-  const memory = useRef<Remembered[]>([]);
-  const counter = useRef(0);
-
-  const feet = boxes.map((b) => ({ x: b.x + b.w / 2, y: b.y + b.h }));
-  const pairs: { i: number; j: number; d: number }[] = [];
-  feet.forEach((f, i) =>
-    memory.current.forEach((m, j) => {
-      const d = Math.hypot(f.x - m.x, f.y - m.y);
-      if (d < 12) pairs.push({ i, j, d });
-    }),
-  );
-  pairs.sort((a, b) => a.d - b.d);
-  const keys: (number | undefined)[] = boxes.map(() => undefined);
-  const taken = new Set<number>();
-  for (const { i, j } of pairs) {
-    if (keys[i] !== undefined || taken.has(j)) continue;
-    keys[i] = memory.current[j].key;
-    taken.add(j);
-  }
-  const assigned = keys.map((k) => k ?? counter.current++);
-  memory.current = feet.map((f, i) => ({ key: assigned[i], x: f.x, y: f.y }));
-  return assigned;
-}
-
 /* ---------- geometry helpers ---------- */
 
 const pointsOf = (zone: ZoneCard): string =>
@@ -175,6 +145,8 @@ function Warning(): ReactNode {
 function ZoneLayer({
   zones,
   boxes,
+  drawn,
+  glideMs,
   at,
   polled,
   variant,
@@ -182,7 +154,11 @@ function ZoneLayer({
   entriesKnown,
 }: {
   zones: ZoneCard[];
+  /** The engine's boxes: what is counted. */
   boxes: DetectionBox[];
+  /** The same boxes as drawn, gliding and fading. Never counted. */
+  drawn: SmoothBox[];
+  glideMs: number;
   at?: string;
   polled: boolean;
   variant: ZoneSceneVariant;
@@ -190,7 +166,6 @@ function ZoneLayer({
   entriesKnown: boolean;
 }) {
   const t = useT();
-  const keys = useBodyKeys(boxes);
   const full = variant === 'detail' || variant === 'wall';
 
   const watchedIds = new Set(zones.filter(isWatched).map((z) => z.id));
@@ -221,6 +196,47 @@ function ZoneLayer({
     return () => clearTimeout(timer);
   }, [total]);
 
+  // Who stepped OUT of a zone, from the engine's own per-body decision: a
+  // body (same drawn key) that was inside on the last answer and is outside
+  // now. It wears LEFT ZONE for LEFT_MS (Mohamed, 15 Nov 2026). Keys are
+  // positions followed from answer to answer, never who anybody is.
+  const wasInside = useRef(new Map<string, boolean>());
+  const leftAt = useRef(new Map<string, number>());
+  const [, setLeftTick] = useState(0);
+  const now = performance.now();
+  for (const b of drawn) {
+    if (b.leaving) continue;
+    const here = inside(b);
+    if (wasInside.current.get(b.key) && !here) leftAt.current.set(b.key, now);
+    if (here) leftAt.current.delete(b.key);
+    wasInside.current.set(b.key, here);
+  }
+  for (const [key, when] of leftAt.current) {
+    if (now - when >= LEFT_MS) leftAt.current.delete(key);
+  }
+  const anyLeft = leftAt.current.size > 0;
+  useEffect(() => {
+    if (!anyLeft) return;
+    const timer = setTimeout(() => setLeftTick((n) => n + 1), LEFT_MS);
+    return () => clearTimeout(timer);
+  }, [anyLeft, drawn]);
+
+  // The zone flashes whenever more bodies are inside than on the last answer.
+  const lastInside = useRef(0);
+  const [flash, setFlash] = useState(0);
+  useEffect(() => {
+    const before = lastInside.current;
+    lastInside.current = bodiesInside;
+    if (bodiesInside > before) setFlash((n) => n + 1);
+  }, [bodiesInside]);
+  const [flashing, setFlashing] = useState(false);
+  useEffect(() => {
+    if (flash === 0) return;
+    setFlashing(true);
+    const timer = setTimeout(() => setFlashing(false), FLASH_MS);
+    return () => clearTimeout(timer);
+  }, [flash]);
+
   // The first non-watched status stands for the camera when nothing is being
   // watched: Paused, Outside its hours, Camera offline, Not being watched.
   const idleStatus = zones[0]?.status;
@@ -243,6 +259,9 @@ function ZoneLayer({
         return (
           <div key={zone.id} className={`zscene__zone${watched ? '' : ' is-idle'}${hot ? ' is-hot' : ''}`}>
             <div className="zscene__fill" style={{ clipPath: clipOf(zone) }} />
+            {watched && flashing && (
+              <div key={flash} className="zscene__flash" style={{ clipPath: clipOf(zone) }} />
+            )}
             <svg
               className="zscene__edge"
               viewBox="0 0 100 100"
@@ -264,16 +283,19 @@ function ZoneLayer({
         );
       })}
 
-      {boxes.map((b, i) => {
+      {drawn.map((b) => {
         const here = inside(b);
         const age = here ? secondsBetween(at, b.enteredAtUtc) : null;
         // ENTERED ZONE only when the engine's clock says so; without a time
         // it is IN ZONE, which is true either way.
         const fresh = age !== null && age >= 0 && age < ENTERED_SECONDS;
+        const left = !here && leftAt.current.has(b.key);
         const footX = b.x + b.w / 2;
         const footY = b.y + b.h;
         return (
-          <div key={keys[i]} className={`zscene__who${here ? ' is-in' : ''}`}>
+          <div key={b.key}
+            className={`zscene__who${here ? ' is-in' : ''}${here && fresh ? ' is-fresh' : ''}${left ? ' is-left' : ''}${b.leaving ? ' is-leaving' : ''}`}
+            style={{ ['--move' as string]: `${glideMs}ms` }}>
             <div
               className="zscene__body"
               style={{ left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%` }}
@@ -286,6 +308,11 @@ function ZoneLayer({
                 <span key={fresh ? 'entered' : 'inzone'} className="zscene__chip">
                   <Warning />
                   {fresh ? t('v2.scene.enteredZone') : t('v2.scene.inZone')}
+                </span>
+              )}
+              {left && variant !== 'tile' && (
+                <span key="left" className="zscene__chip zscene__chip--left">
+                  {t('v2.scene.leftZone')}
                 </span>
               )}
             </div>
@@ -402,10 +429,12 @@ export function ZoneScene({
         drawBoxes={false}
         badge={null}
         quiet={quiet}
-        overlay={({ boxes, at, polled }) => (
+        overlay={({ boxes, drawn, at, polled, glideMs }) => (
           <ZoneLayer
             zones={zones}
             boxes={boxes}
+            drawn={drawn}
+            glideMs={glideMs}
             at={at}
             polled={polled}
             variant={variant}

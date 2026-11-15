@@ -3,6 +3,7 @@ import { AreaEditor, ZoneAlertField, type AreaBase } from '@/components/AreaEdit
 import { ZoneScene } from '@/components/ZoneScene';
 import { DataNotice, Empty, LoadError } from '@/components/ui';
 import { DetailPanel } from '@/components/v2/DetailPanel';
+import { PageCover } from '@/components/v2/PageCover';
 import { PageHead } from '@/components/v2/PageHead';
 import { Segmented } from '@/components/v2/Segmented';
 import { StatTile, StatTiles } from '@/components/v2/StatTiles';
@@ -71,6 +72,8 @@ export function Intrusion() {
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = zones.find((z) => z.id === selectedId) ?? null;
+  // The camera of the selected zone, opened over the page (the panel stays).
+  const [big, setBig] = useState(false);
 
   const {
     data: breaches, error: breachError, loading: breachLoading, reload: reloadBreaches,
@@ -102,6 +105,7 @@ export function Intrusion() {
   const [delaySeconds, setDelaySeconds] = useState(0);
 
   const cameraOf = (id: string) => cameras.find((c) => c.id === id);
+  const bigCamera = big && selected ? cameraOf(selected.cameraId) : undefined;
   const rule = alertRows?.find((r) => r.kind === 'intrusion');
   const editingZone = editing && editing !== 'new' ? zones.find((z) => z.id === editing) : undefined;
   const hours = school?.hoursFrom ? { from: school.hoursFrom, to: school.hoursTo } : null;
@@ -301,7 +305,7 @@ export function Intrusion() {
                   className="zcard__open"
                   aria-label={t('v2.zones.openZone', { name: zone.name })}
                   aria-pressed={isSelected}
-                  onClick={() => { setSelectedId(zone.id); setOpenClip(null); }}
+                  onClick={() => { setSelectedId(zone.id); setOpenClip(null); setBig(!!camera); }}
                 >
                   <div className="zcard__pic">
                     {camera
@@ -346,11 +350,21 @@ export function Intrusion() {
         <div className="zn__foot">{t('v2.zones.feetNote')} {t('v2.zones.clipsNote')}</div>
       </div>
 
+      {selected && bigCamera && (
+        <PageCover
+          title={selected.name}
+          sub={bigCamera.name}
+          onClose={() => setBig(false)}
+        >
+          <ZoneScene camera={bigCamera} variant="detail" zoneId={selected.id} fill />
+        </PageCover>
+      )}
+
       {selected && (
         <DetailPanel
           gap={16}
           label={selected.name}
-          onClose={() => { setSelectedId(null); setOpenClip(null); }}
+          onClose={() => { setSelectedId(null); setOpenClip(null); setBig(false); }}
           head={(
             <div>
               <div className="zdet__title">{selected.name}</div>
@@ -362,11 +376,18 @@ export function Intrusion() {
             {statusText(selected)}
           </span>
 
-          <div className="zdet__pic">
-            {cameraOf(selected.cameraId)
-              ? <ZoneScene camera={cameraOf(selected.cameraId)!} variant="detail" zoneId={selected.id} fill />
-              : <div className="zcard__nopic">{t('zones.cameraGone')}</div>}
-          </div>
+          {cameraOf(selected.cameraId) ? (
+            <button type="button" className="zdet__pic zdet__pic--open"
+              aria-label={t('v2.zones.openLarge', { name: selected.name })}
+              title={t('v2.zones.openLarge', { name: selected.name })}
+              onClick={() => setBig(true)}>
+              <ZoneScene camera={cameraOf(selected.cameraId)!} variant="detail" zoneId={selected.id} fill />
+            </button>
+          ) : (
+            <div className="zdet__pic">
+              <div className="zcard__nopic">{t('zones.cameraGone')}</div>
+            </div>
+          )}
 
           <div className="zdet__counts">
             <div className="zdet__box">

@@ -71,6 +71,9 @@ export interface Box {
   /** When the body stepped into the first of them, on the frame's own clock
    *  (the same clock as `CameraDetections.at`). */
   enteredAt?: Instant | null;
+  /** Face boxes only: found, but too small to name, so nobody was compared
+   *  with it. Absent on every other box. */
+  tooFar?: boolean | null;
 }
 
 export interface Point {
@@ -228,12 +231,16 @@ export interface Station {
   limitMinutes: number;
   notifyInApp: boolean;
   notifyEmail: boolean;
-  faceCheck: 'anyone' | 'face' | 'facesTooSmall';
+  faceCheck: 'anyone' | 'face' | 'facesTooSmall' | 'noPhoto';
   facePx?: number | null;
   state: StationState;
   stateSince?: Instant | null;
   unknownReason?: 'cameraOffline' | 'detectorStopped' | 'notRunning' | null;
   presentNotRecognised: boolean;
+  /** Just (re)started, nothing confirmed yet: "Checking", not "Away". */
+  confirming?: boolean;
+  /** Seconds in `state`, on the engine's clock when this answer was built. */
+  stateSeconds?: number | null;
   opensAt?: string | null;
   /** null when the station log could not be read: not measured, never 0. */
   workSeconds: number | null;

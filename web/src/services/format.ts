@@ -542,7 +542,24 @@ export function toDetectionBox(box: WireBox): DetectionBox {
       box.kind === 'person' && box.confidence !== null && box.confidence !== undefined
         ? box.confidence
         : undefined,
+    plateText: plateRead(box) ? (box.label ?? undefined) : undefined,
+    plateConfidence:
+      plateRead(box) && box.confidence !== null && box.confidence !== undefined && box.confidence > 0
+        ? box.confidence
+        : undefined,
+    tooFar: box.tooFar ? true : undefined,
   };
+}
+
+/** What the engine labels a plate it has found but not read yet. The wire
+ *  contract (specs/007, `_plate_boxes` in engine/vg/api/live.py) says the
+ *  label is the display plate once read and this word until then. A read
+ *  plate is letters and digits, so it can never equal this. */
+export const UNREAD_PLATE_LABEL = 'Plate';
+
+/** Has the reader turned this plate box into text yet? */
+export function plateRead(box: WireBox): boolean {
+  return box.kind === 'plate' && !!box.label && box.label !== UNREAD_PLATE_LABEL;
 }
 
 /** Below this a plate still reads, with less confidence in the result.
@@ -986,10 +1003,18 @@ export function toZoneCard(z: WireZone, lang: Language): ZoneCard {
 }
 
 /** Segments of one day's timeline as fractions of the day's watched span, so
- *  the picture is drawn left to right whatever the language. */
+ *  the picture is drawn left to right whatever the language.
+ *
+ *  The span starts at the first stretch the station was actually watched, not
+ *  at the start of the window: a ten-minute test inside an eight-hour day was
+ *  a sliver that rescaled on every poll. The unwatched morning before it is
+ *  simply not drawn - "not watched" is still said for any gap after it. */
 export function timelineSegments(segments: WireTimelineSegment[], lang: Language): TimelineBar[] {
-  if (segments.length === 0) return [];
   const at = (i: Instant) => new Date(i.utc).getTime();
+  const ordered = [...segments].sort((a, b) => at(a.from) - at(b.from));
+  const first = ordered.findIndex((s) => s.state !== 'notWatched');
+  if (first > 0) segments = ordered.slice(first);
+  if (segments.length === 0) return [];
   const start = Math.min(...segments.map((s) => at(s.from)));
   const end = Math.max(...segments.map((s) => at(s.to)));
   const span = end - start;
@@ -1045,6 +1070,8 @@ export function toStationCard(
     since: s.stateSince ? formatTime(s.stateSince, lang) : undefined,
     unknownReason: s.unknownReason ?? undefined,
     presentNotRecognised: s.presentNotRecognised,
+    confirming: !!s.confirming,
+    stateSeconds: s.stateSeconds ?? undefined,
     opensAt: s.opensAt ?? undefined,
     workSeconds: s.workSeconds,
     absentSeconds: s.absentSeconds,

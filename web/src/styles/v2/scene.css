@@ -811,3 +811,70 @@ html[dir='rtl'] .vgt * {
 .vgf__rec .btn--danger { background: #a5372c; }
 .vgf__rec .btn:disabled { opacity: 0.4; }
 .vgf__rec div { color: #9aa59f !important; }
+
+/* A body the engine stopped sending fades out where it was, never blinks. */
+.zscene__who {
+  transition: opacity 350ms ease-out;
+}
+.zscene__who.is-leaving {
+  opacity: 0;
+}
+
+/* ---------- enter / leave glow, from Mohamed's reference video (15 Nov 2026) ----------
+   Inside a watched zone a body is a glowing red filled box, as in the video;
+   the moment it steps in it flares brighter and the zone flashes. Stepping
+   out, it glows green with LEFT ZONE for two seconds. Every one of these is
+   the engine's own per-body decision (feet in the polygon); the browser only
+   draws it. */
+.zscene__who.is-in .zscene__body {
+  background: rgba(229, 86, 74, 0.2);
+  box-shadow:
+    0 0 0 1px rgba(229, 86, 74, 0.55),
+    0 0 14px rgba(229, 86, 74, 0.55);
+  border-radius: 3px;
+}
+
+.zscene__who.is-fresh .zscene__body {
+  animation: zscene-enter 1s ease-out;
+}
+
+@keyframes zscene-enter {
+  0% { background: rgba(229, 86, 74, 0.55); box-shadow: 0 0 0 2px rgba(229, 86, 74, 0.95), 0 0 34px rgba(229, 86, 74, 0.95); }
+  100% { background: rgba(229, 86, 74, 0.2); box-shadow: 0 0 0 1px rgba(229, 86, 74, 0.55), 0 0 14px rgba(229, 86, 74, 0.55); }
+}
+
+.zscene__who.is-left .zscene__body {
+  --bc: var(--det-green);
+  border-radius: 3px;
+  animation: zscene-leave 2s ease-out forwards;
+}
+
+@keyframes zscene-leave {
+  0% { background: rgba(62, 199, 118, 0.35); box-shadow: 0 0 0 2px rgba(62, 199, 118, 0.9), 0 0 26px rgba(62, 199, 118, 0.85); }
+  100% { background: rgba(62, 199, 118, 0); box-shadow: 0 0 0 0 rgba(62, 199, 118, 0), 0 0 0 rgba(62, 199, 118, 0); }
+}
+
+.zscene__chip--left {
+  background: var(--det-green);
+}
+
+/* The zone itself lights up when somebody steps in. */
+.zscene__flash {
+  position: absolute;
+  inset: 0;
+  background: rgba(229, 86, 74, 0.5);
+  animation: zscene-flash 1s ease-out forwards;
+  pointer-events: none;
+}
+
+@keyframes zscene-flash {
+  0% { opacity: 0.95; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zscene__who.is-fresh .zscene__body,
+  .zscene__who.is-left .zscene__body,
+  .zscene__flash { animation: none; }
+  .zscene__flash { display: none; }
+}

@@ -12,8 +12,8 @@ It is also the swap point (P12-FR-022). Two implementations ship today:
                         keyless developer runs against, so the honest path is
                         the well-trodden one rather than an afterthought.
     CloudParser         Google Gemini, constrained to a JSON schema.
-
-A local model later is a third, and nothing outside this file changes.
+    LocalParser         a model on this machine (`vg/ask/local.py`), the same
+                        schema as a grammar. Works with no internet.
 
 Note what this module does **not** import: `vg.ask.menu`, `vg.api.store`, or
 anything else in the engine. The menu arrives as an argument.
@@ -145,7 +145,15 @@ class Parser(Protocol):
 
     Raise `ParserUnavailable` when the answer cannot be obtained at all. Do
     **not** decide how that is shown — the caller owns every sentence.
+
+    A parser that spends tokens sets `last_tokens` after each `parse` to the
+    number its model reported for that question — prompt and reply together.
+    The daily allowance counts that number and nothing else, so changing the
+    model (a cloud one today, a local one later) changes only the parser.
+    A parser that cannot say leaves it `None`.
     """
+
+    last_tokens: int | None
 
     def parse(self, masked_question: str) -> Parsed: ...
 
@@ -160,6 +168,8 @@ class UnavailableParser:
 
     def __init__(self, reason: str) -> None:
         self._reason = reason
+        #: Nothing is ever sent, so nothing is ever spent.
+        self.last_tokens: int | None = 0
 
     def parse(self, masked_question: str) -> Parsed:
         raise ParserUnavailable(self._reason)
@@ -203,6 +213,9 @@ class CloudParser:
     nobody has is rejected by the provider before it reaches us.
     """
 
+    #: The masked question goes to Google. The store says so on screen.
+    leaves_site = True
+
     def __init__(self, model: str, api_key: str, query_ids: tuple[str, ...],
                  instructions: str, timeout_seconds: float = 8.0,
                  param_names: tuple[str, ...] = ()) -> None:
@@ -211,8 +224,10 @@ class CloudParser:
         self._schema = schema_for(query_ids, param_names)
         self._instructions = instructions
         self._timeout = timeout_seconds
+        self.last_tokens: int | None = None
 
     def parse(self, masked_question: str) -> Parsed:
+        self.last_tokens = None
         # Imported here, not at module scope: a site with no key never installs
         # a reason to import it, and `vg.ask` is imported by the store on every
         # question whether or not Ask is switched on.
@@ -240,6 +255,14 @@ class CloudParser:
             # as a 500, and a 500 on this endpoint is the one thing the
             # contract forbids.
             raise ParserUnavailable(_reason(exc)) from exc
+
+        # The provider's own count, prompt and reply together. Absent means
+        # absent: the allowance is not charged a number nobody measured.
+        total = getattr(getattr(reply, "usage", None), "total_tokens", None)
+        if isinstance(total, int) and total >= 0:
+            self.last_tokens = total
+        else:
+            log.warning("ask: the provider reported no token usage")
 
         text = getattr(reply, "output_text", None) or str(reply)
         return loads(text)
@@ -284,6 +307,19 @@ def build_parser(vocabulary: dict[str, list[str]] | None = None) -> Parser:
 
     if not cfg.ask.enabled:
         return UnavailableParser("switched off")
+
+    if cfg.ask.provider == "local":
+        # A model on this machine. No key, no network, nothing leaves.
+        from vg.ask.local import LocalParser, model_for
+        from vg.ask.menu import PARAM_NAMES, QUERIES, QUERY_IDS
+
+        return LocalParser(
+            model=model_for(cfg.ask.local),
+            query_ids=QUERY_IDS,
+            param_names=PARAM_NAMES,
+            instructions=instructions_for(QUERIES, vocabulary),
+            timeout_seconds=cfg.ask.timeout_seconds,
+        )
 
     import os
 

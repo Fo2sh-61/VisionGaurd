@@ -162,7 +162,12 @@ const DOT: Record<Dot, string> = {
 };
 
 /** What a card says about a box. The dot keeps the old meaning. */
-function status(b: DetectionBox): { dot: Dot; named: boolean; score: number | undefined } {
+function status(
+  b: DetectionBox,
+): { dot: Dot; named: boolean; score: number | undefined; tooFar?: boolean } {
+  // Found but too small to name: nobody was compared with it, so it must
+  // not read "no match".
+  if (b.kind === 'face' && b.tooFar) return { dot: 'amber', named: false, score: undefined, tooFar: true };
   const byFace = b.matchKind === 'face';
   if (byFace && identifiedByFace(b.name)) return { dot: 'green', named: true, score: b.score };
   if (b.kind !== 'face' && b.matchKind === 'appearance') {
@@ -269,7 +274,7 @@ export function DetectBoxes({
         return (
           <div
             key={id}
-            className="dbx"
+            className={`dbx${b.leaving ? ' is-leaving' : ''}`}
             style={{
               left: `${b.x}%`,
               top: `${b.y}%`,
@@ -316,7 +321,9 @@ export function DetectBoxes({
                           ? st.score !== undefined
                             ? t('v2.scene.det.person', { score: String(Math.round(st.score * 100)) })
                             : t('v2.scene.det.personNoScore')
-                          : t('v2.scene.det.noMatch')}
+                          : st.tooFar
+                            ? t('v2.scene.det.tooFar')
+                            : t('v2.scene.det.noMatch')}
                   </span>
                 </span>
               </div>

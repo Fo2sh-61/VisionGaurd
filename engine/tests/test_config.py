@@ -517,7 +517,9 @@ class TestStationsConfig:
         assert "stations" in camera(features=["stations"]).features
 
     def test_the_shipped_config_carries_the_block(self, loaded):
-        assert loaded.stations.leave_confirm_seconds == 8.0
+        # Mohamed's choice (15 Nov 2026): leaving shows within 1.5 s.
+        assert loaded.stations.leave_confirm_seconds == 1.5
+        assert loaded.stations.return_confirm_seconds == 1.5
 
     def test_values_are_read(self):
         c = cfg.StationsConfig.parse(

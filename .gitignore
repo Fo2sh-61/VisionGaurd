@@ -54,6 +54,14 @@ models/*.onnx
 models/*.engine
 models/*.weights
 models/*.safetensors
+# Ask's local language model (several GB) and the old embedding experiment.
+models/ask/*.gguf
+models/ask/*.onnx
+models/ask/tokenizer.json
+
+# The llama.cpp program Ask's local model runs in, its downloads, and the
+# model conversion tools. Per machine: the Jetson builds its own.
+runtime/
 
 # generated per-model sidecars — regenerate with engine/tools/audit_models.py
 models/*_pt.yaml
