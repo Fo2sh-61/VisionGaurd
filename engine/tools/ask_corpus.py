@@ -124,7 +124,7 @@ def _local_parser(cfg, args, vocabulary):
     import time
 
     from vg import config as vgconfig
-    from vg.ask.local import LOAD_SECONDS, LocalParser, model_for
+    from vg.ask.local import LOAD_SECONDS, LocalParser, menu_for, model_for
 
     local = cfg.ask.local
     if args.weights:
@@ -145,7 +145,7 @@ def _local_parser(cfg, args, vocabulary):
           f"{time.monotonic() - started:.1f} s\n")
     parser = LocalParser(model=model, query_ids=QUERY_IDS,
                          param_names=PARAM_NAMES,
-                         instructions=instructions_for(QUERIES, vocabulary),
+                         instructions=menu_for(QUERIES, vocabulary),
                          # Generous: this measures accuracy. Speed is printed.
                          timeout_seconds=60)
     return parser, f"{local.weights.name} ({local.device})"

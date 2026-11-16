@@ -141,6 +141,10 @@ class LegJob:
     #: The archive's own words for the first gap, which name what it does
     #: hold. Worth far more to the operator than "not found".
     gap_reason: str | None = None
+    #: The recorded video exactly as it was, with nothing drawn on it — what
+    #: Ask hands over. A Track leg outlines the people in it; a plain clip
+    #: needs no detector and costs only the fetch.
+    plain: bool = False
 
     @property
     def progress(self) -> float:
@@ -517,11 +521,13 @@ class ArchiveRunner:
     def submit(
         self, camera_id: str, start: datetime, end: datetime,
         person_id: str | None = None, descriptor=None, prefetch: bool = False,
+        plain: bool = False,
     ) -> LegJob:
         job = LegJob(
             id=uuid.uuid4().hex[:12],
             camera_id=camera_id, start=start, end=end,
             person_id=person_id, descriptor=descriptor, prefetch=prefetch,
+            plain=plain,
         )
         job.chunks_total = max(1, int(round(job.seconds / self.chunk_seconds)))
 
@@ -613,8 +619,12 @@ class ArchiveRunner:
                 index += 1
                 continue
 
-            self._process(raw, out, job)
-            raw.unlink(missing_ok=True)
+            if job.plain:
+                # As recorded: nothing detected, nothing drawn.
+                raw.replace(out)
+            else:
+                self._process(raw, out, job)
+                raw.unlink(missing_ok=True)
 
             job.chunks.append(Chunk(
                 index=index, path=out, start=at,
@@ -1010,6 +1020,7 @@ class Estimate:
 
 def estimate_for(
     camera_hours: float, rates, budget_seconds: float, chunk_seconds: float = 30.0,
+    fetch_only: bool = False,
 ) -> Estimate:
     """Work out a wait from what was measured on this machine.
 
@@ -1033,7 +1044,9 @@ def estimate_for(
     # somewhere. SOURCE_FPS is what recorded footage is assumed to run at;
     # measure_track.py measures against the same number, so the two agree even
     # if the assumption is wrong for a particular recorder.
-    process = video_seconds * SOURCE_FPS / max(0.01, rates.process_fps)
+    # A plain clip (Ask) is only fetched: nothing is detected or drawn.
+    process = 0.0 if fetch_only else (
+        video_seconds * SOURCE_FPS / max(0.01, rates.process_fps))
     total = fetch + process
 
     if total > budget_seconds:

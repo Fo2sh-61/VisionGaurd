@@ -2695,6 +2695,9 @@ class AskRow(Wire):
     label: str
     at: Instant | None = None
     camera: str | None = None
+    #: The camera that saw it, when the system knows which. With `at`, this
+    #: is what the chat's "10 s clip" button asks the recorder for.
+    camera_id: str | None = None
     confidence: Confidence | None = None
     clip_url: str | None = None
     #: Per-row honesty, forwarded from the query: demo data, an estimated
@@ -2719,14 +2722,41 @@ class AskUsage(Wire):
     counted_in_memory: bool = False
 
 
+class AskSpan(Wire):
+    """The whole stretch of video a question asked about — "Gate 1, 8:00 to
+    8:30" — offered as one long clip, prepared only if the operator asks.
+
+    `estimate_seconds` is how long preparing it is expected to take, from what
+    was measured on this machine. None when nobody has measured it: the chat
+    then says the wait is unknown, never a guess.
+    """
+
+    camera_id: str
+    camera: str
+    start: Instant
+    end: Instant
+    seconds: float
+    estimate_seconds: float | None = None
+
+
+class AskClipRequest(Wire):
+    """Recorded video of one camera over one span, as it was recorded."""
+
+    camera_id: str
+    start: datetime
+    end: datetime
+
+
 class AskAnswer(Wire):
     """The answer to one question.
 
-    **There is no free-text field on this type, and that is the point.** Every
-    sentence the operator reads is built by the console from `note` and
-    `understood.query`. The model that read the question has nowhere to write,
-    so it cannot contribute a fact even by mistake — P12-FR-003 enforced by
-    the shape of the data rather than by review.
+    **Every fact the operator reads is built by the console** from `note`,
+    `understood`, `headline` and `rows` — never by the model. The single
+    exception is `say`, decided by Mohamed on 16 Nov 2026: one closing
+    question the model writes, to keep the conversation going ("Do you want to
+    see where he went next?") or to ask what an unclear question meant ("Cars,
+    or people?"). It is written before any result exists, so it cannot state
+    one; it is held to a question about something the system can do.
     """
 
     outcome: AskOutcome
@@ -2749,6 +2779,12 @@ class AskAnswer(Wire):
     #: The plan and today's use after this question, so the meter under the
     #: chat follows the answer without a second request.
     usage: AskUsage | None = None
+    #: The model's closing question, names already put back. None when the
+    #: parser writes none (the cloud parser, or a failure).
+    say: str | None = None
+    #: The asked time range as long clips, one per camera, offered — never
+    #: fetched until the operator asks.
+    spans: list[AskSpan] = []
 
 
 class AskRequest(Wire):

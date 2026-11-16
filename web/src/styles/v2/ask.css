@@ -558,6 +558,108 @@ body.dark .ask {
 [dir='rtl'] .vg-chev { transform: scaleX(-1); }
 .vg-ask-box:focus-within { border-color: var(--ac); box-shadow: 0 0 0 3px rgba(92, 174, 145, .16) !important; }
 
+/* -- video behind an answer, and the closing question (16 Nov 2026) ---- */
+
+/* A row with a clip wraps so the button and the video sit under it. */
+.ask__rows > .ask__row {
+  flex-wrap: wrap;
+}
+
+.ask__clipbtn {
+  flex-basis: 100%;
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 3px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--tx2);
+  font-size: 12px;
+  cursor: pointer;
+  text-align: start;
+}
+
+.ask__clipbtn:hover {
+  background: var(--bg);
+  color: var(--tx);
+}
+
+.ask__clipnote {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--tx3);
+  line-height: 1.45;
+}
+
+.ask__video {
+  flex-basis: 100%;
+  width: 100%;
+  max-height: 220px;
+  margin-top: 4px;
+  border-radius: 8px;
+  background: #000;
+}
+
+.ask__full {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 7px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--tx);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: start;
+}
+
+.ask__full small {
+  font-weight: 400;
+  color: var(--tx3);
+}
+
+.ask__full:hover {
+  background: var(--bg);
+}
+
+.ask__fullbox {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* The closing question: the last line of an answer, and its one reply. */
+.ask__say {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  color: var(--tx);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.ask__yes {
+  padding: 3px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--ac);
+  background: transparent;
+  color: var(--ac);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ask__yes:hover {
+  background: var(--ac);
+  color: var(--card);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .vg-orb::before, .vg-orb::after, .vg-orb-live, .vg-orb-lg, .vg-shimmer,
   .vg-msg, .vg-brief { animation: none !important; }

@@ -1556,6 +1556,8 @@ export interface AskRow {
   label: string;
   at: Instant | null;
   camera: string | null;
+  /** The camera that saw it, when known: what the 10-second clip asks for. */
+  cameraId?: string | null;
   confidence: number | null;
   clipUrl: string | null;
   note: Note | null;
@@ -1572,6 +1574,44 @@ export interface AskAnswer {
   /** Exactly what left the site, byte for byte. Empty when nothing did. */
   sentOffSite: string;
   auditId: string;
+  /** The plan and today's use after this question. */
+  usage?: AskUsage | null;
+  /** The model's one closing question (Mohamed, 16 Nov 2026): a related next
+   *  step, or what an unclear question meant. Written before any result
+   *  existed, so it never states one. Null when the parser wrote none. */
+  say?: string | null;
+  /** The asked time range as long clips, one per camera — offered, never
+   *  fetched until somebody presses play. */
+  spans?: AskSpan[];
+}
+
+/** "Gate 1, 8:00 to 8:30" as one long clip. `estimateSeconds` is measured on
+ *  this machine, or null: then the wait is unknown, never guessed. */
+export interface AskSpan {
+  cameraId: string;
+  camera: string;
+  start: Instant;
+  end: Instant;
+  seconds: number;
+  estimateSeconds?: number | null;
+}
+
+/** Recorded video of one camera over one span, as recorded. */
+export interface AskClipRequest {
+  cameraId: string;
+  start: string;
+  end: string;
+}
+
+/** The site's Ask plan. `allowance` is null on the unlimited plan. */
+export interface AskUsage {
+  plan: 'unlimited' | 'limited';
+  allowance: number | null;
+  /** Tokens the parser reported today, whatever model it is. */
+  used: number;
+  /** The count lives in the engine's memory, not its database: a restart
+   *  starts it again from zero. */
+  countedInMemory?: boolean;
 }
 
 /* ---------- the camera wall (spec 027) ----------

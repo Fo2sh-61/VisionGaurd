@@ -17,23 +17,25 @@
  *  It draws into the shell's right-hand slot, like a DetailPanel, so the page
  *  keeps its own scroll beside it. */
 
-import { useContext, useEffect, useState, type KeyboardEvent } from 'react';
+import { useContext, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { useAccount } from '@/app/AuthContext';
 import { useSite } from '@/app/SiteContext';
 import { useLanguage, type Translate } from '@/app/LanguageContext';
 import {
-  type ChatMessage, newChat, refreshUsage, send, upsell, useAskChat,
+  type ChatMessage, acceptClosing, newChat, refreshUsage, send, upsell, useAskChat,
 } from '@/app/askChat';
 import { NAV } from '@/app/navigation';
 import { Plate } from '@/components/Plate';
 import { DetailSlotContext } from '@/components/v2/DetailPanel';
 import { isKnownKey, type Language, type MessageKey } from '@/i18n';
+import { getAskClip, startAskClip } from '@/services/api';
 import { SUGGESTED_QUESTIONS } from '@/services/content';
 import {
-  formatCount, formatMetric, formatShortDate, formatTime,
+  formatCount, formatDuration, formatMetric, formatShortDate, formatTime,
 } from '@/services/format';
+import { ApiError } from '@/services/http';
 import { noteSentence } from '@/services/notes';
 import type { AttentionItem, ToolId } from '@/types';
 import type * as W from '@/services/wire';
@@ -68,10 +70,22 @@ function pageName(to: string, t: Translate): string | null {
   return entry ? t(`nav.${entry.id}.label` as MessageKey) : null;
 }
 
+/** Seconds of video either side of a row's moment: 10 s in all. */
+const CLIP_HALF_SECONDS = 5;
+
+/** How often a clip being fetched is asked about. */
+const CLIP_POLL_MS = 1000;
+
 interface Worded {
   text: string;
   stats: { n: string; l: string; tone: string }[];
-  rows: { k: string; v: string }[];
+  /** `clip` when the row has a camera and a moment: its 10-second video. */
+  rows: { k: string; v: string; clip: { cameraId: string; at: W.Instant } | null }[];
+  /** The asked time range as long clips, offered — never fetched unasked. */
+  spans: W.AskSpan[];
+  /** The model's closing question, shown last; `yes` offers the chip. */
+  say: string | null;
+  yes: boolean;
   more: number;
   plate: string | null;
   note: string | null;
@@ -84,8 +98,19 @@ const TONE: Record<string, string> = {
 
 function wordAnswer(a: W.AskAnswer, t: Translate, lang: Language): Worded {
   const out: Worded = {
-    text: '', stats: [], rows: [], more: 0, plate: null, note: null, open: a.deepLink,
+    text: '', stats: [], rows: [], spans: a.spans ?? [], say: a.say ?? null,
+    // "Yes" answers a closing question. A clarifying one needs a reply.
+    yes: Boolean(a.say) && a.outcome !== 'needs_detail',
+    more: 0, plate: null, note: null, open: a.deepLink,
   };
+
+  // A clarifying question IS the answer ("cars, or people?"), so it is not
+  // said twice.
+  if (a.outcome === 'needs_detail' && a.say) {
+    out.text = a.say;
+    out.say = null;
+    return out;
+  }
 
   if (a.outcome !== 'answered') {
     // The engine's own reason is the whole answer. The allowance is a
@@ -128,6 +153,7 @@ function wordAnswer(a: W.AskAnswer, t: Translate, lang: Language): Worded {
       r.confidence !== null && r.confidence !== undefined
         ? `${formatCount(Math.round(r.confidence * 100), lang)}%` : '',
     ].filter(Boolean).join(' · ') || '—',
+    clip: r.cameraId && r.at ? { cameraId: r.cameraId, at: r.at } : null,
   }));
   out.more = Math.max(0, n - ROWS_SHOWN);
   if ((query === 'vehicle_passes' || query === 'vehicle_registered') && p.plate && n > 0) {
@@ -191,6 +217,7 @@ export function AskPanel({ brief, briefReady, briefLine }: {
     .slice(0, 3);
 
   const empty = chat.messages.length === 0 && !chat.busy;
+  const lastBotId = [...chat.messages].reverse().find((m) => m.who === 'bot')?.id;
   const plan = usage === null ? null : limited ? 'limited' : 'unlimited';
   const footNote = plan === 'limited'
     ? t('v2.home.askNoteL', { m: fmt(allowance) })
@@ -306,6 +333,9 @@ export function AskPanel({ brief, briefReady, briefLine }: {
                 language={language}
                 allowance={allowance}
                 onOpen={(to) => navigate(to, { state: { autoRun: true } })}
+                // Only the newest answer's closing question is still open.
+                onYes={m.id === lastBotId && !chat.busy && !spent
+                  ? () => acceptClosing(t('v2.home.askYes')) : null}
               />
             ))}
 
@@ -392,12 +422,14 @@ function Chevron() {
   );
 }
 
-function Message({ message, t, language, allowance, onOpen }: {
+function Message({ message, t, language, allowance, onOpen, onYes }: {
   message: ChatMessage;
   t: Translate;
   language: Language;
   allowance: number;
   onOpen: (to: string) => void;
+  /** Accept the closing question. Null once a newer answer has replaced it. */
+  onYes: (() => void) | null;
 }) {
   if (message.who === 'me') {
     return <div className="ask__me vg-msg">{message.text}</div>;
@@ -411,15 +443,15 @@ function Message({ message, t, language, allowance, onOpen }: {
       text: t('v2.home.askUpsell'),
       stats: [],
       rows: [
-        { k: t('v2.home.askUpNow'), v: t('v2.home.askUpNowV', { m: formatCount(allowance, language) }) },
-        { k: t('v2.home.askUpWith'), v: t('v2.home.askUpWithV') },
+        { k: t('v2.home.askUpNow'), v: t('v2.home.askUpNowV', { m: formatCount(allowance, language) }), clip: null },
+        { k: t('v2.home.askUpWith'), v: t('v2.home.askUpWithV'), clip: null },
       ],
-      more: 0, plate: null, note: null, open: null,
+      spans: [], say: null, yes: false, more: 0, plate: null, note: null, open: null,
     };
   } else {
     w = {
-      text: t('ask.engineUnreachable'), stats: [], rows: [], more: 0,
-      plate: null, note: null, open: null,
+      text: t('ask.engineUnreachable'), stats: [], rows: [], spans: [], say: null,
+      yes: false, more: 0, plate: null, note: null, open: null,
     };
   }
 
@@ -447,9 +479,10 @@ function Message({ message, t, language, allowance, onOpen }: {
               // Two rows can share a label (one camera seen twice); the index
               // keeps them apart.
               // eslint-disable-next-line react/no-array-index-key
-              <div className="vg-row" key={`${r.k}${i}`}>
+              <div className="vg-row ask__row" key={`${r.k}${i}`}>
                 <span>{r.k}</span>
                 <span>{r.v}</span>
+                {r.clip && <RowClip clip={r.clip} t={t} />}
               </div>
             ))}
           </div>
@@ -458,12 +491,166 @@ function Message({ message, t, language, allowance, onOpen }: {
           <div className="ask__more">{t('v2.home.askMore', { n: formatCount(w.more, language) })}</div>
         )}
         {w.note && <div className="ask__more">{w.note}</div>}
+        {w.spans.map((span) => (
+          <FullVideo key={`${span.cameraId}${span.start.utc}`} span={span} t={t} language={language} />
+        ))}
         {w.open && (
           <button type="button" className="ask__openbtn" onClick={() => onOpen(w.open!)}>
             {page ? t('v2.home.askOpenIn', { screen: page }) : t('v2.home.askOpen')}
           </button>
         )}
+        {w.say && (
+          <div className="ask__say">
+            <span>{w.say}</span>
+            {w.yes && onYes && (
+              <button type="button" className="ask__yes" onClick={onYes}>
+                {t('v2.home.askYes')}
+              </button>
+            )}
+          </div>
+        )}
       </div>
+    </div>
+  );
+}
+
+/** A recording being fetched, and what can be played of it so far. */
+type ClipState =
+  | { at: 'idle' }
+  | { at: 'fetching'; job: W.LegJob | null }
+  | { at: 'failed'; reason: string };
+
+function reasonOf(error: unknown): string {
+  if (error instanceof ApiError) return error.detail ?? error.message;
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** Ask the recorder for a span, and keep asking how it is going until it is
+ *  done. Stops polling when the message leaves the screen. */
+function useClip() {
+  const [clip, setClip] = useState<ClipState>({ at: 'idle' });
+  const alive = useRef(true);
+  // Set on mount as well as cleared on unmount: React's development mode
+  // mounts twice, and a ref only cleared left polling stopped after its
+  // first answer — the row said "Fetching…" for ever.
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
+
+  async function fetchSpan(cameraId: string, start: string, end: string) {
+    setClip({ at: 'fetching', job: null });
+    try {
+      let job = await startAskClip({ cameraId, start, end });
+      while (alive.current) {
+        setClip({ at: 'fetching', job });
+        if (job.job.state === 'done' || job.job.state === 'failed') break;
+        await new Promise((r) => { setTimeout(r, CLIP_POLL_MS); });
+        job = await getAskClip(job.job.id);
+      }
+      if (alive.current && job.job.state === 'failed' && job.chunkUrls.length === 0) {
+        setClip({ at: 'failed', reason: job.gapReason ?? job.job.error ?? '' });
+      }
+    } catch (error) {
+      if (alive.current) setClip({ at: 'failed', reason: reasonOf(error) });
+    }
+  }
+  return { clip, fetchSpan };
+}
+
+/** Plays the pieces of a clip one after another, as they arrive. */
+function Pieces({ urls }: { urls: string[] }) {
+  const [index, setIndex] = useState(0);
+  if (urls.length === 0) return null;
+  const shown = Math.min(index, urls.length - 1);
+  return (
+    <video
+      className="ask__video"
+      src={urls[shown]}
+      controls
+      autoPlay
+      muted
+      playsInline
+      onEnded={() => { if (shown + 1 < urls.length) setIndex(shown + 1); }}
+    />
+  );
+}
+
+/** The 10 seconds of recorded video around one row's moment. */
+function RowClip({ clip: { cameraId, at }, t }: {
+  clip: { cameraId: string; at: W.Instant };
+  t: Translate;
+}) {
+  const { clip, fetchSpan } = useClip();
+  const moment = Date.parse(at.utc);
+  const start = new Date(moment - CLIP_HALF_SECONDS * 1000).toISOString();
+  const end = new Date(moment + CLIP_HALF_SECONDS * 1000).toISOString();
+
+  if (clip.at === 'idle') {
+    return (
+      <button
+        type="button"
+        className="ask__clipbtn"
+        title={t('v2.home.askClipT')}
+        onClick={() => { void fetchSpan(cameraId, start, end); }}
+      >
+        ▶ {t('v2.home.askClip')}
+      </button>
+    );
+  }
+  if (clip.at === 'failed') {
+    return <div className="ask__clipnote">{t('v2.home.askClipNone', { reason: clip.reason })}</div>;
+  }
+  const urls = clip.job?.chunkUrls ?? [];
+  return urls.length > 0
+    ? <Pieces urls={urls} />
+    : <div className="ask__clipnote vg-shimmer">{t('v2.home.askClipWait')}</div>;
+}
+
+/** The whole asked range as one long video: what it is, how long preparing
+ *  it takes (measured, or said to be unknown), and its pieces as they land. */
+function FullVideo({ span, t, language }: { span: W.AskSpan; t: Translate; language: Language }) {
+  const { clip, fetchSpan } = useClip();
+  const label = t('v2.home.askFull', {
+    camera: span.camera,
+    from: formatTime(span.start, language),
+    to: formatTime(span.end, language),
+    length: formatDuration(span.seconds, language),
+  });
+  const eta = span.estimateSeconds === null || span.estimateSeconds === undefined
+    ? t('v2.home.askFullEtaUnknown')
+    : t('v2.home.askFullEta', { eta: formatDuration(Math.max(1, span.estimateSeconds), language) });
+
+  if (clip.at === 'idle') {
+    return (
+      <button
+        type="button"
+        className="ask__full"
+        onClick={() => { void fetchSpan(span.cameraId, span.start.utc, span.end.utc); }}
+      >
+        <span>▶ {label}</span>
+        <small>{eta}</small>
+      </button>
+    );
+  }
+  if (clip.at === 'failed') {
+    return <div className="ask__clipnote">{t('v2.home.askClipNone', { reason: clip.reason })}</div>;
+  }
+  const job = clip.job;
+  return (
+    <div className="ask__fullbox">
+      <div className="ask__clipnote">
+        {label}
+        {job && ` · ${t('v2.home.askFullProgress', {
+          done: formatCount(job.chunksReady, language),
+          total: formatCount(job.chunksTotal, language),
+        })}`}
+        {job && job.chunksMissing > 0
+          && ` · ${t('v2.home.askFullGaps', { n: formatCount(job.chunksMissing, language) })}`}
+      </div>
+      {job && job.chunkUrls.length > 0
+        ? <Pieces urls={job.chunkUrls} />
+        : <div className="ask__clipnote vg-shimmer">{t('v2.home.askClipWait')}</div>}
     </div>
   );
 }

@@ -188,7 +188,10 @@ ask:
   # then says so until the site's midnight. Tokens are what the parser itself
   # reports for each question, whichever model it is.
   plan: unlimited
-  daily_tokens: 40000
+  # 20,000 is about 5-6 questions a day on the local model: each question
+  # counts ~3,450 tokens, almost all of it the fixed instructions the model
+  # re-reads every time (measured 16 Nov 2026). Set by Mohamed.
+  daily_tokens: 20000
 
   # Where questions are read. `local` = a model on this machine: no internet,
   # nothing leaves the site, no key. `cloud` = Gemini (`model` above).

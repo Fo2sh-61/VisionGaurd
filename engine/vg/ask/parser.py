@@ -85,6 +85,12 @@ class Parsed(BaseModel):
             "for it."
         ),
     )
+    #: What sort of question it is (the local parser labels it first):
+    #: "lookup", "unclear", or a reason to refuse. Not in the cloud schema.
+    kind: str | None = None
+    #: One closing question in the asker's language, written by the local
+    #: model (Mohamed, 16 Nov 2026). Placeholders, never real names.
+    say: str | None = None
 
 
 def schema_for(query_ids: tuple[str, ...],
@@ -99,6 +105,9 @@ def schema_for(query_ids: tuple[str, ...],
     cannot ignore.
     """
     schema = Parsed.model_json_schema()
+    # Local-parser fields. The cloud contract is unchanged by them.
+    for local_only in ("kind", "say"):
+        schema.get("properties", {}).pop(local_only, None)
     node = schema.get("properties", {}).get("query", {})
     # Pydantic renders `str | None` as anyOf; replace the whole node rather
     # than trying to reach into one branch of it.
@@ -310,14 +319,14 @@ def build_parser(vocabulary: dict[str, list[str]] | None = None) -> Parser:
 
     if cfg.ask.provider == "local":
         # A model on this machine. No key, no network, nothing leaves.
-        from vg.ask.local import LocalParser, model_for
+        from vg.ask.local import LocalParser, menu_for, model_for
         from vg.ask.menu import PARAM_NAMES, QUERIES, QUERY_IDS
 
         return LocalParser(
             model=model_for(cfg.ask.local),
             query_ids=QUERY_IDS,
             param_names=PARAM_NAMES,
-            instructions=instructions_for(QUERIES, vocabulary),
+            instructions=menu_for(QUERIES, vocabulary),
             timeout_seconds=cfg.ask.timeout_seconds,
         )
 

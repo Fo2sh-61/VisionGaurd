@@ -232,6 +232,8 @@ Why Gemma: the best on both sets, the fastest, and on the hold-out it refused
 every question it should (Nile answered "will Ali come tomorrow" and "the
 capital of France"). Egyptian 93.8%, Franco 90%, MSA 100% on the wide set.
 
+**16 Nov, with the closing question, clarifying questions, time ranges and `people_seen` added:** Gemma 4 E2B measures 93.8% / 93.5% on the wide set and 96% / 96% on the hold-out, ~0.6 s a question, with a 3,851-token prompt (a question counts ~3,960 tokens: 5 a day on the 20,000 limited plan). The new abilities cost about a point on the wide set and nothing on the hold-out.
+
 What made the difference was the prompt and two code rules, not the model
 (`vg/ask/local.py`): the model labels the question's kind before it may name
 a query; it decides what is missing before filling details; a person or plate

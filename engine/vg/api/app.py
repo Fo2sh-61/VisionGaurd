@@ -3072,6 +3072,49 @@ def _mount(app: FastAPI) -> None:
         """
         return store.ask_usage()
 
+    # -- the video behind an answer -----------------------------------------
+    #
+    # Recorded video exactly as the recorder holds it: the 10-second clip
+    # behind an answer row, or the whole asked range ("8:00 to 8:30"). Nothing
+    # is fetched until somebody presses play, and every fetch is audited before
+    # it starts. Open to every signed-in role, like watching the camera live.
+    # Same 503 / 409 / 404 meanings as the Track legs it shares a runner with.
+
+    @app.post("/ask/clips", response_model=S.LegJob, tags=["ask"])
+    async def ask_clip(
+        req: S.AskClipRequest, store: StoreDep, user: auth_deps.CurrentUser,
+    ) -> S.LegJob:
+        try:
+            return store.ask_clip(req, user.name)
+        except SubsystemUnavailable as exc:
+            raise HTTPException(503, str(exc)) from exc
+        except AlreadyBusy as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except NothingThere as exc:
+            raise HTTPException(404, str(exc)) from exc
+
+    @app.get("/ask/clips/{job_id}", response_model=S.LegJob, tags=["ask"])
+    async def ask_clip_job(
+        job_id: str, store: StoreDep, user: auth_deps.CurrentUser,
+    ) -> S.LegJob:
+        try:
+            return store.ask_clip_job(job_id)
+        except SubsystemUnavailable as exc:
+            raise HTTPException(503, str(exc)) from exc
+        except NothingThere as exc:
+            raise HTTPException(404, str(exc)) from exc
+
+    @app.get("/ask/clips/{job_id}/chunks/{index}", tags=["ask"])
+    async def ask_clip_chunk(job_id: str, index: int, store: StoreDep):
+        """One piece of an Ask clip. Same-origin, like every video here."""
+        try:
+            path, reason = store.ask_clip_chunk(job_id, index)
+        except SubsystemUnavailable as exc:
+            raise HTTPException(503, str(exc)) from exc
+        if path is None:
+            raise HTTPException(404, reason)
+        return FileResponse(path, media_type="video/mp4")
+
     @app.get("/audit", response_model=list[S.AuditEntry], tags=["track"])
     async def get_audit(
         store: StoreDep, limit: Annotated[int, Query(ge=1, le=500)] = 50

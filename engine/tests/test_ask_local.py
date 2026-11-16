@@ -120,6 +120,21 @@ class TestTidy:
         assert got.params["date"] == "2026-11-02"
 
 
+@pytest.mark.parametrize("question, language", [
+    ("who entered from Gate 1 8:00 - 8:30", "English"),
+    ("where is PERSON_2 now", "English"),            # a placeholder is not a word
+    ("مين دخل من البوابة ١", "Egyptian Arabic"),
+    ("PERSON_2 جه النهاردة؟", "Egyptian Arabic"),
+    ("track علي حسن", "Egyptian Arabic"),             # mixed: reads Arabic
+    ("ali hassan fen delwa2ty", "Franco"),
+    ("kam 3arabeya da5alet", "Franco"),
+])
+def test_the_closing_question_is_in_the_askers_language(question, language):
+    from vg.ask.local import language_of
+
+    assert language_of(question).startswith(language)
+
+
 class TestMergeNames:
     """Arabic full names mask word by word; the model must see one person."""
 

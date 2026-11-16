@@ -1656,7 +1656,11 @@ class MockStore:
                           else f"sent: {masked}" if leaves
                           else f"answered on site: {masked}")
 
+        # The model's closing question, set once the parser has answered.
+        say: str | None = None
+
         def answer(outcome: S.AskOutcome, **kw) -> S.AskAnswer:
+            kw.setdefault("say", say)
             note = kw.pop("note", None)
             # The words that left are worth saying whatever else happened, but
             # never in place of the real reason for a failure.
@@ -1686,6 +1690,16 @@ class MockStore:
             return answer(S.AskOutcome.UNAVAILABLE,
                           note=notes.note("ask.cloud_unavailable",
                                           reason=exc.reason))
+
+        say = _closing_question(parsed.say, used)
+
+        # The question could mean two things — "who entered from gate 1":
+        # cars, or people? The model asks, in its own words, rather than
+        # picking one. The guard's reply is joined to this question by the
+        # chat and asked again.
+        if parsed.kind == "unclear" and say:
+            entry.detail = f"{entry.detail} -> unclear"
+            return answer(S.AskOutcome.NEEDS_DETAIL)
 
         query = find(parsed.query)
         if query is None:
@@ -1780,9 +1794,39 @@ class MockStore:
 
         return answer(S.AskOutcome.ANSWERED, understood=understood,
                       headline=result.headline, rows=result.rows,
-                      deep_link=query.route(params))
+                      deep_link=query.route(params),
+                      spans=self._ask_spans(query.id, params))
 
-    # -- the four small things `ask` needs from the store it is running on --
+    # -- the small things `ask` needs from the store it is running on -------
+
+    def _ask_spans(self, query_id: str, params: dict[str, str]) -> list[S.AskSpan]:
+        """The asked time range as long clips. None in demo mode: there is no
+        recorded video behind invented rows, and offering it would be a lie."""
+        return []
+
+    def seen_at(self, place: str, day: str) -> list[S.AskRow]:
+        """People recognised at `place` on `day` — in demo mode, the demo
+        register's own arrivals at that place, so the two never disagree.
+        Like every number in this store, they are invented and labelled so."""
+        wanted = (place or "").strip().casefold()
+        return [
+            S.AskRow(label=r.person.name or "", at=r.seen_at, camera=r.location,
+                     confidence=r.person.confidence)
+            for r in self.attendance("group", "", day).records
+            if r.seen_at is not None and (r.location or "").casefold() == wanted
+        ]
+
+    NO_RECORDED_VIDEO = ("Demo mode has no recorded video: there is no "
+                         "recorder behind invented answers.")
+
+    def ask_clip(self, req: S.AskClipRequest, actor: str) -> S.LegJob:
+        raise SubsystemUnavailable(self.NO_RECORDED_VIDEO)
+
+    def ask_clip_job(self, job_id: str) -> S.LegJob:
+        raise SubsystemUnavailable(self.NO_RECORDED_VIDEO)
+
+    def ask_clip_chunk(self, job_id: str, index: int):
+        raise SubsystemUnavailable(self.NO_RECORDED_VIDEO)
 
     def _ask_names(self) -> list[str]:
         """Every enrolled name, for masking. Read fresh on every question."""
@@ -1906,6 +1950,25 @@ class MockStore:
             if allowed and value.casefold() not in allowed:
                 return name, value
         return None, ""
+
+
+def _closing_question(text: str | None, used: dict[str, str]) -> str | None:
+    """The model's closing question with real names put back, or None.
+
+    Dropped rather than shown when a placeholder is left over after the names
+    go back in: "PERSON_3" on a guard's screen is a model that invented
+    somebody, and a sentence about nobody is worse than no sentence.
+    """
+    import re
+
+    from vg.ask import unmask
+
+    if not text or not text.strip():
+        return None
+    real = unmask({"say": text.strip()}, used)["say"]
+    if re.search(r"PERSON_|PLATE_", real):
+        return None
+    return real[:300]
 
 
 def _bad_parameter(query, params: dict[str, str]) -> str:

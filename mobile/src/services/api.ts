@@ -1689,3 +1689,17 @@ export async function setAccountLanguage(language: Language): Promise<Account> {
 
 export const ask = (question: string) =>
   post<W.AskAnswer>('/ask', { question });
+
+/** The site's Ask plan and the tokens used today, for the meter under the
+ *  chat. Every signed-in role may read it. */
+export const getAskUsage = () => get<W.AskUsage>('/ask/usage');
+
+/** Recorded video behind an answer: a row's 10 seconds, or the whole asked
+ *  range. Nothing is fetched from the recorder until this is called. The job
+ *  answers at once; `chunkUrls` grows as pieces land, and the first plays
+ *  without waiting for the last. 503 says why there is no video. */
+export const startAskClip = (req: W.AskClipRequest) =>
+  post<W.LegJob>('/ask/clips', req);
+
+export const getAskClip = (jobId: string) =>
+  get<W.LegJob>(`/ask/clips/${encodeURIComponent(jobId)}`);

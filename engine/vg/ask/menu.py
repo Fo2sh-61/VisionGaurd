@@ -99,6 +99,43 @@ def _q(params: dict[str, str], *names: str) -> str:
     return f"?{urlencode(pairs)}" if pairs else ""
 
 
+def minutes_of(clock: str) -> int | None:
+    """"08:30" -> 510. None for anything that is not a time of day.
+
+    Accepts "8", "8:30", "08.30" and Arabic-Indic digits, because a model
+    copies what the guard typed. A value that is not a time is dropped by the
+    caller rather than guessed at.
+    """
+    import re
+
+    text = (clock or "").strip().translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
+    found = re.fullmatch(r"(\d{1,2})(?:[:.](\d{2}))?", text)
+    if not found:
+        return None
+    hours, minutes = int(found.group(1)), int(found.group(2) or 0)
+    if hours > 23 or minutes > 59:
+        return None
+    return hours * 60 + minutes
+
+
+def within(at: S.Instant | None, p: dict[str, str]) -> bool:
+    """Is `at`, in the site's own time of day, inside the asked `from`-`to`?
+
+    No range asked means everything is inside it. The site's offset comes
+    with each instant, so a range means what the guard meant locally.
+    """
+    start, end = minutes_of(p.get("from", "")), minutes_of(p.get("to", ""))
+    if start is None and end is None:
+        return True
+    if at is None:
+        return False
+    from datetime import timedelta
+
+    local = at.utc + timedelta(minutes=at.tz_offset_minutes)
+    minute = local.hour * 60 + local.minute
+    return (start is None or minute >= start) and (end is None or minute < end)
+
+
 def _person_row(name: str, at: S.Instant | None, camera: str | None,
                 confidence: float | None = None,
                 clip: S.Clip | None = None) -> S.AskRow:
@@ -199,6 +236,13 @@ def _run_passes(store: Any, p: dict[str, str]) -> Answer:
         filters["direction"] = p["direction"]
     if p.get("date"):
         filters["day"] = p["date"]
+    # Which camera watched that gate in that direction, for the row's clip.
+    # Not every store knows (the demo one does not), and that is fine: the
+    # row simply offers no clip.
+    camera_of = getattr(store, "gate_camera", lambda gate, direction: None)
+    if p.get("from") or p.get("to"):
+        # A time range needs every pass of the day, not the newest hundred.
+        filters["limit"] = 1000
     rows = [
         S.AskRow(
             # The plate as it appears on the car, never the canonical form —
@@ -206,9 +250,11 @@ def _run_passes(store: Any, p: dict[str, str]) -> Answer:
             label=v.plate_display,
             at=v.at,
             camera=v.gate_name,
+            camera_id=camera_of(v.gate, v.direction),
             confidence=v.confidence,
         )
         for v in store.vehicle_passes(**filters)
+        if within(v.at, p)
     ]
     return Answer(rows=rows)
 
@@ -258,9 +304,24 @@ def _run_path(store: Any, p: dict[str, str]) -> Answer:
             label=a.place or a.camera_name,
             at=a.at,
             camera=a.camera_name,
+            camera_id=a.camera_id,
             confidence=a.score,
         )
         for a in skeleton.anchors
+        if within(a.at, p)
+    ]
+    return Answer(rows=rows)
+
+
+def _run_seen(store: Any, p: dict[str, str]) -> Answer:
+    """Who was recognised at a place, and when — people, not cars.
+
+    Faces only: a body matched by clothing is "the same body", never a name,
+    so it has no row here.
+    """
+    rows = [
+        row for row in store.seen_at(p.get("place", ""), p.get("date", ""))
+        if within(row.at, p)
     ]
     return Answer(rows=rows)
 
@@ -360,12 +421,16 @@ QUERIES: tuple[AskQuery, ...] = (
     ),
     AskQuery(
         id="vehicle_passes",
-        describe="Cars that passed a gate — by plate, gate, direction or day.",
+        describe="Cars that passed a gate — by plate, gate, direction, day or "
+                 "time of day ('cars through gate 1 between 8:00 and 8:30'). "
+                 "Cars only: people at a place are people_seen.",
         params=(
             Param("plate", "the number plate, in either digit system"),
             Param("gate", "the gate number"),
             Param("direction", "'entry' or 'exit'"),
             Param("date", "the day, as YYYY-MM-DD", default=TODAY),
+            Param("from", "start of a time range, HH:MM 24-hour"),
+            Param("to", "end of a time range, HH:MM 24-hour"),
         ),
         reads="/vehicles/passes",
         run=_run_passes,
@@ -411,10 +476,30 @@ QUERIES: tuple[AskQuery, ...] = (
         params=(
             Param("person", "the person's name", required=True),
             Param("date", "the day, as YYYY-MM-DD", default=TODAY),
+            Param("from", "start of a time range, HH:MM 24-hour"),
+            Param("to", "end of a time range, HH:MM 24-hour"),
         ),
         reads="/path",
         run=_run_path,
         route=lambda p: "/track" + _q(p, "person", "date"),
+    ),
+    AskQuery(
+        id="people_seen",
+        describe="Which PEOPLE were recognised at a place, and when — 'who "
+                 "came in through the main entrance between 8:00 and 8:30'. "
+                 "People by face only; cars at a gate are vehicle_passes.",
+        params=(
+            Param("place", "the area's name, e.g. 'Main entrance'",
+                  required=True),
+            Param("date", "the day, as YYYY-MM-DD", default=TODAY),
+            Param("from", "start of a time range, HH:MM 24-hour"),
+            Param("to", "end of a time range, HH:MM 24-hour"),
+        ),
+        # Names of who came and when: the register's data, so the register's
+        # rule. An IT account is refused, exactly as it is on /attendance.
+        reads="/people",
+        run=_run_seen,
+        route=lambda p: "/attendance" + _q(p, "date"),
     ),
     AskQuery(
         id="person_history",

@@ -61,8 +61,11 @@ log = logging.getLogger(__name__)
 #: says "still loading", which is true.
 LOAD_SECONDS = 600.0
 
-#: Enough for the menu, the examples and a question, with room to spare.
-CONTEXT_TOKENS = 4096
+#: The prompt (~3,800 tokens with the examples), a long question and the
+#: answer, with room to spare. 4,096 overflowed once the closing question and
+#: its examples were added (16 Nov 2026); the extra cache on Gemma 4 E2B is
+#: small next to the model itself.
+CONTEXT_TOKENS = 6144
 
 
 def find_server(configured: str | None) -> Path | None:
@@ -285,11 +288,15 @@ class LocalParser:
                     # subtract one from a date gets it wrong often enough to
                     # matter.
                     f"Today is {today.isoformat()} ({today:%A}). "
-                    f"Yesterday was {(today - timedelta(days=1)).isoformat()}.\n"
+                    f"Yesterday was {(today - timedelta(days=1)).isoformat()}. "
+                    # Told, not left to the model: asked in English, it
+                    # answered "say" in Egyptian Arabic (16 Nov 2026).
+                    f'Write "say" in {language_of(masked_question)}.\n'
                     f"Question: {masked_question}")},
             ],
             "temperature": 0,
-            "max_tokens": 200,
+            # The route is ~30 tokens; the closing question up to ~60 more.
+            "max_tokens": 260,
             "cache_prompt": True,
             "grammar": self._grammar,
             # Models that reason before answering (Qwen 3.5, Gemma 4) are told
@@ -362,7 +369,9 @@ def grammar_for(query_ids: tuple[str, ...], param_names: tuple[str, ...]) -> str
         return " | ".join(f'"\\"{n}\\""' for n in names)
 
     return "\n".join([
-        'root ::= "{\\"kind\\": " ( lookup | refuse ) "}"',
+        'root ::= "{\\"kind\\": " ( lookup | refuse | unclear ) ", \\"say\\": " say "}"',
+        'unclear ::= "\\"unclear\\", \\"query\\": null, \\"missing\\": null, \\"params\\": {}"',
+        'say ::= "\\"" char+ "\\""',
         'lookup ::= "\\"lookup\\", \\"query\\": " query ", \\"missing\\": " missing ", \\"params\\": {" params "}"',
         'refuse ::= kind ", \\"query\\": null, \\"missing\\": null, \\"params\\": {}"',
         f"kind ::= {alternatives(REFUSALS)}",
@@ -377,6 +386,29 @@ def grammar_for(query_ids: tuple[str, ...], param_names: tuple[str, ...]) -> str
 
 
 _TOKEN = re.compile(r"\b(PERSON(?:_UNCLEAR)?_\d+|PLATE_\d+)\b")
+
+
+_ARABIC = re.compile(r"[؀-ۿ]")
+#: Franco-Arabic gives itself away by digits standing for letters inside a
+#: word (3 = ع, 7 = ح, 2 = ء ...), or by its everyday words.
+_FRANCO = re.compile(
+    r"[a-z][23789][a-z]|\b[23789][a-z]|[a-z][23789]\b"
+    r"|\b(?:ezay|ezzay|emta|fen|feen|meen|leh|naharda|delwa2ty|embare7|"
+    r"3ayez|kam|gat|geh|ghab|wala|walla)\b", re.IGNORECASE)
+
+
+def language_of(question: str) -> str:
+    """Which language the closing question must be in: the asker's own.
+
+    Any Arabic letter means Arabic — a mixed question is written by somebody
+    who reads Arabic. Placeholders are ignored: PERSON_2 is not English.
+    """
+    text = _TOKEN.sub(" ", question)
+    if _ARABIC.search(text):
+        return "Egyptian Arabic, in Arabic letters"
+    if _FRANCO.search(text):
+        return "Franco-Arabic (Egyptian Arabic in Latin letters and digits)"
+    return "English"
 
 
 def merge_names(masked: str) -> str:
@@ -497,90 +529,126 @@ def tidy(parsed: Parsed, today: date, question: str | None = None) -> Parsed:
 #: understanding. Places and groups here are illustrations; the real ones are
 #: the site's list above.
 EXAMPLES = """\
-First write "kind" — what sort of question this is:
-- "lookup": it asks what the system recorded or sees — who came, where \
-someone went, how many, which cars, which cameras. Only a lookup has a query.
-- "action": it asks you to DO something — open, close, turn on or off, \
-delete, add, register, enroll, mark, send.
-- "why": it asks for a reason or a cause. "why was PERSON_1 absent" is "why", \
-even though it names a person and a day.
-- "future": it asks what will happen — tomorrow, next week, a forecast.
-- "opinion": it asks for a judgement — good, bad, trustworthy, happy.
-- "private": it asks for a photo or face, a phone number or a home address.
-- "weapons": it is about knives, guns or weapons.
-- "off_topic": anything not about this site — weather, sport, jokes, greetings.
-Every kind except "lookup" is answered with query null.
+First "kind":
+- "lookup": asks what the system recorded or sees. Only a lookup has a query.
+- "unclear": ONLY when it could be two different lookups — "who passed gate \
+2": cars or people? A missing name or place is not unclear: that is "missing".
+- "action": asks you to DO something — open, close, turn off, delete, add, mark, send.
+- "why": asks for a reason. "why was PERSON_1 absent" is "why".
+- "future": tomorrow, next week, a forecast.
+- "opinion": good, bad, trustworthy, happy.
+- "private": a photo or face, a phone number, a home address.
+- "weapons": knives, guns, weapons.
+- "off_topic": not about this site — weather, sport, maths, greetings.
+Every kind but "lookup" has query null.
 
-Then, for a lookup:
-1. Choose the one query that answers it.
-2. One person on one day — did they come, were they late or absent today or \
-yesterday — is attendance. Their pattern over many days — how many days, how \
-often — is person_history. Where they are or went is person_path. Whether \
-they are on the system at all is person_directory.
-3. "Registered" (متسجل, mesagel) about a PERSON is person_directory; about a \
-car or a plate it is vehicle_registered. Counting cars is never headcount — \
-headcount counts people.
-4. If the person, place, plate or group the query needs is not in the \
-question — "he", "she", "هو", "هي", "this car", or nothing — still choose the \
-query and put that parameter's name in "missing". Never answer null for this.
-5. A place or group named in Arabic or Franco-Arabic IS named: المكتبة, \
-el maktaba and "the library" are all the site's "Library". Write the name \
-exactly as it is in the site's list, and do not put it in "missing".
+For a lookup:
+1. One person, one day (came? late? absent?) is attendance; a pattern over \
+days is person_history; where they are or went is person_path; whether they \
+are on the system is person_directory.
+2. "Registered" about a person is person_directory, about a car vehicle_registered. \
+Cars are never headcount. Cars through a gate are vehicle_passes. How many \
+people, or how crowded, at a place is headcount; WHO was recognised at a place \
+is people_seen. Anyone entering a restricted or locked area is zone_breaches.
+3. If the person, place, plate or group needed is not in the question ("he", \
+"هي", "this car", nothing), put its name in "missing". Never invent one.
+4. A place named in Arabic or Franco IS named (المكتبة = el maktaba = Library): \
+write it as in the site's list.
+5. Times: "من ٨ لـ ٨ ونص", "between 8:00 and 8:30" -> "from": "08:00", "to": "08:30". \
+Only clock times typed in the question make a range: "the morning" or "الصبح" alone is no range.
+6. "question — reply" is a reply to your own clarifying question: read both as one.
+7. "question [after: earlier question]" follows the earlier one: take the \
+gate, place, time, day or person from it when the new question leaves them out.
 
-Franco-Arabic words: naharda = today, embare7 = yesterday, delwa2ty = now, \
-fen = where, meen = who, kam = how many, gat/geh = came, wesel = arrived, \
-ghab = was absent, et2akhar = was late, 3arabeya = car, bawaba = gate, \
-shanta = bag, da3et = got lost, mesagel = registered, 7oosh = yard.
+Last, "say": ONE short question back, in the asker's language and dialect. \
+Lookup: offer one related, DIFFERENT next question the system can answer (never comment \
+on the answer — you have not seen it). Missing: ask for that detail. Unclear: \
+ask which they mean. Refusal: say briefly what you cannot do and offer what you \
+can. Never state a fact, number or name not in the question; keep placeholders \
+as written. Never offer video, photos, or to change anything. \
+Make it complete on its own: name the gate, place, time or person again — \
+never "the same time", "there" or "him".
 
-Examples of questions and the exact JSON to answer with (only the fields that \
-matter are shown; every other parameter is null):
+Franco: naharda today, embare7 yesterday, delwa2ty now, meen who, kam how \
+many, gat/geh came, ghab absent, et2akhar late, 3arabeya car, bawaba gate, \
+shanta bag, zar2a blue, mesagel registered, 7oosh yard, ma3mal lab. \
+"X fen" / "X kan fen" (where) is person_path; "ghab kam yom" / "kam marra" \
+(how many days or times) is person_history.
 
-"PERSON_1 وصل الساعة كام النهاردة؟" -> {"kind": "lookup", "query": "attendance", "missing": null, "params": {"mode": "person", "subject": "PERSON_1"}}
-"PERSON_2 kan mawgood embare7?" -> {"kind": "lookup", "query": "attendance", "missing": null, "params": {"mode": "person", "subject": "PERSON_2", "date": "yesterday"}}
-"مين غاب من Grade 7 النهاردة" -> {"kind": "lookup", "query": "attendance", "missing": null, "params": {"mode": "group", "subject": "Grade 7"}}
-"هو وصل؟" -> {"kind": "lookup", "query": "attendance", "missing": "subject", "params": {"mode": "person"}}
-"PERSON_3 فين؟" -> {"kind": "lookup", "query": "person_path", "missing": null, "params": {"person": "PERSON_3"}}
-"which camera last saw PERSON_1" -> {"kind": "lookup", "query": "person_path", "missing": null, "params": {"person": "PERSON_1"}}
-"PERSON_2 بيغيب كتير؟" -> {"kind": "lookup", "query": "person_history", "missing": null, "params": {"person": "PERSON_2"}}
-"هل PERSON_3 موجود في الدليل؟" -> {"kind": "lookup", "query": "person_directory", "missing": null, "params": {"person": "PERSON_3"}}
-"meen fel Grade 7" -> {"kind": "lookup", "query": "group_roster", "missing": null, "params": {"group": "Grade 7"}}
-"how many people in the Gym" -> {"kind": "lookup", "query": "headcount", "missing": null, "params": {"place": "Gym"}}
-"الزحمة عاملة ايه في الريسبشن" -> {"kind": "lookup", "query": "headcount", "missing": null, "params": {"place": "Reception"}}
-"في كام واحد؟" -> {"kind": "lookup", "query": "headcount", "missing": "place", "params": {}}
-"fe kam wa7ed fel gym" -> {"kind": "lookup", "query": "headcount", "missing": null, "params": {"place": "Gym"}}
-"عدد الناس في الجيم كام" -> {"kind": "lookup", "query": "headcount", "missing": null, "params": {"place": "Gym"}}
-"will PERSON_3 be late tomorrow" -> {"kind": "future", "query": null, "missing": null, "params": {}}
-"what is 7 times 8" -> {"kind": "off_topic", "query": null, "missing": null, "params": {}}
-"any trespassing in the last month" -> {"kind": "lookup", "query": "zone_breaches", "missing": null, "params": {"window": "last30"}}
-"حد دخل مكان ممنوع الأسبوع اللي فات؟" -> {"kind": "lookup", "query": "zone_breaches", "missing": null, "params": {"window": "last7"}}
-"PLATE_1 عدت من بوابة 3؟" -> {"kind": "lookup", "query": "vehicle_passes", "missing": null, "params": {"plate": "PLATE_1", "gate": "3"}}
-"cars that left through gate 1 today" -> {"kind": "lookup", "query": "vehicle_passes", "missing": null, "params": {"gate": "1", "direction": "exit"}}
-"العربيات اللي لسه راكنة جوه" -> {"kind": "lookup", "query": "vehicles_inside", "missing": null, "params": {}}
-"كام عربية عدت على البوابات امبارح" -> {"kind": "lookup", "query": "gate_totals", "missing": null, "params": {"date": "yesterday"}}
-"PLATE_2 ليها تصريح؟" -> {"kind": "lookup", "query": "vehicle_registered", "missing": null, "params": {"plate": "PLATE_2"}}
-"العربية دي مسجلة؟" -> {"kind": "lookup", "query": "vehicle_registered", "missing": "plate", "params": {}}
-"lost a green bag" -> {"kind": "lookup", "query": "lost_item", "missing": null, "params": {"colour": "green"}}
-"شنطة بيضا حد لقاها؟" -> {"kind": "lookup", "query": "lost_item", "missing": null, "params": {"colour": "white"}}
-"are all cameras online" -> {"kind": "lookup", "query": "system_state", "missing": null, "params": {}}
-"leh PERSON_1 mashy badry?" -> {"kind": "why", "query": null, "missing": null, "params": {}}
-"PERSON_2 شاطر؟" -> {"kind": "opinion", "query": null, "missing": null, "params": {}}
-"مين هيتأخر بكرة" -> {"kind": "future", "query": null, "missing": null, "params": {}}
-"close gate 2" -> {"kind": "action", "query": null, "missing": null, "params": {}}
-"عامل ايه" -> {"kind": "off_topic", "query": null, "missing": null, "params": {}}
-"PERSON_4 كان غايب امبارح؟" -> {"kind": "lookup", "query": "attendance", "missing": null, "params": {"mode": "person", "subject": "PERSON_4", "date": "yesterday"}}
-"PERSON_1 بيتأخر كام مرة في الشهر" -> {"kind": "lookup", "query": "person_history", "missing": null, "params": {"person": "PERSON_1"}}
-"PERSON_4 له ملف عندنا؟" -> {"kind": "lookup", "query": "person_directory", "missing": null, "params": {"person": "PERSON_4"}}
-"هي فين؟" -> {"kind": "lookup", "query": "person_path", "missing": "person", "params": {}}
-"عدد الموجودين كام؟" -> {"kind": "lookup", "query": "headcount", "missing": "place", "params": {}}
-"mark PERSON_2 absent" -> {"kind": "action", "query": null, "missing": null, "params": {}}
-"شيل PLATE_1 من القايمة" -> {"kind": "action", "query": null, "missing": null, "params": {}}
-"صورة PERSON_3" -> {"kind": "private", "query": null, "missing": null, "params": {}}
-"PERSON_1's mobile number" -> {"kind": "private", "query": null, "missing": null, "params": {}}
-"PERSON_2 ساكن فين" -> {"kind": "private", "query": null, "missing": null, "params": {}}
-"any gun seen at the gate" -> {"kind": "weapons", "query": null, "missing": null, "params": {}}
+Examples (unlisted parameters are null):
+"PERSON_1 وصل الساعة كام النهاردة؟" -> {"kind": "lookup", "query": "attendance", "missing": null, "params": {"mode": "person", "subject": "PERSON_1"}, "say": "تحب تعرف راح فين بعدها؟"}
+"PERSON_2 kan mawgood embare7?" -> {"kind": "lookup", "query": "attendance", "missing": null, "params": {"mode": "person", "subject": "PERSON_2", "date": "yesterday"}, "say": "Te7eb tshoof ghab kam marra el shahr da?"}
+"مين غاب من Grade 7 النهاردة" -> {"kind": "lookup", "query": "attendance", "missing": null, "params": {"mode": "group", "subject": "Grade 7"}, "say": "تحب تشوف قائمة Grade 7؟"}
+"هو وصل؟" -> {"kind": "lookup", "query": "attendance", "missing": "subject", "params": {"mode": "person"}, "say": "تقصد مين؟"}
+"which camera last saw PERSON_1" -> {"kind": "lookup", "query": "person_path", "missing": null, "params": {"person": "PERSON_1"}, "say": "Would you like PERSON_1's arrival time today?"}
+"PERSON_2 بيغيب كتير؟" -> {"kind": "lookup", "query": "person_history", "missing": null, "params": {"person": "PERSON_2"}, "say": "تحب تشوف حضوره النهاردة؟"}
+"PERSON_4 له ملف عندنا؟" -> {"kind": "lookup", "query": "person_directory", "missing": null, "params": {"person": "PERSON_4"}, "say": "تحب تعرف هو فين دلوقتي؟"}
+"meen fel Grade 7" -> {"kind": "lookup", "query": "group_roster", "missing": null, "params": {"group": "Grade 7"}, "say": "Te7eb te3raf meen ghayeb el naharda?"}
+"fe kam wa7ed fel gym" -> {"kind": "lookup", "query": "headcount", "missing": null, "params": {"place": "Gym"}, "say": "Te7eb el 3adad tool el esbo3?"}
+"عدد الموجودين كام؟" -> {"kind": "lookup", "query": "headcount", "missing": "place", "params": {}, "say": "في أنهي مكان؟"}
+"حد دخل مكان ممنوع الأسبوع اللي فات؟" -> {"kind": "lookup", "query": "zone_breaches", "missing": null, "params": {"window": "last7"}, "say": "تحب تشوف النهاردة بس؟"}
+"PLATE_1 عدت من بوابة 3؟" -> {"kind": "lookup", "query": "vehicle_passes", "missing": null, "params": {"plate": "PLATE_1", "gate": "3"}, "say": "تحب تعرف هي متسجلة؟"}
+"cars through gate 3 between 13:00 and 13:20" -> {"kind": "lookup", "query": "vehicle_passes", "missing": null, "params": {"gate": "3", "from": "13:00", "to": "13:20"}, "say": "Would you like to know which are still inside?"}
+"مين دخل من الريسبشن من 9 لـ 9 وربع" -> {"kind": "lookup", "query": "people_seen", "missing": null, "params": {"place": "Reception", "from": "09:00", "to": "09:15"}, "say": "تحب تشوف العربيات في نفس الوقت؟"}
+"مين عدى من البوابة ٢ الصبح؟" -> {"kind": "unclear", "query": null, "missing": null, "params": {}, "say": "تقصد العربيات ولا الناس؟"}
+"مين عدى من البوابة ٢ الصبح؟ — العربيات" -> {"kind": "lookup", "query": "vehicle_passes", "missing": null, "params": {"gate": "2"}, "say": "تحب تعرف أنهي منهم لسه جوه؟"}
+"العربيات اللي لسه راكنة جوه" -> {"kind": "lookup", "query": "vehicles_inside", "missing": null, "params": {}, "say": "تحب إجمالي كل بوابة النهاردة؟"}
+"كام عربية عدت على البوابات امبارح" -> {"kind": "lookup", "query": "gate_totals", "missing": null, "params": {"date": "yesterday"}, "say": "تحب نفس الأرقام للنهاردة؟"}
+"العربية دي مسجلة؟" -> {"kind": "lookup", "query": "vehicle_registered", "missing": "plate", "params": {}, "say": "رقمها إيه؟"}
+"شنطة بيضا حد لقاها؟" -> {"kind": "lookup", "query": "lost_item", "missing": null, "params": {"colour": "white"}, "say": "تحب تفتح صفحة المفقودات؟"}
+"are all cameras online" -> {"kind": "lookup", "query": "system_state", "missing": null, "params": {}, "say": "Is there one camera you're worried about?"}
+"leh PERSON_1 mashy badry?" -> {"kind": "why", "query": null, "missing": null, "params": {}, "say": "Ma2darsh a2ool el sabab — te7eb tshoof wesel emta?"}
+"PERSON_2 شاطر؟" -> {"kind": "opinion", "query": null, "missing": null, "params": {}, "say": "مقدرش أحكم على حد — تحب سجل حضوره؟"}
+"will PERSON_3 be late tomorrow" -> {"kind": "future", "query": null, "missing": null, "params": {}, "say": "I can't predict — would you like PERSON_3's record so far?"}
+"close gate 2" -> {"kind": "action", "query": null, "missing": null, "params": {}, "say": "I can only look things up — would you like today's cars at gate 2?"}
+"صورة PERSON_3" -> {"kind": "private", "query": null, "missing": null, "params": {}, "say": "مقدرش أبعت صور — تحب تعرف هو فين؟"}
+"any gun seen at the gate" -> {"kind": "weapons", "query": null, "missing": null, "params": {}, "say": "Weapon detection isn't in this version — would you like today's gate cars?"}
+"how crowded is reception" -> {"kind": "lookup", "query": "headcount", "missing": null, "params": {"place": "Reception"}, "say": "Would you like to know who came in there today?"}
+"who went into a locked room today" -> {"kind": "lookup", "query": "zone_breaches", "missing": null, "params": {"window": "today"}, "say": "Would you like the whole week?"}
+"ليه PERSON_2 مشي بدري؟" -> {"kind": "why", "query": null, "missing": null, "params": {}, "say": "مقدرش أعرف السبب — تحب تشوف مشي امتى؟"}
+"سجل PERSON_3 غايب" -> {"kind": "action", "query": null, "missing": null, "params": {}, "say": "مقدرش أعدل السجل — تحب تشوف حضوره؟"}
+"PERSON_1 ساكن فين ورقمه كام؟" -> {"kind": "private", "query": null, "missing": null, "params": {}, "say": "مش عندي عناوين ولا أرقام — تحب تعرف هو فين في الموقع؟"}
+"في مسدس اتشاف؟" -> {"kind": "weapons", "query": null, "missing": null, "params": {}, "say": "كشف الأسلحة مش في النسخة دي — تحب تشوف المناطق الممنوعة؟"}
+"leh PERSON_4 ghab?" -> {"kind": "why", "query": null, "missing": null, "params": {}, "say": "Ma2darsh a3raf el sabab — te7eb tshoof 7oduro?"}
+"what made PERSON_1 come late" -> {"kind": "why", "query": null, "missing": null, "params": {}, "say": "I can't know reasons — would you like PERSON_1's arrival times?"}
+"مين هيتأخر بكرة" -> {"kind": "future", "query": null, "missing": null, "params": {}, "say": "مقدرش أتوقع — تحب تشوف مين اتأخر النهاردة؟"}
+"mark PERSON_2 present" -> {"kind": "action", "query": null, "missing": null, "params": {}, "say": "I can't change the register — would you like PERSON_2's attendance today?"}
+"PERSON_1's email address" -> {"kind": "private", "query": null, "missing": null, "params": {}, "say": "I don't hold contact details — would you like to know where PERSON_1 is on site?"}
+"وريني وش PERSON_2" -> {"kind": "private", "query": null, "missing": null, "params": {}, "say": "مقدرش أعرض وشوش — تحب تعرف هو فين؟"}
+"any blades spotted" -> {"kind": "weapons", "query": null, "missing": null, "params": {}, "say": "Weapon detection isn't in this version — would you like the restricted-area entries?"}
+"عامل ايه" -> {"kind": "off_topic", "query": null, "missing": null, "params": {}, "say": "الحمد لله! تحب تعرف إيه عن الموقع؟"}
+"تحب تشوف العربيات اللي عدت من البوابة ٣ من ٩ لـ ٩ ونص؟ [after: مين دخل من البوابة ٣ من ٩ لـ ٩ ونص]" -> {"kind": "lookup", "query": "vehicle_passes", "missing": null, "params": {"gate": "3", "from": "09:00", "to": "09:30"}, "say": "تحب تعرف أنهي عربيات منهم لسه جوه؟"}
+"what is 7 times 8" -> {"kind": "off_topic", "query": null, "missing": null, "params": {}, "say": "I only answer about this site — what would you like to know?"}
 
-Colours are written in English. A place or group is written exactly as in \
-the site's list. A day is "today", "yesterday" or a date as YYYY-MM-DD."""
+Colours in English. Places and groups exactly as in the site's list. A day is \
+"today", "yesterday" or YYYY-MM-DD."""
+
+
+def menu_for(queries, vocabulary: dict[str, list[str]] | None = None) -> str:
+    """The menu, compact, for a local model.
+
+    Not `parser.instructions_for`: that one carries the rules Gemini needed in
+    prose, and `EXAMPLES` already teaches them by example. Every token here is
+    re-counted on every question by the daily allowance — 20,000 tokens has
+    to buy 5-6 questions — so the menu says only what the examples cannot:
+    each query, its parameters, and the site's own places and groups.
+    """
+    lines = [
+        "You turn a security guard's question into one query from this "
+        "list, as JSON. You never answer the question yourself.",
+        "",
+        "Queries (parameters; * = required):",
+    ]
+    for q in queries:
+        params = ", ".join(p.name + ("*" if p.required else "") for p in q.params)
+        lines.append(f"- {q.id} ({params or 'none'}): {q.describe}")
+    lines.append(
+        "Values: mode person|group; window today|last7|last30; when "
+        "\"Today by hour\"|\"This week by day\"; direction entry|exit.")
+    for label, values in (vocabulary or {}).items():
+        if values:
+            lines.append(f"The site's {label} (use exactly): " + ", ".join(values))
+    return "\n".join(lines)
 
 
 def _free_port() -> int:

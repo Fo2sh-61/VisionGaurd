@@ -1158,7 +1158,7 @@ class AskConfig:
     #: Counted in the tokens the parser itself reports, whichever model that
     #: is — the allowance knows nothing about the provider.
     plan: str = "unlimited"
-    daily_tokens: int = 40_000
+    daily_tokens: int = 20_000
 
     #: `cloud` sends the masked question to Gemini (`model` above). `local`
     #: answers it with a model on this machine (`local` below) and nothing
@@ -1196,7 +1196,7 @@ class AskConfig:
                 f"{where}.plan: expected 'unlimited' or 'limited', got {plan!r}."
             )
 
-        daily = raw.get("daily_tokens", 40_000)
+        daily = raw.get("daily_tokens", 20_000)
         if isinstance(daily, bool) or not isinstance(daily, int) or daily < 1:
             raise ConfigError(
                 f"{where}.daily_tokens: expected a whole number of tokens above "

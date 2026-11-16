@@ -68,11 +68,19 @@ class TestShape:
         code. If `AskAnswer` ever grows a free-text field, a future change can
         put a model's words on the screen without anybody noticing — so the
         absence of one is asserted rather than trusted.
+
+        ONE exception, decided by Mohamed on 16 Nov 2026: `say`, the model's
+        closing question. It is written before any result exists, so it
+        cannot state one, and `_closing_question` drops it if a placeholder
+        survives. Any OTHER text field still fails here — including an
+        optional one, which this test used to let through.
         """
+        # `deep_link` is a page address built by `menu.py`'s `route`, never by
+        # the model; `sent_off_site` and `audit_id` are records, not prose.
+        allowed = {"sent_off_site", "audit_id", "deep_link", "say"}
         free_text = {
             name for name, field in S.AskAnswer.model_fields.items()
-            if field.annotation is str and name not in {"sent_off_site",
-                                                        "audit_id"}
+            if field.annotation in (str, str | None) and name not in allowed
         }
         assert not free_text, (
             f"AskAnswer gained a free-text field: {free_text}. Every sentence "
@@ -81,8 +89,10 @@ class TestShape:
 
     def test_rows_carry_evidence_not_prose(self):
         row = S.AskRow(label="Main entrance")
+        # `camera_id` (16 Nov 2026) is an id, not prose: what the chat's
+        # 10-second clip button asks the recorder for.
         assert set(S.AskRow.model_fields) == {
-            "label", "at", "camera", "confidence", "clip_url", "note"}
+            "label", "at", "camera", "camera_id", "confidence", "clip_url", "note"}
         assert row.note is None
 
     def test_the_four_outcomes_stay_four_things(self):

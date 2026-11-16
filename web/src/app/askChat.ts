@@ -6,14 +6,24 @@
  *  the tab except the engine's own audit row.
  *
  *  Only what the engine answered is kept, unworded. The sentences are built at
- *  render, so switching language rewords the whole conversation at once. */
+ *  render, so switching language rewords the whole conversation at once.
+ *
+ *  **Two replies are read in context** (Mohamed, 16 Nov 2026), because every
+ *  answer now ends with a question and a guard answers questions briefly:
+ *  - a reply to a CLARIFYING question ("cars, or people?" — "cars") is joined
+ *    to the question it clarifies and asked again as one;
+ *  - "yes" to a CLOSING question ("Would you like to see where he went?")
+ *    asks that question.
+ *  Anything else is a new question, exactly as typed. */
 
 import { useSyncExternalStore } from 'react';
 import { ask as askEngine, getAskUsage } from '@/services/api';
 import type * as W from '@/services/wire';
 
 export type ChatMessage =
-  | { id: number; who: 'me'; text: string }
+  /** `asked` is what went to the engine when it differs from what the
+   *  bubble shows — a joined clarification, or an accepted closing question. */
+  | { id: number; who: 'me'; text: string; asked?: string }
   /** The engine's answer, as it came. */
   | { id: number; who: 'bot'; kind: 'answer'; answer: W.AskAnswer }
   /** What Premium changes. Static wording, no engine call. */
@@ -57,14 +67,78 @@ export async function refreshUsage(): Promise<void> {
   }
 }
 
+/** "yes" in the ways a guard types it: English, Egyptian, Franco. */
+const YES = new Set([
+  'yes', 'yeah', 'yep', 'ok', 'okay', 'sure', 'please', 'go on', 'yes please',
+  'أيوه', 'ايوه', 'ايوة', 'أيوة', 'اه', 'آه', 'نعم', 'أكيد', 'اكيد', 'تمام',
+  'ماشي', 'اوكي', 'يلا', 'ياريت',
+  'aywa', 'aiwa', 'aywah', 'ah', 'tamam', 'mashy', 'mashi', 'akeed', 'na3am', 'yalla',
+]);
+
+export function isYes(text: string): boolean {
+  const plain = text.trim().toLowerCase().replace(/[!.,؟?،]+/g, '').replace(/\s+/g, ' ');
+  return YES.has(plain);
+}
+
+/** The last answer, and the question that produced it, if the last thing in
+ *  the chat is an answer. */
+function lastExchange(): { answer: W.AskAnswer; asked: string } | null {
+  const msgs = state.messages;
+  const bot = msgs[msgs.length - 1];
+  const me = msgs[msgs.length - 2];
+  if (!bot || bot.who !== 'bot' || bot.kind !== 'answer') return null;
+  if (!me || me.who !== 'me') return null;
+  return { answer: bot.answer, asked: me.asked ?? me.text };
+}
+
+/** A reply short enough to be an answer to "which one?" rather than a new
+ *  question in its own right. */
+const SHORT_REPLY_WORDS = 6;
+
+/** An accepted closing question, carrying the question it followed. Sent
+ *  alone, "the cars that came in at the same time?" lost the time it meant
+ *  and Ask asked it back (16 Nov 2026); the engine's prompt reads
+ *  `[after: …]` as "take the gate, place, time or person from here". */
+function followUp(say: string, asked: string): string {
+  return `${say} [after: ${asked}]`;
+}
+
+/** What to send for what was typed, given the question the chat just asked. */
+export function inContext(typed: string): string {
+  const last = lastExchange();
+  if (!last) return typed;
+  const { answer, asked } = last;
+  if (answer.outcome === 'needs_detail'
+      && typed.split(/\s+/).length <= SHORT_REPLY_WORDS) {
+    return `${asked} — ${typed}`;
+  }
+  if (answer.say && answer.outcome !== 'needs_detail' && isYes(typed)) {
+    return followUp(answer.say, asked);
+  }
+  return typed;
+}
+
+/** The "Yes" chip under the newest answer: ask its closing question, in
+ *  context. `label` is what the asker's bubble says. */
+export function acceptClosing(label: string): void {
+  const last = lastExchange();
+  if (!last?.answer.say) return;
+  void send(followUp(last.answer.say, last.asked), label);
+}
+
 /** Ask one question. `shown` is what the user's bubble says, when a brief row
- *  asks on their behalf in other words. */
+ *  or the "Yes" chip asks on their behalf in other words. */
 export async function send(question: string, shown?: string): Promise<void> {
-  const text = question.trim();
-  if (!text || state.busy) return;
+  const typed = question.trim();
+  if (!typed || state.busy) return;
+  const text = shown === undefined ? inContext(typed) : typed;
+  const bubble = shown ?? typed;
   set({
     busy: true,
-    messages: [...state.messages, { id: nextId++, who: 'me', text: shown ?? text }],
+    messages: [
+      ...state.messages,
+      { id: nextId++, who: 'me', text: bubble, ...(text !== bubble ? { asked: text } : {}) },
+    ],
   });
   try {
     const answer = await askEngine(text);

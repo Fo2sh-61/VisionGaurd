@@ -4140,6 +4140,134 @@ class LiveStore(MockStore):
         file: the plan the engine started with is the plan it enforces."""
         return self.config.ask
 
+    # -- Ask: who was where, and the video behind it ------------------------
+
+    def gate_camera(self, gate: int, direction: str) -> str | None:
+        """The camera that watches `gate` in `direction`, for a pass's clip."""
+        for camera in self._gate_cameras():
+            if camera.gate == gate and camera.direction == direction:
+                return camera.id
+        return None
+
+    def _cameras_at(self, place: str) -> list:
+        """Every configured camera in an area, matched on the area's name."""
+        wanted = (place or "").strip().casefold()
+        return [c for c in self.config.cameras
+                if wanted and (self._area_of(c.id) or "").casefold() == wanted]
+
+    def seen_at(self, place: str, day: str) -> list[S.AskRow]:
+        """People recognised by face at `place` on `day`, in order.
+
+        Faces only (`match_kind == "face"`). A clothing match says "the same
+        body", never who, so it never becomes a named row.
+        """
+        if self.sightings is None or self.gallery is None:
+            raise SubsystemUnavailable(
+                "Face recognition is not running, so nobody has been "
+                "recognised anywhere to report.")
+        cameras = {c.id for c in self._cameras_at(place)}
+        if not cameras:
+            return []
+        rows: list[S.AskRow] = []
+        for s in self.sightings.sightings_on(day or self.clock.today()):
+            if s.camera_id not in cameras or s.match_kind != "face":
+                continue
+            person = self.gallery.person(s.person_id)
+            rows.append(S.AskRow(
+                label=person.name if person else s.person_id,
+                at=_instant(s.seen_at, self.clock),
+                camera=self._camera_name(s.camera_id),
+                camera_id=s.camera_id,
+                confidence=max(0.0, min(1.0, s.confidence)),
+            ))
+        return rows
+
+    def _ask_spans(self, query_id: str, params: dict[str, str]) -> list[S.AskSpan]:
+        """The asked stretch of time as long clips — offered, never fetched.
+
+        Only when the question gave both ends of a range ("8:00 to 8:30"); a
+        question with no range has no "whole video" to offer. One span per
+        camera that covers what was asked: the gate's cameras for cars, the
+        area's cameras for people.
+        """
+        from vg.ask.menu import minutes_of
+
+        start, end = minutes_of(params.get("from", "")), minutes_of(params.get("to", ""))
+        if start is None or end is None or end <= start or self.archive is None:
+            return []
+        if query_id == "vehicle_passes":
+            gate = params.get("gate")
+            cameras = [c for c in self._gate_cameras()
+                       if gate is None or str(c.gate) == str(gate)]
+        elif query_id == "people_seen":
+            cameras = self._cameras_at(params.get("place", ""))
+        else:
+            return []
+
+        midnight = self._day_bounds(params.get("date", ""))[0]
+        begins = midnight + timedelta(minutes=start)
+        ends = midnight + timedelta(minutes=end)
+        seconds = (ends - begins).total_seconds()
+        estimate = self._fetch_estimate(seconds)
+        return [
+            S.AskSpan(
+                camera_id=c.id, camera=self._camera_name(c.id) or c.id,
+                start=_instant(begins, self.clock), end=_instant(ends, self.clock),
+                seconds=seconds, estimate_seconds=estimate,
+            )
+            for c in cameras
+        ]
+
+    def _fetch_estimate(self, seconds: float) -> float | None:
+        """How long fetching `seconds` of recorded video takes here, from what
+        was measured on this machine — None when nobody has measured it."""
+        rates = self.anchors.rates() if self.anchors is not None else None
+        if rates is None:
+            return None
+        from vg.ingest.archive import estimate_for
+
+        found = estimate_for(seconds / 3600.0, rates, budget_seconds=1e12,
+                             fetch_only=True)
+        return round(found.seconds, 1)
+
+    def ask_clip(self, req: S.AskClipRequest, actor: str) -> S.LegJob:
+        """Recorded video of one camera over one span, as it was recorded.
+
+        The 10-second clip behind an answer row, or the whole asked range.
+        Audited before the work starts, like every look at recorded video.
+        """
+        runner = self._runner()
+        if self.config.camera(req.camera_id) is None:
+            raise NothingThere(f"There is no camera {req.camera_id!r}.")
+        seconds = (req.end - req.start).total_seconds()
+        if seconds <= 0:
+            raise NothingThere("That span ends before it starts.")
+        self._log(actor, "ask.clip", req.camera_id,
+                  f"{self._camera_name(req.camera_id)} "
+                  f"{req.start.isoformat(timespec='seconds')} +{seconds:.0f}s")
+        try:
+            job = runner.submit(req.camera_id, req.start, req.end, plain=True)
+        except QueueFull as exc:
+            raise AlreadyBusy(str(exc)) from exc
+        except ArchiveUnavailable as exc:
+            raise SubsystemUnavailable(str(exc)) from exc
+        return self._leg_view(job, prefix="/ask/clips")
+
+    def ask_clip_job(self, job_id: str) -> S.LegJob:
+        job = self._runner().job(job_id)
+        if job is None or not job.plain:
+            raise NothingThere("That clip has been replaced by newer ones. "
+                               "Ask for it again and it will be fetched again.")
+        return self._leg_view(job, prefix="/ask/clips")
+
+    def ask_clip_chunk(self, job_id: str, index: int):
+        """`(path, reason)` — only for a plain clip, never a Track leg."""
+        runner = self._runner()
+        job = runner.job(job_id)
+        if job is None or not job.plain:
+            return None, "That clip is no longer available. Ask for it again."
+        return runner.chunk(job_id, index)
+
     def _breaches_state(self) -> tuple[S.DataState, str | None]:
         """Whether anything is actually watching the restricted areas.
 
@@ -5744,7 +5872,7 @@ class LiveStore(MockStore):
         signature, _box = found
         return signature
 
-    def _leg_view(self, job) -> S.LegJob:
+    def _leg_view(self, job, prefix: str = "/path/legs") -> S.LegJob:
         rates = self.anchors.rates() if self.anchors is not None else None
         estimate = None
         if rates is not None:
@@ -5753,6 +5881,7 @@ class LiveStore(MockStore):
             estimate = estimate_for(
                 job.seconds / 3600.0, rates, budget_seconds=1e9,
                 chunk_seconds=self.config.archive.chunk_seconds,
+                fetch_only=getattr(job, "plain", False),
             ).seconds
 
         return S.LegJob(
@@ -5778,7 +5907,7 @@ class LiveStore(MockStore):
             # Authorization header, so a chunk has to be fetched through the
             # same origin the page is already signed in to.
             chunk_urls=[
-                f"/path/legs/{job.id}/chunks/{chunk.index}" for chunk in job.chunks
+                f"{prefix}/{job.id}/chunks/{chunk.index}" for chunk in job.chunks
             ],
             estimate_seconds=round(estimate, 1) if estimate is not None else None,
         )
