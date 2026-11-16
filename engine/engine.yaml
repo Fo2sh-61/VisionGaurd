@@ -200,10 +200,12 @@ ask:
   # Measured with `python engine/tools/ask_corpus.py --provider local`.
   provider: local
   local:
-    # Nile-Chat-4B (MBZUAI, Egyptian Arabic in Arabic script AND Franco),
-    # converted here from MBZUAI's own weights to 4-bit: 2.5 GB.
-    weights: models/ask/nile-chat-4b-q4_k_m.gguf
-    # gpu: ~1.7 s a question on the dev PC, 2.5 GB of graphics memory held.
+    # Gemma 4 E2B, Google's own 4-bit file (Apache 2.0): 3.3 GB on disk.
+    # Chosen 16 Nov 2026 over Nile-Chat-4B and Qwen3.5-4B, measured on the
+    # same prompt: 95.0% / 94.2% (query / query + details) on the 260-question
+    # corpus, 98% / 96% on 50 held-out questions. Figures in models/README.md.
+    weights: models/ask/gemma-4-E2B_q4_0-it.gguf
+    # gpu: ~0.4–0.7 s a question on the dev PC; the model's memory is held.
     # cpu: leaves the graphics chip to detection, several seconds a question.
     device: gpu
 

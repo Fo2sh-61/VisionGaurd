@@ -18,7 +18,10 @@ import pytest
 
 from vg import config as vgconfig
 from vg.api.store import MockStore
+from vg.ask import local as local_module
 from vg.ask.local import LocalModel, LocalParser, merge_names, tidy
+# Captured at import, before conftest's autouse guard replaces it per test.
+from vg.ask.local import model_for as real_model_for
 from vg.ask.menu import PARAM_NAMES, QUERY_IDS
 from vg.ask.parser import Parsed, ParserUnavailable
 
@@ -59,6 +62,46 @@ class TestTidy:
         got = tidy(Parsed(query="attendance",
                           params={"subject": "PERSON_UNCLEAR_2"}), TODAY)
         assert got.params["subject"] == "PERSON_UNCLEAR_2"
+
+    def test_a_person_the_question_never_named_is_dropped(self):
+        """"where is he" came back as PERSON_1 — a real, enrolled person.
+        Ask must ask who is meant, never answer about somebody else."""
+        got = tidy(Parsed(query="person_path", params={"person": "PERSON_1"}),
+                   TODAY, "where is he")
+        assert "person" not in got.params
+        assert got.missing == "person"
+
+    def test_an_invented_plate_is_dropped(self):
+        got = tidy(Parsed(query="vehicle_registered", params={"plate": "PLATE_1"}),
+                   TODAY, "is this car registered")
+        assert "plate" not in got.params and got.missing == "plate"
+
+    def test_a_person_the_question_did_name_is_kept(self):
+        got = tidy(Parsed(query="person_path", params={"person": "PERSON_2"}),
+                   TODAY, "where is PERSON_2")
+        assert got.params["person"] == "PERSON_2" and got.missing is None
+
+    @pytest.mark.parametrize("question, params, slot", [
+        ("هو جه النهاردة؟", {"mode": "person", "subject": "هو"}, "subject"),
+        ("how many people are there", {"place": "Main entrance"}, "place"),
+        ("كام واحد موجود؟", {"place": "Main entrance"}, "place"),
+        ("show me the class list", {"group": "Grade 8"}, "group"),
+        ("مين في الفصل؟", {"group": "Grade 8"}, "group"),
+    ])
+    def test_a_pronoun_or_an_unnamed_place_is_asked_about(self, question, params, slot):
+        got = tidy(Parsed(query="headcount", params=params), TODAY, question)
+        assert slot not in got.params and got.missing == slot
+
+    @pytest.mark.parametrize("question, params", [
+        ("كام واحد في المكتبة؟", {"place": "Library"}),
+        ("kam wa7ed fel 7oosh", {"place": "Yard"}),
+        ("how busy is the yard", {"place": "Yard"}),
+        ("meen fe grade 9", {"group": "Grade 9"}),
+        ("مين غايب من الصف التاسع", {"mode": "group", "subject": "Grade 9"}),
+    ])
+    def test_a_named_place_or_group_is_kept(self, question, params):
+        got = tidy(Parsed(query="headcount", params=params), TODAY, question)
+        assert got.params == params and got.missing is None
 
     def test_day_words_become_dates(self):
         got = tidy(Parsed(query="gate_totals", params={"date": "yesterday"}), TODAY)
@@ -140,6 +183,32 @@ class TestLocalModel:
         model.start()
         assert model.state == "failed"
         assert "missing.gguf" in model.reason
+
+    def test_a_server_that_died_is_started_again(self, monkeypatch, tmp_path):
+        """Killed or crashed after it was ready: the next question restarts it
+        rather than Ask claiming "ready" over a dead port forever."""
+        class Exited:
+            def poll(self):
+                return 1
+
+        started: list[LocalModel] = []
+
+        def fake_start(self):
+            self.state, self._proc = "ready", Exited()
+            started.append(self)
+
+        monkeypatch.setattr(LocalModel, "start", fake_start)
+        monkeypatch.setattr(local_module, "_models", {})
+        cfg = vgconfig.AskLocalConfig(weights=tmp_path / "m.gguf")
+        first = real_model_for(cfg)
+        assert first.died()
+        second = real_model_for(cfg)
+        assert second is not first and len(started) == 2
+
+    def test_a_model_that_never_loaded_is_not_retried_forever(self, tmp_path):
+        model = LocalModel(None, tmp_path / "x.gguf", "gpu")
+        model.start()
+        assert not model.died()
 
 
 # ---------------------------------------------------------------------------

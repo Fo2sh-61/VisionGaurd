@@ -216,14 +216,28 @@ population, not a Western benchmark set.
 Ask reads a question with a small language model **on this machine** when
 `ask.provider: local` (engine.yaml). No internet, nothing leaves the site. It
 runs in llama.cpp's server program (`runtime/llama.cpp/`, not in git), which the
-engine starts and stops itself. Measured on 15 Nov 2026 with
-`python engine/tools/ask_corpus.py --provider local` against the 260-question
-corpus `engine/tests/data/ask_questions_wide.yaml`, on the dev PC (RTX 2080 Max-Q):
+engine starts and stops itself. Measured 16 Nov 2026 with
+`python engine/tools/ask_corpus.py --provider local [--corpus holdout]`, every
+model on the **same final prompt**, on the dev PC (RTX 2080 Max-Q). "Wide" is
+the 260-question corpus the prompt was tuned on; "hold-out" is 50 questions
+written afterwards and never tuned on — the honest number.
 
-| File | What | Size | Right query | Query + details | Median per question |
+| File | What | Size | Wide: query / + details | Hold-out: query / + details | Median per question |
 |---|---|---|---|---|---|
-| `nile-chat-4b-q4_k_m.gguf` | MBZUAI Nile-Chat-4B (Gemma 3 base, trained on Egyptian Arabic in Arabic script **and** Franco). Converted here from MBZUAI's own safetensors with llama.cpp b12402's `convert_hf_to_gguf.py`, then `llama-quantize Q4_K_M` | 2.5 GB | **90.8%** (kind-first prompt) | **84.6%** | 1.3 s |
-| `gemma-4-E2B_q4_0-it.gguf` | Google's own 4-bit Gemma 4 E2B, as published | 3.3 GB | 87.3% (first prompt) | 80.0% | 1.8 s |
+| **`gemma-4-E2B_q4_0-it.gguf`** — **in use** | Google's own 4-bit Gemma 4 E2B, as published (Apache 2.0) | 3.3 GB | **95.0% / 94.2%** | **98% / 96%** | 0.4–0.7 s |
+| `nile-chat-4b-q4_k_m.gguf` | MBZUAI Nile-Chat-4B (Gemma 3 base, Egyptian Arabic in Arabic script **and** Franco). Converted here from MBZUAI's safetensors with llama.cpp b12402's `convert_hf_to_gguf.py`, then `llama-quantize Q4_K_M` | 2.5 GB | 90.4% / 90.4% | 96% / 96% | 0.6–0.7 s |
+| `qwen3.5-4b-q4_k_m.gguf` | Qwen3.5-4B, converted the same way. Best English (98.9%), weakest Egyptian (86.4%) — measured one prompt earlier | 2.8 GB | 91.9% / 87.3% | — | 0.6 s |
+
+Why Gemma: the best on both sets, the fastest, and on the hold-out it refused
+every question it should (Nile answered "will Ali come tomorrow" and "the
+capital of France"). Egyptian 93.8%, Franco 90%, MSA 100% on the wide set.
+
+What made the difference was the prompt and two code rules, not the model
+(`vg/ask/local.py`): the model labels the question's kind before it may name
+a query; it decides what is missing before filling details; a person or plate
+the question never named is dropped (one model answered "where is he" with a
+real enrolled person); and a place or group backed only by generic words is
+dropped, so Ask asks instead of guessing.
 
 - **The first start on a new graphics card takes minutes**, not seconds: the
   driver compiles llama.cpp's kernels for that card once (almost 6 min on the

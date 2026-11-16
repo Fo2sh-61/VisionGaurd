@@ -7,7 +7,8 @@
     python engine/tools/ask_corpus.py --corpus small  # the original 37
 
 `--corpus wide` (the default) is the 260-question benchmark in every language
-and phrasing; `small` is the original 37 that also proves the masking. With
+and phrasing; `small` is the original 37 that also proves the masking;
+`holdout` is 50 questions the local prompt was never tuned on. With
 `--provider local` nothing leaves the machine and nothing costs anything.
 
 **This costs money and it sends text off-site**, which is why it is a tool you
@@ -43,6 +44,7 @@ from vg.ask.parser import (                                    # noqa: E402
 CORPORA = {
     "small": ENGINE / "tests" / "data" / "ask_questions.yaml",
     "wide": ENGINE / "tests" / "data" / "ask_questions_wide.yaml",
+    "holdout": ENGINE / "tests" / "data" / "ask_questions_holdout.yaml",
 }
 
 

@@ -10,6 +10,28 @@ if str(ENGINE_DIR) not in sys.path:
     sys.path.insert(0, str(ENGINE_DIR))
 
 
+@pytest.fixture(autouse=True)
+def _no_real_ask_model(monkeypatch):
+    """No test may start Ask's local model.
+
+    engine.yaml says `ask.provider: local`, so anything that reads System
+    Health, builds the live app or asks a question without its own parser
+    would otherwise start llama.cpp with a 2.5 GB model on the graphics card —
+    and the suite would race the GPU with whatever else runs there. Each test
+    sees a model that is not running, with a reason, which is the honest
+    state. Tests of the server process itself build `LocalModel` directly.
+    """
+    from vg.ask import local
+
+    def not_started(local_cfg):
+        model = local.LocalModel(None, Path(local_cfg.weights), local_cfg.device)
+        model.state = "failed"
+        model.reason = "the Ask model is not started in tests"
+        return model
+
+    monkeypatch.setattr(local, "model_for", not_started)
+
+
 def pytest_addoption(parser):
     parser.addoption(
         "--camera",

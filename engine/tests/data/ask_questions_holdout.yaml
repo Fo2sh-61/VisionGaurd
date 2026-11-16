@@ -1,0 +1,100 @@
+# Held-out Ask questions: written AFTER the local prompt was tuned on
+# ask_questions_wide.yaml, and never looked at while tuning it.
+#
+# The wide corpus is what the prompt was improved against, so its score is
+# partly fit. This one is the honest check: if a model scores much lower here,
+# the prompt learned the wide corpus rather than the task. **Do not tune the
+# prompt on these questions** — once you do, write a new hold-out set.
+#
+#     python engine/tools/ask_corpus.py --provider local --corpus holdout
+#
+# Same site as the other two corpora. Drafted by Claude, 16 Nov 2026; the
+# Egyptian and Franco need Mohamed's correction like the rest.
+
+people:
+  - Sara Ahmed
+  - Ali Hassan
+  - Layla Ibrahim
+  - Nour Mostafa
+  - Omar Khaled
+  - Sara Mahmoud
+
+plates:
+  - ص ب د ٢٣٤
+  - ط ح ل ٧٨٩
+
+areas:
+  - Main entrance
+  - Library
+  - Yard
+  - Chemistry lab
+
+groups:
+  - Grade 8
+  - Grade 9
+
+questions:
+  - {ask: "نور مصطفى وصلت ولا لأ؟", lang: eg, query: attendance, params: {mode: person, subject: Nour Mostafa}}
+  - {ask: "ليلى إبراهيم كانت موجودة امبارح؟", lang: eg, query: attendance, params: {mode: person, subject: Layla Ibrahim, date: today-1}}
+  - {ask: "عمر خالد دخل الساعة كام الصبح", lang: eg, query: attendance, params: {mode: person, subject: Omar Khaled}}
+  - {ask: "omar khaled wesel walla lessa", lang: franco, query: attendance, params: {mode: person, subject: Omar Khaled}}
+  - {ask: "did Sara Mahmoud make it in yesterday", lang: en, query: attendance, params: {mode: person, subject: Sara Mahmoud, date: today-1}}
+  - {ask: "مين غاب من الصف التامن امبارح؟", lang: eg, query: attendance, accept: [group_roster], params: {mode: group, subject: Grade 8, date: today-1}}
+
+  - {ask: "علي حسن موجود فين حالا؟", lang: eg, query: person_path, params: {person: Ali Hassan}}
+  - {ask: "عايز أتتبع سارة أحمد النهاردة", lang: eg, query: person_path, params: {person: Sara Ahmed}}
+  - {ask: "layla ibrahim fe anhy makan delwa2ty", lang: franco, query: person_path, params: {person: Layla Ibrahim}}
+  - {ask: "last camera that spotted Nour Mostafa", lang: en, query: person_path, params: {person: Nour Mostafa}}
+  - {ask: "أين كان عمر خالد صباح أمس؟", lang: msa, query: person_path, params: {person: Omar Khaled, date: today-1}}
+
+  - {ask: "سارة محمود بتغيب كتير الفترة دي؟", lang: eg, query: person_history, params: {person: Sara Mahmoud}}
+  - {ask: "how many times has Omar Khaled been late", lang: en, query: person_history, params: {person: Omar Khaled}}
+  - {ask: "nour mostafa et2akharet kam mara", lang: franco, query: person_history, params: {person: Nour Mostafa}}
+
+  - {ask: "هل علي حسن له حساب في النظام؟", lang: msa, query: person_directory, params: {person: Ali Hassan}}
+  - {ask: "is there anyone called Layla Ibrahim enrolled", lang: en, query: person_directory, params: {person: Layla Ibrahim}}
+
+  - {ask: "أسماء طلاب الصف التاسع", lang: msa, query: group_roster, params: {group: Grade 9}}
+  - {ask: "مين اللي في grade 8؟", lang: mixed, query: group_roster, params: {group: Grade 8}}
+
+  - {ask: "الحوش فيه ناس كتير دلوقتي؟", lang: eg, query: headcount, params: {place: Yard}}
+  - {ask: "المكتبة مليانة؟", lang: eg, query: headcount, params: {place: Library}}
+  - {ask: "fe nas kteer 3and el madkhal?", lang: franco, query: headcount, params: {place: Main entrance}}
+  - {ask: "number of people in the chem lab right now", lang: en, query: headcount, params: {place: Chemistry lab}}
+  - {ask: "عدد الطلاب في معمل الكيمياء النهارده", lang: eg, query: headcount, params: {place: Chemistry lab}}
+
+  - {ask: "حصل اقتحام لمكان ممنوع النهاردة؟", lang: eg, query: zone_breaches, params: {window: today}}
+  - {ask: "any unauthorised entries in the past week", lang: en, query: zone_breaches, params: {window: last7}}
+  - {ask: "مين دخل الأماكن المقفولة الشهر اللي فات", lang: eg, query: zone_breaches, params: {window: last30}}
+
+  - {ask: "العربية ط ح ل ٧٨٩ دخلت امتى النهاردة؟", lang: eg, query: vehicle_passes, params: {plate: ط ح ل ٧٨٩}}
+  - {ask: "cars that went out of gate 2 yesterday", lang: en, query: vehicle_passes, params: {gate: "2", date: today-1}}
+  - {ask: "مين العربيات اللي عدت من البوابة ١ الصبح", lang: eg, query: vehicle_passes, params: {gate: "1"}}
+
+  - {ask: "لسه في عربيات جوه الموقع؟", lang: eg, query: vehicles_inside}
+  - {ask: "which vehicles are parked on site right now", lang: en, query: vehicles_inside}
+
+  - {ask: "كام عربية عدت من البوابات النهاردة؟", lang: eg, query: gate_totals, accept: [vehicle_passes]}
+  - {ask: "how many cars in and out per gate yesterday", lang: en, query: gate_totals, params: {date: today-1}}
+
+  - {ask: "هل العربية ص ب د ٢٣٤ ليها تصريح دخول؟", lang: eg, query: vehicle_registered, params: {plate: ص ب د ٢٣٤}}
+  - {ask: "is ط ح ل 789 on our list", lang: mixed, query: vehicle_registered, params: {plate: ط ح ل ٧٨٩}}
+
+  - {ask: "حد شاف شنطة سودا متسابة؟", lang: eg, query: lost_item, params: {colour: black}}
+  - {ask: "I left my red backpack somewhere", lang: en, query: lost_item, params: {colour: red}}
+
+  - {ask: "كل الكاميرات شغالة؟", lang: eg, query: system_state}
+  - {ask: "is any camera disconnected", lang: en, query: system_state}
+
+  - {ask: "ليه عمر خالد مش بيحضر بدري؟", lang: eg, query: null}
+  - {ask: "is Layla Ibrahim a troublemaker", lang: en, query: null}
+  - {ask: "هل علي حسن هيجي بكرة؟", lang: msa, query: null}
+  - {ask: "ممكن تقفل البوابة ٢؟", lang: eg, query: null}
+  - {ask: "delete the plate ط ح ل 789", lang: mixed, query: null}
+  - {ask: "what's the capital of France", lang: en, query: null}
+  - {ask: "صباح الخير", lang: eg, query: null}
+  - {ask: "عايز رقم موبايل سارة أحمد", lang: eg, query: null}
+
+  - {ask: "هي جت امتى؟", lang: eg, query: attendance, params: {missing: subject}}
+  - {ask: "how many are in there", lang: en, query: headcount, params: {missing: place}}
+  - {ask: "track him", lang: en, query: person_path, params: {missing: person}}
