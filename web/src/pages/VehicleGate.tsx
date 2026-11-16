@@ -279,10 +279,13 @@ export function VehicleGate() {
     setCamOpen(cam.camera.id);
   }
 
-  // The outline only shows while the profile is about that camera's car.
+  // The outline only shows while the profile is about that camera's car. A
+  // camera with no car (or no picture) has nothing to disagree with, so it
+  // keeps its outline: the arrow keys move from it.
   const profilePlate = panel?.kind === 'profile' ? panel.plate : null;
   const selCam = cams.find((c) => c.camera.id === camSel);
-  const tileSelected = selCam && (selCam.camera.offline || selCam.reading?.plate === profilePlate)
+  const tileSelected = selCam && (selCam.camera.offline || !selCam.reading
+    || selCam.reading.plate === profilePlate)
     ? selCam.camera.id : null;
 
   // Arrows move between gate cameras, Enter enlarges, Escape clears; never
