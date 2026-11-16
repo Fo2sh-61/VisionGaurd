@@ -33,6 +33,8 @@ export type NoteCode =
   | 'ask.cloud_unavailable'
   | 'ask.not_recorded'
   | 'ask.adminsOnly'
+  | 'ask.notInPlan'
+  | 'ask.notSetUp'
   | 'ask.words_left_site'
   | 'ask.quota_spent'
   | 'attention.weapon'

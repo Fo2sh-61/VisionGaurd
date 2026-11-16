@@ -23,6 +23,7 @@ import { useAccount } from '@/app/AuthContext';
 import { useAsync } from '@/app/useAsync';
 import { LINKED_STYLE, useLinkedItem } from '@/app/useLinkedItem';
 import { useLanguage, useT } from '@/app/LanguageContext';
+import { useLicence } from '@/app/LicenceContext';
 import { useToast } from '@/app/ToastContext';
 import {
   formatCount, formatHms, formatPercent, formatWatched, stationStateLabel, stationStateTone,
@@ -88,6 +89,9 @@ export function Stations() {
   const toast = useToast();
   const capability = useCapability('stations');
   const isAdmin = useAccount().role === 'admin';   // a hint; the server decides
+  // Licence ended: history stays readable, drawing and editing are off (spec 029).
+  const paused = useLicence().status('stations') === 'paused';
+  const pausedReason = paused ? t('v2.licence.stationsPausedReason') : undefined;
   const [params] = useSearchParams();
   const linked = useLinkedItem('station');
 
@@ -350,7 +354,8 @@ export function Stations() {
         lead={t('v2.stations.lead')}
         actions={isAdmin
           ? (
-            <button type="button" className="st-draw" onClick={() => startEditing(null)}>
+            <button type="button" className="st-draw" disabled={paused} title={pausedReason}
+              onClick={() => startEditing(null)}>
               {t('v2.stations.draw')}
             </button>
           )
@@ -613,7 +618,7 @@ export function Stations() {
                 </button>
               )}
               {isAdmin && !selected.deleted && (
-                <button type="button" className="st-d__edit" disabled={busy}
+                <button type="button" className="st-d__edit" disabled={busy || paused} title={pausedReason}
                   onClick={() => startEditing(selected)}>
                   {t('v2.stations.editStation')}
                 </button>

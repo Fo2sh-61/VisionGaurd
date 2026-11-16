@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { CameraSources } from '@/components/CameraSources';
 import { PageHead } from '@/components/v2/PageHead';
 import { Badge, Card, CardHeader, Empty, LoadError, Stats, toneGlyph } from '@/components/ui';
-import { getSystemHealth } from '@/services/api';
+import { getCameraWall, getSystemHealth } from '@/services/api';
 import {
   capacityShare, capacityTone, formatCapacityAsks, formatCapacityRow,
   formatEngineBusy, formatWorkerQueue, formatWorkerThroughput,
@@ -11,6 +11,7 @@ import type { MessageKey } from '@/i18n/keys';
 import type { SystemHealth as SystemHealthData } from '@/types';
 import { ageText } from '@/components/cameras/board';
 import { useCameras } from '@/app/CameraContext';
+import { useLicence } from '@/app/LicenceContext';
 import { useAsync } from '@/app/useAsync';
 import { LINKED_STYLE, useLinkedItem } from '@/app/useLinkedItem';
 import { useLanguage, useT } from '@/app/LanguageContext';
@@ -33,6 +34,14 @@ export function SystemHealth() {
     null,
     3000,
   );
+  // Cameras beyond the licence's places are recorded but not analysed (spec
+  // 029): name them here, from the engine's own wall, never hide them.
+  const { licence } = useLicence();
+  const overCount = licence?.placesOver ?? 0;
+  const { data: wall } = useAsync(
+    () => (overCount > 0 ? getCameraWall() : Promise.resolve(null)),
+    [overCount], null, 30_000);
+  const overNames = (wall?.cameras ?? []).filter((c) => c.overLimit).map((c) => c.name);
 
   // This page is the one an operator opens when something is wrong, so it is
   // the one page that must never fail quietly. It used to render
@@ -282,6 +291,16 @@ export function SystemHealth() {
             </div>
           )}
         </Card>
+      )}
+
+      {licence && overCount > 0 && (
+        <div className="lk-notice" role="status">
+          {overNames.length > 0
+            ? t('v2.licence.healthOver', { names: overNames.join(language === 'ar' ? '، ' : ', ') })
+            : t('v2.licence.healthOverNoNames', {
+              n: overCount, used: licence.placesInUse, allowed: licence.placesAllowed ?? 0,
+            })}
+        </div>
       )}
 
       <CameraSources />

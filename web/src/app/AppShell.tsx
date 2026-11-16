@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { DevSignInBanner } from '@/components/DevSignInBanner'; // DEV-SIGNIN
+import { LicenceBanner } from '@/components/LicenceBanner';
 import { Sidebar } from '@/components/Sidebar';
 import { TopBar } from '@/components/TopBar';
 import { DetailSlotContext } from '@/components/v2/DetailPanel';
@@ -37,6 +38,7 @@ export function AppShell() {
         <div className="shell__main">
           <DevSignInBanner /> {/* DEV-SIGNIN */}
           <TopBar />
+          <LicenceBanner />
           <div className="shell__row">
             <DetailSlotContext.Provider value={slot}>
               <PageCoverContext.Provider value={cover}>

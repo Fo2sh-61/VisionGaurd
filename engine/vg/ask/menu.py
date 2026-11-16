@@ -86,6 +86,20 @@ class AskQuery:
     def required(self) -> tuple[str, ...]:
         return tuple(p.name for p in self.params if p.required)
 
+    @property
+    def feature(self) -> str | None:
+        """The camera feature this entry reads, when a licence can leave it
+        out (spec 028): car plates (`vehicles`) or work stations. Derived from
+        `reads`, like the role rule, so a new entry cannot forget it."""
+        for prefix, feature in _LICENSED_READS:
+            if self.reads == prefix or self.reads.startswith(prefix + "/"):
+                return feature
+        return None
+
+
+#: API prefix → the camera feature a licence decides (spec 028).
+_LICENSED_READS = (("/vehicles", "vehicles"), ("/stations", "stations"))
+
 
 # ---------------------------------------------------------------------------
 # helpers — small, shared, and none of them build a sentence

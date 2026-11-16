@@ -44,6 +44,12 @@ argon2-cffi>=23.1           # password hashing. Argon2id is the current OWASP
                             # project; bcrypt and PBKDF2 are not alternatives
                             # to reopen. Never store a password any other way
 
+# --- licence ---------------------------------------------------------------
+cryptography>=42            # Ed25519: the box checks a Pro key against the
+                            # public key only, offline (spec 028). Was here
+                            # only by way of google-auth/pywebpush; the licence
+                            # must not depend on them keeping it
+
 # --- config / util ---------------------------------------------------------
 PyYAML>=6.0
 python-dotenv>=1.0          # camera credentials stay out of the repo

@@ -152,6 +152,7 @@ function toSource(s: W.CameraSource): CameraSource {
     fps: s.fps,
     rotate: s.rotate,
     fromConfig: s.fromConfig,
+    overLimit: s.overLimit ?? false,
   };
 }
 
@@ -1612,8 +1613,33 @@ export const removeRecipient = (id: string) =>
 export const sendTestAlert = (id: string) =>
   post<W.DeliveryRow>(`/settings/alerts/recipients/${encodeURIComponent(id)}/test`);
 
-export const getDeliveries = (limit = 50) =>
-  get<W.DeliveryLog>('/settings/alerts/deliveries', { limit });
+export interface DeliveryFilter {
+  outcome?: W.DeliveryOutcome | '';
+  /** A recipient id, or `-` for rows that name nobody. */
+  recipient?: string;
+  offset?: number;
+}
+
+export const getDeliveries = (limit = 50, filter: DeliveryFilter = {}) =>
+  get<W.DeliveryLog>('/settings/alerts/deliveries', {
+    limit,
+    ...(filter.offset ? { offset: filter.offset } : {}),
+    ...(filter.outcome ? { outcome: filter.outcome } : {}),
+    ...(filter.recipient ? { recipient: filter.recipient } : {}),
+  });
+
+/** Hide log rows (administrator). The engine audits it first; the rows stay for
+ *  the alert ledger, so nothing is ever re-sent. `del()` takes no body, so these
+ *  are POSTs. */
+export const deleteDeliveries = (ids: string[]) =>
+  post<W.DeliveriesDeleted>('/settings/alerts/deliveries/delete', { ids });
+
+/** Hides everything except a message a courier still holds. */
+export const clearDeliveries = () =>
+  post<W.DeliveriesDeleted>('/settings/alerts/deliveries/clear', {});
+
+export const restoreDeliveries = (ids: string[]) =>
+  post<W.DeliveriesRestored>('/settings/alerts/deliveries/restore', { ids });
 
 /* ---------- auth ---------- */
 
@@ -1693,6 +1719,13 @@ export const ask = (question: string) =>
 /** The site's Ask plan and the tokens used today, for the meter under the
  *  chat. Every signed-in role may read it. */
 export const getAskUsage = () => get<W.AskUsage>('/ask/usage');
+
+/** This box's plan (spec 028). Always answered by the engine; an unreachable
+ *  engine is an error here, never "Free". */
+export const getLicence = () => get<W.Licence>('/licence');
+/** Paste a key. Every outcome is a normal answer; IT gets a 403. */
+export const activateLicence = (key: string) =>
+  post<W.LicenceActivation>('/licence/activate', { key });
 
 /** Recorded video behind an answer: a row's 10 seconds, or the whole asked
  *  range. Nothing is fetched from the recorder until this is called. The job

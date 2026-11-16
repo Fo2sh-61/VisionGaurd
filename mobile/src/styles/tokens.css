@@ -41,6 +41,11 @@
   --det-blue: #5b9bd8;
   --det-amber: #dfa23f;
 
+  /* the Pro plan's accent: chip, sidebar wash, avatar ring (spec 029) */
+  --gold: #9a6b1f;
+  --gold-bg: rgba(201, 154, 62, 0.15);
+  --gold-ring: rgba(201, 154, 62, 0.35);
+
   --radius-sm: 8px;
   --radius-md: 10px;
   --radius-lg: 12px;
@@ -70,8 +75,22 @@ body.dark {
   --toggle-off: #3c4a43;
   --chrome: #111714;
   --frame: #0d1210;
+  --gold: #e9c46a;
 
   color-scheme: dark;
+}
+
+/* Pro (spec 029): the same palette, a hair warmer. Set by the console's
+   LicenceProvider as <html data-plan="pro"> only when the engine says Pro;
+   never on Free, never while the licence is unknown. */
+html[data-plan='pro'] body {
+  --bg: #f4f5f0;
+  --panel: #ebeee6;
+}
+
+html[data-plan='pro'] body.dark {
+  --bg: #171c18;
+  --panel: #1e2520;
 }
 
 @keyframes vg-pulse {

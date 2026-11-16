@@ -14,6 +14,9 @@ import * as editor from './editor';
 import * as cameras from './cameras';
 import * as health from './health';
 import * as scene from './scene';
+import * as licence from './licence';
+import * as menu from './menu';
+import * as sent from './sent';
 
 export type V2Key =
   | shell.Key
@@ -27,7 +30,10 @@ export type V2Key =
   | editor.Key
   | cameras.Key
   | health.Key
-  | scene.Key;
+  | scene.Key
+  | licence.Key
+  | menu.Key
+  | sent.Key;
 
 export const v2En: Record<V2Key, string> = {
   ...shell.en,
@@ -42,6 +48,9 @@ export const v2En: Record<V2Key, string> = {
   ...cameras.en,
   ...health.en,
   ...scene.en,
+  ...licence.en,
+  ...menu.en,
+  ...sent.en,
 };
 
 export const v2Ar: Partial<Record<V2Key, string>> = {
@@ -57,4 +66,7 @@ export const v2Ar: Partial<Record<V2Key, string>> = {
   ...cameras.ar,
   ...health.ar,
   ...scene.ar,
+  ...licence.ar,
+  ...menu.ar,
+  ...sent.ar,
 };

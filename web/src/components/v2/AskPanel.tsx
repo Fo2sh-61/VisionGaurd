@@ -10,7 +10,7 @@
  *  place, or a subsystem that is off, comes back as a note code, worded from
  *  the catalogue like every other note.
  *
- *  The plan (Premium / Limited) and the token meter come from the engine
+ *  The plan (Pro / Free) and the token meter come from the engine
  *  (`/ask/usage`, then from each answer). If the plan cannot be read, no plan
  *  is shown at all: a chip or a meter we cannot vouch for would be invented.
  *
@@ -21,6 +21,7 @@ import { useContext, useEffect, useRef, useState, type KeyboardEvent } from 'rea
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { useAccount } from '@/app/AuthContext';
+import { useLicence } from '@/app/LicenceContext';
 import { useSite } from '@/app/SiteContext';
 import { useLanguage, type Translate } from '@/app/LanguageContext';
 import {
@@ -42,6 +43,31 @@ import type * as W from '@/services/wire';
 
 /** How many evidence rows an answer draws. The rest are on the page. */
 const ROWS_SHOWN = 6;
+
+/** Whether the panel is folded to its rail, remembered per browser. Storage
+ *  can be missing or throw (private window, blocked site data): then the panel
+ *  simply starts open and forgets. */
+const FOLD_KEY = 'vg.ask.folded';
+
+function readFolded(): boolean {
+  try {
+    return window.localStorage.getItem(FOLD_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function saveFolded(folded: boolean) {
+  try {
+    window.localStorage.setItem(FOLD_KEY, folded ? '1' : '0');
+  } catch {
+    /* not remembered; the panel still folds */
+  }
+}
+
+/** Starter questions about car plates: not offered when the plan does not run
+ *  that feature, because the engine could only refuse them. */
+const PLATE_STARTERS: MessageKey[] = ['ask.q.carsInside', 'ask.q.carsToday'];
 
 /** The meter turns amber when less than this share of the day is left. */
 const LOW_SHARE = 0.15;
@@ -112,6 +138,24 @@ function wordAnswer(a: W.AskAnswer, t: Translate, lang: Language): Worded {
     return out;
   }
 
+  // Small talk ("hello", "thanks"): the model's own reply is the answer.
+  // Nothing was looked up, so there is no "Yes" to a closing question.
+  if (a.outcome === 'chat' && a.say) {
+    out.text = a.say;
+    out.say = null;
+    out.yes = false;
+    return out;
+  }
+
+  // Not about the site (weather, maths): the engine sends no reason, only the
+  // model's one friendly line declining it — which usually offers something
+  // the site can answer, so "Yes" stays.
+  if (a.outcome === 'unsupported' && !a.note && a.say) {
+    out.text = a.say;
+    out.say = null;
+    return out;
+  }
+
   if (a.outcome !== 'answered') {
     // The engine's own reason is the whole answer. The allowance is a
     // figure, so it gets its digits grouped like every other figure.
@@ -177,6 +221,8 @@ export function AskPanel({ brief, briefReady, briefLine }: {
   const slot = useContext(DetailSlotContext);
   const chat = useAskChat();
   const { site } = useSite();
+  const { runs } = useLicence();
+  const [folded, setFolded] = useState(readFolded);
   const [question, setQuestion] = useState('');
   const [briefAt, setBriefAt] = useState(() => new Date());
   const isAdmin = account.role === 'admin';
@@ -205,6 +251,11 @@ export function AskPanel({ brief, briefReady, briefLine }: {
     if (e.key === 'Enter') ask(question);
   }
 
+  function fold(next: boolean) {
+    setFolded(next);
+    saveFolded(next);
+  }
+
   const shownBrief = brief.slice(0, 3);
   const briefQuestions = shownBrief
     .map((b) => BRIEF_QUESTION[b.to])
@@ -213,6 +264,7 @@ export function AskPanel({ brief, briefReady, briefLine }: {
   // attendance ones: the engine would only refuse them.
   const starters = SUGGESTED_QUESTIONS
     .filter((q) => isAdmin || q !== 'ask.q.absent')
+    .filter((q) => runs('vehicles') || !PLATE_STARTERS.includes(q))
     .filter((q) => !briefQuestions.includes(q))
     .slice(0, 3);
 
@@ -223,7 +275,20 @@ export function AskPanel({ brief, briefReady, briefLine }: {
     ? t('v2.home.askNoteL', { m: fmt(allowance) })
     : plan === 'unlimited' ? t('v2.home.askNoteU') : t('v2.home.askNoteBare');
 
-  const panel = (
+  const panel = folded ? (
+    <aside className="ask ask--rail" aria-label={t('v2.home.askTitle')}>
+      <button
+        type="button"
+        className="ask__rail"
+        title={t('v2.menu.askOpen')}
+        aria-label={t('v2.menu.askOpen')}
+        onClick={() => fold(false)}
+      >
+        <span aria-hidden="true" className="vg-orb vg-orb-live" style={{ width: 30, height: 30 }} />
+        <span className="ask__raillabel">{t('v2.menu.askShort')}</span>
+      </button>
+    </aside>
+  ) : (
     <aside className="ask" aria-label={t('v2.home.askTitle')}>
       <div className="ask__card">
         <div className="ask__head">
@@ -254,6 +319,18 @@ export function AskPanel({ brief, briefReady, briefLine }: {
               </svg>
             </button>
           )}
+          <button
+            type="button"
+            className="ask__new ask__fold"
+            title={t('v2.menu.askHide')}
+            aria-label={t('v2.menu.askHide')}
+            onClick={() => fold(true)}
+          >
+            <svg className="vg-chev" aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <path d="M15 4v16M9 10l2 2-2 2" />
+            </svg>
+          </button>
         </div>
 
         {/* column-reverse keeps the newest message in view */}
@@ -380,7 +457,8 @@ export function AskPanel({ brief, briefReady, briefLine }: {
                 <b>{t('v2.home.askOutT', { m: fmt(allowance) })}</b>
                 <small>{t('v2.home.askOutS')}</small>
               </span>
-              <button type="button" onClick={upsell}>{t('v2.home.askUpgrade')}</button>
+              {/* IT is never offered buying (spec 029, SC-003). */}
+              {isAdmin && (<button type="button" onClick={upsell}>{t('v2.home.askUpgrade')}</button>)}
             </div>
           ) : (
             <div className="ask__box vg-ask-box">

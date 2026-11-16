@@ -16,22 +16,25 @@
  *  feature components here. */
 
 import { useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { useAccount } from '@/app/AuthContext';
 import { useLanguage } from '@/app/LanguageContext';
 import { useToast } from '@/app/ToastContext';
 import { useAsync } from '@/app/useAsync';
 import { Badge, Card, Empty, Field, Select, Toggle } from '@/components/ui';
+import { DeliveryRowView } from '@/components/DeliveryRowView';
 import {
   addRecipient,
+  deleteDeliveries,
   getAlertSettings,
   getDeliveries,
   removeRecipient,
+  restoreDeliveries,
   sendTestAlert,
   updateAlertRule,
   updateRecipient,
 } from '@/services/api';
-import { formatDayMonthYear, formatEventTime } from '@/services/format';
-import type { Tone } from '@/types';
+import { formatDayMonthYear } from '@/services/format';
 import type {
   AlertChannel,
   AlertKind,
@@ -56,17 +59,14 @@ const GATE_FLAG = {
   expired: 'vehicleExpired',
 } as const;
 
-/** How an outcome reads at a glance. Sent is only "the courier accepted it". */
-const OUTCOME_TONE: Record<DeliveryRow['outcome'], Tone> = {
-  sent: 'good',
-  failed: 'bad',
-  skipped: 'warn',
-  queued: 'neutral',
-};
+/** The card shows the latest few; the whole history is its own page (spec 029). */
+const CARD_ROWS = 5;
+const UNDO_MS = 8000;
+
+const small = { fontSize: 12.5, color: 'var(--tx2)' } as const;
 
 const title = { fontWeight: 700, fontSize: 15 } as const;
 const lead = { fontSize: 13, color: 'var(--tx2)', margin: '2px 0 4px' } as const;
-const small = { fontSize: 12.5, color: 'var(--tx2)' } as const;
 
 /** The design's grey note for a reader who cannot change anything. */
 const readOnly = {
@@ -134,7 +134,7 @@ export function AlertSettingsCards() {
   const toast = useToast();
 
   const settings = useAsync<AlertSettings | null>(getAlertSettings, [], null);
-  const log = useAsync<DeliveryLog | null>(() => getDeliveries(20), [], null, 10_000);
+  const log = useAsync<DeliveryLog | null>(() => getDeliveries(CARD_ROWS), [], null, 10_000);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [testNote, setTestNote] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState({
@@ -187,6 +187,33 @@ export function AlertSettingsCards() {
       }));
     } catch (error) {
       setSaveError(t('settings.alerts.saveFailed', { error: why(error) }));
+    }
+    log.reload();
+  }
+
+  /** Hide one row from the history (administrator). The engine audits it first;
+   *  Undo brings it back while the toast is up. */
+  async function hideRow(row: DeliveryRow) {
+    setSaveError(null);
+    try {
+      const { deleted } = await deleteDeliveries([row.id]);
+      if (deleted.length > 0) {
+        toast.show(t('v2.sent.delOne'), 'good', {
+          ms: UNDO_MS,
+          action: {
+            label: t('v2.sent.undo'),
+            onAction: () => {
+              void restoreDeliveries(deleted)
+                .then(() => toast.show(t('v2.sent.restored')))
+                .catch((error: unknown) =>
+                  setSaveError(t('v2.sent.actionFailed', { error: why(error) })))
+                .finally(log.reload);
+            },
+          },
+        });
+      }
+    } catch (error) {
+      setSaveError(t('v2.sent.actionFailed', { error: why(error) }));
     }
     log.reload();
   }
@@ -452,40 +479,23 @@ export function AlertSettingsCards() {
         {l?.available && l.rows.length === 0 && <Empty>{t('settings.alerts.logEmpty')}</Empty>}
         {l?.available &&
           l.rows.map((row) => (
-            <div
+            <DeliveryRowView
               key={row.id}
-              className="row"
-              style={{
-                gridTemplateColumns: 'minmax(110px, auto) 1fr auto',
-                gap: 12,
-                padding: '10px 0',
-                borderBottom: '1px solid var(--line)',
-                alignItems: 'start',
-              }}
-            >
-              <span style={small}>{formatEventTime(row.at, language)}</span>
-              <div>
-                <div style={{ fontWeight: 600, fontSize: 13.5 }}>
-                  {kindName(row.kind)} · {row.channel ? channelName(row.channel) : '—'}
-                  {row.recipientName ? ` · ${row.recipientName}` : ''}
-                </div>
-                {row.reason && (
-                  <div style={small}>{t(`settings.alerts.reason.${row.reason}` as const)}</div>
-                )}
-                {row.providerReason && (
-                  <div style={small}>{t('settings.alerts.courierSaid', { words: row.providerReason })}</div>
-                )}
-                {row.attempts > 1 && (
-                  <div style={{ fontSize: 12, color: 'var(--tx3)' }}>
-                    {t('settings.alerts.attempts', { count: row.attempts })}
-                  </div>
-                )}
-              </div>
-              <Badge tone={OUTCOME_TONE[row.outcome]}>
-                {t(`settings.alerts.outcome.${row.outcome}` as const)}
-              </Badge>
-            </div>
+              row={row}
+              variant="card"
+              onDelete={admin ? (r) => void hideRow(r) : undefined}
+            />
           ))}
+        {l?.available && (l.total ?? 0) > 0 && (
+          <div className="sent-cardfoot">
+            {(l.total ?? 0) > l.rows.length ? (
+              <span>{t('v2.sent.cardFoot', { n: l.rows.length, m: l.total ?? 0 })}</span>
+            ) : (
+              <span />
+            )}
+            <Link to="/settings/sent">{t('v2.sent.openFull')}</Link>
+          </div>
+        )}
       </Card>
     </>
   );

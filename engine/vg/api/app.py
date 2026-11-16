@@ -337,6 +337,8 @@ async def lifespan(app: FastAPI):
     app.state.alerts_error: str | None = None
     app.state.alerts_store = None
     app.state.alerts = None
+    app.state.licence = None
+    app.state.licence_stop = None
 
     if cfg is not None and os.getenv("VG_MOCK") != "1":
         from pathlib import Path
@@ -354,6 +356,9 @@ async def lifespan(app: FastAPI):
         # reverted by the config file on the next restart.
         cameras = CameraStore(database)
         roster = merge_cameras(cfg.cameras, cameras.all())
+        # Free or Pro (spec 028). Always built: a box with no key, an unread
+        # serial or a broken file is Free, and says why — never ungated.
+        app.state.licence = _open_licence(cfg, database)
         log.info(
             "%d camera(s): %d from engine.yaml, %d added since",
             len(roster), len(cfg.cameras), len(cameras.all()),
@@ -394,6 +399,10 @@ async def lifespan(app: FastAPI):
         # to counting alone is fully served without loading a face model, and
         # an attendance camera never runs the person detector it does not use.
         people, app.state.people_error = _start_people(cfg, registry, roster)
+        # The licence (spec 028), the moment each worker exists: a Free or
+        # expired box must not run a Pro feature, or detection beyond its
+        # camera places, for the seconds until the store applies it in full.
+        _licence_trim(app.state.licence, roster, people, None)
 
         # Before tracking, because a follow records through it. It needs only
         # the frame bus and a folder, both of which exist by now, and it costs
@@ -409,6 +418,7 @@ async def lifespan(app: FastAPI):
             recorder=app.state.recorder,
         )
         app.state.tracking = tracking
+        _licence_trim(app.state.licence, roster, tracking, "track")
         (
             counts_store,
             app.state.counts_stop,
@@ -442,6 +452,7 @@ async def lifespan(app: FastAPI):
             cfg, registry, roster, getattr(people, "detector", None), cameras,
             app.state.areas,
         )
+        _licence_trim(app.state.licence, roster, app.state.zones, "intrusion")
         if areas_error and not app.state.zones_error:
             # Rule 8: the page says so, not only the log.
             app.state.zones_error = areas_error
@@ -458,6 +469,7 @@ async def lifespan(app: FastAPI):
             cfg, registry, roster, getattr(people, "detector", None),
             app.state.areas, (face_pipeline, face_gallery),
         )
+        _licence_trim(app.state.licence, roster, app.state.stations, "stations")
         if (app.state.alerts is not None
                 and app.state.stations_store is not None):
             app.state.stations_store.on_alert = app.state.alerts.on_station_absent
@@ -470,6 +482,7 @@ async def lifespan(app: FastAPI):
         ) = _start_weapons(
             cfg, registry, roster, getattr(people, "detector", None),
         )
+        _licence_trim(app.state.licence, roster, app.state.weapons, "weapons")
         # The knife message, marked "awaiting review" - spec 013. On the line
         # after the store exists, so no entry can open unheard.
         if app.state.alerts is not None and app.state.weapon_scenes is not None:
@@ -477,6 +490,7 @@ async def lifespan(app: FastAPI):
         # Bag detection. The thread starts but sleeps: work happens only
         # for cameras somebody is actually looking at.
         app.state.lost, app.state.lost_error = _start_lost(cfg, registry, roster)
+        _licence_trim(app.state.licence, roster, app.state.lost, "lostitems")
         # Vehicle gate. Its own two models, shared with nothing - a plate is
         # not a person, so there is no person pass to reuse. The register
         # comes up even when the cameras do not, because a school fills the
@@ -487,6 +501,7 @@ async def lifespan(app: FastAPI):
             app.state.vehicle_store,
             app.state.vehicles_error,
         ) = _start_vehicles(cfg, registry, roster)
+        _licence_trim(app.state.licence, roster, app.state.vehicles, "vehicles")
         # Cars the last run recorded but never saw leave - it was stopped with
         # them in view - are closed now, alerts on or off, so none is left
         # waiting for a reader that has gone (spec 013).
@@ -521,6 +536,7 @@ async def lifespan(app: FastAPI):
             # whole frames, which is what it did before this change.
             detector=getattr(people, "detector", None),
         )
+        _licence_trim(app.state.licence, roster, recogniser, None)
 
         # The second tier. Same class, same gallery, same pipeline — a lower
         # rate and an easier bar, on every camera the first one did not take.
@@ -531,6 +547,7 @@ async def lifespan(app: FastAPI):
             anchors=anchors,
         )
         app.state.patrol = patrol
+        _licence_trim(app.state.licence, roster, patrol, None)
 
         app.state.people = people
         app.state.gallery = gallery
@@ -564,6 +581,7 @@ async def lifespan(app: FastAPI):
             area_store=app.state.areas,
             stations=app.state.stations,
             station_store=app.state.stations_store,
+            licence=app.state.licence,
         )
         if app.state.zones is not None:
             # The site's hours as Settings holds them, not engine.yaml's seed.
@@ -606,6 +624,11 @@ async def lifespan(app: FastAPI):
                 store.alerts_error = f"the alert sender failed to start: {exc}"
                 app.state.alerts = store.alerts = None
         set_store(store)
+        # Every worker was built from the whole roster, so a later Pro key can
+        # start it; the licence now takes away what it does not allow, before
+        # the first request is served.
+        store.reconcile_all()
+        app.state.licence_stop = _start_licence_clock(store)
 
         # Ask's local model, loaded now so the first question does not wait
         # for it. Returns at once; the load runs on its own thread, and a
@@ -643,6 +666,9 @@ async def lifespan(app: FastAPI):
         stop_counts = getattr(app.state, "counts_stop", None)
         if stop_counts is not None:
             stop_counts.set()
+        stop_licence = getattr(app.state, "licence_stop", None)
+        if stop_licence is not None:
+            stop_licence.set()
 
         # Before the cameras go: an mp4 whose writer was never released is an
         # unplayable one, and it would be the file somebody went looking for.
@@ -707,6 +733,9 @@ async def lifespan(app: FastAPI):
         ask_ledger = getattr(app.state, "ask_ledger", None)
         if ask_ledger is not None:
             ask_ledger.close_db()
+        licence = getattr(app.state, "licence", None)
+        if licence is not None:
+            licence.store.close_db()
         # Ask's local model server, if one was started. Last: nothing else
         # depends on it, and it holds no data.
         from vg.ask.local import stop_all as stop_ask_model
@@ -941,6 +970,74 @@ def _start_recognition(cfg, registry, roster=None, face=None, tracking=None,
         log.exception("recognition failed to start; serving cameras only")
         _reraise_if_strict(exc, "face recognition")
         return None, None, None, _reason(exc)
+
+
+#: How often the licence looks at the calendar with nobody asking (spec 028,
+#: P14-FR-705: a state change shows within the hour).
+LICENCE_CHECK_SECONDS = 3600
+
+
+def _open_licence(cfg, database):
+    """The box's licence. Never raises and never returns None: whatever goes
+    wrong (no serial, a broken file, a clock) becomes Free with a reason."""
+    from vg.clock import clock_for
+    from vg.licence import open_licence
+
+    site_clock = clock_for(cfg.timezone)
+    try:
+        return open_licence(database, site_clock.today)
+    except Exception:  # noqa: BLE001 - the box must still start, as Free
+        log.exception("licence: could not be opened; running as Free in memory")
+        return open_licence(None, site_clock.today)
+
+
+def _licence_trim(licence, roster, worker, feature) -> None:
+    """Stop, on a worker that has just started, what the licence does not
+    allow: `feature` when the plan does not include it, and every camera
+    beyond the plan's places (roster order = the order cameras were added).
+    `LiveStore.reconcile_all` does the same job completely once the store
+    exists; this only closes the seconds before it. Never raises."""
+    if worker is None or licence is None:
+        return
+    try:
+        snap = licence.snapshot()
+        on = [c.id for c in roster if c.enabled]
+        over = set(on[snap.places_allowed:]) if snap.places_allowed is not None else set()
+        blocked = feature is not None and not snap.included(feature)
+        for camera_id in list(getattr(worker, "cameras", None) or []):
+            if blocked or camera_id in over:
+                worker.unwatch(camera_id)
+    except Exception:  # noqa: BLE001 - reconcile_all will still apply it
+        log.exception("licence: could not narrow a starting worker")
+
+
+def _start_licence_clock(store):
+    """A daemon thread that re-reads the calendar hourly and, when the licence
+    changed state (expiring → grace → expired), re-applies it to every camera.
+    Copy of `_start_counts`: a failed check must never kill the thread."""
+    import threading
+
+    licence = getattr(store, "licence_service", None)
+    if licence is None:
+        return None
+    stop = threading.Event()
+    try:
+        licence.tick()  # the starting state, so the first change is a real one
+    except Exception as exc:  # noqa: BLE001 - nothing licence-related stops the box
+        log.exception("licence: the first check failed")
+        _reraise_if_strict(exc, "licence")
+
+    def check() -> None:
+        while not stop.wait(LICENCE_CHECK_SECONDS):
+            try:
+                if licence.tick():
+                    log.info("licence: now %s", licence.snapshot().state or "free")
+                    store.reconcile_all()
+            except Exception:
+                log.exception("licence check failed")
+
+    threading.Thread(target=check, name="licence-clock", daemon=True).start()
+    return stop
 
 
 def _start_counts(cfg, registry, roster, people):
@@ -4372,6 +4469,25 @@ def _mount(app: FastAPI) -> None:
         except ValueError as exc:
             raise HTTPException(422, f"not accepted: {exc}") from exc
 
+    # -------------------------------------------------------------- licence
+    #
+    # Spec 028. Reading is anybody's — IT sees what is paused too. Activating
+    # is administrator-only by path (`/licence` in ADMIN_WRITE_PREFIXES).
+    @app.get("/licence", response_model=S.Licence, tags=["licence"])
+    async def get_licence(store: StoreDep) -> S.Licence:
+        """Always 200 (rule 7): anything wrong is in `problem`."""
+        return store.licence()
+
+    @app.post("/licence/activate", response_model=S.LicenceActivation, tags=["licence"])
+    async def activate_licence(body: S.ActivateLicenceRequest, store: StoreDep,
+                               user: auth_deps.CurrentUser) -> S.LicenceActivation:
+        """A pasted key. Every outcome — including a refused key — is a 200
+        answer that says which; 503 only when there is no licence here."""
+        try:
+            return store.activate_licence(user.name, body)
+        except SubsystemUnavailable as exc:
+            raise HTTPException(503, str(exc)) from exc
+
     # -------------------------------------------------------------- alerts
     #
     # Spec 013. Reading is anybody's; every write here is administrator-only
@@ -4435,9 +4551,35 @@ def _mount(app: FastAPI) -> None:
 
     @app.get("/settings/alerts/deliveries", response_model=S.DeliveryLog,
              tags=["settings"])
-    async def alert_deliveries(store: StoreDep, limit: int = 50) -> S.DeliveryLog:
-        """Newest first. `available=false` with the reason - never a 5xx."""
-        return store.deliveries(limit)
+    async def alert_deliveries(store: StoreDep, limit: int = 50, offset: int = 0,
+                               outcome: S.DeliveryOutcome | None = None,
+                               recipient: str | None = None) -> S.DeliveryLog:
+        """Newest first. `available=false` with the reason - never a 5xx.
+
+        `recipient` is a recipient id, or `-` for rows that name nobody.
+        Totals and per-outcome / per-recipient counts are the engine's own.
+        """
+        return store.deliveries(limit, max(0, offset), outcome, recipient)
+
+    @app.post("/settings/alerts/deliveries/delete",
+              response_model=S.DeliveriesDeleted, tags=["settings"])
+    async def delete_alert_deliveries(body: S.DeliveryIds, store: StoreDep,
+                                      user: auth_deps.CurrentUser) -> S.DeliveriesDeleted:
+        """Hide log rows (audited first). They stay for the alert ledger."""
+        return _alerts_call(store.delete_deliveries, body.ids, user.name)
+
+    @app.post("/settings/alerts/deliveries/clear",
+              response_model=S.DeliveriesDeleted, tags=["settings"])
+    async def clear_alert_deliveries(store: StoreDep,
+                                     user: auth_deps.CurrentUser) -> S.DeliveriesDeleted:
+        """Hide every row but the ones still waiting for the courier."""
+        return _alerts_call(store.clear_deliveries, user.name)
+
+    @app.post("/settings/alerts/deliveries/restore",
+              response_model=S.DeliveriesRestored, tags=["settings"])
+    async def restore_alert_deliveries(body: S.DeliveryIds, store: StoreDep,
+                                       user: auth_deps.CurrentUser) -> S.DeliveriesRestored:
+        return _alerts_call(store.restore_deliveries, body.ids, user.name)
 
 
 app = create_app()

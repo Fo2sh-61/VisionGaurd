@@ -212,6 +212,7 @@ class AlertStore:
         self._conn = db.connect(self.path)
         self._conn.executescript(SCHEMA)
         self._drop_removed_channels()
+        self._add_deleted_at()
         # On every open, and never an overwrite: seeding must not undo an edit.
         self._conn.executemany(
             "INSERT OR IGNORE INTO alert_rule (kind, in_app, email,"
@@ -241,6 +242,18 @@ class AlertStore:
         if stale or people or rows:
             log.info("alerts: WhatsApp and SMS removed - %d recipient(s) and %d "
                      "log row(s) deleted", people, rows)
+
+    def _add_deleted_at(self) -> None:
+        """Spec 029: an administrator can hide log rows; Undo brings them back.
+
+        `deleted_at` marks a hidden row. The row stays for the alert ledger
+        (`has_rows`, `last_camera_events`, `recipients_of`), so hiding the log
+        can never make an alert go out twice. Added on open, never an overwrite.
+        """
+        columns = {r["name"] for r in self._conn.execute("PRAGMA table_info(alert_delivery)")}
+        if "deleted_at" not in columns:
+            with self._conn:
+                self._conn.execute("ALTER TABLE alert_delivery ADD COLUMN deleted_at TEXT")
 
     def close_db(self) -> None:
         with self._lock:
@@ -490,15 +503,101 @@ class AlertStore:
     def recent(self, limit: int) -> list[Delivery]:
         with self._lock:
             rows = self._conn.execute(
-                "SELECT * FROM alert_delivery ORDER BY queued_at DESC, rowid DESC"
-                " LIMIT ?", (int(limit),)).fetchall()
+                "SELECT * FROM alert_delivery WHERE deleted_at IS NULL"
+                " ORDER BY queued_at DESC, rowid DESC LIMIT ?", (int(limit),)).fetchall()
         return [self._delivery(r) for r in rows]
+
+    @staticmethod
+    def _filter(outcome: str | None, recipient: str | None) -> tuple[str, list]:
+        """The WHERE for the visible log. `recipient` is an id; `\"-\"` means none."""
+        where, args = ["deleted_at IS NULL"], []
+        if outcome:
+            where.append("outcome = ?")
+            args.append(outcome)
+        if recipient == "-":
+            where.append("recipient_id IS NULL")
+        elif recipient:
+            where.append("recipient_id = ?")
+            args.append(recipient)
+        return " AND ".join(where), args
+
+    def page(self, limit: int, offset: int = 0, outcome: str | None = None,
+             recipient: str | None = None) -> list[Delivery]:
+        where, args = self._filter(outcome, recipient)
+        with self._lock:
+            rows = self._conn.execute(
+                f"SELECT * FROM alert_delivery WHERE {where}"
+                " ORDER BY queued_at DESC, rowid DESC LIMIT ? OFFSET ?",
+                (*args, int(limit), max(0, int(offset)))).fetchall()
+        return [self._delivery(r) for r in rows]
+
+    def totals(self, outcome: str | None = None, recipient: str | None = None
+               ) -> tuple[int, dict[str, int], list[tuple[str | None, str | None, int]]]:
+        """True counts over the visible log, never the length of a loaded page.
+
+        Returns (rows matching both filters, per-outcome counts for the
+        recipient filter alone, per-recipient (id, name, count) for the outcome
+        filter alone). The recipient name is the newest one copied onto a row.
+        """
+        both, both_args = self._filter(outcome, recipient)
+        by_who, who_args = self._filter(None, recipient)
+        by_outcome, outcome_args = self._filter(outcome, None)
+        with self._lock:
+            total = self._conn.execute(
+                f"SELECT COUNT(*) AS n FROM alert_delivery WHERE {both}",
+                both_args).fetchone()["n"]
+            outcomes = self._conn.execute(
+                f"SELECT outcome, COUNT(*) AS n FROM alert_delivery WHERE {by_who}"
+                " GROUP BY outcome", who_args).fetchall()
+            people = self._conn.execute(
+                "SELECT recipient_id, recipient_name, COUNT(*) AS n, MAX(rowid) AS last"
+                f" FROM alert_delivery WHERE {by_outcome}"
+                " GROUP BY recipient_id ORDER BY n DESC, last DESC",
+                outcome_args).fetchall()
+        return (int(total), {r["outcome"]: int(r["n"]) for r in outcomes},
+                [(r["recipient_id"], r["recipient_name"], int(r["n"])) for r in people])
+
+    def hide(self, ids: list[str], at: datetime) -> list[str]:
+        """Hide visible rows from the log. A `queued` row is never hidden: a
+        courier still holds it. Returns the ids actually hidden."""
+        done: list[str] = []
+        with self._lock:
+            for row_id in dict.fromkeys(ids):
+                cursor = self._conn.execute(
+                    "UPDATE alert_delivery SET deleted_at = ? WHERE id = ?"
+                    " AND deleted_at IS NULL AND outcome != 'queued'",
+                    (_iso(at), row_id))
+                if cursor.rowcount:
+                    done.append(row_id)
+            self._conn.commit()
+        return done
+
+    def hideable(self) -> list[str]:
+        """Every visible row that Clear history would hide."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT id FROM alert_delivery WHERE deleted_at IS NULL"
+                " AND outcome != 'queued'").fetchall()
+        return [r["id"] for r in rows]
+
+    def restore(self, ids: list[str]) -> list[str]:
+        done: list[str] = []
+        with self._lock:
+            for row_id in dict.fromkeys(ids):
+                cursor = self._conn.execute(
+                    "UPDATE alert_delivery SET deleted_at = NULL WHERE id = ?"
+                    " AND deleted_at IS NOT NULL", (row_id,))
+                if cursor.rowcount:
+                    done.append(row_id)
+            self._conn.commit()
+        return done
 
     def counts_since(self, since: datetime) -> dict[str, int]:
         with self._lock:
             rows = self._conn.execute(
                 "SELECT outcome, COUNT(*) AS n FROM alert_delivery"
-                " WHERE queued_at >= ? GROUP BY outcome", (_iso(since),)).fetchall()
+                " WHERE queued_at >= ? AND deleted_at IS NULL GROUP BY outcome",
+                (_iso(since),)).fetchall()
         return {r["outcome"]: int(r["n"]) for r in rows}
 
     def recipients_of(self, event_key: str) -> set[tuple[str, str]]:
@@ -527,9 +626,17 @@ class AlertStore:
         return last
 
     def delete_older_than(self, when: datetime) -> int:
+        """Remove rows past the retention line — hidden or not.
+
+        A row an administrator hid stays in the table until then, out of every
+        list: it is still the ledger entry that stops the same alert going out
+        twice (`has_rows`) and still the newest up/down word for a camera.
+        Purging it sooner made a hidden noon report send again after a restart.
+        """
         with self._lock:
             cursor = self._conn.execute(
-                "DELETE FROM alert_delivery WHERE queued_at < ? AND outcome != 'queued'",
+                "DELETE FROM alert_delivery WHERE outcome != 'queued'"
+                " AND queued_at < ?",
                 (_iso(when),))
             self._conn.commit()
         return cursor.rowcount

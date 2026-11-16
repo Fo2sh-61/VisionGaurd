@@ -312,6 +312,10 @@ class TestCoverage:
         ("DELETE", "/settings/alerts/recipients/{recipient_id}"),
         ("POST", "/settings/alerts/recipients/{recipient_id}/test"),
         ("GET", "/settings/alerts/deliveries"),
+        # What was sent (spec 029): hide, hide everything, bring back.
+        ("POST", "/settings/alerts/deliveries/delete"),
+        ("POST", "/settings/alerts/deliveries/clear"),
+        ("POST", "/settings/alerts/deliveries/restore"),
     ]
 
     def test_every_required_route_exists(self):

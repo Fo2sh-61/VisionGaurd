@@ -284,6 +284,9 @@ class CameraView(Wire):
     faces: bool = False
     #: Why it is offline, so the console can say more than NO SIGNAL.
     offline_reason: Literal["down", "auth", "disabled"] | None = None
+    #: Beyond the Free plan's camera places (spec 028): the picture is up and
+    #: captured, but no detection runs on it. Not an offline reason.
+    over_limit: bool = False
 
 
 #: Every overlay a camera tile can ask for.
@@ -341,8 +344,12 @@ class WallReading(Wire):
     #: kind == "zone": how many bodies have their feet inside.
     in_zone: int | None = None
     station_state: Literal["on", "away", "absent", "notStarted", "closed"] | None = None
+    #: over_limit / not_in_plan / paused: the licence (spec 028) — over the
+    #: Free plan's camera places, a Pro feature on Free, or a Pro feature
+    #: whose licence ended.
     reason: Literal["camera_down", "subsystem_off", "not_measured",
-                    "none_today", "not_watched"] | None = None
+                    "none_today", "not_watched", "over_limit", "not_in_plan",
+                    "paused"] | None = None
     #: The subsystem's own start-up error, already plain text.
     detail: str | None = None
 
@@ -369,6 +376,8 @@ class CameraWallEntry(Wire):
     ring: WallRing | None = None
     #: Why a camera that should be up is not (auth, down), when the engine knows.
     offline_reason: Literal["down", "auth", "disabled"] | None = None
+    #: Beyond the Free plan's camera places: up, but no detection (spec 028).
+    over_limit: bool = False
 
 
 class CameraWall(Wire):
@@ -1220,6 +1229,8 @@ class CameraSource(Wire):
     #: console needs it to say what editing this camera means, because an edit
     #: writes a stored row that shadows the file from then on.
     from_config: bool = False
+    #: Beyond the Free plan's camera places: up, but no detection (spec 028).
+    over_limit: bool = False
 
 
 class AddCameraRequest(Wire):
@@ -1756,6 +1767,8 @@ class DeliveryRow(Wire):
     kind: Literal["weapon", "intrusion", "vehicles", "camera", "attendance",
                   "station", "test"]
     channel: AlertChannel | None = None
+    #: Which recipient, so the history can be filtered by person (spec 029).
+    recipient_id: str | None = None
     recipient_name: str | None = None
     outcome: DeliveryOutcome
     reason: DeliveryReason | None = None
@@ -1765,12 +1778,41 @@ class DeliveryRow(Wire):
     attempts: int = 0
 
 
+class DeliveryRecipientCount(Wire):
+    id: str | None = None
+    name: str | None = None
+    count: int
+
+
 class DeliveryLog(Wire):
     """The log, or why it cannot be read. Never a 5xx (AGENTS rule 7)."""
 
     available: bool
     reason: str | None = None
     rows: list[DeliveryRow] = Field(default_factory=list)
+    #: Spec 029. Rows matching the filters, hidden rows excluded: the page's
+    #: "N left" is this minus what it has shown, never the length of an array.
+    total: int = 0
+    #: For the recipient filter alone: every outcome with its count.
+    outcomes: dict[str, int] = Field(default_factory=dict)
+    #: For the outcome filter alone. `id` is None for rows with no recipient.
+    recipients: list[DeliveryRecipientCount] = Field(default_factory=list)
+    #: The engine's own retention, so the page never states a wrong number.
+    keep_days: int | None = None
+
+
+class DeliveryIds(Wire):
+    """The ids to hide or bring back. Unknown ids are ignored, never an error."""
+
+    ids: list[str] = Field(default_factory=list, max_length=500)
+
+
+class DeliveriesDeleted(Wire):
+    deleted: list[str] = Field(default_factory=list)
+
+
+class DeliveriesRestored(Wire):
+    restored: list[str] = Field(default_factory=list)
 
 
 class AuditEntry(Wire):
@@ -2662,6 +2704,9 @@ class AskOutcome(str, Enum):
     UNSUPPORTED = "unsupported"
     NEEDS_DETAIL = "needs_detail"
     UNAVAILABLE = "unavailable"
+    #: Small talk — "hello", "how are you", "thanks". `say` is the whole
+    #: reply, in the model's own words; nothing was looked up (owner, 16 Nov).
+    CHAT = "chat"
 
 
 class AskUnderstanding(Wire):
@@ -2720,6 +2765,62 @@ class AskUsage(Wire):
     #: The count lives in this process, not the database, so a restart
     #: starts it again from zero. The console says so beside the meter.
     counted_in_memory: bool = False
+
+
+class LicenceFeature(Wire):
+    #: A camera feature name (config.FEATURES): vehicles = car plates,
+    #: stations = work stations, intrusion = restricted zones.
+    feature: str
+    #: included: runs. paused: was in a Pro licence that ended. not_in_plan:
+    #: the Free plan does not have it.
+    status: Literal["included", "paused", "not_in_plan"]
+    #: True when the Free plan includes it too — so the console can say what
+    #: an ending Pro licence would pause without keeping its own copy of the rule.
+    free: bool = False
+
+
+class Licence(Wire):
+    """This box's plan (spec 028). Always answered, even when something is
+    wrong — then `problem` says what, in plain words (rule 7)."""
+
+    plan: Literal["free", "pro"]
+    #: None on Free, which never expires.
+    state: Literal["active", "expiring", "grace", "expired"] | None = None
+    #: VG-XXXX-XXXX, read from the hardware. None when it could not be read.
+    serial: str | None = None
+    #: ISO dates, site calendar. The last day of the licence, and the day Pro
+    #: features pause (5 days later).
+    valid_until: str | None = None
+    grace_until: str | None = None
+    #: Days to valid_until (expiring) or to grace_until (grace); else None.
+    days_left: int | None = None
+    #: Switched-on cameras the plan allows; None = no licence limit.
+    places_allowed: int | None = None
+    places_in_use: int = 0
+    #: Switched-on cameras beyond places_allowed: up, but no detection.
+    places_over: int = 0
+    #: Ask's daily token allowance when Ask is limited; None = no daily limit.
+    ask_daily_tokens: int | None = None
+    features: list[LicenceFeature] = Field(default_factory=list)
+    problem: str | None = None
+
+
+class ActivateLicenceRequest(Wire):
+    key: str = Field(min_length=1, max_length=1000)
+
+
+class LicenceActivation(Wire):
+    """What a pasted key did. Every outcome is a normal answer, never an error."""
+
+    outcome: Literal["activated", "unchanged", "damaged", "other_box",
+                     "past_date", "does_not_fit", "no_serial"]
+    kind: Literal["pro", "renew"] | None = None
+    valid_until: str | None = None
+    #: The serial the key was made for, when it is another box's.
+    other_serial: str | None = None
+    #: Plain words for damaged / does_not_fit / no_serial.
+    reason: str | None = None
+    licence: Licence
 
 
 class AskSpan(Wire):

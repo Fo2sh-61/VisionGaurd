@@ -19,6 +19,9 @@ import { Cameras } from '@/pages/Cameras';
 import { CameraWall } from '@/pages/CameraWall';
 import { useT } from './LanguageContext';
 import { Settings } from '@/pages/Settings';
+import { Plan } from '@/pages/Plan';
+import { FeatureGate } from '@/components/v2/LockedFeature';
+import { SentLog } from '@/pages/SentLog';
 import type { Role } from '@/types';
 import type { ReactElement } from 'react';
 
@@ -93,11 +96,11 @@ export function AppRoutes() {
         <Route path="attendance" element={<RequireRole role="admin"><Attendance /></RequireRole>} />
         <Route path="counting" element={<Counting />} />
         <Route path="intrusion" element={<Intrusion />} />
-        <Route path="stations" element={<Stations />} />
+        <Route path="stations" element={<FeatureGate feature="stations"><Stations /></FeatureGate>} />
         {/* Weapons, lost-items and track: out of the navigation (spec 022),
             code kept, still reachable by address. */}
         <Route path="weapons" element={<Weapons />} />
-        <Route path="vehicles" element={<VehicleGate />} />
+        <Route path="vehicles" element={<FeatureGate feature="vehicles"><VehicleGate /></FeatureGate>} />
         <Route path="lost-items" element={<LostItems />} />
         <Route path="track" element={<TrackPerson />} />
         <Route path="people" element={<RequireRole role="admin"><People /></RequireRole>} />
@@ -107,6 +110,9 @@ export function AppRoutes() {
         <Route path="cameras" element={<Cameras />} />
         <Route path="cameras/wall" element={<CameraWall />} />
         <Route path="settings" element={<Settings />} />
+        {/* The plan: administrators only (spec 029). The engine refuses activation to IT. */}
+        <Route path="plan" element={<RequireRole role="admin"><Plan /></RequireRole>} />
+        <Route path="settings/sent" element={<SentLog />} />
         {/* System health is open to both roles, matching the design's nav —
             IT owns it, but an admin needs to be able to see what's down. */}
         <Route path="system" element={<SystemHealth />} />

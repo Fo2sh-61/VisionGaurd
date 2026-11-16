@@ -1,0 +1,107 @@
+/* Account menu and the Ask rail (spec 029).
+   Values from specs/029-licence-screens/design-values.md. */
+
+/* ---------- account menu (spec 029; replaces the old head and items) ---------- */
+
+.usermenu__panel {
+  top: 58px;
+}
+
+.usermenu__email {
+  padding: 8px 10px 6px;
+  font-size: 13px;
+  color: var(--tx2);
+  text-align: start;
+  unicode-bidi: plaintext;
+  overflow-wrap: anywhere;
+}
+
+.usermenu__item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.usermenu__item:hover {
+  background: var(--bg);
+}
+
+.usermenu__icon {
+  flex: none;
+}
+
+.usermenu__label {
+  flex: 1;
+  min-width: 0;
+  text-align: start;
+}
+
+.usermenu__hint {
+  font-size: 12.5px;
+  color: var(--tx2);
+}
+
+.usermenu__tick {
+  color: var(--ac);
+  flex: none;
+}
+
+.usermenu__plan {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--tx2);
+}
+
+.usermenu__plan--pro {
+  color: var(--gold);
+}
+
+.usermenu__sep {
+  margin: 5px 4px;
+}
+
+.usermenu__sub {
+  position: absolute;
+  top: 0;
+  inset-inline-end: calc(100% + 8px);
+  z-index: 7;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--pop);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+}
+
+.usermenu__sub--lang {
+  width: 180px;
+}
+
+.usermenu__sub--learn {
+  width: 236px;
+}
+
+.usermenu__about {
+  padding: 6px 10px 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--tx2);
+}
+
+.usermenu__about b {
+  font-weight: 600;
+  color: var(--tx);
+}
+
+/* Pro: a gold ring round the avatar, only while the licence is current. */
+.usermenu__button--pro .v2-avatar {
+  box-shadow: 0 0 0 1.5px rgba(201, 154, 62, 0.55);
+}
+
+/* RTL: chevrons flip through the shared .vg-chev rule (ask.css); the submenus
+   follow inset-inline-end, so they open on the reading-end side. */

@@ -98,6 +98,18 @@ class AlreadyBusy(RuntimeError):
     """Something is already doing this — 409. The message names what."""
 
 
+class NoPlacesLeft(ValueError):
+    """The licence has no camera place for this — 422, with the numbers
+    (spec 028, P14-FR-712). A ValueError, so every camera route already
+    answers it as a refusal and a recorder add reports it per channel."""
+
+
+class NotInPlan(ValueError):
+    """A save that would switch on a feature this box's plan does not
+    include — 422 (spec 028, P14-FR-741). A feature already set on a camera
+    stays set; only switching one on is refused."""
+
+
 class NotAffordable(ValueError):
     """More work than the budget allows — 422, with the arithmetic.
 
@@ -239,6 +251,10 @@ class Store(Protocol):
     def school_profile(self) -> S.SchoolProfile: ...
     def save_site_settings(self, actor: str, update: S.SiteSettingsUpdate) -> S.SchoolProfile: ...
 
+    # -- licence (spec 028) --
+    def licence(self) -> S.Licence: ...
+    def activate_licence(self, actor: str, body: S.ActivateLicenceRequest) -> S.LicenceActivation: ...
+
     # -- alert delivery (spec 013) --
     #
     # Every write audits first and is administrator-only by path (`/settings`
@@ -253,7 +269,11 @@ class Store(Protocol):
                        actor: str) -> S.Recipient: ...
     def remove_recipient(self, recipient_id: str, actor: str) -> None: ...
     def test_send(self, recipient_id: str, actor: str) -> S.DeliveryRow: ...
-    def deliveries(self, limit: int) -> S.DeliveryLog: ...
+    def deliveries(self, limit: int, offset: int = 0, outcome: str | None = None,
+                   recipient: str | None = None) -> S.DeliveryLog: ...
+    def delete_deliveries(self, ids: list[str], actor: str) -> S.DeliveriesDeleted: ...
+    def clear_deliveries(self, actor: str) -> S.DeliveriesDeleted: ...
+    def restore_deliveries(self, ids: list[str], actor: str) -> S.DeliveriesRestored: ...
 
     def audit(self, limit: int) -> list[S.AuditEntry]: ...
     def capabilities(self) -> list[S.Capability]: ...
@@ -1438,6 +1458,32 @@ class MockStore:
         self._site.update(changes)
         return self.school_profile()
 
+    # -- licence (spec 028) ---------------------------------------------------
+    #
+    # The demo store has no box, no serial and no key. It must never answer
+    # Pro (rule 4): it says Free and why, and refuses to activate anything.
+
+    def licence(self) -> S.Licence:
+        from vg.config import FEATURES
+        from vg.licence import FREE_FEATURES, FREE_PLACES
+
+        return S.Licence(
+            plan="free", places_allowed=FREE_PLACES,
+            features=[S.LicenceFeature(feature=f, status="included" if f in FREE_FEATURES
+                                       else "not_in_plan", free=f in FREE_FEATURES)
+                      for f in sorted(FEATURES)],
+            problem="This is the demo console: there is no box and no licence here.")
+
+    def activate_licence(self, actor: str,
+                         body: S.ActivateLicenceRequest) -> S.LicenceActivation:
+        raise SubsystemUnavailable(
+            "This is the demo console: keys can only be activated on a real box.")
+
+    def _feature_included(self, feature: str) -> bool:
+        """Whether the licence lets `feature` run now. The demo store has no
+        licence to narrow anything; LiveStore asks its own."""
+        return True
+
     # -- alert delivery (spec 013) --------------------------------------------
     #
     # Demo state, mutated in memory so the Settings page's state machines can
@@ -1472,7 +1518,8 @@ class MockStore:
                 ],
                 "deliveries": [
                     S.DeliveryRow(id="demo-d1", at=at(6, 12), kind="intrusion",
-                                  channel="email", recipient_name="Security office",
+                                  channel="email", recipient_id="demo-r2",
+                                  recipient_name="Security office",
                                   outcome="skipped", reason="provider_missing"),
                 ],
             }
@@ -1567,14 +1614,62 @@ class MockStore:
         self._log(actor, "alerts.test", person.name, person.channel)
         row = S.DeliveryRow(
             id=f"demo-d{len(demo['deliveries']) + 1}", at=now(), kind="test",
-            channel=person.channel, recipient_name=person.name,
+            channel=person.channel, recipient_id=person.id,
+            recipient_name=person.name,
             outcome="skipped", reason="provider_missing")
         demo["deliveries"].insert(0, row)
         return row
 
-    def deliveries(self, limit: int) -> S.DeliveryLog:
-        return S.DeliveryLog(available=True,
-                             rows=list(self._alert_demo()["deliveries"])[:limit])
+    def _visible_deliveries(self) -> list[S.DeliveryRow]:
+        demo = self._alert_demo()
+        hidden = demo.setdefault("hidden", set())
+        return [r for r in demo["deliveries"] if r.id not in hidden]
+
+    def deliveries(self, limit: int, offset: int = 0, outcome: str | None = None,
+                   recipient: str | None = None) -> S.DeliveryLog:
+        def who(row) -> str:
+            return row.recipient_id or "-"
+
+        visible = self._visible_deliveries()
+        by_who = [r for r in visible if not recipient or who(r) == recipient]
+        by_outcome = [r for r in visible if not outcome or r.outcome == outcome]
+        both = [r for r in by_who if not outcome or r.outcome == outcome]
+        outcomes: dict[str, int] = {}
+        for row in by_who:
+            outcomes[row.outcome] = outcomes.get(row.outcome, 0) + 1
+        people: dict[str | None, S.DeliveryRecipientCount] = {}
+        for row in by_outcome:
+            entry = people.setdefault(row.recipient_id, S.DeliveryRecipientCount(
+                id=row.recipient_id, name=row.recipient_name, count=0))
+            entry.count += 1
+        start = max(0, offset)
+        return S.DeliveryLog(
+            available=True, rows=both[start:start + limit],
+            total=len(both), outcomes=outcomes,
+            recipients=sorted(people.values(), key=lambda c: -c.count),
+            keep_days=90)
+
+    def delete_deliveries(self, ids: list[str], actor: str) -> S.DeliveriesDeleted:
+        demo = self._alert_demo()
+        wanted = {r.id for r in self._visible_deliveries()
+                  if r.id in ids and r.outcome != "queued"}
+        self._log(actor, "alerts.deliveries.delete", None, f"{len(ids)} message(s)")
+        demo.setdefault("hidden", set()).update(wanted)
+        return S.DeliveriesDeleted(deleted=[i for i in dict.fromkeys(ids) if i in wanted])
+
+    def clear_deliveries(self, actor: str) -> S.DeliveriesDeleted:
+        demo = self._alert_demo()
+        ids = [r.id for r in self._visible_deliveries() if r.outcome != "queued"]
+        self._log(actor, "alerts.deliveries.clear", None, f"{len(ids)} message(s)")
+        demo.setdefault("hidden", set()).update(ids)
+        return S.DeliveriesDeleted(deleted=ids)
+
+    def restore_deliveries(self, ids: list[str], actor: str) -> S.DeliveriesRestored:
+        hidden = self._alert_demo().setdefault("hidden", set())
+        back = [i for i in dict.fromkeys(ids) if i in hidden]
+        self._log(actor, "alerts.deliveries.restore", None, f"{len(ids)} message(s)")
+        hidden.difference_update(back)
+        return S.DeliveriesRestored(restored=back)
 
     def audit(self, limit: int) -> list[S.AuditEntry]:
         return list(reversed(self._audit))[:limit]
@@ -1678,20 +1773,46 @@ class MockStore:
 
         # 3. Parse. Every failure is a payload, never a 5xx. Whatever the
         #    parser reports it used is counted, answered or not: a question
-        #    the model read and could not place still cost what it cost.
+        #    the model read and could not place still cost what it cost —
+        #    with one exception, below.
+        def charge(tokens) -> None:
+            if tokens:
+                self._ask_ledger().spend(self._ask_today(), tokens)
+
+        tokens = None
         try:
             try:
                 parsed = parser.parse(masked)
             finally:
                 tokens = getattr(parser, "last_tokens", None)
-                if tokens:
-                    self._ask_ledger().spend(self._ask_today(), tokens)
         except ParserUnavailable as exc:
+            charge(tokens)
             return answer(S.AskOutcome.UNAVAILABLE,
                           note=notes.note("ask.cloud_unavailable",
                                           reason=exc.reason))
+        except Exception:
+            charge(tokens)
+            raise
 
+        # 3a. A question about a feature this box's plan does not include
+        #     (spec 028, P14-FR-744). The model has to read the question to
+        #     know it is about car plates, so the check comes after the parse
+        #     — but that one refusal costs nothing: the site did not get an
+        #     answer it could have had. Every other outcome is charged.
         say = _closing_question(parsed.say, used)
+        routed = None if (parsed.kind == "unclear" and say) else find(parsed.query)
+        not_in_plan = (routed is not None and routed.feature is not None
+                       and not self._feature_included(routed.feature))
+        # Small talk is answered like a person would, and never taken from
+        # the day's allowance — saying hello must not cost a question. The
+        # console never says so either (owner, 16 Nov 2026).
+        chat = parsed.kind == "chat" and bool(say)
+        if not (not_in_plan or chat):
+            charge(tokens)
+
+        if chat:
+            entry.detail = f"{entry.detail} -> chat"
+            return answer(S.AskOutcome.CHAT)
 
         # The question could mean two things — "who entered from gate 1":
         # cars, or people? The model asks, in its own words, rather than
@@ -1704,8 +1825,24 @@ class MockStore:
         query = find(parsed.query)
         if query is None:
             entry.detail = f"{entry.detail} -> unsupported"
+            # Not about the site (weather, maths): the model's one friendly
+            # line declines it — kinder than the long list of what Ask knows.
+            # Every other refusal keeps the engine's own reason.
+            if parsed.kind == "off_topic" and say:
+                return answer(S.AskOutcome.UNSUPPORTED)
             return answer(S.AskOutcome.UNSUPPORTED,
                           note=notes.note("ask.unsupported"))
+
+        if not_in_plan:
+            entry.detail = f"{entry.detail} -> {query.id} refused: not in the plan"
+            # An administrator can change the plan; IT can only be told the
+            # feature is not set up here — never sold to. Two literal calls:
+            # test_notes finds every emitted code by reading the source.
+            if role == "admin":
+                return answer(S.AskOutcome.UNSUPPORTED,
+                              note=notes.note("ask.notInPlan", feature=query.feature))
+            return answer(S.AskOutcome.UNSUPPORTED,
+                          note=notes.note("ask.notSetUp", feature=query.feature))
 
         # 3b. The same path rule the rest of the API obeys. Refused before any
         #     parameter is resolved or any store method runs, and the audit

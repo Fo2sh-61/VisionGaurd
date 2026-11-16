@@ -407,6 +407,13 @@ class TestAdminPathRule:
         assert auth_deps.requires_admin(method, "/settings/alerts/recipients/r1")
         assert auth_deps.requires_admin(method, "/settings/alerts/recipients/r1/test")
 
+    @pytest.mark.parametrize("path", ["/settings/alerts/deliveries/delete",
+                                      "/settings/alerts/deliveries/clear",
+                                      "/settings/alerts/deliveries/restore"])
+    def test_hiding_the_sent_history_is_admin_only(self, path):
+        """Spec 029: reading the log is open, every change to it is not."""
+        assert auth_deps.requires_admin("POST", path)
+
     @pytest.mark.parametrize("path", ["/settings/alerts", "/settings/alerts/deliveries",
                                       "/settings/school"])
     def test_reading_the_settings_is_open_to_any_signed_in_user(self, path):

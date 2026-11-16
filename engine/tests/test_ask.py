@@ -95,9 +95,11 @@ class TestShape:
             "label", "at", "camera", "camera_id", "confidence", "clip_url", "note"}
         assert row.note is None
 
-    def test_the_four_outcomes_stay_four_things(self):
+    def test_the_outcomes_stay_distinct_things(self):
+        # Five since 16 Nov 2026: "chat" is small talk answered in the model's
+        # own words (owner's request). Adding one is a decision, not a drift.
         assert {o.value for o in S.AskOutcome} == {
-            "answered", "unsupported", "needs_detail", "unavailable"}
+            "answered", "unsupported", "needs_detail", "unavailable", "chat"}
 
 
 # ---------------------------------------------------------------------------

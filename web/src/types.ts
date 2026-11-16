@@ -806,6 +806,8 @@ export interface CameraSource {
   rotate: number;
   /** Seeded by engine.yaml. Editing it writes a row that shadows the file. */
   fromConfig: boolean;
+  /** Beyond the Free plan's camera places: captured, no detection (spec 028). */
+  overLimit: boolean;
 }
 
 /** One chosen feature, and whether it is actually running.

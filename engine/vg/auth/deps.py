@@ -122,6 +122,9 @@ ADMIN_WRITE_PREFIXES: tuple[str, ...] = (
     # administrator's (spec 013, P9-FR-032). Acknowledging a Home item lives
     # under /attention, which no prefix here touches.
     "/settings",
+    # The box's plan (spec 028). Everybody may read it — IT is told what is
+    # paused and why — but only an administrator pastes a key.
+    "/licence",
 )
 
 #: Narrower than `ADMIN_WRITE_PREFIXES`, and checked first.

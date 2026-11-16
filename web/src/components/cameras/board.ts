@@ -157,7 +157,10 @@ export function readOf(
       r.reason === 'subsystem_off' ? 'v2.cameras.notRunning'
         : r.reason === 'none_today' ? 'v2.cameras.noPlateToday'
           : r.reason === 'not_watched' ? 'v2.cameras.notWatched'
-            : 'v2.cameras.notMeasured';
+            : r.reason === 'over_limit' ? 'v2.cameras.overLimit'
+              : r.reason === 'not_in_plan' ? 'v2.cameras.notInPlan'
+                : r.reason === 'paused' ? 'v2.cameras.paused'
+                  : 'v2.cameras.notMeasured';
     return { text: t(key), tone: 'dim', detail: r.detail ?? undefined };
   }
 

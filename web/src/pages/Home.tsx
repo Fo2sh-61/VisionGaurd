@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAccount } from '@/app/AuthContext';
 import { useCameras } from '@/app/CameraContext';
 import { useLanguage, useT } from '@/app/LanguageContext';
+import { useLicence } from '@/app/LicenceContext';
 import { pathFor } from '@/app/navigation';
 import { usePlaces } from '@/app/useOptions';
 import { useToday } from '@/app/SiteContext';
@@ -52,6 +53,9 @@ export function Home() {
   // One feed for both "Needs your attention" and Ask's brief, so the two can
   // never disagree and the engine is polled once.
   const alerts = useAlertFeed(false);
+  // Car plates is a Pro feature: the card goes when the plan does not run it
+  // (an unknown plan hides nothing).
+  const { runs } = useLicence();
 
   return (
     <div className="hm">
@@ -63,7 +67,7 @@ export function Home() {
       <div className="hm__cards">
         {isAdmin && <AttendanceCard />}
         <PopulationCard />
-        <PlatesCard />
+        {runs('vehicles') && <PlatesCard />}
       </div>
 
       <CameraStrip />

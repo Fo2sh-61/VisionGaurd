@@ -132,7 +132,7 @@
 .topbar__date {
   flex: 1;
   font-size: 13.5px;
-  color: var(--tx3);
+  color: var(--tx2);
 }
 
 .topbar__cams {
@@ -420,10 +420,10 @@
   top: 58px;
   inset-inline-end: 16px;
   z-index: 6;
-  width: 250px;
+  width: 272px;
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 16px;
   box-shadow: var(--pop);
   padding: 6px;
   display: flex;

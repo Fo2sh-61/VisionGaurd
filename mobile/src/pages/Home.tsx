@@ -65,6 +65,8 @@ export function Home() {
       navigate(outcome.to, { state: { autoRun: true } });
     } else if (outcome.kind === 'note') {
       setNote(t(outcome.message, outcome.args));
+    } else if (outcome.kind === 'say') {
+      setNote(outcome.text);
     } else {
       setNote('');
     }

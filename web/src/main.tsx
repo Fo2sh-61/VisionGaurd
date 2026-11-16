@@ -4,6 +4,7 @@ import { RouterProvider, createBrowserRouter } from 'react-router-dom';
 import { AuthProvider } from '@/app/AuthContext';
 import { CameraProvider } from '@/app/CameraContext';
 import { CapabilityProvider } from '@/app/CapabilityContext';
+import { LicenceProvider } from '@/app/LicenceContext';
 import { LanguageProvider } from '@/app/LanguageContext';
 import { SiteProvider } from '@/app/SiteContext';
 import { ThemeProvider } from '@/app/ThemeContext';
@@ -25,6 +26,9 @@ import '@/styles/v2/health.css';
 import '@/styles/v2/scene.css';
 import '@/styles/v2/detect.css';
 import '@/styles/v2/plate-glow.css';
+import '@/styles/v2/licence.css';
+import '@/styles/v2/menu.css';
+import '@/styles/v2/sent.css';
 
 /*  The nesting order is a real constraint, not a preference:
  *
@@ -61,7 +65,12 @@ function Root() {
                   number, because an empty register and a broken one arrive
                   looking identical. */}
               <CapabilityProvider>
-                <AppRoutes />
+                {/* LicenceProvider holds this box's plan (spec 029): the chip,
+                    banner, sidebar groups and locked pages read one answer.
+                    Under AuthProvider because it asks only once signed in. */}
+                <LicenceProvider>
+                  <AppRoutes />
+                </LicenceProvider>
               </CapabilityProvider>
             </CameraProvider>
           </SiteProvider>

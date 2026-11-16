@@ -1,0 +1,267 @@
+/* Settings › What was sent (spec 029).
+   Values from specs/029-licence-screens/design-values.md. */
+
+.v2-sent {
+  padding: 0;
+  max-width: var(--maxw, 1000px);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sent-back {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--tx);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.sent-notice {
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--am-bg);
+  color: var(--am);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+/* toolbar */
+.sent-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px;
+  min-height: 40px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sent-spacer { flex: 1; }
+
+.sent-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.sent-seg__btn {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--tx2);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.sent-seg__btn span {
+  color: var(--tx3);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.sent-seg__btn--on {
+  background: var(--card);
+  box-shadow: var(--sh);
+  color: var(--tx);
+  font-weight: 700;
+}
+
+.sent-bar select.input { height: 36px; border-radius: 9px; padding: 0 10px; font-size: 13.5px; }
+
+.sent-count { font-size: 14px; font-weight: 600; }
+
+.sent-danger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--rd-bg);
+  color: var(--rd);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sent-danger:disabled { opacity: 0.6; cursor: default; }
+.sent-danger--solid { background: var(--rd); color: #fff; }
+
+.sent-clear {
+  border: 0;
+  background: none;
+  color: var(--rd);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sent-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--rd-bg);
+  font-size: 14px;
+}
+
+.sent-selectall {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--tx2);
+}
+
+.sent-check {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--tx3);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--on-ac);
+  cursor: pointer;
+}
+
+.sent-check--on { background: var(--ac); border-color: var(--ac); }
+
+/* day groups */
+.sent-day {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 14px 20px 6px;
+  font-size: 13px;
+}
+
+.sent-day b { color: var(--tx); font-weight: 700; }
+.sent-day span { color: var(--tx3); }
+
+/* rows: shared by the page and the Settings card */
+.sent-row {
+  display: grid;
+  align-items: start;
+  gap: 14px;
+  font-size: 14px;
+}
+
+.sent-row--page {
+  grid-template-columns: auto 76px 1fr auto;
+  padding: 10px 20px;
+  border-top: 1px solid var(--line);
+}
+
+.sent-row--on { background: var(--bg); }
+
+.sent-row--card {
+  grid-template-columns: 140px 1fr auto auto;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.sent-row__time {
+  font-size: 13px;
+  color: var(--tx2);
+  font-variant-numeric: tabular-nums;
+}
+
+.sent-row--card .sent-row__time { font-size: 12.5px; }
+
+.sent-row__title { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+.sent-row--card .sent-row__title { font-size: 13.5px; }
+.sent-row__sub { font-size: 13px; color: var(--tx2); overflow-wrap: anywhere; }
+.sent-row--card .sent-row__sub { font-size: 12.5px; }
+.sent-row__tries { font-size: 13px; color: var(--tx3); }
+.sent-row--card .sent-row__tries { font-size: 12px; }
+.sent-row .badge { white-space: nowrap; }
+
+.sent-trash {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--tx3);
+  cursor: pointer;
+}
+
+.sent-trash:hover { background: var(--rd-bg); color: var(--rd); }
+
+.sent-more {
+  display: flex;
+  justify-content: center;
+  padding: 14px 20px;
+  border-top: 1px solid var(--line);
+}
+
+.sent-more .linkbtn { font-size: 14px; font-weight: 600; }
+
+.sent-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--tx3);
+}
+
+/* the card on Settings */
+.sent-cardfoot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-top: 14px;
+  font-size: 13px;
+  color: var(--tx2);
+}
+
+.sent-cardfoot a { font-size: 14px; font-weight: 600; color: var(--ac2); text-decoration: none; }
+
+/* the one action a toast may carry (Undo) */
+.toast__act {
+  margin-inline-start: 14px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .sent-row--page { grid-template-columns: auto 64px 1fr; }
+  .sent-row--page .badge { grid-column: 3; justify-self: start; }
+}

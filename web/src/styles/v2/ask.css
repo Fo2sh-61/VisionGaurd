@@ -664,3 +664,43 @@ body.dark .ask {
   .vg-orb::before, .vg-orb::after, .vg-orb-live, .vg-orb-lg, .vg-shimmer,
   .vg-msg, .vg-brief { animation: none !important; }
 }
+
+/* Folded to a rail (spec 029): one full-height button, 76px wide. */
+.ask--rail {
+  width: 76px;
+}
+
+.ask__rail {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 14px 0;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  box-shadow: 0 1px 2px rgba(20, 30, 25, .04), 0 10px 32px rgba(31, 90, 70, .09);
+  color: var(--tx);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ask__rail:hover {
+  background: var(--bg);
+}
+
+.ask__raillabel {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* The fold icon is a sidebar glyph: it faces the other way in Arabic. */
+.ask__fold .vg-chev {
+  transform: none;
+}
+
+[dir='rtl'] .ask__fold .vg-chev {
+  transform: scaleX(-1);
+}

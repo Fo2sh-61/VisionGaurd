@@ -108,6 +108,8 @@ export interface CameraView {
   streamUrl?: string | null;
   /** Why it is offline, when it is. */
   offlineReason?: OfflineReason | null;
+  /** Beyond the Free plan's camera places: up, but no detection (spec 028). */
+  overLimit?: boolean;
 }
 
 export type OfflineReason = 'down' | 'auth' | 'disabled';
@@ -651,6 +653,8 @@ export interface CameraSource {
   fps: number;
   rotate: number;
   fromConfig: boolean;
+  /** Beyond the Free plan's camera places: up, but no detection (spec 028). */
+  overLimit?: boolean;
 }
 
 export interface FeatureNote {
@@ -962,6 +966,8 @@ export interface DeliveryRow {
   at: Instant;
   kind: AlertKind | 'test';
   channel?: AlertChannel | null;
+  /** Which recipient, so the history can be filtered by person (spec 029). */
+  recipientId?: string | null;
   recipientName?: string | null;
   outcome: DeliveryOutcome;
   reason?: DeliveryReason | null;
@@ -970,10 +976,34 @@ export interface DeliveryRow {
   attempts: number;
 }
 
+export interface DeliveryRecipientCount {
+  /** null: rows that name nobody. */
+  id: string | null;
+  name?: string | null;
+  count: number;
+}
+
 export interface DeliveryLog {
   available: boolean;
   reason?: string | null;
   rows: DeliveryRow[];
+  /** Spec 029. Rows matching the filters, hidden rows excluded. The page's
+   *  "N left" is this minus what it shows - never the length of an array. */
+  total?: number;
+  /** For the recipient filter alone: every outcome with its count. */
+  outcomes?: Partial<Record<DeliveryOutcome, number>>;
+  /** For the outcome filter alone. */
+  recipients?: DeliveryRecipientCount[];
+  /** The engine's own retention, so the page never states a wrong number. */
+  keepDays?: number | null;
+}
+
+export interface DeliveriesDeleted {
+  deleted: string[];
+}
+
+export interface DeliveriesRestored {
+  restored: string[];
 }
 
 /** What the app chrome needs before any page loads.
@@ -1541,7 +1571,8 @@ export interface TrafficHour {
  *  `understood.query`, which is what keeps a language model from ever
  *  contributing a fact. */
 
-export type AskOutcome = 'answered' | 'unsupported' | 'needs_detail' | 'unavailable';
+/** `chat`: small talk, answered in the model's own words (`say`); nothing looked up. */
+export type AskOutcome = 'answered' | 'unsupported' | 'needs_detail' | 'unavailable' | 'chat';
 
 export interface AskUnderstanding {
   /** A menu id from `engine/vg/ask/menu.py`. Never free text. */
@@ -1614,6 +1645,43 @@ export interface AskUsage {
   countedInMemory?: boolean;
 }
 
+/** This box's plan (spec 028). `GET /licence`, always answered. */
+export interface LicenceFeature {
+  /** A camera feature name: vehicles = car plates, stations = work stations. */
+  feature: string;
+  status: 'included' | 'paused' | 'not_in_plan';
+  /** The Free plan includes it too; false = it pauses when Pro ends. */
+  free?: boolean;
+}
+
+export interface Licence {
+  plan: 'free' | 'pro';
+  /** null on Free, which never expires. */
+  state?: 'active' | 'expiring' | 'grace' | 'expired' | null;
+  serial?: string | null;
+  /** ISO dates on the site calendar. */
+  validUntil?: string | null;
+  graceUntil?: string | null;
+  daysLeft?: number | null;
+  /** null = no licence camera limit. */
+  placesAllowed?: number | null;
+  placesInUse: number;
+  placesOver: number;
+  askDailyTokens?: number | null;
+  features: LicenceFeature[];
+  problem?: string | null;
+}
+
+export interface LicenceActivation {
+  outcome: 'activated' | 'unchanged' | 'damaged' | 'other_box' | 'past_date'
+    | 'does_not_fit' | 'no_serial';
+  kind?: 'pro' | 'renew' | null;
+  validUntil?: string | null;
+  otherSerial?: string | null;
+  reason?: string | null;
+  licence: Licence;
+}
+
 /* ---------- the camera wall (spec 027) ----------
  *
  *  One read for every camera. It has no field for a name, an attendance value
@@ -1637,7 +1705,9 @@ export interface WallReading {
   inZone?: number | null;
   stationState?: 'on' | 'away' | 'absent' | 'notStarted' | 'closed' | null;
   /** Why there is no reading; a code, worded in the console. */
-  reason?: 'camera_down' | 'subsystem_off' | 'not_measured' | 'none_today' | 'not_watched' | null;
+  /** over_limit / not_in_plan / paused come from the licence (spec 028). */
+  reason?: 'camera_down' | 'subsystem_off' | 'not_measured' | 'none_today' | 'not_watched'
+    | 'over_limit' | 'not_in_plan' | 'paused' | null;
   /** The subsystem's own start-up error, already plain text. */
   detail?: string | null;
 }
@@ -1660,6 +1730,8 @@ export interface CameraWallEntry {
   readings: WallReading[];
   ring?: WallRing | null;
   offlineReason?: 'down' | 'auth' | 'disabled' | null;
+  /** Beyond the Free plan's camera places: up, but no detection (spec 028). */
+  overLimit?: boolean;
 }
 
 export interface CameraWall {

@@ -112,7 +112,9 @@ export function inContext(typed: string): string {
       && typed.split(/\s+/).length <= SHORT_REPLY_WORDS) {
     return `${asked} — ${typed}`;
   }
-  if (answer.say && answer.outcome !== 'needs_detail' && isYes(typed)) {
+  // A greeting's reply is not an offer: "yes" after "hello" is a new question.
+  if (answer.say && answer.outcome !== 'needs_detail' && answer.outcome !== 'chat'
+      && isYes(typed)) {
     return followUp(answer.say, asked);
   }
   return typed;

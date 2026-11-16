@@ -40,8 +40,10 @@ from vg.api.notes import note
 from vg.api.store import (
     AlreadyBusy,
     MockStore,
+    NoPlacesLeft,
     NotAffordable,
     NothingThere,
+    NotInPlan,
     SubsystemUnavailable,
 )
 from vg.features.vehicles import MIN_VOTES
@@ -260,8 +262,17 @@ class LiveStore(MockStore):
         area_store=None,
         stations=None,
         station_store=None,
+        licence=None,
     ) -> None:
         super().__init__()
+        # Free or Pro (spec 028). `app.py` always builds one — a box with no
+        # key is Free — so None only happens when a test builds the store by
+        # hand; then nothing is narrowed and `licence()` says it is not running.
+        self.licence_service = licence
+        # Switched-on cameras beyond the plan's places, refreshed whenever the
+        # roster or the licence changes (`reconcile_all`). Kept here so a tile
+        # poll never reads the database to learn it.
+        self._over_limit: frozenset[str] = frozenset()
         # Every zone and station ever drawn (spec 025). None when the table
         # could not be opened: zones then list as nothing and the capability
         # says why, instead of the page showing cameras as if they were zones.
@@ -481,6 +492,7 @@ class LiveStore(MockStore):
             offline=not online,
             offline_reason=None if online else (
                 worker.status if worker.status in ("down", "auth") else "down"),
+            over_limit=worker.config.id in self._over_limit,
             captured_at=_instant(frame.captured_at if frame else None, self.clock),
             # Stale means "this pixel data is not current", which is true
             # whenever the stream is down but we still have something to show.
@@ -866,6 +878,11 @@ class LiveStore(MockStore):
         # the write then fails.
         self._log(actor, "camera.add", camera_id,
                   f"{req.kind.value} {_redacted(source)}")
+        # The licence decides before anything is written (spec 028). Adding
+        # an id that is already switched on changes nothing and needs no place.
+        self._refuse_by_licence(
+            camera_id, req.features,
+            switching_on=camera_id not in self.registry.workers)
 
         config = self.cameras.add(
             camera_id=camera_id,
@@ -882,6 +899,7 @@ class LiveStore(MockStore):
             neighbours=tuple(req.neighbours),
         )
         self.registry.add(config)
+        self._reconcile_roster()
         notes = self._apply_features(config)
 
         return self._source_view(config, feature_notes=notes)
@@ -958,6 +976,11 @@ class LiveStore(MockStore):
         }
         # Validate before writing, so a refused edit changes nothing at all.
         config = CameraConfig.parse(merged, f"camera {camera_id!r}")
+        # The licence too (spec 028): only what this edit switches ON is
+        # checked. A feature already set stays set, and simply does not run.
+        self._refuse_by_licence(
+            camera_id, config.features, current_features=current.features,
+            switching_on=config.enabled and camera_id not in self.registry.workers)
 
         shadows = not any(c.id == camera_id for c in self.cameras.all())
         self.cameras.add(
@@ -978,7 +1001,16 @@ class LiveStore(MockStore):
         )
         if restarted:
             self.registry.add(config)
+        else:
+            # The running copy must carry the edit too. It used to keep the old
+            # one, so the next edit (merged from `_config_for`, which reads it)
+            # quietly put the old features back, and anything that walks the
+            # roster — the licence's `reconcile_all` — re-applied stale ones.
+            self._refresh_running_config(config)
 
+        # Switching a camera on or off can move another across the Free
+        # plan's places; the whole roster is re-applied before this one.
+        self._reconcile_roster()
         notes = self._apply_features(config, previous=current)
         return S.EditCameraResult(
             camera=self._source_view(config, feature_notes=notes),
@@ -995,7 +1027,18 @@ class LiveStore(MockStore):
         self._unwatch_everywhere(camera_id)
         stopped = self.registry.remove(camera_id)
         recorded = self.cameras.remove(camera_id) if self.cameras else False
+        # A freed place lets the next camera over the Free limit run again.
+        self._reconcile_roster()
         return stopped or recorded
+
+    def _refresh_running_config(self, config: CameraConfig) -> None:
+        """Swap the registry's copy of a camera for `config`, without
+        reopening the stream (only features or settings changed)."""
+        worker = self.registry.worker(config.id)
+        if worker is not None:
+            worker.config = config
+        elif config.id in self.registry.disabled:
+            self.registry.disabled[config.id] = config
 
     def _config_for(self, camera_id: str) -> CameraConfig | None:
         """The camera as the engine currently sees it, YAML or stored."""
@@ -1032,6 +1075,7 @@ class LiveStore(MockStore):
             fps=config.fps,
             rotate=config.rotate,
             from_config=config.id not in stored,
+            over_limit=config.id in self._over_limit,
         )
 
     # -- feature assignment -------------------------------------------------
@@ -1048,9 +1092,16 @@ class LiveStore(MockStore):
     def _apply_features(
         self, config: CameraConfig, previous: CameraConfig | None = None
     ) -> list[S.FeatureNote]:
-        """Make the running workers agree with this camera's feature list."""
-        wanted = set(config.features) if config.enabled else set()
-        identity = config.enabled and (config.faces or "attendance" in wanted)
+        """Make the running workers agree with this camera's feature list —
+        and with the licence (spec 028), which can only take away: a feature
+        the plan does not include, or every feature on a camera beyond the
+        Free plan's places. The stored list is never changed; capture and
+        recording never depend on it."""
+        configured = set(config.features) if config.enabled else set()
+        blocked = self._licence_blocks(config, configured)
+        over = config.enabled and config.id in self._over_limit
+        wanted = configured - set(blocked)
+        identity = config.enabled and not over and (config.faces or "attendance" in wanted)
 
         # Before the watches, so a worker that is about to start serving this
         # camera already knows how often to look at it. Doing it afterwards
@@ -1067,7 +1118,8 @@ class LiveStore(MockStore):
         # the new tier before unwatching the old, or there is an instant where
         # neither is looking at this camera.
         self._set_watch(self.recogniser, config.id, identity)
-        self._set_watch(self.patrol, config.id, config.enabled and not identity)
+        self._set_watch(self.patrol, config.id,
+                        config.enabled and not over and not identity)
 
         notes: list[S.FeatureNote] = []
         for feature, worker, want, reason in (
@@ -1079,7 +1131,8 @@ class LiveStore(MockStore):
             ("attendance", self.recogniser, "attendance" in wanted,
              self.recognition_error),
             ("vehicles", self.vehicles_worker,
-             config.enabled and config.is_gate, self.vehicles_error),
+             config.enabled and config.is_gate and "vehicles" not in blocked,
+             self.vehicles_error),
             ("weapons", self.weapons_worker, "weapons" in wanted, self.weapons_error),
             ("lostitems", self.lost_watch, "lostitems" in wanted, self.lost_error),
         ):
@@ -1087,7 +1140,10 @@ class LiveStore(MockStore):
                 # counting and attendance are served by workers already set
                 # above; setting them twice would fight over the same list.
                 self._set_watch(worker, config.id, want)
-            if want and worker is None:
+            if feature in blocked:
+                notes.append(S.FeatureNote(
+                    feature=feature, running=False, reason=blocked[feature]))
+            elif want and worker is None:
                 notes.append(S.FeatureNote(
                     feature=feature, running=False,
                     reason=reason or "This feature is not running on this engine.",
@@ -1126,6 +1182,234 @@ class LiveStore(MockStore):
             # on than to fail an operator's edit over it.
             log.warning("%s cannot change cameras at runtime",
                         type(worker).__name__)
+
+    # -- licence (spec 028) -------------------------------------------------
+    #
+    # The licence only ever takes analysis away, and only here: which workers
+    # watch which camera. Stored camera settings, drawn areas, the plate
+    # register and every log stay as they are, so renewing brings everything
+    # back exactly as it was. Capture never asks the licence.
+
+    #: The names a reason uses for each camera feature.
+    FEATURE_NAMES = {
+        "attendance": "Attendance", "counting": "People counting",
+        "intrusion": "Restricted zones", "vehicles": "Car plates",
+        "stations": "Work stations", "track": "Tracking",
+        "weapons": "Knife detection", "lostitems": "Lost bag",
+    }
+
+    def _licence_now(self):
+        """One read of the licence for one decision. None = no licence here
+        (a hand-built test store): nothing is narrowed. A licence that cannot
+        be read narrows to Free — the safe side of an error."""
+        if self.licence_service is None:
+            return None
+        try:
+            return self.licence_service.snapshot()
+        except Exception:  # noqa: BLE001 - rule 7: a read never fails
+            log.exception("licence: could not be read; treating the box as Free")
+            from vg.licence import Snapshot
+            today = datetime.now(timezone.utc).date()
+            return Snapshot("free", None, None, None, None, None,
+                            "the licence could not be read", today)
+
+    def _feature_included(self, feature: str) -> bool:
+        snap = self._licence_now()
+        return snap is None or snap.included(feature)
+
+    def _licence_reason(self, feature: str, snap) -> str | None:
+        """Why the licence stops `feature`, or None when it may run."""
+        if snap is None or snap.included(feature):
+            return None
+        name = self.FEATURE_NAMES.get(feature, feature)
+        if snap.paused(feature):
+            return (f"{name} is paused: the Pro licence ended on "
+                    f"{snap.valid_until:%d %B %Y}. Its settings and history are kept.")
+        return f"{name} is not in the Free plan."
+
+    def _over_limit_reason(self, snap) -> str:
+        allowed = snap.places_allowed if snap is not None else None
+        return (f"This camera is beyond the Free plan's {allowed} camera places: "
+                "its picture is captured, but no detection runs on it.")
+
+    def _licence_blocks(self, config: CameraConfig, configured: set[str]) -> dict[str, str]:
+        """The configured features the licence stops on this camera, with why."""
+        if self.licence_service is None or not configured:
+            return {}
+        snap = self._licence_now()
+        if config.id in self._over_limit:
+            reason = self._over_limit_reason(snap)
+            return {feature: reason for feature in configured}
+        return {feature: reason for feature in configured
+                if (reason := self._licence_reason(feature, snap))}
+
+    def _ranked_on(self) -> list[str]:
+        """Switched-on cameras in the order they were added: engine.yaml in
+        file order, then console-added ones by when they were added. Never
+        the registry's own order, which moves a camera to the end whenever an
+        edit restarts it — the same cameras must keep detection every day."""
+        from vg.ingest.store import merge_cameras
+
+        try:
+            stored = self.cameras.all() if self.cameras is not None else []
+        except Exception:  # noqa: BLE001
+            log.exception("licence: the camera roster could not be read; using the running order")
+            stored = []
+        on = set(self.registry.workers)
+        ranked = [c.id for c in merge_cameras(self.config.cameras, stored) if c.id in on]
+        seen = set(ranked)
+        return ranked + [cid for cid in self.registry.workers if cid not in seen]
+
+    def _refresh_over_limit(self, snap) -> None:
+        allowed = snap.places_allowed if snap is not None else None
+        self._over_limit = (frozenset() if allowed is None
+                            else frozenset(self._ranked_on()[allowed:]))
+
+    def reconcile_all(self) -> None:
+        """Make every camera's workers agree with the licence and the roster.
+
+        Called once the engine is up, after a key is accepted, when the
+        calendar moves the licence to another state, and after a camera is
+        added, switched on or off, or removed. Idempotent: watching a camera
+        that is already watched does nothing.
+        """
+        if self.licence_service is None:
+            return
+        self._refresh_over_limit(self._licence_now())
+        try:
+            configs = list(self.registry.configs())
+        except Exception:  # noqa: BLE001
+            log.exception("licence: could not read the roster to apply the licence")
+            return
+        for config in configs:
+            try:
+                self._apply_features(config)
+            except Exception:  # noqa: BLE001 - one camera must not stop the rest
+                log.exception("licence: could not apply the licence to %s", config.id)
+
+    def _reconcile_roster(self) -> None:
+        """After the roster changed: only a limited plan can move a camera
+        across the limit, so only then is the whole roster re-applied."""
+        snap = self._licence_now()
+        if snap is not None and snap.places_allowed is not None:
+            self.reconcile_all()
+
+    def _refuse_by_licence(self, camera_id: str, features, *, switching_on: bool,
+                           current_features=()) -> None:
+        """Raise before a camera save the licence does not allow (spec 028)."""
+        snap = self._licence_now()
+        if snap is None:
+            return
+        for feature in sorted(set(features) - set(current_features)):
+            reason = self._licence_reason(feature, snap)
+            if reason:
+                raise NotInPlan(reason)
+        allowed = snap.places_allowed
+        if switching_on and allowed is not None:
+            in_use = len(self.registry.workers)
+            if in_use + 1 > allowed:
+                left = max(0, allowed - in_use)
+                raise NoPlacesLeft(
+                    f"Not enough camera places: this needs 1, {left} left "
+                    f"({in_use} of {allowed} in use).")
+
+    def licence(self) -> S.Licence:
+        """This box's plan, always answered (rule 7)."""
+        from vg.config import FEATURES
+        from vg.licence import FREE_FEATURES
+
+        snap = self._licence_now()
+        if snap is None:
+            return S.Licence(
+                plan="free", problem="The licence is not running on this engine.")
+        allowed = snap.places_allowed
+        in_use = len(self.registry.workers)
+        return S.Licence(
+            plan=snap.plan, state=snap.state, serial=snap.serial,
+            valid_until=snap.valid_until.isoformat() if snap.valid_until else None,
+            grace_until=snap.grace_until.isoformat() if snap.grace_until else None,
+            days_left=snap.days_left, places_allowed=allowed, places_in_use=in_use,
+            places_over=0 if allowed is None else max(0, in_use - allowed),
+            ask_daily_tokens=None if snap.ask_unlimited else self.config.ask.daily_tokens,
+            features=[S.LicenceFeature(feature=f, status=snap.status(f),
+                                       free=f in FREE_FEATURES)
+                      for f in sorted(FEATURES)],
+            problem=snap.problem)
+
+    def activate_licence(self, actor: str,
+                         body: S.ActivateLicenceRequest) -> S.LicenceActivation:
+        """Check a pasted key and apply it if it fits. Every outcome is an
+        answer; the audit entry is written before anything changes, and it
+        never carries the key itself."""
+        if self.licence_service is None:
+            raise SubsystemUnavailable("The licence is not running on this engine.")
+
+        def audit(attempt) -> None:
+            what = (f"{attempt.kind} key until {attempt.valid_until}"
+                    if attempt.kind else "a key")
+            self._log(actor, "licence.activate", self.licence_service.serial or "licence",
+                      f"{what}: {attempt.outcome}"
+                      + (f" ({attempt.other_serial})" if attempt.other_serial else ""))
+
+        attempt = self.licence_service.activate(body.key, actor, before_change=audit)
+        if attempt.outcome == "activated":
+            self.reconcile_all()
+        return S.LicenceActivation(
+            outcome=attempt.outcome, kind=attempt.kind,
+            valid_until=attempt.valid_until.isoformat() if attempt.valid_until else None,
+            other_serial=attempt.other_serial, reason=attempt.reason,
+            licence=self.licence())
+
+    def _licence_stage(self) -> S.PipelineStage:
+        """Rule 8: what the licence stops, said on System Health."""
+        snap = self._licence_now()
+        if snap is None:
+            return S.PipelineStage(
+                key="licence", name="Licence", detail="The licence is not running on this engine.",
+                healthy=False, severity=S.Severity.WARN, restartable=False)
+        over = len(self._over_limit)
+        parts = []
+        if snap.plan == "free":
+            parts.append(f"Free plan, up to {snap.places_allowed} cameras.")
+        elif snap.state == "expired":
+            from vg.config import FEATURES
+            paused = [self.FEATURE_NAMES.get(f, f) for f in sorted(FEATURES) if snap.paused(f)]
+            parts.append(f"The Pro licence ended on {snap.valid_until:%d %B %Y}: "
+                         f"{', '.join(paused)} are paused; cameras, attendance, people "
+                         "counting and restricted zones keep running.")
+        elif snap.state == "grace":
+            parts.append(f"The Pro licence ended on {snap.valid_until:%d %B %Y}; "
+                         f"everything keeps running until {snap.grace_until:%d %B %Y}.")
+        elif snap.state == "expiring":
+            left = snap.days_left
+            parts.append(f"Pro until {snap.valid_until:%d %B %Y} — "
+                         + ("the last day." if left == 0 else
+                            "1 day left." if left == 1 else f"{left} days left."))
+        else:
+            parts.append(f"Pro until {snap.valid_until:%d %B %Y}.")
+        if over:
+            parts.append("1 camera beyond the camera places runs no detection." if over == 1
+                         else f"{over} cameras beyond the camera places run no detection.")
+        if snap.problem:
+            parts.append(snap.problem[0].upper() + snap.problem[1:] + ".")
+        warn = bool(over or snap.problem) or snap.state in ("expiring", "grace", "expired")
+        return S.PipelineStage(
+            key="licence", name="Licence", detail=" ".join(parts),
+            healthy=not warn, severity=S.Severity.WARN if warn else S.Severity.INFO,
+            restartable=False)
+
+    def _licensed_out_stage(self, feature: str, key: str, name: str) -> S.PipelineStage | None:
+        """A feature row the licence explains, in place of its usual one. Not
+        in the plan is how the box was sold — healthy, not a fault; paused is
+        something to act on."""
+        snap = self._licence_now()
+        reason = self._licence_reason(feature, snap)
+        if reason is None:
+            return None
+        paused = snap.paused(feature)
+        return S.PipelineStage(
+            key=key, name=name, detail=reason, healthy=not paused,
+            severity=S.Severity.WARN if paused else S.Severity.INFO, restartable=False)
 
     def camera_detections(
         self, camera_id: str, feature: str | None = None,
@@ -1239,7 +1523,9 @@ class LiveStore(MockStore):
             zones, stations = {}, {}
 
         extras = {"plates": plates, "unknown": unknown, "zones": zones,
-                  "stations": stations}
+                  "stations": stations,
+                  # One licence read per refresh, shared by every tile.
+                  "licence": self._licence_now()}
         self._wall_extras_cache = (_time.monotonic(), extras)
         return extras
 
@@ -1254,6 +1540,7 @@ class LiveStore(MockStore):
             return S.WallReading(feature=feature, kind="unavailable",
                                  reason=reason, detail=detail)
 
+        snap = extras["licence"] if "licence" in extras else self._licence_now()
         for feature in features:
             if feature == "attendance":
                 # An identity reading: the wall never carries one (spec 027,
@@ -1261,6 +1548,14 @@ class LiveStore(MockStore):
                 continue
             if down:
                 readings.append(unavailable(feature, "camera_down"))
+                continue
+            # The licence (spec 028): never a zero for something not running.
+            if config.id in self._over_limit:
+                readings.append(unavailable(feature, "over_limit"))
+                continue
+            if snap is not None and not snap.included(feature):
+                readings.append(unavailable(
+                    feature, "paused" if snap.paused(feature) else "not_in_plan"))
                 continue
 
             if feature == "counting":
@@ -1381,7 +1676,8 @@ class LiveStore(MockStore):
                 readings=readings,
                 ring=ring if signal == "ok" else None,
                 offline_reason=None if signal == "ok" else (
-                    "auth" if worker.status == "auth" else "down")))
+                    "auth" if worker.status == "auth" else "down"),
+                over_limit=config.id in self._over_limit))
 
         return S.CameraWall(
             cameras=entries,
@@ -1985,6 +2281,9 @@ class LiveStore(MockStore):
 
     def _stations_state(self) -> tuple[S.DataState, str | None]:
         """Whether anything is watching the work stations, in three sentences."""
+        licensed_out = self._licence_reason("stations", self._licence_now())
+        if licensed_out:
+            return S.DataState.UNAVAILABLE, licensed_out
         if self.stations_worker is None:
             if self.stations_error:
                 return (S.DataState.UNAVAILABLE,
@@ -2005,6 +2304,9 @@ class LiveStore(MockStore):
 
     def _stations_stage(self) -> S.PipelineStage:
         """Rule 8: a subsystem that failed to start says so in the UI."""
+        licensed_out = self._licensed_out_stage("stations", "stations", "Work stations")
+        if licensed_out is not None:
+            return licensed_out
         state, reason = self._stations_state()
         if state is not S.DataState.LIVE:
             return S.PipelineStage(
@@ -2236,6 +2538,9 @@ class LiveStore(MockStore):
 
     def _lost_stage(self) -> S.PipelineStage:
         """Rule 8: a subsystem that failed to start says so in the UI."""
+        licensed_out = self._licensed_out_stage("lostitems", "search_lost", "Bag detection")
+        if licensed_out is not None:
+            return licensed_out
         state, reason = self._lost_state()
         if state is not S.DataState.LIVE:
             return S.PipelineStage(
@@ -2422,7 +2727,13 @@ class LiveStore(MockStore):
         no gate camera is theirs to fix, a model that would not load is not.
         Collapsing them into one empty list is what makes a page look broken
         when it is merely unconfigured.
+
+        The licence comes first (spec 028): on Free there may well be no gate
+        camera either, and that is not the reason nothing is read.
         """
+        licensed_out = self._licence_reason("vehicles", self._licence_now())
+        if licensed_out:
+            return S.DataState.UNAVAILABLE, licensed_out
         if not self._gate_cameras():
             return (S.DataState.UNAVAILABLE,
                     "No camera is set up as a gate, so no plates are being "
@@ -3814,7 +4125,8 @@ class LiveStore(MockStore):
     def _wire_delivery(self, row) -> S.DeliveryRow:
         return S.DeliveryRow(
             id=row.id, at=_instant(row.at, self.clock), kind=row.kind,
-            channel=row.channel, recipient_name=row.recipient_name,
+            channel=row.channel, recipient_id=row.recipient_id,
+            recipient_name=row.recipient_name,
             outcome=row.outcome, reason=row.reason,
             provider_reason=row.provider_reason, provider_id=row.provider_id,
             attempts=row.attempts,
@@ -3930,19 +4242,52 @@ class LiveStore(MockStore):
         row_id = self.alerts.test_send(recipient_id)
         return self._wire_delivery(store.row(row_id))
 
-    def deliveries(self, limit: int) -> S.DeliveryLog:
-        """The log, or why it cannot be read - never a 5xx."""
+    def deliveries(self, limit: int, offset: int = 0, outcome: str | None = None,
+                   recipient: str | None = None) -> S.DeliveryLog:
+        """The log, or why it cannot be read - never a 5xx.
+
+        Totals are the engine's own counts over the visible rows (spec 029),
+        so "N left" never depends on how many rows the console has loaded.
+        """
         if self.alerts_store is None:
             return S.DeliveryLog(
                 available=False,
                 reason=self.alerts_error or "The alert database is not available.")
         try:
-            rows = self.alerts_store.recent(max(1, min(int(limit), 200)))
+            rows = self.alerts_store.page(max(1, min(int(limit), 200)),
+                                          max(0, int(offset)), outcome, recipient)
+            total, outcomes, people = self.alerts_store.totals(outcome, recipient)
         except sqlite3.Error as exc:
             return S.DeliveryLog(available=False,
                                  reason=f"The delivery log could not be read ({exc}).")
-        return S.DeliveryLog(available=True,
-                             rows=[self._wire_delivery(row) for row in rows])
+        return S.DeliveryLog(
+            available=True, rows=[self._wire_delivery(row) for row in rows],
+            total=total, outcomes=outcomes,
+            recipients=[S.DeliveryRecipientCount(id=who, name=name, count=count)
+                        for who, name, count in people],
+            keep_days=self.config.alerts.log_retention_days)
+
+    def delete_deliveries(self, ids: list[str], actor: str) -> S.DeliveriesDeleted:
+        """Hide log rows. The row stays for the ledger; Undo restores it."""
+        store = self._need_alerts()
+        if not ids:
+            return S.DeliveriesDeleted()
+        self._log(actor, "alerts.deliveries.delete", None, f"{len(ids)} message(s)")
+        return S.DeliveriesDeleted(deleted=store.hide(ids, datetime.now(timezone.utc)))
+
+    def clear_deliveries(self, actor: str) -> S.DeliveriesDeleted:
+        """Hide every visible row except those a courier still holds."""
+        store = self._need_alerts()
+        ids = store.hideable()
+        self._log(actor, "alerts.deliveries.clear", None, f"{len(ids)} message(s)")
+        return S.DeliveriesDeleted(deleted=store.hide(ids, datetime.now(timezone.utc)))
+
+    def restore_deliveries(self, ids: list[str], actor: str) -> S.DeliveriesRestored:
+        store = self._need_alerts()
+        if not ids:
+            return S.DeliveriesRestored()
+        self._log(actor, "alerts.deliveries.restore", None, f"{len(ids)} message(s)")
+        return S.DeliveriesRestored(restored=store.restore(ids))
 
     def _alerts_stage(self) -> S.PipelineStage:
         """Rule 8 and SC-005: whether alerts can leave the building, and why not.
@@ -4137,8 +4482,14 @@ class LiveStore(MockStore):
 
     def _ask_config(self):
         """The running engine's own Ask settings, never a fresh read of the
-        file: the plan the engine started with is the plan it enforces."""
-        return self.config.ask
+        file. The daily limit follows the licence (spec 028): none while Pro
+        runs, `daily_tokens` on Free or once Pro has ended. `ask.plan` in
+        engine.yaml is not read on a real box."""
+        snap = self._licence_now()
+        if snap is None:
+            return self.config.ask
+        return _replace(self.config.ask,
+                        plan="unlimited" if snap.ask_unlimited else "limited")
 
     # -- Ask: who was where, and the video behind it ------------------------
 
@@ -4798,6 +5149,7 @@ class LiveStore(MockStore):
             self._recognition_stage(),
             self._people_stage(),
             self._clock_stage(),
+            self._licence_stage(),
             *([self._weapons_stage()] if self._weapons_wanted() else []),
             self._vehicles_stage(),
             self._stations_stage(),
@@ -4972,6 +5324,9 @@ class LiveStore(MockStore):
         # The base state, not the one with trouble folded in: a dead or failing
         # reader gets its own, more specific row further down, which is the
         # row this stage has always shown for a stopped thread.
+        licensed_out = self._licensed_out_stage("vehicles", "vehicles", "Plate reading")
+        if licensed_out is not None:
+            return licensed_out
         state, reason = self._vehicles_base_state()
         if state is not S.DataState.LIVE:
             return S.PipelineStage(
@@ -5024,6 +5379,9 @@ class LiveStore(MockStore):
         System Health cannot disagree about whether knives are being looked
         for.
         """
+        licensed_out = self._licensed_out_stage("weapons", "weapons", "Knife detection")
+        if licensed_out is not None:
+            return licensed_out
         state, reason = self._weapons_state()
         if state is not S.DataState.LIVE:
             return S.PipelineStage(

@@ -21,7 +21,9 @@ import type {
   SourceMode,
 } from '@/types';
 import { CamGrid } from './CamGrid';
+import { useAccount } from '@/app/AuthContext';
 import { useLanguage, useT } from '@/app/LanguageContext';
+import { useLicence } from '@/app/LicenceContext';
 import type { MessageKey } from '@/i18n';
 import { Badge } from './ui';
 
@@ -589,6 +591,7 @@ export function CameraSources() {
                   {src.faces && ` · ${t('source.identityTier')}`}
                 </div>
               </div>
+              {src.overLimit && <Badge tone="warn">{t('v2.cameras.overLimit')}</Badge>}
               <Badge tone={badge.tone}>{t(badge.label)}</Badge>
               {src.status !== 'ok' && (
                 // Reconnection is the engine's job — it retries with backoff on
@@ -1196,19 +1199,28 @@ function FeaturePicker({
   t: (key: MessageKey, vars?: Record<string, string | number>) => string;
 }) {
   const has = (key: string) => form.features.includes(key);
+  const { status } = useLicence();
+  const isAdmin = useAccount().role === 'admin';
   const recommended = recommendedRate(form.features);
 
   return (
     <Labeled label={t('source.field.watchFor')}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 2 }}>
-        {FEATURES.map((f) => (
+        {FEATURES.map((f) => {
+          // Spec 029: a feature the plan lacks cannot be ticked (the engine
+          // would not run it); a paused one keeps its setup and says so.
+          const plan = status(f.key);
+          const locked = plan === 'not_in_plan';
+          return (
           <label
             key={f.key}
-            style={{ display: 'flex', gap: 8, alignItems: 'baseline', fontSize: 13 }}
+            style={{ display: 'flex', gap: 8, alignItems: 'baseline', fontSize: 13, opacity: locked ? 0.7 : 1 }}
+            title={locked && !isAdmin ? t('v2.licence.pickNotPlan') : plan === 'paused' ? t('v2.licence.pickPaused') : undefined}
           >
             <input
               type="checkbox"
               checked={has(f.key)}
+              disabled={locked}
               onChange={(e) =>
                 setForm((c) => ({
                   ...c,
@@ -1224,9 +1236,15 @@ function FeaturePicker({
                   stops "tick everything" being the default, which is how a
                   208-camera site becomes unaffordable one checkbox at a time. */}
               <span style={{ color: 'var(--tx3)' }}> · {t(f.cost)}</span>
+              {locked && isAdmin && <span className="lic-tag">{t('v2.licence.tagNotPlan')}</span>}
+              {locked && !isAdmin && (
+                <span style={{ color: 'var(--tx3)' }}> · {t('v2.licence.pickNotPlan')}</span>
+              )}
+              {plan === 'paused' && <span className="lic-tag lic-tag--paused">{t('v2.licence.tagPaused')}</span>}
             </span>
           </label>
-        ))}
+          );
+        })}
       </div>
 
       {/* The identity tier. Only worth asking about when this camera is doing

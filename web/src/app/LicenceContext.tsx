@@ -1,0 +1,119 @@
+/** This box's plan, fetched once for the whole console (spec 029).
+ *
+ *  The chip, the banner, the sidebar groups, the locked and paused pages, Home
+ *  and Ask all need the same answer from `GET /licence`; fetching it in each
+ *  would be eight requests and eight chances to disagree, so it lives here,
+ *  like the site's name and today (`SiteContext`).
+ *
+ *  **Unknown is not Free.** Until the engine has answered — or while it cannot
+ *  be reached — `licence` is null and nothing licence-related draws: no chip,
+ *  no banner, no lock. A feature whose status is unknown is treated as
+ *  included, so an outage never hides a page the site has paid for (rule 4). */
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { getLicence } from '@/services/api';
+import type { Licence, LicenceActivation } from '@/services/wire';
+import { useAuth } from '@/app/AuthContext';
+
+export type FeatureStatus = 'included' | 'paused' | 'not_in_plan' | 'unknown';
+
+interface LicenceState {
+  /** null = not known yet, or the engine cannot be reached. */
+  licence: Licence | null;
+  error: string | null;
+  /** A camera feature name (vehicles = car plates, stations = work stations). */
+  status: (feature: string) => FeatureStatus;
+  /** True only when the engine says the plan includes it — or nobody knows. */
+  runs: (feature: string) => boolean;
+  /** The last key that switched the box on, for the one-time success banner;
+   *  null once dismissed. */
+  justActivated: LicenceActivation | null;
+  /** After a key was accepted: the new licence shows at once, everywhere. */
+  activated: (answer: LicenceActivation) => void;
+  dismissActivated: () => void;
+  refresh: () => void;
+}
+
+const LicenceContext = createContext<LicenceState | null>(null);
+
+export function LicenceProvider({ children }: { children: ReactNode }) {
+  const { account } = useAuth();
+  const [licence, setLicence] = useState<Licence | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [justActivated, setJustActivated] = useState<LicenceActivation | null>(null);
+  const [tick, setTick] = useState(0);
+  const signedIn = Boolean(account);
+
+  useEffect(() => {
+    // The sign-in page has no session to ask with.
+    if (!signedIn) {
+      setLicence(null);
+      return;
+    }
+    let cancelled = false;
+    getLicence()
+      .then((next) => {
+        if (cancelled) return;
+        setLicence(next);
+        setError(null);
+      })
+      .catch((err: Error) => {
+        // An unreachable engine is "unknown", never the last answer: a banner
+        // still counting down days nobody can confirm would be untrue (spec
+        // 029 edge case). Chip and banner go; pages render as normal.
+        if (cancelled) return;
+        setLicence(null);
+        setError(err.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tick, signedIn]);
+
+  // The calendar moves the licence (expiring, grace, expired) with nobody
+  // touching the box; the engine checks hourly, the console every 30 s.
+  useEffect(() => {
+    const timer = setInterval(() => setTick((n) => n + 1), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // The warmer Pro palette (tokens.css) — only when the engine says Pro.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (licence?.plan === 'pro' && licence.state !== 'expired') root.dataset.plan = 'pro';
+    else delete root.dataset.plan;
+  }, [licence]);
+
+  const activated = useCallback((answer: LicenceActivation) => {
+    setLicence(answer.licence);
+    if (answer.outcome === 'activated') setJustActivated(answer);
+  }, []);
+
+  const value = useMemo<LicenceState>(() => {
+    const status = (feature: string): FeatureStatus => {
+      if (!licence) return 'unknown';
+      return licence.features.find((f) => f.feature === feature)?.status ?? 'unknown';
+    };
+    return {
+      licence,
+      error,
+      status,
+      runs: (feature) => {
+        const s = status(feature);
+        return s === 'included' || s === 'unknown';
+      },
+      justActivated,
+      activated,
+      dismissActivated: () => setJustActivated(null),
+      refresh: () => setTick((n) => n + 1),
+    };
+  }, [licence, error, justActivated, activated]);
+
+  return <LicenceContext.Provider value={value}>{children}</LicenceContext.Provider>;
+}
+
+export function useLicence(): LicenceState {
+  const context = useContext(LicenceContext);
+  if (!context) throw new Error('useLicence must be used inside <LicenceProvider>');
+  return context;
+}

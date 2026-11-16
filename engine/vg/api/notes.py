@@ -76,6 +76,17 @@ CODES: frozenset[str] = frozenset({
     #: they are, so it does not read as "no data".
     "ask.adminsOnly",
 
+    #: An administrator asked about a feature this box's plan does not
+    #: include (spec 028) — today car plates on Free. `feature` is the camera
+    #: feature name (vehicles). Charged nothing, and the wording never says
+    #: so (owner: token accounting stays out of sight). It says the feature
+    #: needs Pro, not that there is no data.
+    "ask.notInPlan",
+
+    #: The same question from an IT account: the feature "isn't set up on
+    #: this console". IT is never shown an offer to buy (design, 16 Nov).
+    "ask.notSetUp",
+
     #: Words the site did not recognise, sent as typed. `words` lists them.
     #: The accepted limit from the spec, on screen rather than buried: a
     #: visitor's name typed into the box does leave the site, and the person

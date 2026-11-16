@@ -263,7 +263,10 @@ class CameraStore:
     def all(self) -> list[CameraConfig]:
         with self._lock:
             rows = self._conn.execute(
-                "SELECT * FROM camera WHERE removed_at IS NULL ORDER BY created_at"
+                # rowid breaks ties: a recorder's channels are added within
+                # the same second, and the order cameras were added decides
+                # which keep detection beyond the Free plan's places (spec 028).
+                "SELECT * FROM camera WHERE removed_at IS NULL ORDER BY created_at, rowid"
             ).fetchall()
 
         cameras = []

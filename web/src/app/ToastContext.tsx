@@ -11,22 +11,36 @@ import type { Tone } from '@/types';
 /** The design's flash(): 2.4 seconds. */
 const SHOW_MS = 2400;
 
+/** Spec 029: one optional action (Undo) and a longer stay, for a delete the
+ *  person may want back. Everything else keeps the plain 2.4 seconds. */
+export interface ToastOptions {
+  action?: { label: string; onAction: () => void };
+  ms?: number;
+}
+
 interface ToastValue {
-  show: (text: string, tone?: Tone) => void;
+  show: (text: string, tone?: Tone, options?: ToastOptions) => void;
 }
 
 const ToastContext = createContext<ToastValue | null>(null);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [toast, setToast] = useState<{ id: number; text: string; tone: Tone } | null>(null);
+  const [toast, setToast] = useState<
+    { id: number; text: string; tone: Tone; action?: ToastOptions['action'] } | null
+  >(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const counter = useRef(0);
 
-  const show = useCallback((text: string, tone: Tone = 'good') => {
+  const show = useCallback((text: string, tone: Tone = 'good', options?: ToastOptions) => {
     if (timer.current) clearTimeout(timer.current);
     counter.current += 1;
-    setToast({ id: counter.current, text, tone });
-    timer.current = setTimeout(() => setToast(null), SHOW_MS);
+    setToast({ id: counter.current, text, tone, action: options?.action });
+    timer.current = setTimeout(() => setToast(null), options?.ms ?? SHOW_MS);
+  }, []);
+
+  const dismiss = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    setToast(null);
   }, []);
 
   useEffect(() => () => {
@@ -38,7 +52,22 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      {toast && <Toast key={toast.id} text={toast.text} tone={toast.tone} />}
+      {toast && (
+        <Toast
+          key={toast.id}
+          text={toast.text}
+          tone={toast.tone}
+          action={toast.action && {
+            label: toast.action.label,
+            // One press, once: the toast goes before the action runs.
+            onClick: () => {
+              const run = toast.action!.onAction;
+              dismiss();
+              run();
+            },
+          }}
+        />
+      )}
     </ToastContext.Provider>
   );
 }

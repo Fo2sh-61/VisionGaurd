@@ -286,10 +286,20 @@ export function StatusDot({ tone, children }: { tone: Tone; children: ReactNode 
  *  keeps its inline notice on the page and does not come here, so there is no
  *  tone to draw; the parameter stays so existing callers keep compiling. */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export function Toast({ text }: { text: string; tone?: Tone }) {
+export function Toast({ text, action }: {
+  text: string;
+  tone?: Tone;
+  /** One button after the text (Undo). Only a delete the person can take back. */
+  action?: { label: string; onClick: () => void };
+}) {
   return (
     <div className="toast" role="status">
       {text}
+      {action && (
+        <button type="button" className="toast__act" onClick={action.onClick}>
+          {action.label}
+        </button>
+      )}
     </div>
   );
 }

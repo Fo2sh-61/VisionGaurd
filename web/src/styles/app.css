@@ -79,6 +79,7 @@ textarea {
 
 /* Density A of the design (DENS.A): the one density the console ships. */
 :root {
+  --fs: 15px;
   --maxw: 1080px;
   --pg: 34px 40px 60px;
   --h1: 28px;

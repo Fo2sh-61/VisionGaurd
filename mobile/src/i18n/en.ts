@@ -1167,8 +1167,14 @@ export const en: Record<MessageKey, string> = {
     'Nothing is recorded for that. Bag detection runs live on the cameras somebody is watching and stores nothing, so there is no history to search — open the page to look now.',
   'note.ask.adminsOnly':
     'Attendance and people records are open to administrators only.',
+  'note.ask.notInPlan':
+    'Car plates needs a Pro licence, and it is not running on this console now.',
+  'note.ask.notSetUp':
+    "Car plates isn't set up on this console.",
   'note.ask.words_left_site':
     'These words were not recognised as anything on this site, so they were sent as typed: {words}.',
+  'note.ask.quota_spent':
+    'You’ve used today’s allowance of {allowance} tokens, so I can’t answer this one. Nothing was sent. It resets at midnight.',
   'note.attention.weapon':
     'Possible knife, {confidence}% sure — not yet confirmed by a person.',
   'note.attention.intrusion':

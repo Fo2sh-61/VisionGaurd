@@ -25,6 +25,10 @@ export type AskOutcome =
   | { kind: 'route'; to: string; answer: W.AskAnswer }
   /** A key, not a sentence — Home says it in whichever language is active. */
   | { kind: 'note'; message: MessageKey; args?: Record<string, string | number> }
+  /** The model's own words, already in the asker's language: small talk
+   *  ("hello", "thanks") or a friendly no to a question that is not about the
+   *  site. The one sentence that does cross this file — the engine wrote it. */
+  | { kind: 'say'; text: string }
   | { kind: 'ignore' };
 
 /** `role` is unused: the engine decides what this account may read, from the
@@ -56,6 +60,10 @@ export async function ask(question: string, role: Role): Promise<AskOutcome> {
 
   if (answer.outcome === 'answered' && answer.deepLink) {
     return { kind: 'route', to: answer.deepLink, answer };
+  }
+
+  if ((answer.outcome === 'chat' || answer.outcome === 'unsupported') && answer.say) {
+    return { kind: 'say', text: answer.say };
   }
 
   return { kind: 'note', message: 'ask.noMatch' };

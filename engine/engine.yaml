@@ -183,15 +183,17 @@ ask:
   # unavailable" after eight seconds than to leave them looking at a spinner.
   timeout_seconds: 8
 
-  # The site's Ask plan, set by the VisionGuard provider. `unlimited` is the
-  # Premium plan. `limited` answers until the day's `daily_tokens` are used,
-  # then says so until the site's midnight. Tokens are what the parser itself
+  # On a real box the licence decides this, not this line (spec 028): Pro is
+  # unlimited; Free, or a Pro licence that has ended, answers until the day's
+  # `daily_tokens` are used, then says so until the site's midnight. Only the
+  # demo console (-Mock) still reads `plan`. Tokens are what the parser itself
   # reports for each question, whichever model it is.
   plan: unlimited
-  # 20,000 is about 5-6 questions a day on the local model: each question
-  # counts ~3,450 tokens, almost all of it the fixed instructions the model
-  # re-reads every time (measured 16 Nov 2026). Set by Mohamed.
-  daily_tokens: 20000
+  # The Free plan's daily allowance. 50,000 is about 14 questions a day on the
+  # local model: each question counts ~3,450 tokens, almost all of it the
+  # fixed instructions the model re-reads every time (measured 16 Nov 2026).
+  # Set by Mohamed (was 20,000 until 16 Nov 2026).
+  daily_tokens: 50000
 
   # Where questions are read. `local` = a model on this machine: no internet,
   # nothing leaves the site, no key. `cloud` = Gemini (`model` above).

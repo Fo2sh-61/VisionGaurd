@@ -357,6 +357,7 @@ class TestLiveIsNotMock:
     @pytest.mark.parametrize("name", [
         "alert_settings", "update_rule", "add_recipient", "edit_recipient",
         "remove_recipient", "test_send", "deliveries",
+        "delete_deliveries", "clear_deliveries", "restore_deliveries",
     ])
     def test_live_answers_for_itself(self, name):
         assert getattr(LiveStore, name) is not getattr(MockStore, name), (

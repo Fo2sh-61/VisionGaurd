@@ -167,6 +167,12 @@ export function formatLongDate(iso: string, lang: Language): string {
 }
 
 /** "Tue, 28 Jul" */
+/** "Car plates and Work stations" · "لوحات السيارات ومحطات العمل": a list joined
+ *  the way the language joins one, never with a hand-made separator. */
+export function formatList(items: string[], lang: Language): string {
+  return new Intl.ListFormat(lang === 'ar' ? 'ar-EG' : 'en-GB', { type: 'conjunction' }).format(items);
+}
+
 export function formatShortDate(iso: string, lang: Language): string {
   const d = new Date(`${iso}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return iso;

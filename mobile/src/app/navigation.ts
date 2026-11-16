@@ -12,6 +12,9 @@ export interface NavEntry {
   icon: string;
   /** undefined = visible to everyone */
   role?: Role;
+  /** The licensed camera feature this page is (spec 029): the sidebar moves it
+   *  to "Pro features" or "Paused" by the plan. Absent = always in the menu. */
+  feature?: 'vehicles' | 'stations';
 }
 
 /* The label and the one-line blurb are NOT here. They are wording, and
@@ -37,6 +40,8 @@ const ICON = {
     'M6.2 3.5 a2.3 2.3 0 1 0 0.01 0 M2.8 14.5 c0-2.6 1.7-4 3.4-4 s3.4 1.4 3.4 4 M12.3 5.5 a2 2 0 1 0 0.01 0 M11.5 11.3 c1.9 .3 3.4 1.5 3.4 3.2',
   // A camera: body with a lens, seen from the front.
   cameras: 'M2.5 6 H15.5 V13.5 H2.5 Z M9 9.8 a1.9 1.9 0 1 0 .01 0 M6 6 L7 4 H11 L12 6',
+  // One person's head and shoulders: who can sign in.
+  users: 'M9 3.5 a2.5 2.5 0 1 0 .01 0 M4 15 c0-3 2.2-4.5 5-4.5 s5 1.5 5 4.5',
   settings: 'M3 6.2 H15 M3 11.8 H15 M7 4.6 a1.6 1.6 0 1 0 0.01 0 M11.5 10.2 a1.6 1.6 0 1 0 0.01 0',
 } as const;
 
@@ -54,13 +59,14 @@ export const NAV: NavEntry[] = [
   { id: 'attendance', path: '/attendance', section: 'main', icon: ICON.attendance, role: 'admin' },
   { id: 'people', path: '/people', section: 'main', icon: ICON.people, role: 'admin' },
   { id: 'counting', path: '/counting', section: 'main', icon: ICON.counting },
-  { id: 'vehicles', path: '/vehicles', section: 'main', icon: ICON.vehicles },
+  { id: 'vehicles', path: '/vehicles', section: 'main', icon: ICON.vehicles, feature: 'vehicles' },
   { id: 'intrusion', path: '/intrusion', section: 'main', icon: ICON.intrusion },
-  { id: 'stations', path: '/stations', section: 'main', icon: ICON.stations },
+  { id: 'stations', path: '/stations', section: 'main', icon: ICON.stations, feature: 'stations' },
   // The camera grid, one camera full-screen, and the wall. Last in the list, as in the design.
   { id: 'cameras', path: '/cameras', section: 'main', icon: ICON.cameras },
 
   { id: 'system', path: '/system', section: 'system', icon: ICON.system },
+  { id: 'users', path: '/users', section: 'system', icon: ICON.users, role: 'admin' },
   { id: 'settings', path: '/settings', section: 'system', icon: ICON.settings },
 ];
 

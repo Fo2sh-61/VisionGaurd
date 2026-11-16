@@ -334,6 +334,12 @@ class LocalParser:
 REFUSALS = ("action", "why", "future", "opinion", "private", "weapons",
             "off_topic")
 
+#: Friendly small talk — hello, how are you, thanks, who are you. Not a
+#: refusal: the model's `say` IS the reply, warm and short, in the asker's
+#: language, then an offer to help with the site (owner, 16 Nov 2026). Like a
+#: refusal it names no query, so it never reads a record.
+CHAT = "chat"
+
 
 def grammar_for(query_ids: tuple[str, ...], param_names: tuple[str, ...]) -> str:
     """The menu as a llama.cpp grammar: one JSON line, nothing else possible.
@@ -355,7 +361,7 @@ def grammar_for(query_ids: tuple[str, ...], param_names: tuple[str, ...]) -> str
     parameter. `max_tokens` stops a value that rambles.
 
     **The kind comes first.** The model labels the question — lookup, action,
-    why, future, opinion, private, weapons, off_topic — before it may name a
+    why, future, opinion, private, weapons, off_topic, chat — before it may name a
     query, and only "lookup" may name one. Asked to refuse halfway through
     choosing a query, a 4B model rarely did: Nile-Chat-4B routed 19 of 36
     must-refuse questions (15 Nov 2026). Labelling first is a much easier
@@ -374,7 +380,7 @@ def grammar_for(query_ids: tuple[str, ...], param_names: tuple[str, ...]) -> str
         'say ::= "\\"" char+ "\\""',
         'lookup ::= "\\"lookup\\", \\"query\\": " query ", \\"missing\\": " missing ", \\"params\\": {" params "}"',
         'refuse ::= kind ", \\"query\\": null, \\"missing\\": null, \\"params\\": {}"',
-        f"kind ::= {alternatives(REFUSALS)}",
+        f"kind ::= {alternatives(REFUSALS + (CHAT,))}",
         f"query ::= {alternatives(query_ids)}",
         'params ::= ( pair ( ", " pair )* )?',
         'pair ::= name ": " value',
@@ -539,7 +545,8 @@ First "kind":
 - "opinion": good, bad, trustworthy, happy.
 - "private": a photo or face, a phone number, a home address.
 - "weapons": knives, guns, weapons.
-- "off_topic": not about this site — weather, sport, maths, greetings.
+- "chat": friendly small talk — hello, how are you, thanks, well done, who are you. "say" answers warmly in one short sentence in the asker's own language, then offers help with the site.
+- "off_topic": not about this site — weather, sport, maths, jokes, the news. "say" declines kindly in one sentence and offers something about the site.
 Every kind but "lookup" has query null.
 
 For a lookup:
@@ -616,9 +623,12 @@ Examples (unlisted parameters are null):
 "PERSON_1's email address" -> {"kind": "private", "query": null, "missing": null, "params": {}, "say": "I don't hold contact details — would you like to know where PERSON_1 is on site?"}
 "وريني وش PERSON_2" -> {"kind": "private", "query": null, "missing": null, "params": {}, "say": "مقدرش أعرض وشوش — تحب تعرف هو فين؟"}
 "any blades spotted" -> {"kind": "weapons", "query": null, "missing": null, "params": {}, "say": "Weapon detection isn't in this version — would you like the restricted-area entries?"}
-"عامل ايه" -> {"kind": "off_topic", "query": null, "missing": null, "params": {}, "say": "الحمد لله! تحب تعرف إيه عن الموقع؟"}
+"عامل ايه" -> {"kind": "chat", "query": null, "missing": null, "params": {}, "say": "أنا تمام الحمد لله، وانت عامل إيه؟ تحب أساعدك في حاجة في الموقع؟"}
+"hi there, how's it going" -> {"kind": "chat", "query": null, "missing": null, "params": {}, "say": "All good here, thanks for asking! Anything you'd like to check on the site?"}
+"merci ya basha" -> {"kind": "chat", "query": null, "missing": null, "params": {}, "say": "El 3afw! Fe 7aga tanya te7eb te3rafha?"}
+"who are you?" -> {"kind": "chat", "query": null, "missing": null, "params": {}, "say": "I'm VisionGuard's assistant — I can tell you who came in, how busy a place is, which cars passed and how the cameras are doing. What would you like?"}
 "تحب تشوف العربيات اللي عدت من البوابة ٣ من ٩ لـ ٩ ونص؟ [after: مين دخل من البوابة ٣ من ٩ لـ ٩ ونص]" -> {"kind": "lookup", "query": "vehicle_passes", "missing": null, "params": {"gate": "3", "from": "09:00", "to": "09:30"}, "say": "تحب تعرف أنهي عربيات منهم لسه جوه؟"}
-"what is 7 times 8" -> {"kind": "off_topic", "query": null, "missing": null, "params": {}, "say": "I only answer about this site — what would you like to know?"}
+"what is 7 times 8" -> {"kind": "off_topic", "query": null, "missing": null, "params": {}, "say": "Maths isn't my thing, I only know this site — want today's attendance?"}
 
 Colours in English. Places and groups exactly as in the site's list. A day is \
 "today", "yesterday" or YYYY-MM-DD."""
@@ -629,8 +639,8 @@ def menu_for(queries, vocabulary: dict[str, list[str]] | None = None) -> str:
 
     Not `parser.instructions_for`: that one carries the rules Gemini needed in
     prose, and `EXAMPLES` already teaches them by example. Every token here is
-    re-counted on every question by the daily allowance — 20,000 tokens has
-    to buy 5-6 questions — so the menu says only what the examples cannot:
+    re-counted on every question by the daily allowance — 50,000 tokens has
+    to buy about 14 questions — so the menu says only what the examples cannot:
     each query, its parameters, and the site's own places and groups.
     """
     lines = [
