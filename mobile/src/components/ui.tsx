@@ -354,3 +354,25 @@ export function StatusDot({ tone, children }: { tone: Tone; children: ReactNode 
     </span>
   );
 }
+
+/** The confirmation after a save or an acknowledgement (spec 030, the
+ *  console's `Toast`). `ToastContext` is shared with the console and mounts
+ *  this; the phone draws it above the tab bar. Same props as the console's,
+ *  so the shared context compiles in both apps. */
+export function Toast({ text, action }: {
+  text: string;
+  tone?: Tone;
+  /** One button after the text (Undo). Only a delete the person can take back. */
+  action?: { label: string; onClick: () => void };
+}) {
+  return (
+    <div className="toast" role="status">
+      {text}
+      {action && (
+        <button type="button" className="toast__act" onClick={action.onClick}>
+          {action.label}
+        </button>
+      )}
+    </div>
+  );
+}

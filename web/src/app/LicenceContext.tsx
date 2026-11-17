@@ -31,7 +31,36 @@ interface LicenceState {
   /** After a key was accepted: the new licence shows at once, everywhere. */
   activated: (answer: LicenceActivation) => void;
   dismissActivated: () => void;
+  /** Banner notes this person closed, each until its next step
+   *  (`LicenceNote.closeKey`). Remembered per account in this browser. */
+  closed: readonly string[];
+  closeNote: (key: string) => void;
   refresh: () => void;
+}
+
+/** Where closed banner notes are remembered. Storage can be missing or throw
+ *  (private window, blocked site data): then a closed note simply comes back
+ *  on the next load, which is the safe way to fail. */
+const CLOSED_KEY = 'vg.licence.closed';
+
+function readClosed(account: string): string[] {
+  try {
+    const all = JSON.parse(window.localStorage.getItem(CLOSED_KEY) ?? '{}') as Record<string, string[]>;
+    return Array.isArray(all[account]) ? all[account] : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveClosed(account: string, keys: string[]) {
+  try {
+    const all = JSON.parse(window.localStorage.getItem(CLOSED_KEY) ?? '{}') as Record<string, string[]>;
+    // The last few only: a key is one licence end date and one step.
+    all[account] = keys.slice(-12);
+    window.localStorage.setItem(CLOSED_KEY, JSON.stringify(all));
+  } catch {
+    /* not remembered; the note is still closed until the page reloads */
+  }
 }
 
 const LicenceContext = createContext<LicenceState | null>(null);
@@ -43,6 +72,24 @@ export function LicenceProvider({ children }: { children: ReactNode }) {
   const [justActivated, setJustActivated] = useState<LicenceActivation | null>(null);
   const [tick, setTick] = useState(0);
   const signedIn = Boolean(account);
+  const accountId = account?.id ?? null;
+  const [closed, setClosed] = useState<string[]>([]);
+
+  // Each person closes notes for themselves: a shared gate phone must not
+  // hide the warning from the next guard because the last one closed it.
+  useEffect(() => {
+    setClosed(accountId ? readClosed(accountId) : []);
+  }, [accountId]);
+
+  const closeNote = useCallback((key: string) => {
+    if (!accountId) return;
+    setClosed((current) => {
+      if (current.includes(key)) return current;
+      const next = [...current, key];
+      saveClosed(accountId, next);
+      return next;
+    });
+  }, [accountId]);
 
   useEffect(() => {
     // The sign-in page has no session to ask with.
@@ -105,9 +152,11 @@ export function LicenceProvider({ children }: { children: ReactNode }) {
       justActivated,
       activated,
       dismissActivated: () => setJustActivated(null),
+      closed,
+      closeNote,
       refresh: () => setTick((n) => n + 1),
     };
-  }, [licence, error, justActivated, activated]);
+  }, [licence, error, justActivated, activated, closed, closeNote]);
 
   return <LicenceContext.Provider value={value}>{children}</LicenceContext.Provider>;
 }

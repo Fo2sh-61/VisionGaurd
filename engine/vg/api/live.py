@@ -1386,7 +1386,9 @@ class LiveStore(MockStore):
                          + ("the last day." if left == 0 else
                             "1 day left." if left == 1 else f"{left} days left."))
         else:
-            parts.append(f"Pro until {snap.valid_until:%d %B %Y}.")
+            # Silent until the last days (owner, 17 Nov 2026): no end date
+            # while the licence is simply active.
+            parts.append("Pro.")
         if over:
             parts.append("1 camera beyond the camera places runs no detection." if over == 1
                          else f"{over} cameras beyond the camera places run no detection.")

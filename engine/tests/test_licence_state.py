@@ -37,8 +37,9 @@ def licence(day=date(2026, 11, 16), store=None, serial=(SERIAL, None)):
 
 
 @pytest.mark.parametrize("today,expected", [
-    (UNTIL - timedelta(days=31), "active"),
-    (UNTIL - timedelta(days=30), "expiring"),
+    (UNTIL - timedelta(days=30), "active"),
+    (UNTIL - timedelta(days=8), "active"),
+    (UNTIL - timedelta(days=7), "expiring"),
     (UNTIL, "expiring"),
     (UNTIL + timedelta(days=1), "grace"),
     (UNTIL + timedelta(days=4), "grace"),
@@ -71,7 +72,9 @@ def test_the_story_end_to_end():
     lic, cal = licence()
     lic.activate(key(), "admin")
     cal.day = date(2027, 12, 1)
-    assert lic.snapshot().state == "expiring" and lic.snapshot().days_left == 30
+    assert lic.snapshot().state == "active" and lic.snapshot().days_left is None
+    cal.day = date(2027, 12, 24)
+    assert lic.snapshot().state == "expiring" and lic.snapshot().days_left == 7
     cal.day = date(2028, 1, 1)
     snap = lic.snapshot()
     assert snap.state == "grace" and snap.included("vehicles") and snap.days_left == 4

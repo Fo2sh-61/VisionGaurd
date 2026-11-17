@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { AppShell } from './AppShell';
 import { useAuth } from './AuthContext';
 import { Login } from '@/pages/Login';
@@ -17,12 +17,13 @@ import { SystemHealth } from '@/pages/SystemHealth';
 import { Users } from '@/pages/Users';
 import { People } from '@/pages/People';
 import { Enrol } from '@/pages/Enrol';
-import { PeopleGroup } from '@/pages/PeopleGroup';
-import { PersonHistory } from '@/pages/PersonHistory';
 import { Settings } from '@/pages/Settings';
 import { Stations } from '@/pages/Stations';
 import { Tools } from '@/pages/Tools';
 import { More } from '@/pages/More';
+import { Ask } from '@/pages/Ask';
+import { Plan } from '@/pages/Plan';
+import { FeatureGate } from '@/components/LockedFeature';
 import type { Role } from '@/types';
 import type { ReactElement } from 'react';
 
@@ -72,6 +73,20 @@ function RequireSignIn({ children }: { children: ReactElement }) {
   return children;
 }
 
+/** The person's history and the group's page are not pages of their own any
+ *  more (spec 030, as on the console): a person opens full screen on
+ *  Attendance, a group as a filter on People. An old link - from Ask, the
+ *  bell or a bookmark - still lands in the right place. */
+function PersonHistoryRedirect() {
+  const { name = '' } = useParams();
+  return <Navigate to={`/attendance?person=${encodeURIComponent(name)}`} replace />;
+}
+
+function GroupRedirect() {
+  const { name = '' } = useParams();
+  return <Navigate to={`/people?group=${encodeURIComponent(name)}`} replace />;
+}
+
 function SigningIn() {
   return (
     <div style={{
@@ -96,6 +111,9 @@ export function AppRoutes() {
       <Route element={<RequireSignIn><AppShell /></RequireSignIn>}>
         <Route index element={<Home />} />
         <Route path="alerts" element={<Alerts />} />
+        {/* Ask, full screen (spec 030). Every role; the engine answers within
+            what each account may see. */}
+        <Route path="ask" element={<Ask />} />
 
         {/* The Cameras tab: the roster, and one camera at a time. */}
         <Route path="cameras" element={<Cameras />} />
@@ -107,10 +125,12 @@ export function AppRoutes() {
         <Route path="counting" element={<Counting />} />
         <Route path="intrusion" element={<Intrusion />} />
         <Route path="weapons" element={<Weapons />} />
-        <Route path="vehicles" element={<VehicleGate />} />
-        {/* Not a tool on the phone: only where the Home alert for an empty
-            station lands, so that link says so instead of redirecting. */}
-        <Route path="stations" element={<Stations />} />
+        {/* Car plates and Work stations are Pro (spec 028): a paused one keeps
+            its page under a notice, a never-bought one explains itself to an
+            administrator and sends IT home (spec 030, the console's gate). */}
+        <Route path="vehicles" element={<FeatureGate feature="vehicles"><VehicleGate /></FeatureGate>} />
+        {/* Its page is still the honest "on the console" note until slice 4. */}
+        <Route path="stations" element={<FeatureGate feature="stations"><Stations /></FeatureGate>} />
         <Route path="lost-items" element={<LostItems />} />
         <Route path="track" element={<TrackPerson />} />
 
@@ -120,14 +140,15 @@ export function AppRoutes() {
           path="people/enrol"
           element={<RequireRole role="admin"><div className="legacy"><Enrol /></div></RequireRole>}
         />
-        <Route path="people/groups/:name" element={<RequireRole role="admin"><PeopleGroup /></RequireRole>} />
-        <Route path="people/history/:name" element={<RequireRole role="admin"><PersonHistory /></RequireRole>} />
+        <Route path="people/groups/:name" element={<RequireRole role="admin"><GroupRedirect /></RequireRole>} />
+        <Route path="people/history/:name" element={<RequireRole role="admin"><PersonHistoryRedirect /></RequireRole>} />
 
         {/* The More tab. Camera setup is inside System health, not beside it. */}
         <Route path="more" element={<More />} />
         <Route path="account" element={<Navigate to="/more" replace />} />
         <Route path="system" element={<SystemHealth />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="plan" element={<RequireRole role="admin"><Plan /></RequireRole>} />
         <Route
           path="users"
           element={<RequireRole role="admin"><Users /></RequireRole>}

@@ -5,7 +5,7 @@ zones, Ask on the daily allowance, at most :data:`FREE_PLACES` switched-on
 cameras. **Pro** runs every feature, Ask without a daily limit, and has no
 licence camera limit. A Pro licence ends on a date:
 
-    active ─▶ expiring (≤ 30 days left) ─▶ grace (ended, still runs 5 days)
+    active ─▶ expiring (≤ 7 days left) ─▶ grace (ended, still runs 5 days)
            ─▶ expired (behaves as Free: Pro features paused, 10 places)
 
 The record is the list of keys this box accepted (``licence_key``). It is
@@ -36,7 +36,9 @@ log = logging.getLogger(__name__)
 FREE_FEATURES = frozenset({"attendance", "counting", "intrusion"})
 #: Switched-on cameras Free allows. A recorder channel is one camera.
 FREE_PLACES = 10
-EXPIRING_DAYS = 30
+#: Days before the end that a Pro licence counts as ending - and the banner
+#: starts warning (owner, 17 Nov 2026: "only when the end is close"; was 30).
+EXPIRING_DAYS = 7
 #: Days a Pro licence keeps everything running after it ends (owner, 16 Nov 2026).
 GRACE_DAYS = 5
 

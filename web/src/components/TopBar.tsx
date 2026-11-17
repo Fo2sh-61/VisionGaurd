@@ -4,29 +4,10 @@ import { useAccount, useAuth } from '@/app/AuthContext';
 import { useLanguage } from '@/app/LanguageContext';
 import { useSite } from '@/app/SiteContext';
 import { useLicence } from '@/app/LicenceContext';
-import type { MessageKey } from '@/i18n';
+import { LEARN, isolateSerial, siteRoot } from '@/app/siteLinks';
 import { formatCount } from '@/services/format';
 import { AlertBell } from './AlertBell';
 import { Avatar } from './v2/Avatar';
-
-const SITE = 'https://www.vision-guard.org';
-
-/** Pages of the public site that answer today (each was fetched and returned
- *  200 on 16 Nov 2026). Arabic pages live under /ar. */
-const LEARN: { key: MessageKey; path: string }[] = [
-  { key: 'v2.menu.lmHow', path: '/#how' },
-  { key: 'v2.menu.lmHonest', path: '/#honest' },
-  { key: 'v2.menu.lmMobile', path: '/#mobile' },
-  { key: 'v2.menu.lmAbout', path: '/about.html' },
-  { key: 'v2.menu.lmTrust', path: '/trust.html' },
-  { key: 'v2.menu.lmPrivacy', path: '/trust.html#privacy' },
-];
-
-/** A serial read left to right inside Arabic text: hyphens that cannot break,
- *  the whole thing isolated. */
-function isolateSerial(serial: string): string {
-  return `⁦${serial.replace(/-/g, '‑')}⁩`;
-}
 
 function MenuIcon({ children }: { children: ReactNode }) {
   return (
@@ -67,7 +48,7 @@ function UserMenu() {
   // the same rule as the sidebar chip and the page tint.
   const pro = licence?.plan === 'pro' && licence.state !== 'expired';
   const gold = pro;
-  const site = SITE + (language === 'ar' ? '/ar' : '');
+  const site = siteRoot(language);
 
   useEffect(() => { setOpen(false); setSub(null); }, [visit]);
 

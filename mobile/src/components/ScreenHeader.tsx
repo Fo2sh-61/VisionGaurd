@@ -14,10 +14,13 @@ import { Icon } from './Icon';
 export function ScreenHeader({
   title,
   parent,
+  lead,
   action,
 }: {
   title: string;
   parent: string;
+  /** Drawn between Back and the title: Ask's orb (spec 030). */
+  lead?: ReactNode;
   action?: ReactNode;
 }) {
   const t = useT();
@@ -34,6 +37,7 @@ export function ScreenHeader({
       <button type="button" className="iconbtn" aria-label={t('phone.back')} onClick={back}>
         <Icon name="back" size={22} strokeWidth={2} mirror />
       </button>
+      {lead}
       <h1 className="screenhead__title">{title}</h1>
       {action && <div className="screenhead__action">{action}</div>}
     </header>

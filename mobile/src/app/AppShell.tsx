@@ -1,20 +1,30 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { DevSignInBanner } from '@/components/DevSignInBanner'; // DEV-SIGNIN
+import { ActivationSheet } from '@/components/ActivationSheet';
 import { Icon } from '@/components/Icon';
+import { LicenceBanner } from '@/components/LicenceBanner';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { TopBar } from '@/components/TopBar';
+import { newChat, useAskChat } from './askChat';
+import { askMeter } from './askWords';
 import { PageChromeProvider, usePageChrome } from './PageChrome';
 import { TABS, isTabRoot, screenFor, tabFor } from './tabs';
 import { useAuth } from './AuthContext';
 import { useT } from './LanguageContext';
 
-/** The phone's frame: a header, a scrolling screen, and five tabs.
+/** The phone's frame: a header, the licence banner, a scrolling screen, and
+ *  five tabs.
  *
  *  Spec 015 (phone-first redesign). A tab's own screen gets the top bar -
- *  brand, camera status, the alert bell, who is signed in. Every screen below
- *  a tab gets a back header with its title instead, so a tool always has a way
- *  back. Both sit above the scrolling area, so they stay put while it scrolls.
+ *  brand and plan, camera status, Ask, the alert bell, who is signed in.
+ *  Every screen below a tab gets a back header with its title instead, so a
+ *  tool always has a way back. Both sit above the scrolling area, so they
+ *  stay put while it scrolls.
+ *
+ *  Spec 030 adds the licence banner under the header, and Ask as a screen of
+ *  its own: a back header with the orb, the plan badge and New chat, and no
+ *  tab bar, so the conversation has the whole screen.
  *
  *  The screens themselves know nothing about which header they are under. A
  *  screen that wants its own title in the header (a camera's name) or an
@@ -36,6 +46,8 @@ function Frame() {
   const chrome = usePageChrome();
   const role = useAuth().account?.role;
   const tabs = TABS.filter((tab) => tab.id !== 'people' || role === 'admin');
+  // The banner's Renew opens the key sheet from any screen.
+  const [entering, setEntering] = useState(false);
 
   // The phone scrolls a div inside a fixed viewport, not the window, so that
   // is what has to be sent back to the top on a new screen. Without this,
@@ -48,9 +60,10 @@ function Frame() {
   const root = isTabRoot(location.pathname);
   const screen = root ? null : screenFor(location.pathname);
   const active = tabFor(location.pathname);
+  const isAsk = location.pathname === '/ask';
 
   return (
-    <div className="app">
+    <div className={isAsk ? 'app app--ask' : 'app'}>
       <DevSignInBanner /> {/* DEV-SIGNIN */}
 
       {root ? (
@@ -59,9 +72,19 @@ function Frame() {
         <ScreenHeader
           title={chrome.title ?? (screen ? t(screen.title) : '')}
           parent={screen?.parent ?? '/'}
-          action={chrome.action}
+          lead={isAsk
+            ? <span aria-hidden="true" className="vg-orb vg-orb-live screenhead__orb" style={{ width: 26, height: 26 }} />
+            : undefined}
+          action={isAsk ? <AskHeaderActions /> : chrome.action}
         />
       )}
+
+      {/* The banner draws Renew and Details for administrators only. */}
+      <LicenceBanner
+        onPlan={location.pathname === '/plan'}
+        onRenew={() => setEntering(true)}
+        onDetails={() => navigate('/plan')}
+      />
 
       <main className="app__content">
         {/* Every screen gets the same gutter and rhythm; a screen that wants a
@@ -74,31 +97,69 @@ function Frame() {
       {/* The bar needs no `dir` handling: it is a grid, and the document's
           `dir` - set by LanguageContext - reverses the column order for free. */}
       {/* People is administrator-only since spec 022; an IT account gets no
-          tab that would only send it back to Home. */}
-      <nav className="tabbar"
-           style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
-        {tabs.map((tab) => {
-          const on = active === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              aria-current={on ? 'page' : undefined}
-              className={on ? 'tabbar__item tabbar__item--active' : 'tabbar__item'}
-              onClick={() => {
-                // Tapping the tab you are already in goes back to its top.
-                if (location.pathname !== tab.path) navigate(tab.path);
-                else document.querySelector('.app__content')?.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-            >
-              <span className="tabbar__icon">
-                <Icon name={tab.icon} size={21} strokeWidth={on ? 2 : 1.7} />
-              </span>
-              <span className="tabbar__label">{t(tab.label)}</span>
-            </button>
-          );
-        })}
-      </nav>
+          tab that would only send it back to Home. Ask hides the bar. */}
+      {!isAsk && (
+        <nav className="tabbar"
+             style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
+          {tabs.map((tab) => {
+            const on = active === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                aria-current={on ? 'page' : undefined}
+                className={on ? 'tabbar__item tabbar__item--active' : 'tabbar__item'}
+                onClick={() => {
+                  // Tapping the tab you are already in goes back to its top.
+                  if (location.pathname !== tab.path) navigate(tab.path);
+                  else document.querySelector('.app__content')?.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+              >
+                <span className="tabbar__icon">
+                  <Icon name={tab.icon} size={21} strokeWidth={on ? 2 : 1.7} />
+                </span>
+                <span className="tabbar__label">{t(tab.label)}</span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
+
+      {role === 'admin' && <ActivationSheet open={entering} onClose={() => setEntering(false)} />}
     </div>
+  );
+}
+
+/** Ask's header: the plan badge from `/ask/usage` (none when it could not be
+ *  read), and New chat once there is a conversation to clear. */
+function AskHeaderActions() {
+  const t = useT();
+  const chat = useAskChat();
+  const { plan } = askMeter(chat.usage);
+  const empty = chat.messages.length === 0 && !chat.busy;
+  return (
+    <>
+      {plan && (
+        <span className={`askplan askplan--${plan}`}>
+          {t(plan === 'limited' ? 'v2.home.askLimited' : 'v2.home.askPremium')}
+        </span>
+      )}
+      {!empty && (
+        <button
+          type="button"
+          className="iconbtn"
+          aria-label={t('v2.home.askNew')}
+          title={t('v2.home.askNew')}
+          disabled={chat.busy}
+          onClick={newChat}
+          style={{ color: 'var(--tx2)' }}
+        >
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 20h9" />
+            <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+          </svg>
+        </button>
+      )}
+    </>
   );
 }

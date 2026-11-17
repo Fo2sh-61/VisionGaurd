@@ -1,14 +1,17 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter } from 'react-router-dom';
+import { RouterProvider, createBrowserRouter } from 'react-router-dom';
 import { AuthProvider } from '@/app/AuthContext';
 import { CameraProvider } from '@/app/CameraContext';
 import { CapabilityProvider } from '@/app/CapabilityContext';
 import { LanguageProvider } from '@/app/LanguageContext';
+import { LicenceProvider } from '@/app/LicenceContext';
 import { SiteProvider } from '@/app/SiteContext';
 import { ThemeProvider } from '@/app/ThemeContext';
+import { ToastProvider } from '@/app/ToastContext';
 import { AppRoutes } from '@/app/routes';
 import '@/styles/app.css';
+import '@/styles/v2.css';
 
 /*  The nesting order is a real constraint, not a preference — and it is the
  *  console's order, because these are the console's providers, copied.
@@ -26,14 +29,14 @@ import '@/styles/app.css';
  *  The fixture phone app mounted two of these six. The other four are what
  *  every copied page assumes is above it.
  */
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
+function Root() {
+  return (
     <ThemeProvider>
       <AuthProvider>
         {/* Inside AuthProvider because the account is what decides the
             language — a gate station's phone is shared, and a browser-wide
             setting would give the next guard on shift the previous guard's
-            language. Outside the router so the sign-in page is readable
+            language. Above the routes so the sign-in page is readable
             before there is an account to ask. */}
         <LanguageProvider>
           {/* SiteProvider fetches the school name, the site's today and the
@@ -49,14 +52,33 @@ createRoot(document.getElementById('root')!).render(
                   number, because an empty register and a broken one arrive
                   looking identical. */}
               <CapabilityProvider>
-                <BrowserRouter>
-                  <AppRoutes />
-                </BrowserRouter>
+                {/* The plan (spec 030): fetched once for the chip, banner,
+                    Tools tags, Plan page and locked pages, so they agree.
+                    Unknown until the engine answers - never "Free". */}
+                <LicenceProvider>
+                  <ToastProvider>
+                    <AppRoutes />
+                  </ToastProvider>
+                </LicenceProvider>
               </CapabilityProvider>
             </CameraProvider>
           </SiteProvider>
         </LanguageProvider>
       </AuthProvider>
     </ThemeProvider>
+  );
+}
+
+/*  A data router rather than `<BrowserRouter>`, as in the console, because
+ *  `useBlocker` (Enrol asks before an in-app leave throws away staged photos)
+ *  only works under one (spec 030, slice 2). A single catch-all route keeps
+ *  `AppRoutes` exactly as it was: it still owns every path. The providers
+ *  moved inside the route's element, which is still above every page; none
+ *  of them read the router. */
+const router = createBrowserRouter([{ path: '*', element: <Root /> }]);
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <RouterProvider router={router} />
   </StrictMode>,
 );

@@ -64,6 +64,10 @@ PARITY_FILES = [
     "services/content.ts",
     "services/notes.ts",
     "services/ask.ts",
+    # Home's figures and the Tools badges: the same calls and the same
+    # "unknown is not zero" rules on both apps (spec 030).
+    "services/homeSummary.ts",
+    "services/navBadges.ts",
 
     # Every word, in both languages, plus which way each one reads.
     "i18n/index.ts",
@@ -85,6 +89,10 @@ PARITY_FILES = [
     "i18n/v2/cameras.ts",
     "i18n/v2/health.ts",
     "i18n/v2/scene.ts",
+    "i18n/v2/licence.ts",
+    "i18n/v2/menu.ts",
+    "i18n/v2/sent.ts",
+    "i18n/v2/phone.ts",
 
     # Which tools exist, where each one lives, and which section it belongs
     # to. A data table, not a sidebar: the console renders it down the left,
@@ -115,6 +123,29 @@ PARITY_FILES = [
     # Which item a link from the bell or Ask asked a page to show, and
     # bringing it into view.
     "app/useLinkedItem.ts",
+
+    # The plan, and every sentence about it: the console draws a strip and a
+    # dialog, the phone a wrapping banner and a sheet, but they must say the
+    # same thing (spec 030). The same for Ask: one conversation, one way of
+    # wording an answer, one allowance meter.
+    "app/LicenceContext.tsx",
+    "app/licenceWords.ts",
+    "app/askChat.ts",
+    "app/askWords.ts",
+    "app/siteLinks.ts",
+    "app/ToastContext.tsx",
+    "app/useNavBadges.ts",
+    "app/useCameraBoard.ts",
+    # Each camera's state and current reading, as the camera wall and the
+    # Home strip show them.
+    "components/cameras/board.ts",
+    # What each slice-2 page decides - which rows a filter keeps, what a tile
+    # counts, when a level or a percentage may be shown - once for both apps
+    # (spec 030, slice 2). The pages themselves are drawn twice.
+    "app/attendanceView.ts",
+    "app/peopleView.ts",
+    "app/populationView.ts",
+    "app/enrolGuide.ts",
 
     # The palette. Where the drift already happened once.
     "styles/tokens.css",

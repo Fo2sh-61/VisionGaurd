@@ -27,6 +27,7 @@ import {
 import {
   getMe, register as apiRegister, signIn as apiSignIn, signOut as apiSignOut,
 } from '@/services/api';
+import { clearChat } from '@/app/askChat';
 import { setUnauthorisedHandler } from '@/services/http';
 import type { Language } from '@/i18n';
 import type { Role } from '@/types';
@@ -86,6 +87,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUnauthorisedHandler(() => setAccount(null));
     return () => setUnauthorisedHandler(null);
   }, []);
+
+  // Nobody signed in - signed out, or the session ended: the Ask conversation
+  // goes with them, so the next person on this screen starts a clean one.
+  useEffect(() => {
+    if (!account) clearChat();
+  }, [account]);
 
   const signIn = useCallback(async (email: string, password: string) => {
     // Throws on bad credentials; the form shows the engine's message rather

@@ -5,7 +5,7 @@ import { useLanguage } from '@/app/LanguageContext';
 import { useLicence } from '@/app/LicenceContext';
 import { useSiteName } from '@/app/SiteContext';
 import { formatDayMonthYear } from '@/services/format';
-import type { MessageKey } from '@/i18n/keys';
+import { LOCKED_FEATURES, requestKeyLinks } from '@/app/licenceWords';
 import { ActivationDialog } from './ActivationDialog';
 import { PageHead } from './PageHead';
 
@@ -19,54 +19,21 @@ import { PageHead } from './PageHead';
  *      only (there is no clip to show); IT is sent home.
  *  The server decides what any account may do; this only decides what is drawn. */
 
-/** Sales contacts (owner, 16 Nov 2026). No office hours: nobody confirmed them. */
-const SALES_EMAIL = 'sales@vision-guard.org';
-const SALES_PHONE_DIGITS = '201002535081';
-const SALES_PHONE_SHOWN = '+20 100 253 5081';
-
-const FEATURES: Record<string, {
-  name: MessageKey; does: MessageKey; gets: MessageKey[];
-}> = {
-  vehicles: {
-    name: 'v2.licence.featVehicles', does: 'v2.licence.lkVehiclesDoes',
-    gets: ['v2.licence.lkVehiclesGet1', 'v2.licence.lkVehiclesGet2', 'v2.licence.lkVehiclesGet3', 'v2.licence.lkVehiclesGet4'],
-  },
-  stations: {
-    name: 'v2.licence.featStations', does: 'v2.licence.lkStationsDoes',
-    gets: ['v2.licence.lkStationsGet1', 'v2.licence.lkStationsGet2', 'v2.licence.lkStationsGet3', 'v2.licence.lkStationsGet4'],
-  },
-};
-
 /** "Request a key": an email to sales with the serial, plan and site name
  *  filled in, and the two other ways to reach them. Nothing is sent from here. */
 export function RequestKey({ feature }: { feature?: string }) {
   const { t } = useLanguage();
   const { licence } = useLicence();
   const siteName = useSiteName();
-  const serial = licence?.serial ?? null;
-  // An ended Pro licence is not "Pro" any more — say so in the email too.
-  const plan = !licence ? ''
-    : licence.plan !== 'pro' ? t('v2.licence.free')
-      : licence.state === 'expired' ? t('v2.licence.proEnded') : t('v2.licence.pro');
-  const featureName = feature && FEATURES[feature] ? t(FEATURES[feature].name) : null;
-
-  const serialPart = serial ? ` · S/N ${serial}` : '';
-  const subject = `${t('v2.licence.mailSubject')}${serialPart}`;
-  const lines = [
-    featureName ? t('v2.licence.mailBodyFeature', { f: featureName }) : t('v2.licence.mailBody'),
-    plan ? t('v2.licence.mailPlan', { plan }) : '',
-  ].filter(Boolean);
-  const body = `${lines.join('\n')}\n\n${siteName}${serialPart}`.trim();
-  const mail = `mailto:${SALES_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-  const wa = `https://wa.me/${SALES_PHONE_DIGITS}?text=${encodeURIComponent(`${subject}\n${lines.join('\n')}`)}`;
+  const links = requestKeyLinks(licence, siteName, t, feature);
 
   return (
     <div className="plan__request">
       <span>{t('v2.licence.planRequestLead')}</span>
-      <a href={mail}>{t('v2.licence.planEmail')}</a>
-      <a href={wa} target="_blank" rel="noreferrer">{t('v2.licence.planWhatsapp')}</a>
-      <a href={`tel:+${SALES_PHONE_DIGITS}`}>
-        {t('v2.licence.planCall')} <span className="plan__ltr">{SALES_PHONE_SHOWN}</span>
+      <a href={links.mail}>{t('v2.licence.planEmail')}</a>
+      <a href={links.whatsapp} target="_blank" rel="noreferrer">{t('v2.licence.planWhatsapp')}</a>
+      <a href={links.tel}>
+        {t('v2.licence.planCall')} <span className="plan__ltr">{links.phoneShown}</span>
       </a>
     </div>
   );
@@ -79,7 +46,7 @@ export function FeatureGate({ feature, children }: { feature: string; children: 
   const [entering, setEntering] = useState(false);
   const state = status(feature);
   const isAdmin = role === 'admin';
-  const info = FEATURES[feature];
+  const info = LOCKED_FEATURES[feature];
   // One dialog for every branch below, so it stays on screen when a key is
   // accepted: the feature then turns 'included' and the page swaps under it,
   // and the admin still reads "Pro is on until …".

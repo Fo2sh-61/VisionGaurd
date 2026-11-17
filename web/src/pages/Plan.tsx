@@ -6,6 +6,9 @@ import { ActivationDialog } from '@/components/v2/ActivationDialog';
 import { RequestKey } from '@/components/v2/LockedFeature';
 import { PageHead } from '@/components/v2/PageHead';
 import { formatCount, formatDayMonthYear } from '@/services/format';
+import {
+  featureName, featureStatusText, isProLive, placesShare, planStatus, proFeatures,
+} from '@/app/licenceWords';
 
 /** The plan, in one place (spec 029, P14-FR-840..842). Administrators only; the
  *  route guards it and the engine refuses activation to anyone else.
@@ -29,34 +32,10 @@ export function Plan() {
 
   const n = (value: number) => formatCount(value, language);
   const date = (iso?: string | null) => (iso ? formatDayMonthYear(iso, language) : null);
-  const isPro = licence.plan === 'pro' && licence.state !== 'expired';
-  const days = licence.daysLeft;
-
-  const statusText = (() => {
-    if (licence.plan === 'free') return t('v2.licence.stFree');
-    switch (licence.state) {
-      case 'expiring':
-        if (days === null || days === undefined) return t('v2.licence.stActive');
-        return days === 0 ? t('v2.licence.stExpiringLast')
-          : days === 1 ? t('v2.licence.stExpiringOne') : t('v2.licence.stExpiring', { n: n(days) });
-      case 'grace':
-        if (days === null || days === undefined) return t('v2.licence.stGrace', { n: '?' });
-        return days === 0 ? t('v2.licence.stGraceLast')
-          : days === 1 ? t('v2.licence.stGraceOne') : t('v2.licence.stGrace', { n: n(days) });
-      case 'expired':
-        return t('v2.licence.stExpired');
-      default:
-        return t('v2.licence.stActive');
-    }
-  })();
-  const statusTone = licence.state === 'expired' ? 'bad' : licence.state === 'expiring' || licence.state === 'grace' ? 'warn' : 'good';
-
+  const isPro = isProLive(licence);
+  const { text: statusText, tone: statusTone } = planStatus(licence, t, language);
   const allowed = licence.placesAllowed ?? null;
-  const share = allowed && allowed > 0 ? Math.min(1, licence.placesInUse / allowed) : 0;
-  const featureName = (key: string) => (key === 'vehicles' ? t('v2.licence.featVehicles')
-    : key === 'stations' ? t('v2.licence.featStations') : key);
-  const featureStatus = (s: string) => (s === 'included' ? t('v2.licence.featIncluded')
-    : s === 'paused' ? t('v2.licence.featPaused') : t('v2.licence.featNotIn'));
+  const share = placesShare(licence);
 
   const mark = <span className="plan__mark">{t('v2.licence.planCurrent')}</span>;
   const serial = licence.serial ?? null;
@@ -88,11 +67,11 @@ export function Plan() {
           <div>
             {/* What Pro adds over Free: the engine marks which features Free
                 keeps; only features this console has pages for are named. */}
-            {licence.features.filter((f) => !f.free && (f.feature === 'vehicles' || f.feature === 'stations')).map((f) => (
+            {proFeatures(licence).map((f) => (
               <div key={f.feature} className="plan__feat">
-                <span>{featureName(f.feature)}</span>
+                <span>{featureName(f.feature, t)}</span>
                 <Badge tone={f.status === 'included' ? 'good' : f.status === 'paused' ? 'warn' : 'neutral'}>
-                  {featureStatus(f.status)}
+                  {featureStatusText(f.status, t)}
                 </Badge>
               </div>
             ))}
@@ -113,7 +92,9 @@ export function Plan() {
               ? <span className="plan__ltr plan__serial">{serial}</span>
               : t('v2.licence.planSerialNone')}
           </dd>
-          {licence.plan === 'pro' && date(licence.validUntil) && (
+          {/* Silent until the last days (owner, 17 Nov 2026): no end date
+              while the licence is simply active. */}
+          {licence.plan === 'pro' && licence.state !== 'active' && date(licence.validUntil) && (
             <>
               <dt>{t('v2.licence.planEnds')}</dt>
               <dd>{date(licence.validUntil)}</dd>

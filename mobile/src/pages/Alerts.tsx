@@ -1,23 +1,18 @@
 import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '@/app/LanguageContext';
 import { useAlertFeed } from '@/app/useAlertFeed';
-import { useAsync } from '@/app/useAsync';
-import { Icon } from '@/components/Icon';
-import { toneColors } from '@/components/ui';
-import { formatEventTime } from '@/services/format';
-import { getDeliveries } from '@/services/api';
-import type { DeliveryRow } from '@/services/wire';
 import type { AttentionItem, Tone } from '@/types';
 
-/** The delivery log's outcome colours, as Settings shows them. */
-const OUTCOME_TONE: Record<DeliveryRow['outcome'], Tone> = {
-  sent: 'good',
-  failed: 'bad',
-  skipped: 'warn',
-  queued: 'neutral',
-};
+/** The tag pill's modifier: good has none, anything unknown reads neutral. */
+function tagClass(tone: Tone): string {
+  if (tone === 'good') return 'ptag';
+  if (tone === 'warn') return 'ptag ptag--warn';
+  if (tone === 'bad') return 'ptag ptag--bad';
+  return 'ptag ptag--neutral';
+}
 
-/** The console's bell, as a screen of its own (spec 015, P13-FR-045).
+/** The console's bell, as a screen of its own (spec 015, P13-FR-045;
+ *  spec 030, P14-FR-937: alerts only).
  *
  *  Being on this screen is what "opening the bell" means on the phone: while
  *  it is mounted, every open item counts as seen, and anything that arrives is
@@ -28,15 +23,12 @@ const OUTCOME_TONE: Record<DeliveryRow['outcome'], Tone> = {
  *  and on the pages, where it is audited - as on the console, this list only
  *  lists and opens.
  *
- *  "Messages sent" is the delivery log Settings already shows (anyone may read
- *  it; `/settings` is admin-only to write). It appears only when the engine
- *  answers: a refusal or a missing sender hides it rather than showing an
- *  empty list that would read as "nothing was sent". */
+ *  The "Messages sent" delivery log used to sit here. It moved to
+ *  Settings > What was sent; this screen lists alerts and nothing else. */
 export function Alerts() {
-  const { t, language } = useLanguage();
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const { feed, line, capability, items, newGroup, seenGroup } = useAlertFeed(true);
-  const log = useAsync(() => getDeliveries(5), [], null, 30_000);
 
   function go(item: AttentionItem) {
     navigate(item.link, { state: { autoRun: true } });
@@ -44,6 +36,9 @@ export function Alerts() {
 
   return (
     <>
+      {/* The feed's own state, only when it is not simply a list: checking,
+          off, failed or engine down - never an all-clear - and demo data. */}
+      {(feed !== 'ready' || capability?.state === 'demo') && (
       <div className="card stack" role="status" style={{ gap: 6 }}>
         <div className="hstack" style={{ color: line.color, fontWeight: 700 }}>
           {line.glyph && <span className="glyph" style={{ background: line.color }}>{line.glyph}</span>}
@@ -61,54 +56,26 @@ export function Alerts() {
           <div className="note" style={{ color: 'var(--am)' }}>{t('state.demoData')}</div>
         )}
       </div>
+      )}
+
+      {feed === 'ready' && items.length === 0 && (
+        <div className="pnone">{t('v2.phone.noAlerts')}</div>
+      )}
 
       {items.length > 0 && newGroup.length > 0 && (
-        <Group label={t('bell.groupNew')} items={newGroup} onOpen={go} />
+        <Group label={t('bell.groupNew')} items={newGroup} seen={false} onOpen={go} />
       )}
       {items.length > 0 && seenGroup.length > 0 && (
-        <Group label={t('bell.groupSeen')} items={seenGroup} onOpen={go} />
-      )}
-
-      {log.data?.available && log.data.rows.length > 0 && (
-        <section className="stack" aria-labelledby="alerts-sent">
-          <div className="sechead">
-            <h2 className="sechead__title" id="alerts-sent" style={{ margin: 0 }}>{t('phone.alerts.sent')}</h2>
-            <button type="button" className="sechead__link" onClick={() => navigate('/settings')}>
-              {t('phone.seeAll')}
-            </button>
-          </div>
-          <p className="note" style={{ margin: '0 2px' }}>{t('phone.alerts.sentLead')}</p>
-          <div className="list">
-            {log.data.rows.map((row) => (
-              <div key={row.id} className="li">
-                <span className="icontile"><Icon name="bell" /></span>
-                <span className="li__main">
-                  <span className="li__title">{t(`settings.alerts.kind.${row.kind}` as const)}</span>
-                  <span className="li__sub">
-                    {formatEventTime(row.at, language)}
-                    {' · '}
-                    {row.channel ? t(`settings.alerts.channel.${row.channel}` as const) : '—'}
-                    {row.recipientName ? ` · ${row.recipientName}` : ''}
-                  </span>
-                </span>
-                <span
-                  className="badge"
-                  style={{ background: toneColors[OUTCOME_TONE[row.outcome]].bg, color: toneColors[OUTCOME_TONE[row.outcome]].fg }}
-                >
-                  {t(`settings.alerts.outcome.${row.outcome}` as const)}
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
+        <Group label={t('bell.groupSeen')} items={seenGroup} seen onOpen={go} />
       )}
     </>
   );
 }
 
-function Group({ label, items, onOpen }: {
+function Group({ label, items, seen, onOpen }: {
   label: string;
   items: AttentionItem[];
+  seen: boolean;
   onOpen: (item: AttentionItem) => void;
 }) {
   return (
@@ -116,29 +83,26 @@ function Group({ label, items, onOpen }: {
       <div className="sechead">
         <span className="sechead__title" aria-hidden="true">{label}</span>
       </div>
-      <div className="list">
-        {items.map((item) => (
-          <button key={item.id} type="button" className="li" onClick={() => onOpen(item)}>
-            <span
-              className="icontile"
-              style={{ background: toneColors[item.tone].bg, color: toneColors[item.tone].fg }}
-              aria-hidden="true"
-            >
-              <Icon tool={item.to} />
+      {items.map((item) => {
+        // `said` is what happened without the time; `sub` carries the time
+        // too, so it is used only when the time is not shown beside the tag.
+        const sub = item.time ? item.said : (item.said || item.sub);
+        return (
+          <button
+            key={item.id}
+            type="button"
+            className={seen ? 'palert palert--seen' : 'palert'}
+            onClick={() => onOpen(item)}
+          >
+            <span className="palert__top">
+              <span className={tagClass(item.tone)}>{item.kind}</span>
+              {item.time && <span className="palert__time">{item.time}</span>}
             </span>
-            <span className="li__main">
-              <span className="li__title">{item.title}</span>
-              <span className="li__sub">{item.sub}</span>
-              {/* The words beside the colour carry the difference, so it never
-                  rests on colour alone. */}
-              <span className="li__sub" style={{ color: toneColors[item.tone].fg, fontWeight: 600 }}>
-                {item.kind} · {item.action}
-              </span>
-            </span>
-            <span className="li__chev"><Icon name="chevron" size={18} mirror /></span>
+            <span className="palert__title">{item.title}</span>
+            {sub && <span className="palert__sub">{sub}</span>}
           </button>
-        ))}
-      </div>
+        );
+      })}
     </section>
   );
 }

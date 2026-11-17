@@ -42,6 +42,9 @@ interface ChatState {
 
 let state: ChatState = { messages: [], busy: false, usage: null, usageFailed: false };
 let nextId = 1;
+/** Bumped by `clearChat`: an answer that lands after it belongs to nobody on
+ *  this screen any more, so it is dropped. */
+let generation = 0;
 const listeners = new Set<() => void>();
 
 function set(patch: Partial<ChatState>) {
@@ -135,6 +138,7 @@ export async function send(question: string, shown?: string): Promise<void> {
   if (!typed || state.busy) return;
   const text = shown === undefined ? inContext(typed) : typed;
   const bubble = shown ?? typed;
+  const mine = generation;
   set({
     busy: true,
     messages: [
@@ -144,14 +148,16 @@ export async function send(question: string, shown?: string): Promise<void> {
   });
   try {
     const answer = await askEngine(text);
+    if (mine !== generation) return;
     set({
       messages: [...state.messages, { id: nextId++, who: 'bot', kind: 'answer', answer }],
       usage: answer.usage ?? state.usage,
     });
   } catch {
+    if (mine !== generation) return;
     set({ messages: [...state.messages, { id: nextId++, who: 'bot', kind: 'unreachable' }] });
   } finally {
-    set({ busy: false });
+    if (mine === generation) set({ busy: false });
   }
 }
 
@@ -165,4 +171,13 @@ export function upsell(): void {
 export function newChat(): void {
   if (state.busy) return;
   set({ messages: [] });
+}
+
+/** Forget everything: the conversation, an answer still on its way, and the
+ *  plan read for this account. Called when nobody is signed in any more, so
+ *  the next person on a shared screen (a gate tablet, a guard's phone) never
+ *  reads the last person's questions (spec 030 review, 16 Nov 2026). */
+export function clearChat(): void {
+  generation += 1;
+  set({ messages: [], busy: false, usage: null, usageFailed: false });
 }

@@ -50,10 +50,11 @@ export interface ScreenDef {
 /** Longest prefix first: `/people/enrol` must match before `/people`. */
 const SCREENS: ScreenDef[] = [
   { prefix: '/people/enrol', tab: 'people', title: 'enrol.title', parent: '/people' },
-  { prefix: '/people/groups', tab: 'people', title: 'nav.people.label', parent: '/people' },
-  { prefix: '/people/history', tab: 'people', title: 'nav.people.label', parent: '/people' },
   { prefix: '/cameras', tab: 'cameras', title: 'nav.tab.cameras', parent: '/cameras' },
   { prefix: '/alerts', tab: 'home', title: 'bell.title', parent: '/' },
+  // Ask is a screen of its own on the phone (spec 030): no tab bar, and Back
+  // returns to wherever it was opened from.
+  { prefix: '/ask', tab: 'home', title: 'v2.home.askTitle', parent: '/' },
   { prefix: '/attendance', tab: 'tools', title: 'nav.attendance.label', parent: '/tools' },
   { prefix: '/counting', tab: 'tools', title: 'nav.counting.label', parent: '/tools' },
   { prefix: '/lost-items', tab: 'tools', title: 'nav.lost-items.label', parent: '/tools' },
@@ -65,6 +66,7 @@ const SCREENS: ScreenDef[] = [
   { prefix: '/system', tab: 'more', title: 'health.title', parent: '/more' },
   { prefix: '/settings', tab: 'more', title: 'nav.settings.label', parent: '/more' },
   { prefix: '/users', tab: 'more', title: 'nav.users.label', parent: '/more' },
+  { prefix: '/plan', tab: 'more', title: 'v2.licence.planTitle', parent: '/more' },
 ];
 
 const ROOTS = new Set(TABS.map((tab) => tab.path));
@@ -89,22 +91,23 @@ export function tabFor(pathname: string): TabId {
   return screenFor(pathname)?.tab ?? 'home';
 }
 
-/** The tool paths the phone really routes as a tool (`app/routes.tsx`). A `main`
- *  entry in the byte-shared `NAV` whose path is not here gets no tile, so a
- *  tool the console gained cannot appear on the phone as a tile that leads
- *  nowhere. Add a path here in the same change that adds its route.
- *  `/stations` is deliberately absent: the phone only has an honest "on the
- *  console" page for it. */
-export const PHONE_TOOL_PATHS: ReadonlySet<string> = new Set([
-  '/attendance', '/counting', '/vehicles', '/intrusion',
-]);
+/** The tool paths the phone really routes as a tool (`app/routes.tsx`), in the
+ *  phone design's order: Attendance, Population, Zones, Car plates, Work
+ *  stations (spec 030). A `main` entry in the byte-shared `NAV` whose path is
+ *  not here gets no row, so a tool the console gained cannot appear on the
+ *  phone as a row that leads nowhere. Add a path here in the same change that
+ *  adds its route. */
+export const PHONE_TOOL_PATHS: readonly string[] = [
+  '/attendance', '/counting', '/intrusion', '/vehicles', '/stations',
+];
 
-/** The Tools tab's list: the console's `main` section, in its order, without
+/** The Tools tab's list: the console's `main` section, in the phone's order, without
  *  People (a tab of its own). The `system` section is under More. An entry
  *  with a `role` is left out for any other role, as in the console's sidebar:
  *  the engine would refuse an IT account on Attendance anyway. */
 export function toolEntries(role: Role): NavEntry[] {
   return NAV.filter((entry) => entry.section === 'main' && entry.id !== 'people'
-    && PHONE_TOOL_PATHS.has(entry.path)
-    && (!entry.role || entry.role === role));
+    && PHONE_TOOL_PATHS.includes(entry.path)
+    && (!entry.role || entry.role === role))
+    .sort((a, b) => PHONE_TOOL_PATHS.indexOf(a.path) - PHONE_TOOL_PATHS.indexOf(b.path));
 }
