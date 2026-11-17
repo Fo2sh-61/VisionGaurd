@@ -67,9 +67,9 @@ Numbered `P14-FR-9xx`. Product-level `FR-xx` belongs to `docs/PLAN.md`.
 
 ### Slice 1 — Ask
 
-- **P14-FR-920**: Ask MUST open full screen from the orb or the Home card; Back returns to the screen it was opened from; the header shows the orb, plan badge and New chat once a conversation exists.
+- **P14-FR-920**: Ask MUST open full screen from the orb or the Home card; Back returns to the screen it was opened from; the header shows the orb and the plan badge. No New chat button (owner, 17 Nov 2026): the conversation lives only while the app is open, so every visit starts clean.
 - **P14-FR-921**: The empty chat MUST greet by first name and show a brief and up to three starter questions built from real data and filtered by role and plan.
-- **P14-FR-922**: Answers MUST come from the engine and be worded like the console's (plates as plates, figures, rows, an Open button to the page); the conversation is kept while the app is open and cleared by New chat.
+- **P14-FR-922**: Answers MUST come from the engine and be worded like the console's (plates as plates, figures, rows, an Open button to the page); the conversation is kept while the app is open (a reload, closing the app or signing out starts a clean one).
 - **P14-FR-923**: An answer with a recorded clip MUST play it in the chat on tap, as on the console (owner, 16 Nov 2026).
 - **P14-FR-924**: On Free the meter MUST show the engine's tokens left of the engine's daily allowance; when used up, the input becomes the "out of questions" card with no price. Small talk is never charged and never mentioned.
 - **P14-FR-925**: Ask is in every plan (spec 028): a Pro licence that ended MUST show Ask as Free with the engine's allowance. The design's "Ask paused" card cannot occur and is not built.

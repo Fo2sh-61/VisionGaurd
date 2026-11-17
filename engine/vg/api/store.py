@@ -1712,6 +1712,7 @@ class MockStore:
         from vg.ask import Dictionary, find, mask, unmask, unrecognised
         from vg.ask.mask import AMBIGUOUS
         from vg.ask.menu import TODAY
+        from vg.ask.greeting import is_greeting
         from vg.ask.parser import ParserUnavailable
 
         # 1. Mask, locally, before anything can leave. The dictionary is built
@@ -1786,6 +1787,14 @@ class MockStore:
             finally:
                 tokens = getattr(parser, "last_tokens", None)
         except ParserUnavailable as exc:
+            # "Hello" while the model is down (loading, crashed, being
+            # tried again) is answered kindly, not with an outage notice
+            # that reads like the system is broken. Never charged, like
+            # every greeting (owner, 17 Nov 2026).
+            if is_greeting(question):
+                entry.detail = f"{entry.detail} -> greeting, model down"
+                return answer(S.AskOutcome.UNAVAILABLE,
+                              note=notes.note("ask.greeting_offline"))
             charge(tokens)
             return answer(S.AskOutcome.UNAVAILABLE,
                           note=notes.note("ask.cloud_unavailable",

@@ -225,6 +225,43 @@ class TestLocalModel:
         model.start()
         assert not model.died()
 
+    def test_a_missing_install_is_never_retried(self, tmp_path):
+        """No program or no model file stays that way until somebody fixes
+        the install: starting it again every two minutes helps nobody."""
+        no_program = LocalModel(None, tmp_path / "x.gguf", "gpu")
+        no_program.start()
+        no_weights = LocalModel(Path(__file__), tmp_path / "missing.gguf", "gpu")
+        no_weights.start()
+        later = no_program.failed_at + local_module.RETRY_SECONDS * 10
+        assert not no_program.should_retry(later)
+        assert not no_weights.should_retry(later)
+
+    def test_a_failed_load_is_tried_again_after_the_pause(self, monkeypatch, tmp_path):
+        """17 Nov 2026: the model died while loading (the card was busy) and
+        Ask answered "unavailable" to every question until the engine was
+        restarted. A load that failed for a passing reason is tried again,
+        but not before RETRY_SECONDS."""
+        clock = [1000.0]
+        monkeypatch.setattr(local_module.time, "monotonic", lambda: clock[0])
+        started: list[LocalModel] = []
+
+        def fake_start(self):
+            started.append(self)
+            self._fail("the Ask model stopped while loading")
+
+        monkeypatch.setattr(LocalModel, "start", fake_start)
+        monkeypatch.setattr(local_module, "_models", {})
+        cfg = vgconfig.AskLocalConfig(weights=tmp_path / "m.gguf")
+        first = real_model_for(cfg)
+        assert first.state == "failed" and first.retryable
+
+        clock[0] += local_module.RETRY_SECONDS - 1
+        assert real_model_for(cfg) is first and len(started) == 1
+
+        clock[0] += 1
+        second = real_model_for(cfg)
+        assert second is not first and len(started) == 2
+
 
 # ---------------------------------------------------------------------------
 # the parser, against a stand-in for llama.cpp's server

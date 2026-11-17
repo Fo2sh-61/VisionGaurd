@@ -65,6 +65,11 @@ CODES: frozenset[str] = frozenset({
     #: reads as "the system is down" to a guard at a gate.
     "ask.cloud_unavailable",
 
+    #: A greeting ("hello", "ازيك") arrived while the model was down. Said
+    #: kindly instead of the outage notice, which reads like the system is
+    #: broken to somebody who only said hello. No args.
+    "ask.greeting_offline",
+
     #: Asked about something the system does not record. `subject` names it.
     #: Today that is lost items only: bag search runs live on the tiles
     #: somebody is watching and stores nothing, so there is no history to

@@ -237,8 +237,10 @@
 
 .zscene--tile,
 .zscene--card {
-  --arm: 7px;
-  --bw: 1.5px;
+  /* Stronger than they were (7px, 1.5px): on a small tile thin corners read
+     as "nobody there" (owner, 17 Nov 2026). */
+  --arm: 10px;
+  --bw: 2px;
   --fs: 9.5px;
   --move: 0.35s;
 }
@@ -348,14 +350,14 @@
   flex: none;
 }
 
-/* a body: faint white brackets and a dot at the feet */
+/* a body: white brackets and a dot at the feet */
 .zscene__who {
   position: absolute;
   inset: 0;
 }
 
 .zscene__body {
-  --bc: rgba(255, 255, 255, 0.6);
+  --bc: rgba(255, 255, 255, 0.92);
   position: absolute;
   transition:
     left var(--move) linear,
@@ -369,7 +371,7 @@
   width: var(--arm);
   height: var(--arm);
   border: 0 solid var(--bc);
-  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.55));
+  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.8));
   transition: border-color 0.25s ease;
 }
 
@@ -403,12 +405,12 @@
 
 .zscene__foot {
   position: absolute;
-  width: 5px;
-  height: 5px;
-  margin: -2.5px 0 0 -2.5px;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.9);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  background: #fff;
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.55);
   transition:
     left var(--move) linear,
     top var(--move) linear,

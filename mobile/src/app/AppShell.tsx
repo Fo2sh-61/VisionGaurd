@@ -6,7 +6,7 @@ import { Icon } from '@/components/Icon';
 import { LicenceBanner } from '@/components/LicenceBanner';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { TopBar } from '@/components/TopBar';
-import { newChat, useAskChat } from './askChat';
+import { useAskChat } from './askChat';
 import { askMeter } from './askWords';
 import { PageChromeProvider, usePageChrome } from './PageChrome';
 import { TABS, isTabRoot, screenFor, tabFor } from './tabs';
@@ -131,34 +131,18 @@ function Frame() {
 }
 
 /** Ask's header: the plan badge from `/ask/usage` (none when it could not be
- *  read), and New chat once there is a conversation to clear. */
+ *  read). No New chat (owner, 17 Nov 2026): every visit starts a clean
+ *  conversation anyway. */
 function AskHeaderActions() {
   const t = useT();
   const chat = useAskChat();
   const { plan } = askMeter(chat.usage);
-  const empty = chat.messages.length === 0 && !chat.busy;
   return (
     <>
       {plan && (
         <span className={`askplan askplan--${plan}`}>
           {t(plan === 'limited' ? 'v2.home.askLimited' : 'v2.home.askPremium')}
         </span>
-      )}
-      {!empty && (
-        <button
-          type="button"
-          className="iconbtn"
-          aria-label={t('v2.home.askNew')}
-          title={t('v2.home.askNew')}
-          disabled={chat.busy}
-          onClick={newChat}
-          style={{ color: 'var(--tx2)' }}
-        >
-          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 20h9" />
-            <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-          </svg>
-        </button>
       )}
     </>
   );

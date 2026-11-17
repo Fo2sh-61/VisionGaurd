@@ -31,6 +31,7 @@ export type NoteCode =
   | 'ask.needs_detail'
   | 'ask.unknown_person'
   | 'ask.cloud_unavailable'
+  | 'ask.greeting_offline'
   | 'ask.not_recorded'
   | 'ask.adminsOnly'
   | 'ask.notInPlan'

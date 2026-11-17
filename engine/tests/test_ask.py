@@ -470,6 +470,30 @@ class TestHonestStates:
         assert answer.note.code == "ask.cloud_unavailable"
         assert answer.note.args["reason"] == "timeout"
 
+    @pytest.mark.parametrize("hello", ["hello", "Hi there!", "good morning",
+                                       "ازيك", "السلام عليكم", "صباح الخير يا باشا",
+                                       "ezayak", "thanks"])
+    def test_a_greeting_while_the_model_is_down_is_answered_kindly(self, store,
+                                                                   hello):
+        """17 Nov 2026: with the model down, "hello" got the outage notice,
+        which reads like the system is broken. A greeting is greeted."""
+        class Spent(BrokenParser):
+            last_tokens = 500
+
+        before = store.ask_usage().used
+        answer = store.ask(hello, "guard", parser=Spent("still loading"))
+        assert answer.outcome is S.AskOutcome.UNAVAILABLE
+        assert answer.note.code == "ask.greeting_offline"
+        assert store.ask_usage().used == before, "a greeting is never charged"
+
+    @pytest.mark.parametrize("question", ["hi, who came late today?",
+                                          "hello how many people in the cafeteria",
+                                          "ازيك، مين اتأخر النهارده", "ya", "?"])
+    def test_a_question_with_a_greeting_in_it_still_says_unavailable(self, store,
+                                                                     question):
+        answer = store.ask(question, "guard", parser=BrokenParser("timeout"))
+        assert answer.note.code == "ask.cloud_unavailable"
+
     def test_a_subsystem_that_is_off_forwards_its_own_reason(self, store,
                                                              monkeypatch):
         def refuse(*a, **kw):

@@ -1162,7 +1162,9 @@ export const en: Record<MessageKey, string> = {
   'note.ask.unknown_person':
     "I don't know anybody called {name}. That is not the same as saying they were absent — they are not in the directory at all.",
   'note.ask.cloud_unavailable':
-    'Ask is temporarily unavailable ({reason}). Detection, recording, the knife review and the vehicle gate are all unaffected.',
+    'Ask is temporarily unavailable ({reason}). Cameras, recording, attendance, zones and car plates keep working.',
+  'note.ask.greeting_offline':
+    "Hello! I can't look anything up right now — Ask is starting again on this machine. Try your question in a couple of minutes.",
   'note.ask.not_recorded':
     'Nothing is recorded for that. Bag detection runs live on the cameras somebody is watching and stores nothing, so there is no history to search — open the page to look now.',
   'note.ask.adminsOnly':

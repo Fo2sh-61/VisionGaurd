@@ -25,7 +25,7 @@ import { useLicence } from '@/app/LicenceContext';
 import { useSite } from '@/app/SiteContext';
 import { useLanguage, type Translate } from '@/app/LanguageContext';
 import {
-  type ChatMessage, acceptClosing, newChat, refreshUsage, send, upsell, useAskChat,
+  type ChatMessage, acceptClosing, refreshUsage, send, upsell, useAskChat,
 } from '@/app/askChat';
 import {
   BRIEF_QUESTION, askFootNote, askMeter, askStarters, briefKey, clipWindow, pageName, useClip, wordMessage,
@@ -142,21 +142,8 @@ export function AskPanel({ brief, briefReady, briefLine }: {
             </span>
           )}
           <span style={{ flex: 1 }} />
-          {!empty && (
-            <button
-              type="button"
-              className="ask__new"
-              title={t('v2.home.askNew')}
-              aria-label={t('v2.home.askNew')}
-              onClick={newChat}
-              disabled={chat.busy}
-            >
-              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 20h9" />
-                <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-              </svg>
-            </button>
-          )}
+          {/* No New chat (owner, 17 Nov 2026): every visit starts a clean
+              conversation anyway, so the button only cleared the screen. */}
           <button
             type="button"
             className="ask__new ask__fold"

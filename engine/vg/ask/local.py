@@ -67,6 +67,15 @@ LOAD_SECONDS = 600.0
 #: small next to the model itself.
 CONTEXT_TOKENS = 6144
 
+#: How long a model that failed to load waits before the next question or
+#: health check tries it again. A load can fail for a passing reason - the
+#: graphics card full while something else held it (17 Nov 2026: a test run
+#: started beside the engine, and Ask then said "unavailable" to every
+#: question, "hello" included, until somebody restarted the engine). A site
+#: runs for months; Ask must come back on its own. Two minutes keeps a model
+#: that cannot load from being started over and over.
+RETRY_SECONDS = 120.0
+
 
 def find_server(configured: str | None) -> Path | None:
     """The llama.cpp server program: the configured one, else the one
@@ -105,6 +114,11 @@ class LocalModel:
         #: A sentence for System Health when not ready. Never a stack trace.
         self.reason: str | None = None
         self.port: int | None = None
+        #: When the load failed (monotonic), and whether trying again can help:
+        #: a missing program or model file stays missing until somebody fixes
+        #: the install, so those are never retried.
+        self.failed_at: float | None = None
+        self.retryable = True
         self._proc: subprocess.Popen | None = None
         self._lock = threading.Lock()
 
@@ -114,10 +128,12 @@ class LocalModel:
 
     def start(self) -> None:
         if self.server is None:
+            self.retryable = False
             self._fail("the llama.cpp server program (llama-server) is not "
                        "installed on this machine")
             return
         if not self.weights.is_file():
+            self.retryable = False
             self._fail(f"the Ask model file is missing: {self.weights.name} "
                        f"is not in {self.weights.parent}")
             return
@@ -187,9 +203,17 @@ class LocalModel:
         proc = self._proc
         return self.state == "ready" and (proc is None or proc.poll() is not None)
 
+    def should_retry(self, now: float | None = None) -> bool:
+        """True for a load that failed for a reason that may pass, once
+        `RETRY_SECONDS` have gone by. Never for a missing install."""
+        if self.state != "failed" or not self.retryable or self.failed_at is None:
+            return False
+        return (time.monotonic() if now is None else now) - self.failed_at >= RETRY_SECONDS
+
     def _fail(self, reason: str) -> None:
         with self._lock:
             self.state, self.reason = "failed", reason
+            self.failed_at = time.monotonic()
         log.error("ask: %s", reason)
 
     def stop(self) -> None:
@@ -222,6 +246,13 @@ def model_for(local_cfg) -> LocalModel:
             # next question or health check, which then says "still loading"
             # for the seconds that takes — instead of "ready" over a dead port.
             log.warning("ask: the local model server stopped; starting it again")
+            model = None
+        elif model is not None and model.should_retry():
+            # A load that failed may have failed for a passing reason (the
+            # card was full). Try once more, at most every RETRY_SECONDS.
+            log.warning("ask: the local model failed to load (%s); trying again",
+                        model.reason)
+            model.stop()
             model = None
         if model is None:
             model = LocalModel(find_server(local_cfg.server),
