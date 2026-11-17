@@ -9,7 +9,7 @@
 
 export const en = {
   // page
-  'v2.cameras.lead': 'Live view of every camera behind the three tools.',
+  'v2.cameras.lead': 'Live view of every camera behind the tools.',
   'v2.cameras.gridSize': 'Grid size',
   'v2.cameras.wallBtn': 'Full screen',
   'v2.cameras.wallBtnT': 'Open these cameras as a full-screen wall',
@@ -112,7 +112,7 @@ export const en = {
 export type Key = keyof typeof en;
 
 export const ar: Partial<Record<Key, string>> = {
-  'v2.cameras.lead': 'عرض مباشر لكل الكاميرات التي تغذي الأدوات الثلاث.',
+  'v2.cameras.lead': 'عرض مباشر لكل الكاميرات التي تغذي الأدوات.',
   'v2.cameras.gridSize': 'حجم الشبكة',
   'v2.cameras.wallBtn': 'ملء الشاشة',
   'v2.cameras.wallBtnT': 'فتح هذه الكاميرات كجدار بملء الشاشة',

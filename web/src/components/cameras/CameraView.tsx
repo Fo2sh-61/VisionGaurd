@@ -23,27 +23,20 @@ import { useAccount } from '@/app/AuthContext';
 import { useLanguage } from '@/app/LanguageContext';
 import { useAsync } from '@/app/useAsync';
 import { getCameraSources } from '@/services/api';
-import type { CameraFeature } from '@/services/api';
-import type { CameraWallEntry, WallFeature } from '@/services/wire';
+import type { CameraWallEntry } from '@/services/wire';
 import { CameraFrame } from '../CameraFrame';
 import type { PictureState } from '../CameraFrame';
 import { ZoneScene } from '../ZoneScene';
 import {
-  READ_COLOUR, STATUS_COLOUR, ageText, cameraOf, featureLabelKey, pictureKind, readOf,
-  tileFeature,
+  READ_COLOUR, STATUS_COLOUR, ageText, cameraOf, featureLabelKey, overlayFor, pictureKind,
+  readOf, tileFeature,
 } from './board';
 import type { BoardFilter } from './board';
 import { RecordControl } from './RecordControl';
 
-/** The overlay a feature draws in the single view, if the account may see it. */
-export function overlayFor(feature: WallFeature | null, admin: boolean): CameraFeature | null {
-  switch (feature) {
-    case 'attendance': return admin ? 'attendance' : null;
-    case 'counting': return 'counting';
-    case 'vehicles': return 'vehicles';
-    default: return null;
-  }
-}
+// The face-overlay rule lives in the shared board.ts; BoardTile and Home
+// import it from here.
+export { overlayFor };
 
 /** Real full screen for the single view: the browser hides its own bars. Only
  *  a click may ask for it, so it is a button, not automatic. Pressed again it

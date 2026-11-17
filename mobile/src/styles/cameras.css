@@ -1,0 +1,263 @@
+/* ================================================================
+   Cameras on a phone (spec 030, slice 3): the list, the wall, one camera.
+   Class prefix cx-. Logical properties throughout; the camera pictures are
+   dark in both themes (--frame), the rest follows the app's tokens.
+   ================================================================ */
+
+/* ---------- the list ---------- */
+
+.cx { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.cx__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.cx__headtext { min-width: 0; flex: 1; }
+.cx__wallbtn { flex: none; min-height: 44px; }
+.cx__note { font-size: 14px; line-height: 1.5; color: var(--tx2); padding-block: 8px; }
+
+.cx-search {
+  display: flex; align-items: center; gap: 8px; min-height: 44px; padding-inline: 12px;
+  background: var(--card); border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line);
+}
+.cx-search input {
+  flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--tx);
+  font-family: inherit; font-size: 16px; min-height: 40px;
+}
+.cx-search svg { flex: none; }
+
+.cx-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; min-width: 0; }
+.cx-grid--wall { gap: 8px; }
+.cx-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  font-size: 13px; color: var(--tx2); min-height: 44px;
+}
+.cx-foot .lic-btn { min-height: 44px; }
+
+/* ---------- a tile (list and wall) ---------- */
+
+.cx-tile {
+  position: relative; aspect-ratio: 16 / 9; min-width: 0; border: none; padding: 0;
+  border-radius: 12px; background: var(--frame); color: #dfe7e2; overflow: hidden; cursor: pointer;
+  display: flex; flex-direction: column; justify-content: space-between;
+  font-family: inherit; font-size: 12px; text-align: start; line-height: 1.25;
+}
+.cx-tile--wall { border-radius: 10px; font-size: 11.5px; }
+/* Its own layer, so a face or plate label drawn on the picture never covers
+   the name and status line above it. */
+.cx-tile__pic { position: absolute; inset: 0; z-index: 0; isolation: isolate; }
+.cx-tile__pic .camframe {
+  width: 100%; height: 100%; aspect-ratio: auto !important; min-height: 0 !important; border-radius: 0;
+}
+.cx-tile__pic .camframe__time, .cx-tile__pic .camframe__nosignal, .cx-tile__pic .camframe__live { display: none; }
+.cx-tile__top, .cx-tile__mid, .cx-tile__bot { position: relative; z-index: 1; }
+.cx-tile__top, .cx-tile__bot {
+  display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 6px 8px; width: 100%;
+}
+/* Dark enough that the name and status read over a face's label beneath. */
+.cx-tile__top { background: linear-gradient(180deg, rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0.45)); }
+.cx-tile__bot { background: linear-gradient(0deg, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0)); align-items: flex-end; }
+.cx-tile__name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.cx-tile__st { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: 11px; font-weight: 600; }
+.cx-tile__st > i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.cx-tile__mid { align-self: center; text-align: center; color: #9aa59f; font-size: 11px; padding-inline: 8px; }
+.cx-tile__mid b { display: block; letter-spacing: 0.06em; color: #e4eae5; }
+.cx-tile__feat {
+  font-size: 10.5px; font-weight: 600; padding: 1px 6px; border-radius: 5px; background: rgba(255, 255, 255, 0.14);
+  white-space: nowrap; max-width: 55%; overflow: hidden; text-overflow: ellipsis;
+}
+.cx-tile__read { font-weight: 700; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.cx-tile__big { font-weight: 700; font-size: 17px; line-height: 1; white-space: nowrap; margin-inline-start: auto; }
+.cx-tile__big small { font-size: 10.5px; font-weight: 500; color: #9aa59f; }
+.cx-tile__big--word { font-size: 12.5px; white-space: normal; text-align: end; }
+.cx-tile__ring { font-size: 10.5px; font-weight: 700; line-height: 1.2; max-width: 55%; }
+
+/* The ring is a layer above the picture: an outline was painted under it. */
+.cx-tile--ring-amber { --cx-ring: var(--det-amber); }
+.cx-tile--ring-red, .cx-tile--ring-down { --cx-ring: var(--det-red); }
+.cx-tile--ring-amber::after, .cx-tile--ring-red::after, .cx-tile--ring-down::after {
+  content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  border-radius: inherit; box-shadow: inset 0 0 0 3px var(--cx-ring);
+}
+.cx-tile--ring-amber .cx-tile__ring { color: var(--det-amber); }
+.cx-tile--ring-red .cx-tile__ring { color: #ef8c80; }
+
+.cx-plate {
+  display: inline-flex; flex-direction: column; background: #fff; border: 1.5px solid #2b2f2c;
+  border-radius: 4px; overflow: hidden; flex: none; margin-inline-start: auto;
+}
+.cx-plate--amber { border-color: var(--det-amber); }
+.cx-plate__top {
+  font-size: 6.5px; font-weight: 700; color: #57655d; text-align: center; line-height: 1.6;
+  border-bottom: 1px solid #d6ded8; padding-inline: 6px;
+}
+.cx-plate__no { font-size: 12px; font-weight: 700; color: #1f2b26; text-align: center; padding: 1px 7px 2px; white-space: nowrap; }
+
+/* ---------- the wall ---------- */
+
+.cx-wall { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.cx-wall__info { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12.5px; font-weight: 600; }
+.cx-wall__up { color: var(--am); }
+.cx-wall__alerts { color: var(--rd); }
+.cx-wall__alerts--unknown { color: var(--tx2); }
+
+.cx-pager { display: flex; align-items: center; gap: 2px; }
+.cx-pager button {
+  width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--card);
+  color: var(--tx); cursor: pointer; font-size: 18px; line-height: 1; font-family: inherit; padding: 0;
+}
+.cx-pager button:disabled { cursor: default; }
+.cx-pager span { font-size: 12.5px; color: var(--tx2); min-width: 42px; text-align: center; font-variant-numeric: tabular-nums; }
+
+/* ---------- one camera (portrait) ---------- */
+
+.cx-cam { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.cx-cam--empty { gap: 0; }
+
+.cx-top { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.cx-top__bar { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.cx-top__text { flex: 1; min-width: 0; }
+.cx-top__name { display: none; font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cx-top__sub { font-size: 13px; color: var(--tx2); line-height: 1.35; overflow-wrap: anywhere; }
+
+.cx-live {
+  display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: 12px; font-weight: 700;
+  color: var(--ac2); background: var(--chip); padding: 4px 10px; border-radius: 999px;
+}
+.cx-live > i { width: 6px; height: 6px; border-radius: 50%; background: var(--det-red); }
+.cx-live--stale { color: var(--am); background: var(--am-bg); }
+
+.cx-pic {
+  position: relative; aspect-ratio: 16 / 9; background: var(--frame); color: #dfe7e2; overflow: hidden;
+  margin-inline: -16px; min-width: 0;
+}
+.cx-pic__frame { position: absolute; inset: 0; }
+.cx-pic__frame .camframe {
+  width: 100%; height: 100%; aspect-ratio: auto !important; min-height: 0 !important; border-radius: 0;
+}
+.cx-pic__frame .camframe__nosignal, .cx-pic__frame .camframe__live { display: none; }
+.cx-pic__nosig {
+  position: absolute; inset: 0; display: grid; place-items: center; padding-inline: 40px; text-align: center;
+  color: #9aa59f; font-size: 13px; line-height: 1.5; letter-spacing: 0.06em; z-index: 1;
+}
+.cx-pic__read {
+  position: absolute; bottom: 9px; inset-inline-end: 12px; font-weight: 700; font-size: 16px; z-index: 1;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+.cx-round {
+  width: 44px; height: 44px; flex: none; border: none; border-radius: 50%; background: rgba(10, 14, 12, 0.55);
+  color: #fff; cursor: pointer; display: grid; place-items: center; padding: 0;
+}
+.cx-pic__full { position: absolute; bottom: 2px; inset-inline-start: 2px; z-index: 2; }
+
+.cx-ctl { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.cx-step {
+  display: flex; align-items: center; gap: 2px; flex: none; padding: 3px; border-radius: 12px;
+  background: var(--card); border: 1px solid var(--line);
+}
+.cx-step button {
+  width: 44px; height: 44px; border: none; border-radius: 9px; background: none; color: var(--tx);
+  cursor: pointer; font-size: 20px; font-family: inherit; padding: 0;
+}
+.cx-step button:disabled { opacity: 0.4; cursor: default; }
+.cx-step span { min-width: 52px; text-align: center; font-size: 13px; font-weight: 600; color: var(--tx2); font-variant-numeric: tabular-nums; }
+
+.cx-rec { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.cx-rec__btn {
+  display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; height: 50px;
+  border-radius: 12px; border: none; background: var(--det-red); color: #fff; font-weight: 700; font-size: 15px;
+  cursor: pointer; font-family: inherit; line-height: 1.2;
+}
+.cx-rec__btn > i { width: 9px; height: 9px; border-radius: 50%; background: #fff; flex: none; }
+.cx-rec__btn--on { background: #a5372c; }
+.cx-rec__btn:disabled { opacity: 0.5; cursor: default; }
+.cx-rec__msg { font-size: 12.5px; color: var(--tx2); line-height: 1.4; overflow-wrap: anywhere; }
+.cx-rec__msg:empty { display: none; }
+
+.cx-body { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+.cx-panel {
+  background: var(--card); border-radius: 14px; box-shadow: var(--sh); padding: 14px 16px;
+  display: flex; flex-direction: column; gap: 12px; min-width: 0;
+}
+.cx-panel__title { font-weight: 700; font-size: 14.5px; }
+.cx-panel__sub { font-size: 13px; color: var(--tx2); line-height: 1.45; }
+.cx-panel__chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cx-stat { padding: 9px 11px; border-radius: 11px; background: var(--bg); min-width: 0; }
+.cx-stat__label { font-size: 11.5px; color: var(--tx2); line-height: 1.3; }
+.cx-stat__value { font-size: 20px; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.cx-stat__value--dim { color: var(--tx2); font-size: 15px; }
+.cx-stat__value--amber { color: var(--am); }
+.cx-stat__value--red { color: var(--rd); }
+.cx-stat__sub { font-size: 12.5px; color: var(--tx2); line-height: 1.4; }
+.cx-open {
+  min-height: 44px; border-radius: 11px; border: 1px solid var(--line); background: var(--card); color: var(--ac2);
+  font-weight: 700; font-size: 14px; cursor: pointer; font-family: inherit; padding-inline: 14px;
+}
+
+.cx-note { font-size: 12.5px; color: var(--tx2); line-height: 1.5; }
+.cx-addr { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px; color: var(--tx3); white-space: nowrap; }
+
+.cx-others { display: flex; flex-direction: column; gap: 8px; }
+.cx-others__title { font-size: 13px; font-weight: 700; color: var(--tx2); }
+.cx-others__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.cx-other {
+  aspect-ratio: 16 / 9; min-height: 44px; border-radius: 10px; border: none; background: var(--frame); color: #dfe7e2;
+  padding: 6px 8px; font-size: 11.5px; font-family: inherit; cursor: pointer; text-align: start;
+  display: flex; flex-direction: column; justify-content: space-between; min-width: 0;
+}
+.cx-other__name { width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cx-other__st { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.cx-other__st > i { width: 5px; height: 5px; border-radius: 50%; flex: none; }
+
+/* ---------- one camera, in full screen (the page's own, or the browser's) ---------- */
+
+.cx-cam--fs {
+  position: fixed; inset: 0; z-index: 60; display: block; margin: 0; background: #050706; color: #dfe7e2;
+  overflow: hidden;
+}
+.cx-cam--fs .cx-top { position: absolute; inset: 0; gap: 0; }
+.cx-cam--fs .cx-pic {
+  position: absolute; top: 50%; inset-inline: 0; margin: 0 auto; transform: translateY(-50%);
+  width: min(100%, calc(100vh * 16 / 9)); max-height: 100%;
+}
+.cx-cam--fs .cx-top__bar {
+  position: absolute; top: 0; inset-inline: 0; z-index: 3; padding: calc(env(safe-area-inset-top, 0px) + 10px) 14px 18px;
+  background: linear-gradient(rgba(5, 8, 6, 0.65), rgba(5, 8, 6, 0));
+}
+.cx-cam--fs .cx-top__name { display: block; }
+.cx-cam--fs .cx-top__sub { color: #b8c3bd; font-size: 12px; }
+.cx-cam--fs .cx-live { color: #e4eae5; background: rgba(10, 14, 12, 0.55); }
+.cx-cam--fs .cx-pic__read { top: 64px; bottom: auto; font-size: 20px; }
+.cx-cam--fs .cx-ctl {
+  position: absolute; bottom: 0; inset-inline: 0; z-index: 3; justify-content: center; align-items: center;
+  padding: 18px 14px calc(env(safe-area-inset-bottom, 0px) + 14px);
+  background: linear-gradient(rgba(5, 8, 6, 0), rgba(5, 8, 6, 0.6));
+}
+.cx-cam--fs .cx-step { background: rgba(10, 14, 12, 0.55); border: none; border-radius: 999px; }
+.cx-cam--fs .cx-step button { color: #fff; border-radius: 50%; }
+.cx-cam--fs .cx-step span { color: #e4eae5; }
+.cx-cam--fs .cx-rec { flex: none; width: auto; max-width: 50%; }
+.cx-cam--fs .cx-rec__btn { height: 44px; width: auto; padding-inline: 16px; border-radius: 999px; }
+.cx-cam--fs .cx-rec__msg { color: #b8c3bd; }
+.cx-cam--fs .cx-body { display: none; }
+
+/* ================================================================
+   Landscape: a phone turned sideways (design .vgp-land [data-pcam]).
+   One camera in two columns: picture and controls left, data right.
+   ================================================================ */
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .cx-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .cx-foot { grid-column: 1 / -1; }
+
+  .cx-cam:not(.cx-cam--fs):not(.cx-cam--empty) {
+    display: grid; grid-template-columns: 50% minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
+    column-gap: 0; row-gap: 0;
+  }
+  .cx-cam:not(.cx-cam--fs) > :nth-child(1) { grid-column: 1; grid-row: 1; }
+  .cx-cam:not(.cx-cam--fs) > .cx-ctl { grid-column: 1; grid-row: 2; align-self: start; padding-block-start: 8px; }
+  .cx-cam:not(.cx-cam--fs) > .cx-body {
+    grid-column: 2; grid-row: 1 / span 2; padding-block: 0 12px; padding-inline: 14px 0;
+    border-inline-start: 1px solid var(--line); margin-inline-start: 14px;
+  }
+  .cx-cam:not(.cx-cam--fs) .cx-pic { margin-inline: 0; border-radius: 10px; }
+  .cx-cam:not(.cx-cam--fs) .cx-top { padding-inline-end: 14px; }
+  .cx-cam:not(.cx-cam--fs) .cx-ctl { padding-inline-end: 14px; }
+}

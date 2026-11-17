@@ -4,12 +4,12 @@ import { PageHead } from '@/components/v2/PageHead';
 import { Badge, Card, CardHeader, Empty, LoadError, Stats, toneGlyph } from '@/components/ui';
 import { getCameraWall, getSystemHealth } from '@/services/api';
 import {
-  capacityShare, capacityTone, formatCapacityAsks, formatCapacityRow,
+  formatCapacityAsks, formatCapacityRow,
   formatEngineBusy, formatWorkerQueue, formatWorkerThroughput,
 } from '@/services/format';
 import type { MessageKey } from '@/i18n/keys';
 import type { SystemHealth as SystemHealthData } from '@/types';
-import { ageText } from '@/components/cameras/board';
+import { cameraSince, capacityBarView, downCameras, healthSub, overLimitText, stageLabel } from '@/app/healthView';
 import { useCameras } from '@/app/CameraContext';
 import { useLicence } from '@/app/LicenceContext';
 import { useAsync } from '@/app/useAsync';
@@ -42,6 +42,7 @@ export function SystemHealth() {
     () => (overCount > 0 ? getCameraWall() : Promise.resolve(null)),
     [overCount], null, 30_000);
   const overNames = (wall?.cameras ?? []).filter((c) => c.overLimit).map((c) => c.name);
+  const overText = overLimitText(t, language, licence, overNames);
 
   // This page is the one an operator opens when something is wrong, so it is
   // the one page that must never fail quietly. It used to render
@@ -66,27 +67,8 @@ export function SystemHealth() {
     );
   }
 
-  // The one-line summary is built here from the engine's counts, in the
-  // reader's language. It used to arrive as English text from api.ts.
-  const notAnalysed = health.camerasTotal - health.camerasOnline;
-  const troubled = health.pipeline.filter((p) => p.tone !== 'good');
-  const summaryParts = [
-    ...(notAnalysed > 0
-      ? [t(notAnalysed === 1 ? 'v2.health.notAnalysedOne' : 'v2.health.notAnalysed',
-           { count: notAnalysed })]
-      : []),
-    ...troubled.map((p) => `${p.name}: ${p.detail.toLowerCase()}`),
-  ];
-  const summary = summaryParts.length ? `${summaryParts.join('; ')}.` : t('v2.health.allWell');
-  const down = health.cameras.filter((c) => c.offline);
-  // The design's "since" line: how long ago the last good picture arrived.
-  // A camera that has never sent one says so, rather than showing nothing.
-  const sinceText = (utc?: string) => {
-    if (!utc) return t('v2.cameras.neverPicture');
-    const seconds = (Date.now() - new Date(utc).getTime()) / 1000;
-    return t('v2.cameras.lastPicture', { age: ageText(t, Number.isFinite(seconds) ? seconds : 0, language) });
-  };
-
+  // The summary sentence lives in `app/healthView.ts`, shared with the phone.
+  const down = downCameras(health);
   return (
     <div className="v2-hpage">
       <PageHead title={t('health.title')} lead={t('health.lead')} />
@@ -100,11 +82,7 @@ export function SystemHealth() {
           title={t('health.camerasOnline', {
             online: health.camerasOnline, total: health.camerasTotal,
           })}
-          sub={
-            health.camerasDisabled > 0
-              ? `${summary} ${t('health.camerasDisabled', { count: health.camerasDisabled })}`
-              : summary
-          }
+          sub={healthSub(t, health)}
         />
         <Stats items={health.stats} columns={4} />
 
@@ -120,7 +98,7 @@ export function SystemHealth() {
               {/* The engine rates every stage. Hardcoding `tone="good"` here
                   drew "Needs attention" inside a healthy green badge. */}
               <Badge tone={p.tone} glyph={toneGlyph[p.tone]}>
-                {p.tone === 'good' ? t('v2.health.running') : t('health.needsAttention')}
+                {stageLabel(t, p.tone)}
               </Badge>
             </span>
             {/* No Restart here: no endpoint restarts anything, and the
@@ -293,14 +271,8 @@ export function SystemHealth() {
         </Card>
       )}
 
-      {licence && overCount > 0 && (
-        <div className="lk-notice" role="status">
-          {overNames.length > 0
-            ? t('v2.licence.healthOver', { names: overNames.join(language === 'ar' ? '، ' : ', ') })
-            : t('v2.licence.healthOverNoNames', {
-              n: overCount, used: licence.placesInUse, allowed: licence.placesAllowed ?? 0,
-            })}
-        </div>
+      {overText && (
+        <div className="lk-notice" role="status">{overText}</div>
       )}
 
       <CameraSources />
@@ -318,7 +290,7 @@ export function SystemHealth() {
                 cam={cam}
                 linked={cam.id === linked.id}
                 linkedRef={linked.ref}
-                since={sinceText(cam.lastPictureUtc)}
+                since={cameraSince(t, cam.lastPictureUtc, language)}
               />
             ))}
           </div>
@@ -383,14 +355,7 @@ function CapacityBar({
   percent: number | undefined;
   t: (key: MessageKey, vars?: Record<string, string | number>) => string;
 }) {
-  const known = percent != null;
-  const share = known ? capacityShare(percent, 100) : 0;
-  const tone = known ? capacityTone(percent, 100) : 'good';
-  // The page's own status colours, so a full bar reads the same as a red
-  // badge anywhere else in the console.
-  const colour =
-    tone === 'bad' ? 'var(--rd)' : tone === 'warn' ? 'var(--am)' : 'var(--ac)';
-
+  const { known, share, colour } = capacityBarView(percent);
   return (
     <div style={{ marginTop: 12 }}>
       <div
@@ -401,7 +366,7 @@ function CapacityBar({
       >
         <span style={{ fontWeight: 600 }}>{label}</span>
         <span style={{ color: 'var(--tx3)', fontSize: 12.5 }}>
-          {known
+          {percent != null
             ? t('health.capacityPercent', { percent: Math.round(percent) })
             : t('health.capacityUnreadable')}
         </span>

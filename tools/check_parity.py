@@ -146,6 +146,10 @@ PARITY_FILES = [
     "app/peopleView.ts",
     "app/populationView.ts",
     "app/enrolGuide.ts",
+    # Slice 3: System health, What was sent and Accounts.
+    "app/healthView.ts",
+    "app/sentView.ts",
+    "app/accountsView.ts",
 
     # The palette. Where the drift already happened once.
     "styles/tokens.css",

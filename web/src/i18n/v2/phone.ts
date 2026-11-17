@@ -26,6 +26,12 @@ export const en = {
   'v2.phone.liveCams': 'Live cameras',
   'v2.phone.downSince': 'Down since {time}',
   'v2.phone.newChat': 'New chat',
+  'v2.phone.recOnly': 'Recording only',
+  'v2.phone.pfRec': 'It keeps recording. Nothing is analysed on it.',
+  'v2.phone.openIn': 'Open in {s}',
+  'v2.phone.pfNowOnly': 'This screen shows the current reading only. History is in {s}.',
+  'v2.phone.thisCam': 'This camera',
+  'v2.phone.tapEdit': 'Tap Edit to change a value — edits save on their own.',
 } as const satisfies Record<string, string>;
 
 export type Key = keyof typeof en;
@@ -50,4 +56,10 @@ export const ar: Partial<Record<Key, string>> = {
   'v2.phone.liveCams': 'الكاميرات المباشرة',
   'v2.phone.downSince': 'متوقفة منذ {time}',
   'v2.phone.newChat': 'محادثة جديدة',
+  'v2.phone.recOnly': 'تسجيل فقط',
+  'v2.phone.pfRec': 'تواصل التسجيل. لا يُحلَّل عليها شيء.',
+  'v2.phone.openIn': 'فتح في {s}',
+  'v2.phone.pfNowOnly': 'تعرض هذه الشاشة القراءة الحالية فقط. السجل في {s}.',
+  'v2.phone.thisCam': 'هذه الكاميرا',
+  'v2.phone.tapEdit': 'اضغط «تعديل» لتغيير أي قيمة — تُحفظ التعديلات تلقائيًا.',
 };

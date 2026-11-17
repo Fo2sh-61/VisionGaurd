@@ -1,122 +1,133 @@
-import { Badge, Card, CardHeader, DataNotice, Empty, LoadError, PageHeader } from '@/components/ui';
-import { getUsers } from '@/services/api';
+import { useState } from 'react';
+import { DataNotice, Empty, LoadError } from '@/components/ui';
+import { Avatar } from '@/components/v2/Avatar';
+import { Segmented } from '@/components/v2/Segmented';
+import { getUsers, updateUserRole } from '@/services/api';
 import { useLanguage, useT } from '@/app/LanguageContext';
-import { CAPABILITIES } from '@/services/content';
-import type { MessageKey } from '@/i18n';
-import type { User } from '@/types';
+import { useToast } from '@/app/ToastContext';
+import { useAccount } from '@/app/AuthContext';
 import { useCapability } from '@/app/CapabilityContext';
 import { useAsync } from '@/app/useAsync';
+import { CAPS, ROLES, lastSeen, roleRefusal, roleWord } from '@/app/accountsView';
+import type { Role, User } from '@/types';
+import '@/styles/accounts.css';
 
 const NO_USERS: User[] = [];
 
-/** Accounts — who can sign in (spec 015, contracts/phone-screens.md
- *  "Accounts").
- *
- *  Built from `web/src/pages/Users.tsx`: the same call, the same "0 people
- *  can sign in" rule (a claim only made once the engine has actually
- *  answered), and the same role/capability matrix. Rearranged as a card of
- *  list rows instead of a five-column table row, because a table row is
- *  exactly the shape the inventory found broken here: the console's per-row
- *  "Edit" button has no click handler at all (research R10). That is left
- *  out rather than copied — a button that does nothing is a fact this app
- *  does not get to invent. */
-function initialsOf(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return '?';
-  const first = parts[0]!.charAt(0);
-  const last = parts.length > 1 ? parts[parts.length - 1]!.charAt(0) : '';
-  return (first + last).toUpperCase();
-}
-
+/** Accounts: who can sign in, and which role each has (spec 030). The
+ *  console's Users page on a phone: same call, same honest header, same
+ *  refusals. The title is the shell's; the engine's own 409 is the only guard
+ *  on the last administrator. */
 export function Users() {
   const t = useT();
   const { language } = useLanguage();
+  const me = useAccount();
   const capability = useCapability('users');
   const { data: users, error, loading, reload } = useAsync(() => getUsers(language), [language], NO_USERS);
+  const toast = useToast();
+  // The reason the engine gave for the last refused change, kept beside the
+  // list. A toast is for success only.
+  const [roleError, setRoleError] = useState<string | null>(null);
+  // The one row whose role is open for changing.
+  const [editing, setEditing] = useState<string | null>(null);
 
-  // "0 people can sign in" is a claim, and we can only make it when the
-  // engine actually answered with none. While loading, or after a failure,
-  // the honest header is the one that counts nothing.
+  async function changeRole(user: User, role: Role) {
+    if (role === user.role) return;
+    setRoleError(null);
+    try {
+      await updateUserRole(user.id, role);
+      setEditing(null);
+      toast.show(t('v2.health.roleSaved'));
+      reload();
+    } catch (err) {
+      setRoleError(roleRefusal(err, t));
+      // The control shows what the server holds, not what was tried.
+      reload();
+    }
+  }
+
+  // "0 people can sign in" is a claim made only when the engine answered.
   const counted = !loading && !error;
 
   return (
-    <>
+    <div className="acc">
+      <p className="plead">{t('users.lead')}</p>
       <DataNotice capability={capability} />
       <LoadError error={error} onRetry={reload} what="load.accountList" />
-      <PageHeader title={t('users.title')} lead={t('users.lead')} />
 
-      <Card>
-        <CardHeader
-          title={counted
-            ? t('users.canSignIn', { count: users.length })
-            : t('users.whoCanSignIn')}
-          sub={t('users.adminsOnly')}
-        />
+      <section className="pcard acc__card">
+        <div className="acc__heading">
+          {counted ? t('users.canSignIn', { count: users.length }) : t('users.whoCanSignIn')}
+        </div>
+        <div className="acc__sub">{t('users.adminsOnly')}</div>
+
+        {roleError && <div role="alert" className="acc__error">{roleError}</div>}
 
         {loading && <Empty>{t('users.loadingAccounts')}</Empty>}
-        {counted && users.length === 0 && (
-          <Empty>{t('users.none')}</Empty>
-        )}
+        {counted && users.length === 0 && <Empty>{t('users.none')}</Empty>}
 
-        {users.length > 0 && (
-          <div className="list" style={{ marginTop: 10 }}>
-            {users.map((user) => (
-              <div key={user.id} className="li">
-                <span className="avatar" aria-hidden="true">{initialsOf(user.name)}</span>
-                <span className="li__main">
-                  <span className="li__title">{user.name}</span>
-                  <span className="li__sub">{user.email}</span>
-                  <span className="li__sub">{user.lastActive}</span>
-                </span>
-                <Badge tone={user.role === 'admin' ? 'good' : 'neutral'}>
-                  {t(user.role === 'admin' ? 'role.admin' : 'role.it')}
-                </Badge>
-              </div>
-            ))}
-          </div>
-        )}
-      </Card>
+        {users.map((user) => {
+          const open = editing === user.id;
+          return (
+            <div key={user.id} className="acc__row">
+              <span className="acc__who">
+                <Avatar name={user.name} size={28} />
+                <span className="acc__name">{user.name}</span>
+              </span>
+              <span className="acc__role">
+                {open ? (
+                  <Segmented
+                    size="sm"
+                    value={user.role}
+                    label={t('users.changeRole', { name: user.name })}
+                    options={ROLES.map((r) => ({ value: r, label: t(roleWord(r)) }))}
+                    onChange={(r) => void changeRole(user, r)}
+                  />
+                ) : (
+                  <span className={user.role === 'admin' ? 'ptag' : 'ptag ptag--neutral'}>
+                    {t(roleWord(user.role))}
+                  </span>
+                )}
+              </span>
+              <span dir="ltr" className="acc__email">{user.email}</span>
+              <span className="acc__last">{lastSeen(user, me.id, t)}</span>
+              <button
+                type="button"
+                className="linkbtn acc__edit"
+                onClick={() => {
+                  setRoleError(null);
+                  setEditing(open ? null : user.id);
+                }}
+              >
+                {t(open ? 'v2.health.done' : 'source.edit')}
+              </button>
+            </div>
+          );
+        })}
+      </section>
 
-      <Card>
-        <CardHeader title={t('users.roleWhatEachCanDo')} />
-        <div style={{ marginTop: 4 }}>
-          {CAPABILITIES.map((row) => (
-            <Capability key={row.capability} {...row} />
+      <section className="pcard acc__card">
+        <div className="acc__heading">{t('users.roleWhatEachCanDo')}</div>
+        <div className="acc__caps">
+          <span className="acc__cap-head">{t('users.capabilityHead')}</span>
+          <span className="acc__cap-head">{t('v2.health.roleAdmin')}</span>
+          <span className="acc__cap-head">{t('v2.health.roleIt')}</span>
+          {CAPS.map((row) => (
+            <Capability key={row.label} {...row} />
           ))}
         </div>
-      </Card>
-    </>
+      </section>
+    </div>
   );
 }
 
-/* One capability per block rather than one cell per role: a bare "Yes" next
- * to a bare "No" only means something under a column header, and a phone
- * card has nowhere honest to keep that header attached once the row wraps.
- * Naming the role next to its answer keeps the fact readable on its own. */
-function Capability({
-  capability,
-  admin,
-  it,
-}: {
-  capability: MessageKey;
-  admin: boolean;
-  it: boolean;
-}) {
+function Capability({ label, admin, it }: (typeof CAPS)[number]) {
   const t = useT();
-  const yes = { fontSize: 13, fontWeight: 600, color: 'var(--ac2)' } as const;
-  const no = { fontSize: 13, fontWeight: 600, color: 'var(--tx3)' } as const;
-
   return (
-    <div style={{ padding: '12px 0', borderTop: '1px solid var(--line)' }}>
-      <div style={{ fontSize: 14, marginBottom: 6 }}>{t(capability)}</div>
-      <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-        <span style={admin ? yes : no}>
-          {t('role.admin')}: {t(admin ? 'common.yes' : 'common.no')}
-        </span>
-        <span style={it ? yes : no}>
-          {t('role.it')}: {t(it ? 'common.yes' : 'common.no')}
-        </span>
-      </div>
-    </div>
+    <>
+      <span className="acc__cap">{t(label)}</span>
+      <span className={admin ? 'acc__cap acc__yes' : 'acc__cap acc__no'}>{t(admin ? 'common.yes' : 'common.no')}</span>
+      <span className={it ? 'acc__cap acc__yes' : 'acc__cap acc__no'}>{t(it ? 'common.yes' : 'common.no')}</span>
+    </>
   );
 }

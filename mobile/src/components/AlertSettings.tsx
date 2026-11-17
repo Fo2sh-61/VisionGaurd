@@ -1,36 +1,35 @@
-/** Settings > Alerts: who is told about what, and what was sent (spec 013).
+/** Settings > Alerts on a phone (spec 013, rebuilt for spec 030 slice 3).
  *
  *  Three cards, and every control saves through the engine the moment it
- *  changes. Nothing here is local state pretending to be saved - the Alerts
- *  section used to be exactly that, with "edits save on their own" printed
- *  above switches that saved nothing. A change is sent, the page re-reads what
- *  the engine now holds, and a failed save says so where it happened.
+ *  changes. Nothing here is local state pretending to be saved: a change is
+ *  sent, the page re-reads what the engine now holds, and a failed save says
+ *  so where it happened. Success is a toast; a failure stays on the page as a
+ *  notice with its reason.
  *
- *  Every sentence comes from the i18n catalogue and every fact from the
- *  engine. The engine never sends a value of a secret, only which variable is
- *  missing, so nothing on this page can leak a key.
- *
- *  Its own file so the Settings page changes by a few lines: the School
- *  profile card on the same page is being rebuilt by other work, and a small
- *  diff is what lets both land. The phone holds a byte copy, like the other
- *  feature components here. */
+ *  The facts are the console's: the same reads, the same wording, the same
+ *  "what was sent" rules (`app/sentView.ts`). Only the markup is the phone's.
+ *  The engine never sends a secret, only which variable is missing. */
 
 import { useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { useAccount } from '@/app/AuthContext';
 import { useLanguage } from '@/app/LanguageContext';
+import { CARD_ROWS, UNDO_MS, cardFootShown, outcomeTone } from '@/app/sentView';
+import { useToast } from '@/app/ToastContext';
 import { useAsync } from '@/app/useAsync';
-import { Badge, Card, Empty, Field, Select, Toggle } from '@/components/ui';
+import { Badge, Empty, Field, Select, Toggle } from '@/components/ui';
 import {
   addRecipient,
+  deleteDeliveries,
   getAlertSettings,
   getDeliveries,
   removeRecipient,
+  restoreDeliveries,
   sendTestAlert,
   updateAlertRule,
   updateRecipient,
 } from '@/services/api';
-import { formatDayMonthYear, formatEventTime } from '@/services/format';
-import type { Tone } from '@/types';
+import { formatDayMonthYear, formatEventTime, formatTime } from '@/services/format';
 import type {
   AlertChannel,
   AlertKind,
@@ -43,9 +42,9 @@ import type {
   Recipient,
   ReportStatus,
 } from '@/services/wire';
+import '@/styles/settings.css';
 
-/** Email is the only channel that leaves the building; WhatsApp and SMS were
- *  removed on 11 Sep 2026. Kept as a list so the rows below stay generic. */
+/** Email is the only channel that leaves the building. */
 const CHANNELS: readonly AlertChannel[] = ['email'];
 const LANGS: readonly AlertLanguage[] = ['en', 'ar'];
 const GATE_REASONS = ['blacklist', 'unknown', 'expired'] as const;
@@ -55,52 +54,17 @@ const GATE_FLAG = {
   expired: 'vehicleExpired',
 } as const;
 
-/** How an outcome reads at a glance. Sent is only "the courier accepted it". */
-const OUTCOME_TONE: Record<DeliveryRow['outcome'], Tone> = {
-  sent: 'good',
-  failed: 'bad',
-  skipped: 'warn',
-  queued: 'neutral',
-};
-
-const title = { fontWeight: 700, fontSize: 15 } as const;
-const lead = { fontSize: 13, color: 'var(--tx2)', margin: '2px 0 4px' } as const;
-const small = { fontSize: 12.5, color: 'var(--tx2)' } as const;
-
-function why(error: unknown): string {
+export function why(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** A stated fact in the design's amber, for what cannot be done and why. */
-function Notice({ children }: { children: ReactNode }) {
-  return (
-    <div
-      role="status"
-      style={{
-        padding: '9px 12px',
-        borderRadius: 10,
-        margin: '8px 0',
-        background: 'var(--am-bg)',
-        color: 'var(--am)',
-        fontSize: 13,
-        lineHeight: 1.45,
-      }}
-    >
-      {children}
-    </div>
-  );
+/** A stated fact in amber, for what cannot be done and why. */
+export function Notice({ children }: { children: ReactNode }) {
+  return <div className="set-notice" role="status">{children}</div>;
 }
 
-function Chip({
-  on,
-  label,
-  disabled,
-  onClick,
-}: {
-  on: boolean;
-  label: string;
-  disabled: boolean;
-  onClick: () => void;
+function Chip({ on, label, disabled, onClick }: {
+  on: boolean; label: string; disabled: boolean; onClick: () => void;
 }) {
   return (
     <button
@@ -115,14 +79,101 @@ function Chip({
   );
 }
 
+export function TrashIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+    </svg>
+  );
+}
+
+export function TickIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
+  );
+}
+
+/** One line of the delivery log, the same facts in the same order on the
+ *  Settings card and on the What was sent page: kind, channel, recipient;
+ *  the reason; the courier's own words on a failure; the tries. */
+export function SentRow({ row, variant, onDelete, select }: {
+  row: DeliveryRow;
+  /** `card`: full date. `page`: inside a day group, time only. */
+  variant: 'card' | 'page';
+  /** Administrators only: the trash button on a card row. */
+  onDelete?: (row: DeliveryRow) => void;
+  /** Administrators only, on the page: the row's checkbox. */
+  select?: { on: boolean; onToggle: () => void };
+}) {
+  const { language, t } = useLanguage();
+  const kind = t(`settings.alerts.kind.${row.kind}` as const);
+  const channel = row.channel ? t(`settings.alerts.channel.${row.channel}` as const) : '—';
+  const when = variant === 'card' ? formatEventTime(row.at, language) : formatTime(row.at, language);
+  // A message a courier still holds cannot be deleted or chosen.
+  const held = row.outcome === 'queued';
+
+  return (
+    <div className={`set-row set-row--${variant}${select?.on ? ' set-row--on' : ''}`}>
+      {select && (held ? <span className="set-check-gap" /> : (
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={select.on}
+          aria-label={t('v2.sent.selectRow')}
+          className="set-check"
+          onClick={select.onToggle}
+        >
+          <span className={`set-check__box${select.on ? ' set-check__box--on' : ''}`}>
+            {select.on && <TickIcon />}
+          </span>
+        </button>
+      ))}
+      <div className="set-row__main">
+        <span className="set-time">{when}</span>
+        <div className="set-row__title">
+          {kind} · {channel}
+          {row.recipientName ? ` · ${row.recipientName}` : ''}
+        </div>
+        {row.reason && (
+          <div className="set-reason">{t(`settings.alerts.reason.${row.reason}` as const)}</div>
+        )}
+        {row.providerReason && (
+          <div className="set-reason">
+            {t('settings.alerts.courierSaid', { words: row.providerReason })}
+          </div>
+        )}
+        {row.attempts > 1 && (
+          <div className="set-tries">{t('settings.alerts.attempts', { count: row.attempts })}</div>
+        )}
+      </div>
+      <Badge tone={outcomeTone(row.outcome)}>{t(`settings.alerts.outcome.${row.outcome}` as const)}</Badge>
+      {onDelete && (held ? <span className="set-check-gap" /> : (
+        <button
+          type="button"
+          className="set-trash"
+          aria-label={t('v2.sent.deleteRow')}
+          title={t('v2.sent.deleteRow')}
+          onClick={() => onDelete(row)}
+        >
+          <TrashIcon />
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function AlertSettingsCards() {
   const { language, t } = useLanguage();
-  // A hint for what to show. The engine refuses a non-administrator's write
-  // whatever this page draws.
+  // A hint for what to show. The engine refuses a non-administrator's write.
   const admin = useAccount().role === 'admin';
+  const toast = useToast();
 
   const settings = useAsync<AlertSettings | null>(getAlertSettings, [], null);
-  const log = useAsync<DeliveryLog | null>(() => getDeliveries(20), [], null, 10_000);
+  const log = useAsync<DeliveryLog | null>(() => getDeliveries(CARD_ROWS), [], null, 10_000);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [testNote, setTestNote] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState({
@@ -141,6 +192,7 @@ export function AlertSettingsCards() {
     setSaveError(null);
     try {
       await action();
+      toast.show(t('settings.alerts.saved'));
     } catch (error) {
       setSaveError(t('settings.alerts.saveFailed', { error: why(error) }));
     }
@@ -177,6 +229,34 @@ export function AlertSettingsCards() {
     log.reload();
   }
 
+  /** Hide one row from the history (administrator). The engine audits it
+   *  first; Undo brings it back while the toast is up, and only for the ids
+   *  the engine says it hid. */
+  async function hideRow(row: DeliveryRow) {
+    setSaveError(null);
+    try {
+      const { deleted } = await deleteDeliveries([row.id]);
+      if (deleted.length > 0) {
+        toast.show(t('v2.sent.delOne'), 'good', {
+          ms: UNDO_MS,
+          action: {
+            label: t('v2.sent.undo'),
+            onAction: () => {
+              void restoreDeliveries(deleted)
+                .then(() => toast.show(t('v2.sent.restored')))
+                .catch((error: unknown) =>
+                  setSaveError(t('v2.sent.actionFailed', { error: why(error) })))
+                .finally(log.reload);
+            },
+          },
+        });
+      }
+    } catch (error) {
+      setSaveError(t('v2.sent.actionFailed', { error: why(error) }));
+    }
+    log.reload();
+  }
+
   function reportLine(report: ReportStatus): string {
     const day = report.state === 'before_term' ? report.termFrom : report.termTo;
     return t(`settings.alerts.report.${report.state}` as const, {
@@ -189,10 +269,10 @@ export function AlertSettingsCards() {
 
   return (
     <>
-      <Card>
-        <div style={title}>{t('settings.alerts.title')}</div>
-        <div style={lead}>{t('settings.alerts.lead')}</div>
-        {!admin && <div style={small}>{t('settings.alerts.adminOnly')}</div>}
+      <section className="pcard set-card">
+        <div className="set-title">{t('settings.alerts.title')}</div>
+        <div className="set-lead">{t('settings.alerts.lead')}</div>
+        {!admin && <div className="set-note">{t('v2.health.alertsReadOnly')}</div>}
         {settings.error && (
           <Notice>{t('settings.alerts.unavailable', { reason: settings.error })}</Notice>
         )}
@@ -202,52 +282,41 @@ export function AlertSettingsCards() {
         )}
         {saveError && <Notice>{saveError}</Notice>}
 
-        {/* Knife detection is not part of v2 (spec 022, P14-FR-129). */}
+        {/* Knife detection is not part of v2 (spec 022, P14-FR-129): no row,
+            even when an old config still carries the rule. */}
         {s?.rules.filter((rule) => rule.kind !== 'weapon').map((rule) => (
-          <div key={rule.kind} style={{ padding: '13px 0', borderBottom: '1px solid var(--line)' }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 14,
-                flexWrap: 'wrap',
-              }}
-            >
-              <div style={{ flex: 1, minWidth: 220 }}>
-                <div style={{ fontWeight: 600, fontSize: 14 }}>{kindName(rule.kind)}</div>
-                <div style={small}>
-                  {t(`settings.alerts.kind.${rule.kind}.sub` as const, {
+          <div key={rule.kind} className="set-rule">
+            <div className="set-name">{kindName(rule.kind)}</div>
+            <div className="set-sub">
+              {rule.kind === 'intrusion'
+                ? t('v2.health.zoneSub')
+                : t(`settings.alerts.kind.${rule.kind}.sub` as const, {
                     minutes: s.cameraOfflineMinutes,
                   })}
-                </div>
-              </div>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {rule.inApp !== null && (
-                  <Chip
-                    on={rule.inApp}
-                    label={t('settings.alerts.channel.inApp')}
-                    disabled={!admin}
-                    onClick={() => flip(rule, { inApp: !rule.inApp })}
-                  />
-                )}
-                {CHANNELS.map((channel) => (
-                  <Chip
-                    key={channel}
-                    on={rule[channel]}
-                    label={channelName(channel)}
-                    disabled={!admin}
-                    onClick={() => flipChannel(rule, channel)}
-                  />
-                ))}
-              </div>
+            </div>
+            <div className="set-chips">
+              {rule.inApp !== null && (
+                <Chip
+                  on={rule.inApp}
+                  label={t('settings.alerts.channel.inApp')}
+                  disabled={!admin}
+                  onClick={() => flip(rule, { inApp: !rule.inApp })}
+                />
+              )}
+              {CHANNELS.map((channel) => (
+                <Chip
+                  key={channel}
+                  on={rule[channel]}
+                  label={channelName(channel)}
+                  disabled={!admin}
+                  onClick={() => flipChannel(rule, channel)}
+                />
+              ))}
             </div>
 
             {rule.kind === 'vehicles' && (
-              <div
-                style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginTop: 8 }}
-              >
-                <span style={small}>{t('settings.alerts.gate.lead')}</span>
+              <div className="set-chips">
+                <span className="set-sub">{t('settings.alerts.gate.lead')}</span>
                 {GATE_REASONS.map((reason) => {
                   const flag = GATE_FLAG[reason];
                   const on = rule[flag] === true;
@@ -268,9 +337,7 @@ export function AlertSettingsCards() {
               </div>
             )}
 
-            {rule.kind === 'attendance' && (
-              <div style={{ ...small, marginTop: 6 }}>{reportLine(s.report)}</div>
-            )}
+            {rule.kind === 'attendance' && <div className="set-sub">{reportLine(s.report)}</div>}
 
             {s.unreached
               .filter((u) => u.kind === rule.kind)
@@ -284,15 +351,15 @@ export function AlertSettingsCards() {
               ))}
           </div>
         ))}
-      </Card>
+      </section>
 
-      <Card>
-        <div style={title}>{t('settings.alerts.recipientsTitle')}</div>
-        <div style={lead}>{t('settings.alerts.recipientsLead')}</div>
+      <section className="pcard set-card">
+        <div className="set-title">{t('settings.alerts.recipientsTitle')}</div>
+        <div className="set-lead">{t('settings.alerts.recipientsLead')}</div>
 
         {s?.channels.map((status) =>
           status.configured ? (
-            <div key={status.channel} style={small}>
+            <div key={status.channel} className="set-sub">
               {t('settings.alerts.providerReady', { channel: channelName(status.channel) })}
             </div>
           ) : (
@@ -304,35 +371,24 @@ export function AlertSettingsCards() {
             </Notice>
           ),
         )}
-        {s && !s.consoleUrlSet && <div style={{ ...small, marginTop: 6 }}>{t('settings.alerts.noConsoleUrl')}</div>}
+        {s && !s.consoleUrlSet && <div className="set-sub">{t('settings.alerts.noConsoleUrl')}</div>}
 
         {s && s.recipients.length === 0 && <Empty>{t('settings.alerts.none')}</Empty>}
         {s?.recipients.map((person) => (
-          <div
-            key={person.id}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 14,
-              padding: '13px 0',
-              borderBottom: '1px solid var(--line)',
-              flexWrap: 'wrap',
-            }}
-          >
-            <div style={{ flex: 1, minWidth: 200 }}>
-              <div style={{ fontWeight: 600, fontSize: 14 }}>{person.name}</div>
-              <div style={small}>
+          <div key={person.id} className="set-rcpt">
+            <div className="set-rcpt__text">
+              <div className="set-name">{person.name}</div>
+              <div className="set-sub">
                 {channelName(person.channel)} · <bdi>{person.destination}</bdi> ·{' '}
                 {t(`settings.language.${person.language}` as const)}
               </div>
               {person.language === 'ar' && !s.arabicReviewed && (
-                <div style={{ ...small, color: 'var(--am)' }}>{t('settings.alerts.arabicUnreviewed')}</div>
+                <div className="set-sub set-sub--warn">{t('settings.alerts.arabicUnreviewed')}</div>
               )}
-              {testNote[person.id] && <div style={small}>{testNote[person.id]}</div>}
+              {testNote[person.id] && <div className="set-sub">{testNote[person.id]}</div>}
             </div>
-            {admin && (
-              <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+            {admin ? (
+              <div className="set-rcpt__acts">
                 <button type="button" className="linkbtn" onClick={() => void test(person)}>
                   {t('settings.alerts.sendTest')}
                 </button>
@@ -349,12 +405,21 @@ export function AlertSettingsCards() {
                   onToggle={() => void save(() => updateRecipient(person.id, { enabled: !person.enabled }))}
                 />
               </div>
+            ) : (
+              <div className="set-rcpt__acts">
+                <Badge tone={person.enabled ? 'good' : 'neutral'}>
+                  {t(person.enabled ? 'settings.alerts.receiving' : 'settings.alerts.switchedOff')}
+                </Badge>
+              </div>
             )}
           </div>
         ))}
 
+        {!admin && <div className="set-note">{t('v2.health.alertsReadOnly')}</div>}
+
         {admin && s && (
           <form
+            className="set-form"
             onSubmit={(event) => {
               event.preventDefault();
               void save(async () => {
@@ -362,28 +427,23 @@ export function AlertSettingsCards() {
                 setDraft((d) => ({ ...d, destination: '', name: '' }));
               });
             }}
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
-              gap: 10,
-              marginTop: 14,
-              alignItems: 'end',
-            }}
           >
             <Field label={t('settings.alerts.field.destination')}>
               {/* An address reads left to right in every language. */}
               <input
-                className="input"
+                className="input set-input"
                 dir="ltr"
                 type="email"
+                inputMode="email"
+                autoCapitalize="off"
                 value={draft.destination}
-                placeholder={t('settings.alerts.placeholder.email')}
+                placeholder={t('v2.health.emailPlaceholder')}
                 onChange={(e) => setDraft((d) => ({ ...d, destination: e.target.value }))}
               />
             </Field>
             <Field label={t('settings.alerts.field.name')}>
               <input
-                className="input"
+                className="input set-input"
                 value={draft.name}
                 onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
               />
@@ -398,20 +458,20 @@ export function AlertSettingsCards() {
             </Field>
             <button
               type="submit"
-              className="chip-btn chip-btn--on"
+              className="chip-btn chip-btn--on set-add"
               disabled={!draft.destination.trim() || !draft.name.trim()}
             >
               {t('settings.alerts.add')}
             </button>
           </form>
         )}
-      </Card>
+      </section>
 
-      <Card>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}>
-          <div>
-            <div style={title}>{t('settings.alerts.logTitle')}</div>
-            <div style={lead}>{t('settings.alerts.logLead')}</div>
+      <section className="pcard set-card">
+        <div className="set-head">
+          <div className="set-head__text">
+            <div className="set-title">{t('settings.alerts.logTitle')}</div>
+            <div className="set-lead">{t('settings.alerts.logLead')}</div>
           </div>
           <button type="button" className="linkbtn" onClick={log.reload}>
             {t('settings.alerts.refresh')}
@@ -425,41 +485,24 @@ export function AlertSettingsCards() {
         {l?.available && l.rows.length === 0 && <Empty>{t('settings.alerts.logEmpty')}</Empty>}
         {l?.available &&
           l.rows.map((row) => (
-            <div
+            <SentRow
               key={row.id}
-              className="row"
-              style={{
-                gridTemplateColumns: 'minmax(110px, auto) 1fr auto',
-                gap: 12,
-                padding: '10px 0',
-                borderBottom: '1px solid var(--line)',
-                alignItems: 'start',
-              }}
-            >
-              <span style={small}>{formatEventTime(row.at, language)}</span>
-              <div>
-                <div style={{ fontWeight: 600, fontSize: 13.5 }}>
-                  {kindName(row.kind)} · {row.channel ? channelName(row.channel) : '—'}
-                  {row.recipientName ? ` · ${row.recipientName}` : ''}
-                </div>
-                {row.reason && (
-                  <div style={small}>{t(`settings.alerts.reason.${row.reason}` as const)}</div>
-                )}
-                {row.providerReason && (
-                  <div style={small}>{t('settings.alerts.courierSaid', { words: row.providerReason })}</div>
-                )}
-                {row.attempts > 1 && (
-                  <div style={{ fontSize: 12, color: 'var(--tx3)' }}>
-                    {t('settings.alerts.attempts', { count: row.attempts })}
-                  </div>
-                )}
-              </div>
-              <Badge tone={OUTCOME_TONE[row.outcome]}>
-                {t(`settings.alerts.outcome.${row.outcome}` as const)}
-              </Badge>
-            </div>
+              row={row}
+              variant="card"
+              onDelete={admin ? (r) => void hideRow(r) : undefined}
+            />
           ))}
-      </Card>
+        {l?.available && (l.total ?? 0) > 0 && (
+          <div className="set-foot">
+            {cardFootShown(l.total ?? 0, l.rows.length) ? (
+              <span>{t('v2.sent.cardFoot', { n: l.rows.length, m: l.total ?? 0 })}</span>
+            ) : (
+              <span />
+            )}
+            <Link className="linkbtn" to="/settings/sent">{t('v2.sent.openFull')}</Link>
+          </div>
+        )}
+      </section>
     </>
   );
 }

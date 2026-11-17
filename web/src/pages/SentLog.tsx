@@ -17,7 +17,11 @@ import { useLanguage } from '@/app/LanguageContext';
 import { useToast } from '@/app/ToastContext';
 import { useAsync } from '@/app/useAsync';
 import { Card, Empty, LoadError, Select } from '@/components/ui';
-import { DeliveryRowView, dayLabel, siteDayKey } from '@/components/DeliveryRowView';
+import { DeliveryRowView } from '@/components/DeliveryRowView';
+import {
+  OUTCOMES, PAGE, UNDO_MS, dayLabel, dedupeById, groupByDay, leftOf, recipientName,
+  recipientOptions as optionsFor, selectable as selectableIds, sentLead, visibleOutcomes,
+} from '@/app/sentView';
 import { PageHead } from '@/components/v2/PageHead';
 import {
   clearDeliveries,
@@ -26,10 +30,6 @@ import {
   restoreDeliveries,
 } from '@/services/api';
 import type { DeliveryLog, DeliveryOutcome, DeliveryRow } from '@/services/wire';
-
-const PAGE = 20;
-const UNDO_MS = 8000;
-const OUTCOMES: readonly DeliveryOutcome[] = ['sent', 'failed', 'skipped', 'queued'];
 
 const why = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -58,13 +58,10 @@ export function SentLog() {
 
   // The newest page plus whatever "Show more" appended. Deduplicated by id: a
   // delete moves older rows up into the newest page, and a row must not show twice.
-  const rows = useMemo(() => {
-    const seen = new Set<string>();
-    return [...(log?.rows ?? []), ...extra].filter((r) => !seen.has(r.id) && !!seen.add(r.id));
-  }, [log, extra]);
+  const rows = useMemo(() => dedupeById([...(log?.rows ?? []), ...extra]), [log, extra]);
 
   const total = log?.total ?? 0;
-  const left = Math.max(0, total - rows.length);
+  const left = leftOf(total, rows.length);
 
   // A different view starts again from the newest page, with nothing chosen.
   useEffect(() => {
@@ -150,35 +147,19 @@ export function SentLog() {
 
   // Who can be chosen: the engine's list, plus whoever is chosen now.
   const people = log?.recipients ?? [];
-  const nameOf = (id: string) =>
-    id === '-' ? t('v2.sent.noRecipient')
-      : people.find((p) => p.id === id)?.name ?? id;
-  const recipientOptions = useMemo(() => {
-    const ids = people.map((p) => p.id ?? '-');
-    if (recipient && !ids.includes(recipient)) ids.push(recipient);
-    return ['', ...ids];
-  }, [people, recipient]);
+  const nameOf = (id: string) => recipientName(people, id, t('v2.sent.noRecipient'));
+  const recipientOptions = useMemo(() => optionsFor(people, recipient), [people, recipient]);
 
-  const groups = useMemo(() => {
-    const out: { key: string; label: string; rows: DeliveryRow[] }[] = [];
-    for (const row of rows) {
-      const key = siteDayKey(row.at);
-      const last = out[out.length - 1];
-      if (last && last.key === key) last.rows.push(row);
-      else out.push({
-        key,
-        label: dayLabel(row.at, language, {
-          today: t('v2.sent.today'), yesterday: t('v2.sent.yesterday'),
-        }),
-        rows: [row],
-      });
-    }
-    return out;
+  const groups = useMemo(
+    () => groupByDay(rows, (row) => dayLabel(row.at, language, {
+      today: t('v2.sent.today'), yesterday: t('v2.sent.yesterday'),
+    })),
     // `t` changes with the language only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, language]);
+    [rows, language],
+  );
 
-  const selectable = rows.filter((r) => r.outcome !== 'queued').map((r) => r.id);
+  const selectable = selectableIds(rows);
   const allShown = selectable.length > 0 && selectable.every((id) => selected.has(id));
   const toggle = (id: string) =>
     setSelected((had) => {
@@ -187,11 +168,8 @@ export function SentLog() {
       return next;
     });
 
-  const lead = recipient
-    ? t('v2.sent.leadPlain')
-    : everything === 1 ? t('v2.sent.leadOne')
-    : everything > 1 ? t('v2.sent.lead', { n: everything })
-    : t('v2.sent.leadPlain');
+  const leadRule = sentLead(recipient, everything);
+  const lead = leadRule.n === undefined ? t(leadRule.key) : t(leadRule.key, { n: leadRule.n });
 
   const outcomeLabel = (o: DeliveryOutcome) => t(`settings.alerts.outcome.${o}` as const);
   const unreadable = log && !log.available;
@@ -217,14 +195,10 @@ export function SentLog() {
           <div className="sent-seg" role="group" aria-label={t('v2.sent.outcome')}>
             <SegButton on={outcome === ''} onClick={() => setOutcome('')}
               label={t('v2.sent.all')} count={everything} />
-            {OUTCOMES.map((o) => {
-              const n = counts[o] ?? 0;
-              if (n === 0 && outcome !== o) return null;
-              return (
-                <SegButton key={o} on={outcome === o} onClick={() => setOutcome(o)}
-                  label={outcomeLabel(o)} count={n} />
-              );
-            })}
+            {visibleOutcomes(counts, outcome).map((o) => (
+              <SegButton key={o} on={outcome === o} onClick={() => setOutcome(o)}
+                label={outcomeLabel(o)} count={counts[o] ?? 0} />
+            ))}
           </div>
           <span aria-label={t('v2.sent.recipient')}>
             <Select

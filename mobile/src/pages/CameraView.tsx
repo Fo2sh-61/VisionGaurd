@@ -1,233 +1,144 @@
-import { useCallback, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { useCameras } from '@/app/CameraContext';
+import '@/styles/cameras.css';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { useAccount } from '@/app/AuthContext';
 import { useLanguage } from '@/app/LanguageContext';
 import { usePageTitle } from '@/app/PageChrome';
-import { CameraFrame } from '@/components/CameraFrame';
-import { RecordButton } from '@/components/RecordButton';
-import { ApiError } from '@/services/http';
-import { startFollow, type CameraFeature } from '@/services/api';
-import { describeCount, formatCount } from '@/services/format';
-import type { DetectionBox } from '@/types';
-import type { MessageKey } from '@/i18n';
+import { useAsync } from '@/app/useAsync';
+import { useCameraBoard } from '@/app/useCameraBoard';
+import { CameraStepper } from '@/components/cameras/CameraStepper';
+import { FeaturePanel } from '@/components/cameras/FeaturePanel';
+import { OtherCameras } from '@/components/cameras/OtherCameras';
+import { PictureStage } from '@/components/cameras/PictureStage';
+import { RecordControl } from '@/components/cameras/RecordControl';
+import { pictureKind, readOf, select, tileFeature } from '@/components/cameras/board';
+import { useBoardParams } from '@/components/cameras/useBoardParams';
+import { useFullscreen } from '@/components/cameras/useFullscreen';
+import { overlayFor, stepIn, viewNote, viewSub } from '@/components/cameras/viewWords';
+import { getCameraSources } from '@/services/api';
 
-/** One camera, full width, with a choice of which feature draws on it
- *  (spec 015, P13-FR-047).
+/*  One camera on a phone (spec 030, slice 3), at `/cameras/:id`. The shell's
+ *  back header carries the camera's name; Back leaves the camera, because
+ *  Previous / Next and "Other cameras" replace the address instead of adding
+ *  to it.
  *
- *  Rule 3 - each feature draws its own overlay - is kept by construction: the
- *  picture asks the engine for ONE feature's boxes (`getCameraDetections(id,
- *  feature)` inside CameraFrame), and switching asks for another. Two
- *  features' boxes are never on the picture at once, and the headcount comes
- *  from the same poll as the boxes it counts.
+ *  Three blocks, so a turned phone can set them in two columns (picture and
+ *  controls left, the rest right; see cameras.css):
+ *    1. the line under the name with the LIVE pill, and the 16:9 picture
+ *    2. Previous / n of m / Next, and Record
+ *    3. the feature panel, the note, the stream address (administrators only),
+ *       and the other cameras
  *
- *  There is no colour legend. The same colours mean different things per
- *  feature - on Faces an unknown face is blue, on Track blue is a clothing
- *  match - so a legend here would be wrong on some overlay. "In view now" says
- *  it in words instead.
- *
- *  "In view now" lists what the Faces overlay drew. A name appears only on a
- *  green box - a face identified in this frame (the engine's label, with its
- *  score). Everything else reads "Not identified". It is a live annotation,
- *  re-read on every poll, never kept.
- *
- *  Follow hands the body under a face to Track a person: `startFollow` with the
- *  box centre as a fraction of the frame (rule 6), then the Track screen,
- *  which picks up the running follow on its first poll. */
-
-const FEATURES: { id: CameraFeature; label: MessageKey }[] = [
-  { id: 'attendance', label: 'phone.camera.faces' },
-  { id: 'counting', label: 'phone.camera.counting' },
-  { id: 'lost', label: 'phone.camera.lost' },
-  { id: 'weapons', label: 'phone.camera.knife' },
-];
+ *  It walks the selection it was opened from (`?filter=&q=` ride on the
+ *  address), else every camera. The picture draws only its own feature's
+ *  boxes; the face overlay is an administrator's, and IT gets a plain picture
+ *  on an attendance camera (rules 1 and 3). One feature per camera is shown:
+ *  no switch, no following. The full-screen button uses the browser's full
+ *  screen where it is allowed and the page's own where not; it never turns
+ *  the phone. */
 
 export function CameraView() {
   const { t, language } = useLanguage();
   const navigate = useNavigate();
   const { id = '' } = useParams();
-  const [params, setParams] = useSearchParams();
-  const { cameras, loading } = useCameras();
-  const camera = cameras.find((c) => c.id === id) ?? null;
-  usePageTitle(camera?.name);
+  const board = useCameraBoard();
+  const params = useBoardParams();
+  const admin = useAccount().role === 'admin';
+  const [recording, setRecording] = useState(false);
+  const full = useFullscreen<HTMLDivElement>();
+  const { filter, q } = params;
 
-  const asked = params.get('feature') as CameraFeature | null;
-  const feature: CameraFeature = FEATURES.some((f) => f.id === asked) ? asked! : 'attendance';
+  const entry = board.entries.find((e) => e.id === id) ?? null;
+  usePageTitle(entry?.name);
 
-  const [boxes, setBoxes] = useState<DetectionBox[]>([]);
-  const [count, setCount] = useState<number | null>(null);
-  const [followError, setFollowError] = useState('');
-  const [following, setFollowing] = useState(false);
-  const onBoxes = useCallback((next: DetectionBox[]) => setBoxes(next), []);
-  const onCount = useCallback((next: number | null) => setCount(next), []);
+  // The cameras Previous / Next walk: what was on the list, else everything.
+  const walkable = useMemo(() => {
+    const chosen = select(board.entries, filter, q, t);
+    return chosen.some((e) => e.id === id) ? chosen : board.entries;
+  }, [board.entries, filter, q, t, id]);
 
-  function choose(next: CameraFeature) {
-    setBoxes([]);
-    setCount(null);
-    setFollowError('');
-    setParams(next === 'attendance' ? {} : { feature: next }, { replace: true });
-  }
+  const go = (to: string) => navigate(`/cameras/${encodeURIComponent(to)}${params.query()}`, { replace: true });
+  const step = (d: number) => {
+    const next = stepIn(walkable, id, d);
+    if (next) go(next.id);
+  };
 
-  async function follow(box: DetectionBox) {
-    if (!camera) return;
-    setFollowing(true);
-    setFollowError('');
-    try {
-      await startFollow(camera.id, (box.x + box.w / 2) / 100, (box.y + box.h / 2) / 100);
-      navigate('/track');
-    } catch (err) {
-      const status = err instanceof ApiError ? err.status : 0;
-      setFollowError(status === 404
-        ? t('track.nobodyThereToFollow')
-        : err instanceof ApiError ? err.message : t('track.couldNotStartFollowing'));
-    } finally {
-      setFollowing(false);
-    }
-  }
+  // An address is an administrator's: IT never sees one.
+  const sources = useAsync(
+    () => (admin ? getCameraSources() : Promise.resolve([])),
+    [admin],
+    [],
+  );
+  const address = admin ? sources.data.find((s) => s.id === id)?.ip ?? null : null;
 
-  if (!camera) {
-    return loading
-      ? <div className="empty">{t('bell.checking')}</div>
-      : <div className="card empty">{t('phone.camera.notListed')}</div>;
-  }
+  // The wall's full screen came along when a camera was opened from it. If the
+  // app now leaves the camera pages (a tab, the bell), give it back, so no
+  // other page is stranded in full screen. Back to the wall keeps it.
+  useEffect(() => () => {
+    window.setTimeout(() => {
+      if (document.fullscreenElement === document.documentElement
+          && !window.location.pathname.startsWith('/cameras/')) {
+        void document.exitFullscreen().catch(() => {});
+      }
+    }, 0);
+  }, []);
 
-  const others = cameras.filter((c) => c.id !== camera.id);
+  // A camera that is not there cannot be in full screen.
+  const { on: fullOn, exit: leaveFull } = full;
+  useEffect(() => {
+    if (!entry && fullOn) leaveFull();
+  }, [entry, fullOn, leaveFull]);
 
-  return (
-    <>
-      {/* The picture edge to edge: out of the screen's 16 px gutter. */}
-      <div style={{ margin: '-4px -16px 0' }}>
-        <CameraFrame
-          key={`${camera.id}:${feature}`}
-          camera={camera}
-          size="lg"
-          live
-          feature={feature}
-          onBoxes={onBoxes}
-          onCount={onCount}
-        />
-      </div>
-
-      <div className="spread" role="status">
-        <span className="li__sub" style={camera.offline ? { color: 'var(--rd)', fontWeight: 600 } : undefined}>
-          {camera.offline
-            ? `${t('phone.camera.noSignal')} · ${t('phone.camera.lastPicture', { time: camera.time ?? '—' })}`
-            : describeCount(count, camera.status, language)}
-        </span>
-        {camera.area && <span className="li__sub">{camera.area}</span>}
-      </div>
-
-      <div className="field">
-        <span className="field__label" id="boxes-by">{t('phone.camera.boxesBy')}</span>
-        <div className="seg" role="group" aria-labelledby="boxes-by">
-          {FEATURES.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              className={feature === f.id ? 'seg__btn seg__btn--on' : 'seg__btn'}
-              aria-pressed={feature === f.id}
-              onClick={() => choose(f.id)}
-            >
-              {t(f.label)}
-            </button>
-          ))}
+  if (!entry) {
+    return (
+      <div className="cx-cam cx-cam--empty">
+        <div className="cx__note" role="status">
+          {board.status === 'loading' ? t('v2.cameras.loading')
+            : board.status === 'error' ? t('v2.cameras.loadFailed')
+              : t('v2.cameras.notFound')}
         </div>
       </div>
+    );
+  }
 
-      {!camera.offline && boxes.length === 0 && (
-        <p className="note">{t('phone.camera.noBoxes')}</p>
-      )}
-      {feature === 'counting' && <p className="note">{t('phone.camera.inViewNote')}</p>}
+  const kind = pictureKind(entry);
+  const down = kind === 'noSignal' || kind === 'off';
+  const feature = tileFeature(entry, filter);
+  const read = readOf(t, language, entry, feature);
+  const overlay = overlayFor(feature, admin);
+  const index = walkable.findIndex((e) => e.id === id);
 
-      {feature === 'attendance' && boxes.length > 0 && (
-        <section className="stack" aria-labelledby="in-view">
-          <div className="sechead">
-            <h2 className="sechead__title" id="in-view" style={{ margin: 0 }}>
-              {t('phone.camera.inViewNow')} · {formatCount(boxes.length, language)}
-            </h2>
-          </div>
-          {followError && <div className="notice notice--amber" role="alert">{followError}</div>}
-          <div className="list">
-            {boxes.map((box, i) => {
-              const named = box.color === 'green' && !!box.label;
-              return (
-                <div key={box.trackId ?? `${box.x}:${box.y}:${i}`} className="li">
-                  <span
-                    className="avatar"
-                    aria-hidden="true"
-                    style={named ? undefined : { background: 'var(--am-bg)', color: 'var(--am)' }}
-                  >
-                    {named ? initials(box.label!) : '?'}
-                  </span>
-                  <span className="li__main">
-                    <span className="li__title">{named ? box.label : t('phone.camera.notIdentified')}</span>
-                    <span>
-                      <span
-                        className="badge"
-                        style={named
-                          ? { background: 'var(--chip)', color: 'var(--ac2)' }
-                          : { background: 'var(--am-bg)', color: 'var(--am)' }}
-                      >
-                        {named ? t('phone.camera.face') : t('phone.camera.notIdentified')}
-                      </span>
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    className="btn btn--soft btn--sm"
-                    disabled={following}
-                    onClick={() => void follow(box)}
-                  >
-                    {t('phone.camera.follow')}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
+  return (
+    <div className={`cx-cam${full.on ? ' cx-cam--fs' : ''}`} ref={full.ref}>
+      <PictureStage
+        entry={entry}
+        kind={kind}
+        sub={viewSub(t, language, entry, kind, feature, read)}
+        overlay={overlay}
+        read={read}
+        full={full.on}
+        onFull={full.toggle}
+        onExit={full.exit}
+      />
 
-      <div className="card stack" style={{ gap: 10 }}>
-        <p className="note">
-          {camera.offline
-            ? 'No signal — this is the last frame received, not a live view.'
-            : 'Live view. Boxes and the headcount update as the engine runs.'}
-        </p>
-        <RecordButton
-          cameraId={camera.id}
-          disabled={camera.offline}
-          note="Records from the moment you press it. Nothing before that is kept."
-        />
+      <div className="cx-ctl">
+        <CameraStepper index={index} count={walkable.length} onStep={step} />
+        <RecordControl cameraId={entry.id} noSignal={down} onRecording={setRecording} />
       </div>
 
-      {others.length > 0 && (
-        <section className="stack" aria-labelledby="other-cameras">
-          <div className="sechead">
-            <h2 className="sechead__title" id="other-cameras" style={{ margin: 0 }}>{t('phone.camera.other')}</h2>
-          </div>
-          <div className="hscroll">
-            {others.map((cam) => (
-              <button
-                key={cam.id}
-                type="button"
-                className="camtile"
-                style={{ width: 160, flexShrink: 0 }}
-                onClick={() => navigate(
-                  `/cameras/${encodeURIComponent(cam.id)}${feature === 'attendance' ? '' : `?feature=${feature}`}`,
-                  { replace: true },
-                )}
-              >
-                <CameraFrame camera={cam} detections={false} />
-                <span className="camtile__name" style={{ display: 'block', paddingTop: 6 }}>{cam.name}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-    </>
+      <div className="cx-body">
+        <FeaturePanel entry={entry} kind={kind} feature={feature} admin={admin} />
+        <div className="cx-note">
+          {viewNote(t, language, { entry, kind, feature, admin, recording })}
+          {address && (
+            <>
+              {' '}
+              <span className="cx-addr" dir="ltr" title={t('v2.cameras.address')}>{address}</span>
+            </>
+          )}
+        </div>
+        <OtherCameras entries={walkable} currentId={id} onOpen={go} />
+      </div>
+    </div>
   );
-}
-
-function initials(name: string): string {
-  // The label may end in the engine's score ("87%"); initials come from the words.
-  return name.split(/\s+/).filter((w) => w && !/\d/.test(w)).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
 }

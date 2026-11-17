@@ -1,0 +1,121 @@
+/* System health on a phone (spec 030, slice 3). Page-specific classes, `hl-`. */
+
+.hl { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.hl .plead { margin-top: 0; }
+.hl__cols { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+.hl__head {
+  margin-block: 18px 6px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--tx2);
+}
+.hl__head--first { margin-block-start: 4px; }
+[dir='rtl'] .hl__head { letter-spacing: 0; }
+
+.hl-muted { color: var(--tx2); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.hl-note { margin-block-start: 4px; }
+.hl-note--gap { margin-block-start: 10px; }
+
+/* ---------- pipeline ---------- */
+.hl-stage {
+  display: flex; flex-direction: column; gap: 6px;
+  padding-block: 12px;
+  border-block-start: 1px solid var(--line);
+}
+.hl-stage__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.hl-stage__name { font-weight: 600; font-size: 14.5px; line-height: 1.35; min-width: 0; overflow-wrap: anywhere; }
+.hl-stage__detail { color: var(--tx2); font-size: 13.5px; line-height: 1.45; overflow-wrap: anywhere; }
+
+.hl-toggle {
+  align-self: flex-start;
+  min-height: 44px;
+  padding-inline: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ac2);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.hl-toggle:active { background: var(--hover); }
+
+.hl-workers { display: flex; flex-direction: column; gap: 8px; }
+.hl-worker {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 8px 10px;
+  background: var(--bg);
+  border-radius: 10px;
+}
+.hl-worker__top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.hl-worker__name { font-weight: 600; font-size: 13.5px; min-width: 0; overflow-wrap: anywhere; }
+
+/* ---------- capacity ---------- */
+.hl-bar { margin-block-start: 12px; }
+.hl-bar__top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.hl-bar__label { font-weight: 600; font-size: 13.5px; }
+.hl-bar__track {
+  height: 8px; margin-block-start: 6px;
+  border-radius: 999px; background: var(--toggle-off); overflow: hidden;
+}
+.hl-bar__fill { height: 100%; }
+
+.hl-cap-row {
+  display: flex; flex-direction: column; gap: 3px;
+  padding-block: 10px;
+  border-block-start: 1px solid var(--line);
+}
+.hl-cap-row__name { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+.hl-cap-row__ask { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+/* ---------- cameras that are not answering ---------- */
+.hl-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-block-start: 12px;
+}
+.hl-down {
+  display: block;
+  min-height: 44px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #1d2420;
+  border: 1px solid var(--line);
+  color: inherit;
+  text-decoration: none;
+}
+.hl-down__pic { position: relative; aspect-ratio: 16 / 9; background: #242b27; }
+.hl-down__pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.hl-down__veil {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 3px; padding: 4px;
+  background: rgba(29, 36, 32, 0.74);
+  color: #fff;
+  text-align: center;
+}
+.hl-down__sig { font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; }
+[dir='rtl'] .hl-down__sig { letter-spacing: 0; }
+.hl-down__since { font-size: 11px; color: #c3cdc5; line-height: 1.3; }
+.hl-down__foot { padding: 8px 10px; background: var(--card); }
+.hl-down__name {
+  font-weight: 600; font-size: 13px; color: var(--tx);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.hl-down__st { font-size: 12px; font-weight: 600; color: var(--rd); }
+
+/* ---------- wider screens and landscape ---------- */
+@media (min-width: 600px) {
+  .hl__cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .hl-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .hl__cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .hl-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

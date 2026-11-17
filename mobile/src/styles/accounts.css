@@ -1,0 +1,41 @@
+/* Accounts (spec 030). Page prefix: acc. Logical properties throughout. */
+.acc { display: flex; flex-direction: column; gap: 14px; max-inline-size: 720px; margin-inline: auto; inline-size: 100%; }
+.acc__card { padding: 14px 16px; }
+.acc__heading { font-size: 15px; font-weight: 600; }
+.acc__sub { color: var(--tx2); font-size: 13px; margin-block: 2px 6px; }
+.acc__error { margin-block: 8px; padding: 10px 12px; border-radius: 10px; background: var(--rd-bg); color: var(--rd); font-size: 13px; line-height: 1.4; }
+
+.acc__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "who role" "email edit" "last edit";
+  align-items: center;
+  column-gap: 10px;
+  padding-block: 10px;
+  border-block-start: 1px solid var(--line);
+}
+.acc__who { grid-area: who; display: flex; align-items: center; gap: 10px; min-inline-size: 0; }
+.acc__name { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc__role { grid-area: role; justify-self: end; }
+.acc__email { grid-area: email; text-align: start; color: var(--tx2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-inline-size: 0; }
+.acc__last { grid-area: last; color: var(--tx3); font-size: 12px; }
+.acc__edit { grid-area: edit; justify-self: end; min-block-size: 44px; min-inline-size: 44px; padding-inline: 6px; }
+
+.acc__caps { display: grid; grid-template-columns: 2fr .6fr .6fr; margin-block-start: 6px; }
+.acc__cap-head { color: var(--tx3); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; padding-block: 6px; }
+[dir="rtl"] .acc__cap-head { letter-spacing: 0; text-transform: none; }
+.acc__cap { padding-block: 9px; border-block-start: 1px solid var(--line); font-size: 13px; line-height: 1.35; }
+.acc__yes { color: var(--ac2); font-weight: 600; }
+.acc__no { color: var(--tx3); }
+
+@media (orientation: landscape) and (min-width: 600px) {
+  .acc__row {
+    grid-template-columns: 1.4fr .8fr 1.6fr 1fr auto;
+    grid-template-areas: "who role email last edit";
+  }
+  .acc__role { justify-self: start; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .acc__card { padding-block: 10px; }
+  .acc__row { padding-block: 4px; }
+}

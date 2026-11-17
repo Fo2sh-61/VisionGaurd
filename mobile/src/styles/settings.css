@@ -1,0 +1,162 @@
+/* Settings and What was sent on a phone (spec 030, slice 3).
+ * Page-specific prefix: set-. Logical properties throughout. */
+
+.set-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-inline-size: 720px;
+  inline-size: 100%;
+  margin-inline: auto;
+  min-inline-size: 0;
+}
+.set-page > .plead { margin: 0; }
+
+.set-card { padding: 16px; display: flex; flex-direction: column; min-inline-size: 0; overflow: visible; }
+.set-title { font-weight: 700; font-size: 16px; line-height: 1.3; }
+.set-lead { font-size: 13px; color: var(--tx2); line-height: 1.45; margin-block: 2px 6px; }
+.set-name { font-weight: 600; font-size: 14.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.set-sub { font-size: 13px; color: var(--tx2); line-height: 1.45; overflow-wrap: anywhere; }
+.set-sub--warn { color: var(--am); }
+
+.set-note {
+  font-size: 13px; padding: 10px 12px; border-radius: 10px;
+  background: var(--bg); color: var(--tx2); margin-block-start: 10px; line-height: 1.45;
+}
+.set-notice {
+  font-size: 13.5px; padding: 10px 12px; border-radius: 10px; margin-block: 8px;
+  background: var(--am-bg); color: var(--am); line-height: 1.45; overflow-wrap: anywhere;
+}
+.set-err {
+  font-size: 13.5px; padding: 10px 12px; border-radius: 10px; margin-block: 8px;
+  background: var(--rd-bg); color: var(--rd); line-height: 1.45; overflow-wrap: anywhere;
+}
+
+.set-input { min-block-size: 44px; inline-size: 100%; box-sizing: border-box; font-size: 16px; }
+
+/* Site profile: label and action on one line, the value (or inputs) below. */
+.set-prow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  padding-block: 10px;
+  border-block-start: 1px solid var(--line);
+}
+.set-prow__label { color: var(--tx2); font-size: 13px; }
+.set-prow__act { min-block-size: 44px; min-inline-size: 44px; text-align: end; }
+.set-prow__value { grid-column: 1 / -1; font-weight: 600; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+.set-prow__edit {
+  grid-column: 1 / -1;
+  display: flex; flex-direction: column; gap: 8px; min-inline-size: 0;
+}
+.set-to { color: var(--tx3); font-size: 13px; text-align: center; }
+
+/* Alert rules and recipients. */
+.set-rule { padding-block: 14px; border-block-start: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
+.set-chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-block-start: 6px; }
+.set-chips .chip-btn { min-block-size: 44px; }
+
+.set-rcpt { padding-block: 14px; border-block-start: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; min-inline-size: 0; }
+.set-rcpt__text { min-inline-size: 0; }
+.set-rcpt__acts { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.set-rcpt__acts .linkbtn { min-block-size: 44px; }
+.set-form { display: flex; flex-direction: column; gap: 12px; margin-block-start: 14px; }
+.set-add { min-block-size: 46px; }
+
+/* The log, on the card and on the page. */
+.set-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.set-head__text { min-inline-size: 0; }
+.set-head .linkbtn { min-block-size: 44px; }
+
+.set-row {
+  display: flex; align-items: center; gap: 10px;
+  padding-block: 10px; border-block-start: 1px solid var(--line);
+  min-inline-size: 0;
+}
+.set-row--on { background: var(--hover); }
+.set-row__main { flex: 1; min-inline-size: 0; display: flex; flex-direction: column; gap: 2px; }
+.set-time { font-size: 12.5px; color: var(--tx3); }
+.set-row__title { font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.set-reason { font-size: 13px; color: var(--tx2); line-height: 1.4; overflow-wrap: anywhere; }
+.set-tries { font-size: 12.5px; color: var(--tx3); }
+
+.set-check, .set-trash {
+  flex: none; inline-size: 44px; block-size: 44px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: none; border: none; color: var(--tx2); cursor: pointer;
+}
+.set-check-gap { flex: none; inline-size: 44px; }
+.set-trash:active { color: var(--rd); }
+.set-check__box {
+  inline-size: 22px; block-size: 22px; border-radius: 6px; box-sizing: border-box;
+  border: 1.5px solid var(--tx3); display: inline-flex; align-items: center; justify-content: center;
+  color: #fff; flex: none;
+}
+.set-check__box--on { background: var(--ac); border-color: var(--ac); }
+.set-selectall {
+  display: flex; align-items: center; gap: 4px; min-block-size: 44px; padding: 0;
+  background: none; border: none; color: var(--tx2); font: inherit; font-size: 13.5px;
+  cursor: pointer; text-align: start;
+}
+/* The box stays square, centred in the same 44px column as the rows' boxes. */
+.set-selectall > .set-check__box { margin-inline: 11px; }
+
+.set-day {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+  padding-block: 12px 6px; font-size: 13px; color: var(--tx2);
+}
+.set-day b { color: var(--tx); font-size: 14px; }
+
+.set-pills { display: flex; gap: 8px; overflow-x: auto; padding-block-end: 6px; margin-block-end: 8px; scrollbar-width: none; }
+.set-pills::-webkit-scrollbar { display: none; }
+.set-pill {
+  flex: none; min-block-size: 44px; padding-inline: 14px; border-radius: 22px;
+  border: none; background: var(--chip); color: var(--tx2); font-family: inherit;
+  font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.set-pill span { opacity: 0.75; margin-inline-start: 4px; }
+.set-pill--on { background: var(--ac); color: #fff; }
+
+.set-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-block-start: 8px; min-block-size: 44px; }
+.set-bar .linkbtn { min-block-size: 44px; }
+.set-danger {
+  min-block-size: 44px; padding-inline: 16px; border-radius: 10px; font-family: inherit;
+  font-size: 14px; font-weight: 600; cursor: pointer;
+  border: 1px solid var(--rd); background: none; color: var(--rd);
+}
+.set-danger--solid { background: var(--rd); color: #fff; }
+.set-danger:disabled { opacity: 0.5; cursor: default; }
+.set-confirm {
+  display: flex; flex-direction: column; gap: 10px; margin-block-start: 8px;
+  padding: 12px; border-radius: 10px; background: var(--rd-bg); color: var(--rd);
+  font-size: 13.5px; line-height: 1.45;
+}
+.set-confirm__acts { display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
+
+.set-more { display: flex; justify-content: center; padding-block-start: 6px; }
+.set-more .linkbtn { min-block-size: 44px; }
+.set-foot {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  font-size: 13px; color: var(--tx2); padding-block-start: 6px;
+}
+.set-foot .linkbtn { min-block-size: 44px; display: inline-flex; align-items: center; }
+
+/* Appearance. */
+.set-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 12px; border-block-start: 1px solid var(--line); }
+.set-line--stack { flex-direction: column; align-items: stretch; }
+.set-line__text { min-inline-size: 0; flex: 1; }
+.set-lang { display: flex; gap: 8px; }
+.set-lang .chip-btn { flex: 1; min-block-size: 44px; }
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .set-page { gap: 12px; padding-inline: max(0px, env(safe-area-inset-left)) max(0px, env(safe-area-inset-right)); }
+  .set-card { padding: 12px 16px; }
+  .set-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+  .set-add { grid-column: 1 / -1; }
+  .set-prow__edit { flex-direction: row; align-items: center; }
+  .set-line--stack { flex-direction: row; align-items: center; }
+  .set-lang { min-inline-size: 260px; }
+  .set-rcpt { flex-direction: row; align-items: center; justify-content: space-between; }
+  .set-confirm { flex-direction: row; align-items: center; justify-content: space-between; }
+}

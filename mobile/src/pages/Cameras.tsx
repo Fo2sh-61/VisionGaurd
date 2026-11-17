@@ -1,165 +1,167 @@
+import '@/styles/cameras.css';
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useCameras } from '@/app/CameraContext';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useLanguage } from '@/app/LanguageContext';
-import { CameraFrame, usePageVisible } from '@/components/CameraFrame';
-import { getCameraCounts } from '@/services/api';
-import { describeCount, formatCount } from '@/services/format';
-import type { Camera } from '@/types';
+import { useCameraBoard } from '@/app/useCameraBoard';
+import { CamTile } from '@/components/cameras/CamTile';
+import { FILTERS, countIn, filterLabelKey, select } from '@/components/cameras/board';
+import { useBoardParams } from '@/components/cameras/useBoardParams';
+import { LoadError } from '@/components/ui';
+import { FilterChips } from '@/components/v2/FilterChips';
+import { formatCount } from '@/services/format';
 
-/** Every camera, grouped by area (spec 015, P13-FR-047).
+/*  Cameras on a phone (spec 030, slice 3): the console's Cameras page, laid
+ *  out for a thumb. Every camera as a 16:9 tile, two across, behind the same
+ *  seven chips with their real counts. One read of the camera board
+ *  (`useCameraBoard`) feeds the chips, the tiles and the count under them, so
+ *  they cannot disagree.
  *
- *  The console has no page like this: it shows cameras inside each tool, only
- *  the ones that tool uses. The phone's Cameras tab is built only from what
- *  those grids already read - the roster (`useCameras`, polled by
- *  CameraProvider) and the headcounts (`getCameraCounts`, at CamGrid's rate) -
- *  so it adds no new kind of request.
+ *  A tile opens the camera on its own screen (`/cameras/:id`), carrying the
+ *  chip and search so Previous / Next walk what you came from. The old
+ *  console-shaped link `?camera=<id>` is sent there too. The Full screen
+ *  button opens the wall on the same selection.
  *
- *  Honesty:
- *  - Tiles draw no boxes. Boxes carry names on some cameras, and a grid of
- *    every camera is not a screen that asked who anybody is. Boxes are one tap
- *    away, on the camera's own screen, one feature at a time.
- *  - A camera with no picture says so, with the time of its last picture;
- *    it is never shown as live. The roster does not say whether a reconnect
- *    is being tried, so neither does this screen.
- *  - A count the engine does not have is "—", never 0. */
+ *  Honest states: loading, "could not be loaded" (never an empty grid for an
+ *  engine that did not answer), no cameras set up, nothing matches. The
+ *  face overlay is for administrators and only on an attendance camera
+ *  (`overlayFor`); every other tile is nameless. */
 
-type Filter = 'all' | 'live' | 'offline';
-
-/** CamGrid's headcount cadence. */
-const COUNT_REFRESH_MS = 1_000;
+/** Tiles shown first, and added by each "Show more": two columns by four
+ *  rows, so no odd tile is left on its own. */
+const PAGE = 8;
 
 export function Cameras() {
   const { t, language } = useLanguage();
   const navigate = useNavigate();
-  const { cameras, degraded, loading } = useCameras();
-  const [filter, setFilter] = useState<Filter>('all');
-  const [counts, setCounts] = useState<Record<string, number | null>>({});
-  const pageVisible = usePageVisible();
+  const board = useCameraBoard();
+  const params = useBoardParams();
+  const [raw] = useSearchParams();
+  const asked = raw.get('camera');
+  const { filter, q } = params;
+  const [shown, setShown] = useState(PAGE);
 
-  // Not while the phone's screen is off or the app is in the background:
-  // nobody can read a number then, and the first poll back brings it up to
-  // date.
-  useEffect(() => {
-    if (!pageVisible) return;
-    let cancelled = false;
-    const poll = () => {
-      getCameraCounts()
-        .then((next) => {
-          if (!cancelled) setCounts(next);
-        })
-        .catch(() => {
-          /* a dropped poll leaves the previous numbers up */
-        });
-    };
-    poll();
-    const timer = setInterval(poll, COUNT_REFRESH_MS);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [pageVisible]);
-
-  const liveCount = cameras.filter((c) => !c.offline).length;
-  const offlineCount = cameras.length - liveCount;
-
-  const shown = cameras.filter((c) =>
-    filter === 'all' ? true : filter === 'live' ? !c.offline : c.offline);
-
-  // Areas in the order their first camera appears, so the list does not
-  // reshuffle itself between polls.
-  const areas = useMemo(() => {
-    const order: string[] = [];
-    for (const cam of shown) {
-      const area = cam.area || '';
-      if (!order.includes(area)) order.push(area);
-    }
-    return order;
-  }, [shown]);
-
-  const chip = (id: Filter, label: string, n: number, dot?: string) => (
-    <button
-      type="button"
-      className={filter === id ? 'chip chip--on' : 'chip'}
-      aria-pressed={filter === id}
-      onClick={() => setFilter(id)}
-    >
-      {dot && <span className="dot" style={{ background: dot }} aria-hidden="true" />}
-      <span>{label}</span>
-      <span className="chip__n">{formatCount(n, language)}</span>
-    </button>
+  const selection = useMemo(
+    () => select(board.entries, filter, q, t),
+    [board.entries, filter, q, t],
   );
 
+  // A different chip or search starts from the first rows again.
+  useEffect(() => setShown(PAGE), [filter, q]);
+
+  if (asked) {
+    return <Navigate to={`/cameras/${encodeURIComponent(asked)}${params.query({ camera: null })}`} replace />;
+  }
+
+  const ready = board.status === 'ready';
+  const tiles = selection.slice(0, shown);
+
+  const openWall = () => {
+    // Only a tap may ask for full screen. Where the browser says no (an
+    // iPhone) the wall simply opens in the window.
+    try {
+      void document.documentElement.requestFullscreen?.().catch(() => {});
+    } catch {
+      /* not available here */
+    }
+    navigate(`/cameras/wall${params.query()}`);
+  };
+
+  const chips = FILTERS.map((f) => ({
+    value: f,
+    label: t(filterLabelKey(f)),
+    count: ready ? formatCount(countIn(board.entries, f), language) : undefined,
+    tone: f === 'offline' ? ('bad' as const) : undefined,
+  }));
+
   return (
-    <>
-      <div>
-        <h1 className="h1">{t('nav.tab.cameras')}</h1>
-        <p className="lead">{t('phone.cameras.lead')}</p>
+    <div className="cx">
+      <div className="cx__head">
+        <div className="cx__headtext">
+          <h1 className="ph1">{t('nav.tab.cameras')}</h1>
+          <div className="plead">{t('v2.cameras.lead')}</div>
+        </div>
+        <button
+          type="button"
+          className="lic-btn cx__wallbtn"
+          onClick={openWall}
+          disabled={board.entries.length === 0}
+          title={t('v2.cameras.wallBtnT')}
+          aria-label={t('v2.cameras.wallBtnT')}
+        >
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+            <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+          </svg>
+          {t('v2.cameras.wallBtn')}
+        </button>
       </div>
 
-      {degraded && (
-        <div className="notice notice--amber" role="status">{t('camera.lastKnown')}</div>
+      <FilterChips
+        options={chips}
+        value={filter}
+        onChange={(f) => params.set({ filter: f, page: 0 }, true)}
+        label={t('nav.tab.cameras')}
+      >
+        <label className="cx-search">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none"
+            stroke="var(--tx3)" strokeWidth="2">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <input
+            value={q}
+            onChange={(e) => params.set({ q: e.target.value, page: 0 }, true)}
+            placeholder={t('v2.cameras.find')}
+            aria-label={t('v2.cameras.find')}
+            enterKeyHint="search"
+          />
+        </label>
+      </FilterChips>
+
+      {/* The last good answer stays up when a refresh fails; say so. */}
+      {board.error && board.entries.length > 0 && (
+        <LoadError error={board.error} onRetry={board.reload} what="load.cameraList" />
       )}
 
-      {cameras.length > 0 && (
-        <div className="chips">
-          {chip('all', t('phone.filter.all'), cameras.length)}
-          {chip('live', t('phone.filter.live'), liveCount, 'var(--ac)')}
-          {chip('offline', t('phone.filter.offline'), offlineCount, 'var(--rd)')}
-        </div>
-      )}
-
-      {!loading && cameras.length === 0 && (
-        <div className="card empty">{t('camera.noneConfigured')}</div>
-      )}
-      {cameras.length > 0 && shown.length === 0 && (
-        <div className="card empty">{t('phone.filter.none')}</div>
-      )}
-
-      {areas.map((area) => (
-        <section key={area || '—'} className="stack" aria-label={area || t('camera.unassignedArea')}>
-          <div className="sechead">
-            <h2 className="sechead__title" style={{ margin: 0 }}>{area || t('camera.unassignedArea')}</h2>
-          </div>
-          <div className="camgrid-phone">
-            {shown.filter((c) => (c.area || '') === area).map((cam) => (
-              <Tile
-                key={cam.id}
-                camera={cam}
-                detail={cam.offline
-                  ? t('phone.camera.lastPicture', { time: cam.time ?? '—' })
-                  : describeCount(counts[cam.id], cam.status, language)}
-                onOpen={() => navigate(`/cameras/${encodeURIComponent(cam.id)}`)}
+      {board.status === 'loading' ? (
+        <div className="cx__note" role="status">{t('v2.cameras.loading')}</div>
+      ) : board.status === 'error' ? (
+        <>
+          <div className="cx__note" role="status">{t('v2.cameras.loadFailed')}</div>
+          <LoadError error={board.error} onRetry={board.reload} what="load.cameraList" />
+        </>
+      ) : board.entries.length === 0 ? (
+        <div className="cx__note">{t('v2.cameras.noneSetUp')}</div>
+      ) : selection.length === 0 ? (
+        <div className="cx__note">{t('v2.cameras.noMatch')}</div>
+      ) : (
+        <>
+          <div className="cx-grid">
+            {tiles.map((entry) => (
+              <CamTile
+                key={entry.id}
+                entry={entry}
+                filter={filter}
+                variant="grid"
+                onOpen={() => navigate(`/cameras/${encodeURIComponent(entry.id)}${params.query()}`)}
               />
             ))}
           </div>
-        </section>
-      ))}
-    </>
-  );
-}
-
-/** One camera. Only the tiles on screen move - a long roster scrolled
- *  past costs nothing - and they share the screen's picture budget
- *  (`tileRefreshMs`), so however many cameras the site has, this page costs
- *  what the few in view cost. */
-function Tile({ camera, detail, onOpen }: {
-  camera: Camera;
-  detail: string;
-  onOpen: () => void;
-}) {
-  return (
-    <button type="button" className="camtile" onClick={onOpen}>
-      <CameraFrame camera={camera} detections={false} />
-      <span className="stack stack--tight" style={{ gap: 1, padding: '6px 2px 0' }}>
-        <span className="camtile__name">{camera.name}</span>
-        <span
-          className="li__sub"
-          style={camera.offline ? { color: 'var(--rd)', fontWeight: 600 } : undefined}
-        >
-          {detail}
-        </span>
-      </span>
-    </button>
+          <div className="cx-foot">
+            <span>
+              {t('v2.cameras.foot', {
+                n: formatCount(tiles.length, language),
+                m: formatCount(selection.length, language),
+              })}
+            </span>
+            {selection.length > shown && (
+              <button type="button" className="lic-btn" onClick={() => setShown((n) => n + PAGE)}>
+                {t('v2.cameras.showMore')}
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </div>
   );
 }

@@ -5,6 +5,7 @@ import { Login } from '@/pages/Login';
 import { Home } from '@/pages/Home';
 import { Alerts } from '@/pages/Alerts';
 import { Cameras } from '@/pages/Cameras';
+import { CameraWall } from '@/pages/CameraWall';
 import { CameraView } from '@/pages/CameraView';
 import { Attendance } from '@/pages/Attendance';
 import { Counting } from '@/pages/Counting';
@@ -18,6 +19,7 @@ import { Users } from '@/pages/Users';
 import { People } from '@/pages/People';
 import { Enrol } from '@/pages/Enrol';
 import { Settings } from '@/pages/Settings';
+import { SentLog } from '@/pages/SentLog';
 import { Stations } from '@/pages/Stations';
 import { Tools } from '@/pages/Tools';
 import { More } from '@/pages/More';
@@ -117,6 +119,8 @@ export function AppRoutes() {
 
         {/* The Cameras tab: the roster, and one camera at a time. */}
         <Route path="cameras" element={<Cameras />} />
+        {/* The wall: every camera at once, either way up (spec 030). */}
+        <Route path="cameras/wall" element={<CameraWall />} />
         <Route path="cameras/:id" element={<CameraView />} />
 
         {/* The Tools tab, and the seven screens behind it. */}
@@ -148,6 +152,7 @@ export function AppRoutes() {
         <Route path="account" element={<Navigate to="/more" replace />} />
         <Route path="system" element={<SystemHealth />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="settings/sent" element={<SentLog />} />
         <Route path="plan" element={<RequireRole role="admin"><Plan /></RequireRole>} />
         <Route
           path="users"

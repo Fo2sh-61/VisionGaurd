@@ -12,6 +12,7 @@ import type { Translate } from '@/app/LanguageContext';
 import type { Language, MessageKey } from '@/i18n';
 import { formatCount } from '@/services/format';
 import { assetUrl } from '@/services/http';
+import type { CameraFeature } from '@/services/api';
 import type { CameraWallEntry, WallFeature, WallReading } from '@/services/wire';
 import type { Camera } from '@/types';
 
@@ -222,3 +223,15 @@ export const STATUS_COLOUR: Record<PictureKind, string> = {
   noSignal: 'var(--det-red)',
   off: '#9aa59f',
 };
+
+/** The overlay a feature draws if the account may see it. The face overlay
+ *  carries names, so only an administrator draws it (rules 1 and 3); every
+ *  other feature draws its own boxes. One copy for both apps. */
+export function overlayFor(feature: WallFeature | null, admin: boolean): CameraFeature | null {
+  switch (feature) {
+    case 'attendance': return admin ? 'attendance' : null;
+    case 'counting': return 'counting';
+    case 'vehicles': return 'vehicles';
+    default: return null;
+  }
+}

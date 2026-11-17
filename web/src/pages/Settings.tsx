@@ -109,7 +109,7 @@ export function Settings() {
 
   const rows: { key: ProfileKey; label: string; display: string }[] = profile
     ? [
-        { key: 'name', label: t('settings.field.name'), display: profile.name },
+        { key: 'name', label: t('settings.field.name'), display: profile.name || t('settings.calendarNotSet') },
         {
           key: 'hours',
           label: t('settings.field.hours'),

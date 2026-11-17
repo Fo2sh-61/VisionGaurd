@@ -7,30 +7,12 @@ import { useLanguage, useT } from '@/app/LanguageContext';
 import { useToast } from '@/app/ToastContext';
 import type { MessageKey } from '@/i18n';
 import type { Role, User } from '@/types';
+import { CAPS, ROLES, lastSeen, roleRefusal, roleWord } from '@/app/accountsView';
 import { useAccount } from '@/app/AuthContext';
 import { useCapability } from '@/app/CapabilityContext';
 import { useAsync } from '@/app/useAsync';
 
 const NO_USERS: User[] = [];
-const ROLES: Role[] = ['admin', 'it'];
-
-/** What each role may do, in the design's order. A description of the policy,
- *  not the policy itself: the engine decides, by path (auth/deps.py). Adding
- *  or removing a camera is an administrator's change there (`/sources` and
- *  `/cameras` writes), so IT reads "No" on that row. */
-const CAPS: { label: MessageKey; admin: boolean; it: boolean }[] = [
-  { label: 'v2.health.cap1', admin: true, it: true },
-  { label: 'v2.health.cap2', admin: true, it: false },
-  { label: 'v2.health.cap3', admin: true, it: false },
-  { label: 'v2.health.cap4', admin: true, it: false },
-  { label: 'v2.health.cap5', admin: true, it: false },
-  { label: 'v2.health.cap6', admin: true, it: false },
-  { label: 'v2.health.cap8', admin: true, it: false },
-  { label: 'v2.health.cap7', admin: true, it: false },
-];
-
-const roleWord = (role: Role): MessageKey =>
-  role === 'admin' ? 'v2.health.roleAdmin' : 'v2.health.roleIt';
 
 export function Users() {
   const t = useT();
@@ -55,9 +37,7 @@ export function Users() {
       toast.show(t('v2.health.roleSaved'));
       reload();
     } catch (err) {
-      setRoleError(t('users.roleFailed', {
-        reason: err instanceof Error ? err.message : t('common.engineRefused'),
-      }));
+      setRoleError(roleRefusal(err, t));
       // The select shows what the server holds, not what was tried.
       reload();
     }
@@ -132,7 +112,7 @@ export function Users() {
                   now. For everyone else the engine knows the last sign-in,
                   and that is what is shown. */}
               <span className="v2-acc__last">
-                {user.id === me.id ? t('v2.health.activeNow') : user.lastActive}
+                {lastSeen(user, me.id, t)}
               </span>
               <button
                 type="button"

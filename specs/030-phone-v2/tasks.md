@@ -64,7 +64,8 @@ Stories: US1 shell + licence, US2 Ask, US3 Home/Tools/More/bell/sign-in. Paths a
 ## Slices 2–4 (detailed at each slice's start)
 
 - [x] T040 Slice 2: owner questions (17 Nov), maps by 5 readers, build by 4 agents, review + skeptics, 6 fixes, quick check on the owner's engine; commit when Mohamed says
-- [ ] T060 Slice 3: owner questions, plan + tasks for Cameras, wall, one camera, Health, Settings, Accounts, What was sent
+- [x] T060 Slice 3: Cameras, wall, one camera, Health, Settings, Accounts, What was sent built (17 Nov); type checks, parity and by-eye check (390x844, 844x390, English) done; 8 fixes from the check; commit when Mohamed says
+- [ ] T061 Slice 3 leftovers: console AlertSettings and DeliveryRowView still keep their own copies of rules now in `app/sentView.ts`; the one-camera page keeps asking a no-signal camera for a picture while open; Camera sources shows switched-off cameras as Offline; Bag detection (deferred) reads Needs attention; Arabic not checked by eye
 - [ ] T080 Slice 4: owner questions, plan + tasks for Car plates, Zones, Stations, phone drawing
 
 ## Dependencies

@@ -3,10 +3,10 @@ import { useAccount } from '@/app/AuthContext';
 import { useLanguage } from '@/app/LanguageContext';
 import { useCameraBoard } from '@/app/useCameraBoard';
 import {
-  READ_COLOUR, STATUS_COLOUR, ageText, cameraOf, featureLabelKey, pictureKind, readOf, tileFeature,
+  READ_COLOUR, STATUS_COLOUR, ageText, cameraOf, featureLabelKey, overlayFor, pictureKind, readOf,
+  tileFeature,
 } from '@/components/cameras/board';
 import { CameraFrame } from '@/components/CameraFrame';
-import type { CameraFeature } from '@/services/api';
 import type { CameraWallEntry, WallFeature } from '@/services/wire';
 
 /** The phone's strip of live camera tiles: a header, an optional note, and
@@ -39,16 +39,6 @@ function stripOrder(entries: CameraWallEntry[]): CameraWallEntry[] {
   return [...entries].sort((a, b) => rank(a) - rank(b));
 }
 
-/** The overlay a tile draws: its own feature's boxes (rule 3), as the
- *  console's strips do (`overlayFor` in the console's CameraView). */
-function overlayOf(feature: WallFeature | null, admin: boolean): CameraFeature | null {
-  switch (feature) {
-    case 'attendance': return admin ? 'attendance' : null;
-    case 'counting': return 'counting';
-    case 'vehicles': return 'vehicles';
-    default: return null;
-  }
-}
 
 export function LiveStrip({ title, feature, ids, note, emptyText }: {
   title?: string;
@@ -122,7 +112,7 @@ function StripTile({ entry, feature: only, stale, onOpen }: {
   const admin = useAccount().role === 'admin';
   const kind = pictureKind(entry);
   const feature = tileFeature(entry, only ?? 'all');
-  const overlay = overlayOf(feature, admin);
+  const overlay = overlayFor(feature, admin);
   const read = stale ? null : readOf(t, language, entry, feature);
 
   const statusText =
