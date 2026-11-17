@@ -145,3 +145,4 @@ Numbered `P14-FR-9xx`. Product-level `FR-xx` belongs to `docs/PLAN.md`.
 - The paused-feature notice follows the console, not the design's full replacing page.
 - Each slice is committed only when the owner says so. Slice 1: owner said commit, 17 Nov 2026.
 - Owner answers for slice 2 (17 Nov 2026): enrol photos as the design and console (usable / unusable slots); details full screen with Back; old history and group pages removed.
+- Owner answers for slice 4 (17 Nov 2026): a gate camera on the phone has a visible enlarge button; drawing a zone or station opens a full-screen editor (upright or sideways); the old Vehicle gate, Intrusion and Stations pages and their parts are removed, old links forwarding to the new pages; the console's camera-picture component (detection look, name cards, gliding boxes) is shared with the phone, so every phone picture gets that look.

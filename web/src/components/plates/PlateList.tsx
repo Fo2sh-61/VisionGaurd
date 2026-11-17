@@ -14,50 +14,12 @@ import { Empty } from '@/components/ui';
 import { exportVehiclePasses } from '@/services/api';
 import { formatCount, formatShortDate, formatTime, plateLatin } from '@/services/format';
 import type * as W from '@/services/wire';
-import { CATEGORY_CHIP, CATEGORY_LABEL, KIND_CHIP, KIND_LABEL, type Kind } from './kit';
-import type { Chip } from './Summary';
+import {
+  CATEGORY_CHIP, CATEGORY_CHIPS, CATEGORY_LABEL, KIND_CHIP, KIND_LABEL, VISIT_CHIPS,
+  type Category, type Chip, type RegisterRow, type View, type VisitRow,
+} from './kit';
 
-export interface VisitRow {
-  key: string;
-  plate: string;
-  display: string;
-  owner: string | null;
-  car: string;
-  kind: Kind;
-  inAt: W.Instant;
-  inGate: string;
-  outAt: W.Instant | null;
-  minutes: number | null;
-  /** An exit nobody saw: estimated. */
-  inferred: boolean;
-  inside: boolean;
-}
-
-export interface RegisterRow {
-  vehicle: W.RegisteredVehicle;
-  sub: string;
-  /** Inside now, left at a time, or not seen today. */
-  today: { inside: boolean; leftAt: W.Instant | null } | null;
-}
-
-export type View = 'visits' | 'register';
-export type Category = 'all' | 'staff' | 'visitor' | 'vip' | 'blacklist';
-
-const CHIPS: { key: Chip; label: Parameters<ReturnType<typeof useT>>[0]; test: (v: VisitRow) => boolean }[] = [
-  { key: 'all', label: 'v2.plates.cAll', test: () => true },
-  { key: 'inside', label: 'v2.plates.insideShort', test: (v) => v.inside },
-  { key: 'left', label: 'v2.plates.leftShort', test: (v) => !v.inside },
-  { key: 'unknown', label: 'v2.plates.tNotReg', test: (v) => v.kind === 'unknown' },
-  { key: 'blacklist', label: 'v2.plates.tBlack', test: (v) => v.kind === 'blacklist' },
-];
-
-const CATEGORIES: { key: Category; label: Parameters<ReturnType<typeof useT>>[0] }[] = [
-  { key: 'all', label: 'v2.plates.cAll' },
-  { key: 'staff', label: 'v2.plates.cStaff' },
-  { key: 'visitor', label: 'v2.plates.cVisitor' },
-  { key: 'vip', label: 'v2.plates.cVip' },
-  { key: 'blacklist', label: 'v2.plates.cBlack' },
-];
+export type { Category, RegisterRow, View, VisitRow } from './kit';
 
 export function PlateList({
   view, onView, q, onQ, day, today, onDay, gate, onGate, gates,
@@ -99,7 +61,7 @@ export function PlateList({
   const isVisits = view === 'visits';
   const pastDay = isVisits && day !== today;
 
-  const chipTest = (CHIPS.find((c) => c.key === chip) ?? CHIPS[0]).test;
+  const chipTest = (VISIT_CHIPS.find((c) => c.key === chip) ?? VISIT_CHIPS[0]).test;
   const shownVisits = visits.filter(chipTest);
   const shownRegister = register.filter((r) => category === 'all' || r.vehicle.category === category);
 
@@ -183,7 +145,7 @@ export function PlateList({
 
       <div className="pl1__chips">
         {isVisits
-          ? CHIPS.map((c) => (
+          ? VISIT_CHIPS.map((c) => (
             <button
               type="button"
               key={c.key}
@@ -194,7 +156,7 @@ export function PlateList({
               {t(c.label)}<span>{n(visits.filter(c.test).length)}</span>
             </button>
           ))
-          : CATEGORIES.map((c) => (
+          : CATEGORY_CHIPS.map((c) => (
             <button
               type="button"
               key={c.key}

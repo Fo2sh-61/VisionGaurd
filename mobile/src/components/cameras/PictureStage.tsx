@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { useLanguage } from '@/app/LanguageContext';
 import { CameraFrame } from '@/components/CameraFrame';
+import type { PictureState } from '@/components/CameraFrame';
 import type { CameraWallEntry } from '@/services/wire';
 import { READ_COLOUR, ageText, cameraOf } from './board';
 import type { PictureKind, Read } from './board';
@@ -30,6 +32,9 @@ export function PictureStage({ entry, kind, sub, overlay, read, full, onFull, on
 }) {
   const { t, language } = useLanguage();
   const down = kind === 'noSignal' || kind === 'off';
+  // A camera with no signal has the one last picture it was asked for; nothing
+  // new is coming, so the picture stops asking (as the console's does).
+  const [picture, setPicture] = useState<PictureState>('none');
 
   return (
     <div className="cx-top">
@@ -64,10 +69,17 @@ export function PictureStage({ entry, kind, sub, overlay, read, full, onFull, on
               key={entry.id}
               camera={cameraOf(entry)}
               size="lg"
+              fill
               live={kind === 'live'}
+              paused={down && picture === 'shown'}
+              onState={setPicture}
+              chrome={false}
+              notices={false}
               badge={null}
               feature={overlay ?? undefined}
               detections={overlay !== null && !down}
+              glow
+              nameCards
             />
           </div>
         )}

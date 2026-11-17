@@ -57,6 +57,10 @@ export function CamTile({ entry, filter, variant, onOpen }: {
         <span className="cx-tile__pic" aria-hidden="true">
           <CameraFrame
             camera={cameraOf(entry)}
+            fill
+            chrome={false}
+            notices={false}
+            quiet
             badge={null}
             feature={overlay ?? undefined}
             tileOverlay={overlay !== null}

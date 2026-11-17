@@ -11,7 +11,7 @@ import {
   createZone, deleteZone, getAlertSettings, getBreaches, getCameras, getSchoolProfile,
   getZoneCards, setZoneEnabled, updateZone,
 } from '@/services/api';
-import type { Breach, Camera, Tone, ZoneCard, ZoneDraft } from '@/types';
+import type { Breach, Camera, ZoneCard, ZoneDraft } from '@/types';
 import { useCapability } from '@/app/CapabilityContext';
 import { useAccount } from '@/app/AuthContext';
 import { useAsync } from '@/app/useAsync';
@@ -19,10 +19,11 @@ import { useLinkedItem } from '@/app/useLinkedItem';
 import { useLanguage, useT } from '@/app/LanguageContext';
 import { useToast } from '@/app/ToastContext';
 import { useSearchParams } from 'react-router-dom';
-import { formatCount, zoneStatusLabel, zoneStatusTone } from '@/services/format';
+import { formatCount, zoneStatusTone } from '@/services/format';
+import {
+  CHIP, countText, periodFromWindow, scheduleText, shortDuration, statusText, zoneTotals, type Period,
+} from '@/app/zonesView';
 import type { MessageKey } from '@/i18n';
-
-type Period = 'today' | 'last7';
 
 /** A scene becomes watchable the moment the person leaves frame, which is a
  *  thing that happens while somebody is looking at this page rather than
@@ -38,14 +39,6 @@ const NO_ZONES: ZoneCard[] = [];
 const NO_BREACHES: Breach[] = [];
 const NO_CAMERAS: Camera[] = [];
 
-/** The design's chip colours for a tone: the colour and its soft background. */
-const CHIP: Record<Tone, { color: string; background: string }> = {
-  good: { color: 'var(--ac)', background: 'var(--chip)' },
-  warn: { color: 'var(--am)', background: 'var(--am-bg)' },
-  bad: { color: 'var(--rd)', background: 'var(--rd-bg)' },
-  neutral: { color: 'var(--tx2)', background: 'var(--line)' },
-};
-
 /** Restricted zones: drawn areas on a camera where nobody should be.
  *
  *  Inside means feet inside. This page says WHERE somebody is, never who: the
@@ -58,7 +51,7 @@ export function Intrusion() {
   const isAdmin = useAccount().role === 'admin';   // a hint; the server decides
   const [params] = useSearchParams();
   const asked = params.get('window');
-  const [period, setPeriod] = useState<Period>(asked === 'last7' || asked === 'last30' ? 'last7' : 'today');
+  const [period, setPeriod] = useState<Period>(periodFromWindow(asked));
   // An alert lands here on one scene: `?scene=` is the one the engine named.
   const linked = useLinkedItem('scene');
 
@@ -110,11 +103,7 @@ export function Intrusion() {
   const editingZone = editing && editing !== 'new' ? zones.find((z) => z.id === editing) : undefined;
   const hours = school?.hoursFrom ? { from: school.hoursFrom, to: school.hoursTo } : null;
 
-  const watching = zones.filter((z) => z.status === 'personInZone' || z.status === 'clear').length;
-  const paused = zones.filter((z) => z.status === 'paused').length;
-  const unreadable = zones.filter((z) => z.status === 'cameraOffline' || z.status === 'detectorStopped').length;
-  const inNow = zones.reduce((n, z) => n + (z.inZoneNow ?? 0), 0);
-  const entriesToday = zones.reduce((n, z) => n + z.detectionsToday, 0);
+  const { watching, paused, unreadable, inNow, entriesToday } = zoneTotals(zones);
 
   const counted = !breachLoading && !breachError;
   const linkedMissing = linked.id !== null && selected !== null && counted
@@ -169,41 +158,6 @@ export function Intrusion() {
     setFormError(null);
     setDelaySeconds(zone?.alertAfterSeconds ?? 0);
   }
-
-  function statusText(zone: ZoneCard): string {
-    switch (zone.status) {
-      case 'personInZone': return t('v2.zones.inside');
-      case 'clear': return t('v2.zones.clear');
-      case 'paused': return t('v2.zones.paused');
-      default: return zoneStatusLabel(zone.status, language);
-    }
-  }
-
-  /** The design's short form: "40 s", "3 min", "1 h 05 min". */
-  function shortDuration(b: Breach): string {
-    const s = b.dwellSeconds;
-    if (s === undefined) return b.duration;
-    if (s < 60) return t('v2.zones.durSec', { n: Math.round(s) });
-    if (s < 3600) return t('v2.zones.durMin', { n: Math.round(s / 60) });
-    return t('v2.zones.durHour', { h: Math.floor(s / 3600), m: String(Math.round((s % 3600) / 60)).padStart(2, '0') });
-  }
-
-  function scheduleText(zone: ZoneCard): string {
-    const w = zone.watched;
-    if (w.mode === 'always') return t('v2.zones.schedAlways');
-    if (w.mode === 'custom') {
-      return t('v2.zones.schedCustom', { a: w.from ?? '--:--', b: w.to ?? '--:--' });
-    }
-    if (w.mode === 'working') return t('v2.zones.schedWorking');
-    // Outside working hours runs from the end of the day to its start.
-    return hours
-      ? t('v2.zones.schedAfter', { a: hours.to, b: hours.from })
-      : t('v2.zones.schedAfterNoHours');
-  }
-
-  /** The count, or a dash when the engine cannot say - never a made-up 0. */
-  const countText = (zone: ZoneCard) =>
-    zone.inZoneNow === null ? '—' : formatCount(zone.inZoneNow, language);
 
   if (editing !== null) {
     const initial = editingZone
@@ -312,7 +266,7 @@ export function Intrusion() {
                       ? <ZoneScene camera={camera} variant="card" zoneId={zone.id} fill />
                       : <div className="zcard__nopic">{t('zones.cameraGone')}</div>}
                     <span className="zcard__cam">{camera?.name ?? '—'}</span>
-                    <span className="zcard__chip" style={chip}>{statusText(zone)}</span>
+                    <span className="zcard__chip" style={chip}>{statusText(zone, language, t)}</span>
                   </div>
                 </button>
                 <div className="zcard__body">
@@ -331,11 +285,11 @@ export function Intrusion() {
                       />
                     )}
                   </div>
-                  <div className="zcard__sched">{scheduleText(zone)}</div>
+                  <div className="zcard__sched">{scheduleText(zone, hours, t)}</div>
                   <div className="zcard__counts">
                     <span title={zone.inZoneNow === null ? t('v2.zones.cannotTellWhy') : undefined}>
                       {t('v2.zones.inNow')}{' '}
-                      <b className={alerting ? 'is-hot' : undefined}>{countText(zone)}</b>
+                      <b className={alerting ? 'is-hot' : undefined}>{countText(zone, language)}</b>
                     </span>
                     <span>
                       {t('v2.zones.entriesToday')} <b>{formatCount(zone.detectionsToday, language)}</b>
@@ -373,7 +327,7 @@ export function Intrusion() {
           )}
         >
           <span className="zdet__chip" style={CHIP[zoneStatusTone(selected.status)]}>
-            {statusText(selected)}
+            {statusText(selected, language, t)}
           </span>
 
           {cameraOf(selected.cameraId) ? (
@@ -394,7 +348,7 @@ export function Intrusion() {
               <span>{t('v2.zones.inNow')}</span>
               <b style={{ color: selected.status === 'personInZone' ? 'var(--rd)' : undefined }}
                 title={selected.inZoneNow === null ? t('v2.zones.cannotTellWhy') : undefined}>
-                {countText(selected)}
+                {countText(selected, language)}
               </b>
             </div>
             <div className="zdet__box">
@@ -406,7 +360,7 @@ export function Intrusion() {
           <div className="zdet__kv">
             <div className="zdet__kvrow">
               <span>{t('v2.zones.watched')}</span>
-              <span>{scheduleText(selected)}</span>
+              <span>{scheduleText(selected, hours, t)}</span>
             </div>
             <div className="zdet__kvrow">
               <span>{t('v2.zones.alertRule')}</span>
@@ -453,8 +407,8 @@ export function Intrusion() {
                 const inside = breach.open === true && selected.enabled;
                 const open = openClip === breach.id;
                 const line = inside
-                  ? t('v2.zones.evInside', { d: shortDuration(breach) })
-                  : t('v2.zones.evStayed', { d: shortDuration(breach) });
+                  ? t('v2.zones.evInside', { d: shortDuration(breach, t) })
+                  : t('v2.zones.evStayed', { d: shortDuration(breach, t) });
                 return (
                   <div
                     key={breach.id}
@@ -485,7 +439,7 @@ export function Intrusion() {
                       <>
                         <video key={breach.id} className="zev__video" src={breach.clipUrl} controls autoPlay />
                         <div className="zev__cap">
-                          {t('v2.zones.clipFrom', { a: breach.time, d: shortDuration(breach) })}
+                          {t('v2.zones.clipFrom', { a: breach.time, d: shortDuration(breach, t) })}
                         </div>
                       </>
                     )}

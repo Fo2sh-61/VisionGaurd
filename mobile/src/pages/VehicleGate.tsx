@@ -1,270 +1,530 @@
-import { useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { CamGrid } from '@/components/CamGrid';
-import { VehicleAlerts } from '@/components/VehicleAlerts';
-import { VehicleMovementsTab } from '@/components/VehicleMovements';
-import { VehicleReader } from '@/components/VehicleReader';
-import { VehicleRegisterTab } from '@/components/VehicleRegister';
-import { DataNotice, Empty, LoadError, PageHeader } from '@/components/ui';
-import { getVehicleCameras, getVehicleSummary } from '@/services/api';
-import type { Camera } from '@/types';
+import '@/styles/plates.css';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAccount } from '@/app/AuthContext';
 import { useCapability } from '@/app/CapabilityContext';
 import { useLanguage, useT } from '@/app/LanguageContext';
-import { formatCount } from '@/services/format';
+import { usePageTitle } from '@/app/PageChrome';
+import { useToday } from '@/app/SiteContext';
+import { useToast } from '@/app/ToastContext';
 import { useAsync } from '@/app/useAsync';
+import { CarProfile } from '@/components/plates/CarProfile';
+import { GateCamCover, GateCamTiles } from '@/components/plates/GateCams';
+import {
+  type Category, type Chip, type Counts, type GateCam, type RegisterRow, type View, type VisitRow,
+  NONE_YET, carLine, forDay, haystack, isExit, keyed, kindOf, lastOf, matches, needle,
+  visitCounts,
+} from '@/components/plates/kit';
+import { NeedsAction } from '@/components/plates/NeedsAction';
+import { PlateList } from '@/components/plates/PlateList';
+import { type RegisterPrefill, ImportPanel, RegisterForm } from '@/components/plates/RegisterPanel';
+import { Summary } from '@/components/plates/Summary';
+import { DataNotice, LoadError } from '@/components/ui';
+import {
+  dismissVehicleAlert, getVehicleAlerts, getVehicleCameras, getVehicleGates, getVehiclePasses,
+  getVehicleReader, getVehicleRegister, getVehicleSummary, getVehicleTraffic, getVehicleVisits,
+  getVehiclesInside,
+} from '@/services/api';
+import { canonicalPlate, plateLatin } from '@/services/format';
+import type * as W from '@/services/wire';
+import type { Camera } from '@/types';
 
-/*  Vehicle gate, laid out for a phone (spec 015, contracts/phone-screens.md:
- *  "Vehicle gate. Keep: tabs Live/Movements/Registered with `?tab`. Live: the
- *  six tiles (null -> "—") with their notes, summary and cameras errors,
- *  VehicleAlerts ..., gate cameras `feature="vehicles"`, and VehicleReader.
- *  Movements and Registered stay the console components (R1).").
+/*  Car plates on a phone (spec 030, slice 4): the console's one page
+ *  (`web/src/pages/VehicleGate.tsx`) in one column. What is true - the counts,
+ *  the chips, the plate halves, what a day's answer is for - comes from
+ *  `components/plates/kit.ts`, shared with the console.
  *
- *  Built from web/src/pages/VehicleGate.tsx: the same calls, the same three
- *  polls (summary, cameras — VehicleAlerts and VehicleReader keep their own),
- *  the same tab state and `?tab`/`?plate` reads, the same admin-only gating
- *  (the server decides regardless). What changed is the arrangement:
+ *  Top to bottom: the lead (and, for an administrator, Import and + Add), Needs
+ *  action while something waits, the five counts that are also filters with the
+ *  day's traffic, the gate cameras, and the list - today's visits or the
+ *  register.
  *
- *  - The tab strip is the phone's `seg`, not the console's chip row.
- *  - The six tiles are the phone's `statgrid` (two across) instead of an
- *    auto-fit grid of four-plus.
- *  - Movements and Registered are the console's own components
- *    (`VehicleMovementsTab`, `VehicleRegisterTab`) rendered unmodified inside
- *    `.legacy` — they are shared files this screen does not own, and `.legacy`
- *    (plus `styles/vehicles.css`) is what keeps their inline column grids from
- *    overflowing a 360px screen. `VehicleReader` gets the same treatment on
- *    Live, for the same reason: its diagnostics table is a raw inline grid. */
+ *  Anything picked opens FULL SCREEN by pushing a query param, so the shell's
+ *  Back closes it (as Population does with `?place=`):
+ *    ?car=<plate>              the car profile
+ *    ?reg=<plate>|new          the register form (+ category, renew, alert)
+ *    ?import=1                 the import steps
+ *    ?cam=<camera id>          one gate camera
+ *  Links that already exist keep working: ?tab=register|movements, ?plate,
+ *  ?date, ?gate and ?pass (the bell, Home, Ask). */
 
-/** The tiles change as cars pass, not as fast as the frames do. */
-const SUMMARY_REFRESH_MS = 3_000;
+/** A car passes in seconds; the list is read by somebody at the gate. */
+const FAST_MS = 3_000;
+const READER_MS = 2_000;
+const SLOW_MS = 15_000;
+/** The most reads one day is asked for. */
+const DAY_LIMIT = 1_000;
 
-/** The camera roster changes when somebody edits it, not on its own. */
-const CAMERA_REFRESH_MS = 15_000;
-
+const NO_PASSES: W.VehiclePass[] = [];
+const NO_VISITS: W.VehicleVisit[] = [];
+const NO_ALERTS: W.GateAlert[] = [];
 const NO_CAMERAS: Camera[] = [];
-
-type Tab = 'live' | 'movements' | 'register';
-
-const TABS: Tab[] = ['live', 'movements', 'register'];
-
-/** One stat tile.
- *
- *  **`value` is nullable and that is the whole point of this component.** A
- *  number means the engine measured it. `null` means it declined to claim
- *  one, and the tile shows a dash with the reason underneath rather than a
- *  `0` — because `0` is a measurement, and "no car came through today" and
- *  "we are not looking" must never render identically. SC-010. */
-function Tile({ label, value, note, tone }: {
-  label: string;
-  value: number | null;
-  note: string;
-  tone?: 'accent' | 'warn' | 'bad';
-}) {
-  // Taken from the context rather than a prop: `toLocaleString()` with no
-  // locale followed the BROWSER, so the same count read `1,240` on one
-  // machine and `1.240` on the next, in a console two people compare notes
-  // over.
-  const { language } = useLanguage();
-  const colour = value === null ? 'var(--tx2)'
-    : tone === 'bad' ? 'var(--rd)'
-      : tone === 'warn' ? 'var(--am)'
-        : tone === 'accent' ? 'var(--ac)' : 'var(--tx)';
-
-  return (
-    <div className="stat">
-      <span className="stat__label">{label}</span>
-      <span className="stat__value" style={{ color: colour }}>
-        {value === null ? '—' : formatCount(value, language)}
-      </span>
-      <span className="stat__detail">{note}</span>
-    </div>
-  );
-}
+const NO_GATES: W.GateTotals[] = [];
+const NO_TRAFFIC: W.TrafficHour[] = [];
+const NO_VEHICLES: W.RegisteredVehicle[] = [];
 
 export function VehicleGate() {
-  const { language } = useLanguage();
   const t = useT();
+  const { language } = useLanguage();
+  const toast = useToast();
+  const navigate = useNavigate();
   const capability = useCapability('vehicles');
-  // Ask lands here with the question resolved. See Attendance for why
-  // reading these matters: a link nothing reads is decoration.
-  const [params] = useSearchParams();
-  const askedTab = params.get('tab');
-  const [tab, setTab] = useState<Tab>(
-    askedTab === 'movements' || askedTab === 'register' ? askedTab : 'live');
-  // An interface hint only. The server decides, and refuses a write from a
-  // guard whatever this screen draws.
+  // An interface hint only: the server refuses a write from a guard whatever
+  // this page draws.
   const isAdmin = useAccount().role === 'admin';
-  // Set when somebody acts on an unregistered car's alert: the register form
-  // opens with the plate already filled in from the read. Seeded from the URL
-  // when Ask sent us here to look a plate up, and overwritten by the live
-  // alerts when somebody taps one. Same field, two ways of filling it.
-  const prefill = useRef<string | null>(params.get('plate'));
+  const today = useToday();
 
-  const { data: summary, error: summaryError } = useAsync(
-    () => getVehicleSummary(), [], null, SUMMARY_REFRESH_MS);
-  const { data: cameras, error: camerasError, loading: camerasLoading } = useAsync(
-    () => getVehicleCameras(language), [language], NO_CAMERAS, CAMERA_REFRESH_MS);
+  // Ask, the alert bell and Home land here with the question resolved.
+  const [params, setParams] = useSearchParams();
+  const askedTab = params.get('tab');
+  const askedPlate = params.get('plate');
+  // `?tab=movements` was the old phone's list; the one list is Today now.
+  const [view, setView] = useState<View>(askedTab === 'register' ? 'register' : 'visits');
+  const [q, setQ] = useState(askedPlate ?? '');
+  const [pickedDay, setPickedDay] = useState<string | null>(params.get('date'));
+  const day = pickedDay ?? today;
+  const isToday = day === today;
+  const [gate, setGate] = useState(params.get('gate') ?? '');
+  const [chip, setChip] = useState<Chip>('all');
+  const [category, setCategory] = useState<Category>('all');
+  const [camSel, setCamSel] = useState<string | null>(null);
 
-  // Only where a gate has both an entry and an exit camera. Without one, an
-  // exit can never be matched to an entry, so "inside now" is not a number
-  // this engine can produce and must not be drawn as one.
-  const paired = summary?.pairingAvailable ?? false;
+  /** Change the query and push (Back undoes it) or replace. */
+  const go = (changes: Record<string, string | null>, replace = false) => {
+    const next = new URLSearchParams(params);
+    for (const [k, v] of Object.entries(changes)) {
+      if (v === null) next.delete(k); else next.set(k, v);
+    }
+    setParams(next, { replace });
+  };
+
+  const carParam = params.get('car');
+  const regParam = params.get('reg');
+  const importOpen = params.get('import') === '1';
+  const camParam = params.get('cam');
+  const regAlert = regParam ? params.get('alert') : null;
+
+  /* ---------- what the engine says ---------- */
+
+  const summary = useAsync(() => getVehicleSummary(), [], null, FAST_MS);
+  const alerts = useAsync(() => getVehicleAlerts(), [], NO_ALERTS, 4_000);
+  const cameras = useAsync(() => getVehicleCameras(language), [language], NO_CAMERAS, SLOW_MS);
+  const reader = useAsync(() => getVehicleReader(), [], null as W.GateReaderNow | null, READER_MS);
+  const todayPasses = useAsync(
+    () => getVehiclePasses({ days: 1, limit: DAY_LIMIT }), [], NO_PASSES, FAST_MS);
+  // Each day-bound read carries the day it answered for, so a slow answer
+  // for the day picked before can never sit under the day picked now.
+  const dayPasses = useAsync(
+    () => keyed(day, isToday ? Promise.resolve(NO_PASSES)
+      : getVehiclePasses({ day, days: 1, limit: DAY_LIMIT })), [day, isToday], NONE_YET);
+  const inside = useAsync(() => getVehiclesInside(), [], NO_VISITS, 5_000);
+  const visitsToday = useAsync(() => getVehicleVisits(), [], NO_VISITS, 5_000);
+  const visitsPast = useAsync(
+    () => keyed(day, isToday ? Promise.resolve(NO_VISITS) : getVehicleVisits(day)),
+    [day, isToday], NONE_YET);
+  const gates = useAsync(
+    () => keyed(day, getVehicleGates(isToday ? '' : day)), [day, isToday], NONE_YET, 10_000);
+  const traffic = useAsync(
+    () => keyed(day, getVehicleTraffic(isToday ? '' : day)), [day, isToday], NONE_YET, SLOW_MS);
+  const dayPassRows = forDay(dayPasses.data, day, NO_PASSES);
+  const pastVisits = forDay(visitsPast.data, day, NO_VISITS);
+  const gateRows = forDay(gates.data, day, NO_GATES);
+  const trafficRows = forDay(traffic.data, day, NO_TRAFFIC);
+  // A past day whose visits have not arrived yet is loading, not empty.
+  const pastLoading = !isToday && visitsPast.data.day !== day;
+  const pastError = isToday ? null : visitsPast.error ?? dayPasses.error;
+  const register = useAsync(() => getVehicleRegister(), [], NO_VEHICLES, SLOW_MS);
+
+  function reloadAll() {
+    summary.reload(); alerts.reload(); todayPasses.reload(); dayPasses.reload();
+    inside.reload(); visitsToday.reload(); visitsPast.reload(); register.reload(); gates.reload();
+  }
+
+  /* ---------- joins ---------- */
+
+  const regByPlate = useMemo(
+    () => new Map(register.data.map((v) => [v.plate, v])), [register.data]);
+  const passes = isToday ? todayPasses.data : dayPassRows;
+  const passById = useMemo(() => new Map(passes.map((p) => [p.id, p])), [passes]);
+  const gateName = (n: number | null | undefined) => {
+    if (n === null || n === undefined) return '';
+    return gateRows.find((g) => g.gate === n)?.name
+      ?? passes.find((p) => p.gate === n)?.gateName ?? String(n);
+  };
+
+  const toRow = (v: W.VehicleVisit, isInside: boolean): VisitRow => {
+    const reg = regByPlate.get(v.plate) ?? null;
+    const pass = v.entryPassId ? passById.get(v.entryPassId) ?? null : null;
+    return {
+      key: `${v.entryPassId ?? v.plate}-${v.entered.utc}`,
+      plate: v.plate,
+      display: v.plateDisplay,
+      owner: v.owner ?? reg?.owner ?? null,
+      car: carLine(reg, language),
+      kind: kindOf(pass, reg),
+      inAt: v.entered,
+      inGate: gateName(v.entryGate),
+      outAt: v.leftAt,
+      minutes: v.minutes,
+      inferred: v.inferred,
+      inside: isInside,
+    };
+  };
+
+  const allVisits = useMemo(() => {
+    const rows = isToday
+      ? [...inside.data.map((v) => toRow(v, true)), ...visitsToday.data.map((v) => toRow(v, false))]
+      : pastVisits.map((v) => toRow(v, false));
+    return rows.sort((a, b) => lastOf(b) - lastOf(a));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isToday, inside.data, visitsToday.data, pastVisits, regByPlate, passById, gateRows, language]);
+
+  const wanted = needle(q);
+  const visits = allVisits.filter((v) => {
+    if (gate) {
+      const n = Number(gate);
+      const raw = (isToday ? [...inside.data, ...visitsToday.data] : pastVisits)
+        .find((x) => `${x.entryPassId ?? x.plate}-${x.entered.utc}` === v.key);
+      if (raw && raw.entryGate !== n && raw.exitGate !== n) return false;
+    }
+    const reg = regByPlate.get(v.plate);
+    return matches(haystack(v.display, v.plate, v.owner, v.car, reg?.phone, reg?.unit), wanted);
+  });
+
+  const registerRows: RegisterRow[] = register.data
+    .filter((v) => matches(haystack(v.plateDisplay, v.plate, v.owner, v.phone, v.unit,
+      carLine(v, language)), wanted))
+    .map((v) => {
+      const isIn = inside.data.some((x) => x.plate === v.plate);
+      const left = visitsToday.data
+        .filter((x) => x.plate === v.plate && x.leftAt)
+        .sort((a, b) => Date.parse(b.leftAt!.utc) - Date.parse(a.leftAt!.utc))[0];
+      return {
+        vehicle: v,
+        sub: [v.phone, carLine(v, language)].filter(Boolean).join(' · '),
+        today: isIn ? { inside: true, leftAt: null }
+          : left ? { inside: false, leftAt: left.leftAt } : null,
+      };
+    });
+
+  const s = summary.data;
+  const counts: Counts = visitCounts({
+    isToday, summary: s, gates: gateRows, pastLoading,
+    dayPassesLoaded: dayPasses.data.day === day, dayPasses: dayPassRows,
+  });
+
+  /* ---------- gate cameras ---------- */
+
+  const cams: GateCam[] = cameras.data.map((camera) => {
+    const rc = reader.data?.cameras.find((c) => c.cameraId === camera.id) ?? null;
+    const gateNo = rc?.gate ?? null;
+    const exit = rc ? isExit(rc.direction) : null;
+    let reading: GateCam['reading'] = null;
+    let pass: W.VehiclePass | null = null;
+    let now = false;
+    if (rc?.readingDisplay) {
+      reading = { display: rc.readingDisplay, plate: rc.readingPlate ?? canonicalPlate(rc.readingDisplay) };
+      pass = rc.readingPassId ? todayPasses.data.find((p) => p.id === rc.readingPassId) ?? null : null;
+      now = true;
+    } else if (gateNo !== null) {
+      // Nothing in front of it: the last car it read today, said as such.
+      pass = todayPasses.data.find((p) => p.gate === gateNo && isExit(p.direction) === exit) ?? null;
+      if (pass) reading = { display: pass.plateDisplay, plate: pass.plate };
+    }
+    return {
+      camera, exit, gate: gateNo, gateName: gateNo === null ? null : gateName(gateNo),
+      reading, now, pass,
+      kind: reading ? kindOf(pass, regByPlate.get(reading.plate)) : null,
+    };
+  });
+  const up = cams.filter((c) => !c.camera.offline).length;
+
+  /* ---------- opening things (each push is one Back) ---------- */
+
+  const openProfile = (plate: string) => go({ car: plate });
+  const openCam = (id: string, replace = false) => go({ cam: id }, replace);
+
+  function selectCam(cam: GateCam) {
+    setCamSel(cam.camera.id);
+    if (!cam.camera.offline && cam.reading) openProfile(cam.reading.plate);
+  }
+
+  // The outline only shows while the profile is about that camera's car. A
+  // camera with no car (or no picture) has nothing to disagree with, so it
+  // keeps its outline.
+  const selCam = cams.find((c) => c.camera.id === camSel);
+  const tileSelected = selCam && (selCam.camera.offline || !selCam.reading
+    || selCam.reading.plate === carParam)
+    ? selCam.camera.id : null;
+
+  /* ---------- links that name a car (Ask, the bell, Home) ---------- */
+
+  // `?plate=X&tab=register` opened X's profile in the console; here the
+  // profile is a pushed screen, so Back lands on the list.
+  const askedDone = useRef(false);
+  useEffect(() => {
+    if (askedDone.current) return;
+    askedDone.current = true;
+    if (askedPlate && askedTab === 'register' && !carParam) openProfile(canonicalPlate(askedPlate));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const linkedPass = params.get('pass');
+  const linkedDone = useRef(false);
+  useEffect(() => {
+    if (!linkedPass || linkedDone.current || todayPasses.loading) return;
+    linkedDone.current = true;
+    const found = todayPasses.data.find((p) => p.id === linkedPass);
+    if (found) {
+      openProfile(found.plate);
+      return;
+    }
+    void getVehiclePasses({ days: 31, limit: DAY_LIMIT }).then((older) => {
+      const p = older.find((x) => x.id === linkedPass);
+      if (p) openProfile(p.plate);
+    }).catch(() => { /* the alerts strip says what is still waiting */ });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedPass, todayPasses.loading, todayPasses.data]);
+
+  /* ---------- the register form ---------- */
+
+  // A steady object: the form reloads when this changes, not on every render.
+  const prefill = useMemo<RegisterPrefill | null>(() => {
+    if (regParam === null) return null;
+    return {
+      plate: regParam === 'new' ? '' : regParam,
+      category: params.get('category') ?? undefined,
+      passId: params.get('alert') ?? undefined,
+      renew: params.get('renew') === '1' || undefined,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.toString()]);
+
+  const savedRef = useRef(false);
+  const lastAlert = useRef<string | null>(null);
+  useEffect(() => {
+    // Leaving the form without saving leaves the alert where it was, and says so.
+    if (lastAlert.current && !regAlert && !savedRef.current) toast.show(t('v2.plates.alertKept'));
+    if (!regAlert) savedRef.current = false;
+    lastAlert.current = regAlert;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [regAlert]);
+
+  async function saved(plate: string, passId: string | undefined) {
+    savedRef.current = true;
+    toast.show(t('v2.plates.regSaved'));
+    if (passId) {
+      try {
+        await dismissVehicleAlert(passId, true);
+      } catch {
+        // Already cleared elsewhere: the strip shows what is still waiting.
+      }
+    }
+    reloadAll();
+    // Replace, so Back from the profile goes to the list, not to the form.
+    go({ car: plate, reg: null, category: null, renew: null, alert: null }, true);
+  }
+
+  const openForm = (p: RegisterPrefill) => go({
+    reg: p.plate || 'new',
+    category: p.category ?? null,
+    renew: p.renew ? '1' : null,
+    alert: p.passId ?? null,
+  });
+
+  /* ---------- which screen is up ---------- */
+
+  const openIndex = camParam ? cams.findIndex((c) => c.camera.id === camParam) : -1;
+  const camWaiting = camParam !== null && openIndex < 0 && cameras.loading;
+  const shown: 'cam' | 'form' | 'import' | 'car' | 'list' =
+    camParam !== null && (openIndex >= 0 || camWaiting) ? 'cam'
+      : regParam !== null ? 'form'
+        : importOpen ? 'import'
+          : carParam ? 'car' : 'list';
+
+  const displayOf = (plate: string) => allVisits.find((x) => x.plate === plate)?.display
+    ?? regByPlate.get(plate)?.plateDisplay
+    ?? todayPasses.data.find((p) => p.plate === plate)?.plateDisplay ?? plate;
+
+  const title = shown === 'cam' ? cams[openIndex]?.camera.name
+    : shown === 'form' ? t(prefill?.plate && regByPlate.has(canonicalPlate(prefill.plate))
+      ? 'v2.plates.editingV' : 'v2.plates.addVehicle')
+      : shown === 'import' ? t('v2.plates.importT')
+        : shown === 'car' ? plateLatin(displayOf(carParam!)) : undefined;
+  usePageTitle(title);
+
+  // Every newly opened screen starts at the top.
+  useEffect(() => {
+    document.querySelector('.app__content')?.scrollTo(0, 0);
+  }, [shown, carParam, regParam, camParam]);
+
+  const listError = shown === 'list'
+    ? (view === 'visits' ? (isToday ? inside.error ?? visitsToday.error : pastError) : register.error)
+    : null;
+
+  if (shown === 'cam') {
+    if (openIndex < 0) return <div className="plp-muted">{t('v2.home.loading')}</div>;
+    const step = (d: number) => {
+      const next = cams[(openIndex + d + cams.length) % cams.length];
+      setCamSel(next.camera.id);
+      openCam(next.camera.id, true);
+    };
+    return (
+      <GateCamCover
+        cams={cams}
+        index={openIndex}
+        onStep={step}
+        onPick={(c) => { setCamSel(c.camera.id); openCam(c.camera.id, true); }}
+      />
+    );
+  }
+
+  if (shown === 'form' && prefill) {
+    return (
+      <RegisterForm
+        prefill={prefill}
+        onSaved={(plate, passId) => void saved(plate, passId)}
+        onClose={(removed) => {
+          if (removed) reloadAll();
+          // Opened from a profile: it sits one step further back, and the
+          // list is where a removed car goes (as in the console).
+          navigate(removed && carParam ? -2 : -1);
+        }}
+      />
+    );
+  }
+
+  if (shown === 'import') {
+    return <ImportPanel onImported={() => register.reload()} />;
+  }
+
+  if (shown === 'car' && carParam) {
+    const insideVisit = inside.data.find((v) => v.plate === carParam) ?? null;
+    const doneVisit = visitsToday.data
+      .filter((v) => v.plate === carParam)
+      .sort((a, b) => Date.parse((b.leftAt ?? b.entered).utc) - Date.parse((a.leftAt ?? a.entered).utc))[0] ?? null;
+    return (
+      <CarProfile
+        key={carParam}
+        plate={carParam}
+        display={displayOf(carParam)}
+        todayPasses={todayPasses.data}
+        vehicle={regByPlate.get(carParam) ?? null}
+        registerFailed={register.error !== null}
+        insideVisit={insideVisit}
+        doneVisit={doneVisit}
+        votesNeeded={reader.data?.votesNeeded ?? 0}
+        cams={cams}
+        isAdmin={isAdmin}
+        onEnlarge={(id) => { setCamSel(id); openCam(id); }}
+        onRegister={openForm}
+        onChanged={reloadAll}
+        onPlateChanged={(plate) => go({ car: plate }, true)}
+        onClose={() => navigate(-1)}
+      />
+    );
+  }
 
   return (
-    <>
-      <DataNotice capability={capability} />
-      <PageHeader title={t('gate.title')} lead={t('gate.lead')} />
-
-      <div className="seg" role="tablist" aria-label={t('gate.title')}>
-        {TABS.map((key) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={tab === key}
-            className={tab === key ? 'seg__btn seg__btn--on' : 'seg__btn'}
-            onClick={() => setTab(key)}
-          >
-            {t(`gate.tab.${key}`)}
-          </button>
-        ))}
+    <div className="plp">
+      <div className="plp-head">
+        <p className="plead">{t('v2.plates.leadShort')}</p>
+        {isAdmin && (
+          <div className="plp-head__acts">
+            <button type="button" className="btn btn--soft" onClick={() => go({ import: '1' })}>
+              {t('v2.plates.importBtn')}
+            </button>
+            <button type="button" className="btn" onClick={() => openForm({ plate: '' })}>
+              + {t('v2.plates.addVehicle')}
+            </button>
+          </div>
+        )}
       </div>
 
-      {tab === 'live' && (
-        <>
-          {/* Above everything, because these are the only things on the
-              screen that are waiting for somebody to do something. */}
-          <VehicleAlerts
-            isAdmin={isAdmin}
-            onRegister={(alert) => {
-              prefill.current = alert.plateDisplay;
-              setTab('register');
-            }}
-          />
+      {/* Why plates are not being read, in the engine's own words. */}
+      <DataNotice capability={capability} />
+      <LoadError error={summary.error} />
+      <LoadError error={alerts.error} onRetry={alerts.reload} />
 
-          {/* A request that threw must not leave six dashes on screen: a
-              dash means "the engine declined to claim a number", and a failed
-              fetch means "we do not know whether it would have". Those read
-              identically and are not the same thing. */}
-          <LoadError error={summaryError} />
+      <NeedsAction
+        alerts={alerts.data}
+        isAdmin={isAdmin}
+        onOpen={(a) => openProfile(a.plate)}
+        onRegister={(a) => openForm({ plate: a.plate, passId: a.passId, renew: a.kind === 'expired' })}
+        onChanged={alerts.reload}
+      />
 
-          <div className="statgrid">
-            <Tile
-              label={t('gate.enteredToday')}
-              value={summary?.entered ?? null}
-              note={summary?.gates
-                ? t(summary.gates === 1 ? 'gate.acrossOneGate' : 'gate.acrossGates',
-                  { count: summary.gates })
-                : t('gate.noGateConfigured')}
-            />
-            <Tile
-              label={t('gate.leftToday')}
-              value={summary?.left ?? null}
-              note={t(paired ? 'gate.matchedToEntry' : 'gate.noExitCamera')}
-            />
-            <Tile
-              label={t('gate.insideNow')}
-              value={summary?.inside ?? null}
-              note={t(paired ? 'gate.entriesNoExit' : 'gate.needsExitCamera')}
-              tone="accent"
-            />
-            <Tile
-              label={t('gate.notRegistered')}
-              value={summary?.unknown ?? null}
-              note={t('gate.loggedNeverBlocked')}
-              tone="warn"
-            />
-            <Tile
-              label={t('gate.blacklisted')}
-              value={summary?.blacklist ?? null}
-              note={t('gate.raisedOnHome')}
-              tone="bad"
-            />
-            {/* Replaced "Needs review", which retired with the pass list —
-                weak reads are still recorded and still flagged, they simply
-                no longer have a list to be reviewed in. */}
-            <Tile
-              label={t('gate.camerasReading')}
-              value={summary?.camerasReading ?? null}
-              note={summary?.camerasTotal
-                ? t(summary.camerasTotal === 1
-                  ? 'gate.ofOneGateCamera' : 'gate.ofGateCameras',
-                { count: summary.camerasTotal })
-                : t('gate.noGateCameraConfigured')}
-              tone={summary && summary.camerasNote ? 'warn' : undefined}
-            />
-          </div>
-
-          {/* The console only ever says this inside the "Left today" and
-              "Inside now" tiles' small print. On a phone, read top to bottom
-              rather than tile by tile, it is worth its own line — in the
-              console's own words, not a rewritten one. */}
-          {summary && !paired && (
-            <div className="notice notice--amber">{t('gate.noExitCamera')}</div>
-          )}
-
-          {/* Which camera is down, and what it costs. Only when one is. */}
-          {summary?.camerasNote && (
-            <div className="notice notice--amber">{summary.camerasNote}</div>
-          )}
-
-          {/* The reason the tiles are dashes, said once and in full rather
-              than repeated under each one. */}
-          {summary?.reason && (
-            <div className="notice notice--amber">{summary.reason}</div>
-          )}
-
-          <LoadError error={camerasError} />
-
-          {/* No gate camera at all is the state every deployment starts in,
-              and an empty grid under a "Gate cameras" heading reads as a
-              loading failure. Say which it is. */}
-          {!camerasError && !camerasLoading && cameras.length === 0 && (
-            <div className="card">
-              <Empty>
-                {t('gate.noGateSetUp')}
-                <code style={{ margin: '0 4px' }}>engine.yaml</code>
-                {t('gate.noGateSetUpAfter')}
-              </Empty>
-            </div>
-          )}
-
-          {/* `feature="vehicles"` is what keeps names off this grid — the
-              overlay request carries the feature and the engine dispatches on
-              it in `_boxes`, so a vehicles tile can only ever receive plate
-              boxes. `only` draws exactly the cameras with a gate number, not
-              the whole roster. */}
-          <CamGrid
-            title={t('gate.gateCameras')}
-            note={t('gate.gateCamerasNote')}
-            cameras={cameras}
-            feature="vehicles"
-            tileOverlay
-            only
-          />
-
-          {/* Under the cameras, deliberately: it explains what the boxes
-              above are doing, and it is the only place a read that FAILED
-              shows up at all. A shared file this screen does not own, and its
-              diagnostics table is a raw inline column grid — `.legacy` plus
-              `styles/vehicles.css` is what keeps it inside 360px. */}
-          <div className="legacy vg-vehicles-legacy">
-            <VehicleReader isAdmin={isAdmin} />
-          </div>
-        </>
+      <Summary
+        counts={counts}
+        gates={gateRows}
+        traffic={trafficRows}
+        chip={view === 'visits' ? chip : null}
+        onChip={(k) => {
+          setView('visits');
+          setChip((now) => (now === k ? 'all' : k));
+        }}
+      />
+      {isToday && s?.reason && capability?.reason !== s.reason && (
+        <div className="plp-note" role="status">{s.reason}</div>
+      )}
+      {isToday && s?.camerasNote && (
+        <div className="plp-note" role="status">{s.camerasNote}</div>
       )}
 
-      {tab === 'register' && (
-        <div className="legacy vg-vehicles-legacy">
-          <VehicleRegisterTab isAdmin={isAdmin} prefillPlate={prefill} />
+      <section className="plp-camsec">
+        <div className="plp-camhead">
+          <span className="plp-camline">
+            <i aria-hidden="true" />
+            {cams.length > 0
+              ? t('v2.plates.camsReading', { a: up, b: cams.length })
+              : t('v2.plates.camsNone')}
+          </span>
+          {cams.length > 0 && (
+            <button type="button" className="btn btn--soft btn--sm"
+              onClick={() => navigate('/cameras/wall?filter=vehicles')}>
+              {t('v2.cameras.wallBtn')}
+            </button>
+          )}
         </div>
-      )}
+        <LoadError error={cameras.error} />
+        {cams.length > 0 && (
+          <GateCamTiles
+            cams={cams}
+            selected={tileSelected}
+            onSelect={selectCam}
+            onEnlarge={(cam) => { setCamSel(cam.camera.id); openCam(cam.camera.id); }}
+          />
+        )}
+      </section>
 
-      {tab === 'movements' && (
-        <div className="legacy vg-vehicles-legacy">
-          <VehicleMovementsTab isAdmin={isAdmin} summary={summary} />
-        </div>
-      )}
-    </>
+      <LoadError error={gates.error ?? traffic.error} onRetry={() => { gates.reload(); traffic.reload(); }} />
+      <LoadError error={listError} onRetry={reloadAll} />
+      <PlateList
+        view={view}
+        onView={setView}
+        q={q}
+        onQ={setQ}
+        day={day}
+        today={today}
+        onDay={(d) => setPickedDay(d === today ? null : d)}
+        gate={gate}
+        onGate={setGate}
+        gates={gateRows}
+        chip={chip}
+        onChip={setChip}
+        category={category}
+        onCategory={setCategory}
+        visits={visits}
+        visitsTotal={allVisits.length}
+        register={registerRows}
+        registerTotal={register.data.length}
+        onPick={openProfile}
+        isAdmin={isAdmin}
+        loading={view === 'visits'
+          ? (isToday ? inside.loading || visitsToday.loading : pastLoading) : register.loading}
+        error={listError}
+      />
+      <div className="plp-never">{t('v2.plates.neverBlocked')}</div>
+    </div>
   );
 }

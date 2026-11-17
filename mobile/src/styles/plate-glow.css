@@ -1,0 +1,171 @@
+/* The glow look for live plate boxes (components/PlateGlow.tsx).
+
+   Bracket colour says "read or not" (cyan reading, green read, red
+   blacklisted). Whether the car may come in is the card's status dot only.
+   Everything here sits in CameraFrame's stage, which is pinned dir="ltr", and
+   is placed in picture pixels by the component. */
+
+.pgx {
+  --pgx-cyan: #22d3ee;
+  --pgx-green: #4ade80;
+  --pgx-amber: #f5b400;
+  --pgx-red: var(--det-red);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: var(--pgx-cyan);
+}
+.pgx--green { color: var(--pgx-green); }
+.pgx--red { color: var(--pgx-red); }
+
+.pgx__frame,
+.pgx__plate,
+.pgx__stem,
+.pgx__card,
+.pgx__tag,
+.pgx__px {
+  position: absolute;
+  box-sizing: border-box;
+  transition:
+    left var(--pgx-glide, 200ms) linear,
+    top var(--pgx-glide, 200ms) linear,
+    width var(--pgx-glide, 200ms) linear,
+    height var(--pgx-glide, 200ms) linear;
+}
+
+.pgx__frame { animation: pgx-in 260ms ease-out both; }
+
+/* A card may cover a car, never a plate: every plate and its brackets sit
+   above every card. (.pgx sets no z-index, so these compare across plates.) */
+.pgx__stem, .pgx__card, .pgx__tag, .pgx__px { z-index: 1; }
+.pgx__frame, .pgx__plate { z-index: 2; }
+
+/* One L at each corner, with a soft glow in the same colour. */
+.pgx__c {
+  position: absolute;
+  width: var(--pgx-arm, 12px);
+  height: var(--pgx-arm, 12px);
+  border: 0 solid currentColor;
+  filter: drop-shadow(0 0 3px currentColor) drop-shadow(0 0 6px currentColor);
+}
+.pgx__c--tl { left: 0; top: 0; border-left-width: var(--pgx-line, 2px); border-top-width: var(--pgx-line, 2px); }
+.pgx__c--tr { right: 0; top: 0; border-right-width: var(--pgx-line, 2px); border-top-width: var(--pgx-line, 2px); }
+.pgx__c--bl { left: 0; bottom: 0; border-left-width: var(--pgx-line, 2px); border-bottom-width: var(--pgx-line, 2px); }
+.pgx__c--br { right: 0; bottom: 0; border-right-width: var(--pgx-line, 2px); border-bottom-width: var(--pgx-line, 2px); }
+
+/* The plate itself: a glowing outline and a faint fill. Amber while it is
+   still being read, the bracket colour once it has been. */
+.pgx__plate {
+  border: var(--pgx-line, 2px) solid currentColor;
+  border-radius: 2px;
+  background: color-mix(in srgb, currentColor 18%, transparent);
+  box-shadow: 0 0 6px currentColor, inset 0 0 4px currentColor;
+}
+.pgx__plate.is-reading {
+  color: var(--pgx-amber);
+  animation: pgx-pulse 1.1s ease-in-out infinite alternate;
+}
+
+/* The thin line from the card to the plate. */
+.pgx__stem {
+  width: 1.5px;
+  margin-left: -0.75px;
+  background: currentColor;
+  opacity: 0.85;
+  box-shadow: 0 0 3px currentColor;
+}
+
+/* ---------- the card ---------- */
+
+.pgx__card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3em;
+  padding: 0.35em 0.6em 0.4em;
+  background: rgba(15, 20, 24, 0.88);
+  border: 1px solid color-mix(in srgb, currentColor 45%, transparent);
+  border-radius: 0.4em;
+  white-space: nowrap;
+  line-height: 1.1;
+  backdrop-filter: blur(2px);
+  animation: pgx-in 260ms ease-out both;
+}
+
+/* The plate as read, on a white plate-like chip. */
+.pgx__num {
+  align-self: flex-start;
+  padding: 0.12em 0.45em;
+  background: #fff;
+  color: #0f1418;
+  border-radius: 0.2em;
+  font-size: 1.15em;
+  font-weight: 800;
+  /* No tracking: an Egyptian plate is Arabic letters, and spacing pulls
+     joined letters apart. */
+  letter-spacing: 0;
+  max-width: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pgx__stat {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  /* The permit answer is written here and nowhere else on the picture: it
+     must stay readable on a small tile. */
+  font-size: max(0.78em, 9px);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #c6d0d6;
+}
+.pgx__stat i { width: 0.65em; height: 0.65em; border-radius: 50%; flex: none; }
+
+/* "Reading plate…": an amber tag, no card, no number. */
+.pgx__tag {
+  padding: 0.25em 0.6em;
+  background: rgba(15, 20, 24, 0.88);
+  border-radius: 0.4em;
+  color: var(--pgx-amber);
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* Arabic letters join; tracking pulls them apart, and capitals do not exist. */
+:root[lang='ar'] .pgx__stat,
+:root[lang='ar'] .pgx__tag {
+  letter-spacing: 0;
+}
+
+/* The aiming aid. */
+.pgx__px {
+  font-weight: 700;
+  font-family: ui-monospace, Menlo, monospace;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  white-space: nowrap;
+}
+
+@keyframes pgx-in {
+  from { opacity: 0; transform: scale(1.08); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes pgx-pulse {
+  from { opacity: 0.55; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pgx__frame, .pgx__plate, .pgx__stem, .pgx__card, .pgx__tag, .pgx__px { transition: none; }
+  .pgx__frame, .pgx__card, .pgx__plate.is-reading { animation: none; }
+}
+
+/* No longer sent by the engine: fades out instead of blinking off. */
+.pgx {
+  transition: opacity 350ms ease-out;
+}
+.pgx.is-leaving {
+  opacity: 0;
+}

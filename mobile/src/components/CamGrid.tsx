@@ -195,6 +195,7 @@ export function CamGrid({
         colour={colour}
         tileOverlay={tileOverlay}
         detections={detections}
+        quiet
       />
       <div className="camcard__meta">
         <div

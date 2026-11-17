@@ -139,6 +139,13 @@ PARITY_FILES = [
     # Each camera's state and current reading, as the camera wall and the
     # Home strip show them.
     "components/cameras/board.ts",
+    "components/CameraFrame.tsx",
+    "components/DetectBoxes.tsx",
+    "components/PlateGlow.tsx",
+    "components/smoothBoxes.ts",
+    "components/ZoneScene.tsx",
+    "components/AreaPicture.tsx",
+    "components/plates/kit.ts",
     # What each slice-2 page decides - which rows a filter keeps, what a tile
     # counts, when a level or a percentage may be shown - once for both apps
     # (spec 030, slice 2). The pages themselves are drawn twice.
@@ -150,6 +157,12 @@ PARITY_FILES = [
     "app/healthView.ts",
     "app/sentView.ts",
     "app/accountsView.ts",
+    # Slice 4: Restricted zones, Work stations, the area editor's rules, and
+    # the plate as drawn (Ask and Home use it too).
+    "app/zonesView.ts",
+    "app/stationsView.ts",
+    "app/areaRules.ts",
+    "components/Plate.tsx",
 
     # The palette. Where the drift already happened once.
     "styles/tokens.css",

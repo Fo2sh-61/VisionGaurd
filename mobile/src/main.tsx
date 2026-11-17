@@ -12,6 +12,9 @@ import { ToastProvider } from '@/app/ToastContext';
 import { AppRoutes } from '@/app/routes';
 import '@/styles/app.css';
 import '@/styles/v2.css';
+import '@/styles/detect.css';
+import '@/styles/plate-glow.css';
+import '@/styles/scene.css';
 
 /*  The nesting order is a real constraint, not a preference — and it is the
  *  console's order, because these are the console's providers, copied.

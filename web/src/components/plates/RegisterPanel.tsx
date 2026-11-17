@@ -18,9 +18,10 @@ import {
 } from '@/services/api';
 import { apiBase } from '@/services/http';
 import {
-  canonicalPlate, foldDigits, formatCount, formatEventTime, plateLatin,
+  canonicalPlate, formatCount, formatEventTime, plateLatin,
 } from '@/services/format';
 import type * as W from '@/services/wire';
+import { splitPlate } from './kit';
 
 /** Somebody acting on a car: an alert's Add or Renew, the profile's Add, Add
  *  to blacklist, Renew or Edit, or "+ Add a vehicle" (empty plate).
@@ -36,13 +37,6 @@ const EMPTY: W.VehicleRegistration = {
   plate: '', category: 'visitor', owner: '', phone: '', unit: '',
   carMake: '', carColour: '', validUntil: '', notes: '',
 };
-
-/** "ب ج د ١٢٣٤" back into its two halves for the two inputs. */
-function splitPlate(text: string): { letters: string; number: string } {
-  const number = foldDigits(text).replace(/[^0-9]/g, '');
-  const letters = text.replace(/[0-9٠-٩۰-۹]/g, '').replace(/\s+/g, ' ').trim();
-  return { letters, number };
-}
 
 async function findOnRegister(plate: string): Promise<W.RegisteredVehicle | null> {
   const wanted = canonicalPlate(plate);

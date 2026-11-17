@@ -137,6 +137,10 @@ function StripTile({ entry, feature: only, stale, onOpen }: {
         <span className="ptile__pic" aria-hidden="true">
           <CameraFrame
             camera={cameraOf(entry)}
+            fill
+            chrome={false}
+            notices={false}
+            quiet
             badge={null}
             feature={overlay ?? undefined}
             tileOverlay={overlay !== null}

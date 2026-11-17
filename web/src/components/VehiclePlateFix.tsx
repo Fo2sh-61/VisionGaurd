@@ -7,11 +7,7 @@
 
 import { useState } from 'react';
 import { useT } from '@/app/LanguageContext';
-
-const INDIC = '٠١٢٣٤٥٦٧٨٩';
-
-const toIndic = (s: string) => s.replace(/[0-9]/g, (d) => INDIC[Number(d)]);
-const toAscii = (s: string) => s.replace(/[٠-٩]/g, (d) => String(INDIC.indexOf(d)));
+import { canonicalFromHalves, halvesOf } from '@/components/plates/kit';
 
 export function VehiclePlateFix({ plate, busy, onSave, onCancel }: {
   /** Canonical, as the engine stores it. */
@@ -21,11 +17,11 @@ export function VehiclePlateFix({ plate, busy, onSave, onCancel }: {
   onCancel: () => void;
 }) {
   const t = useT();
-  const [first = '', second = ''] = plate.trim().split(/\s+/);
-  const [letters, setLetters] = useState(first);
-  const [digits, setDigits] = useState(toIndic(second));
+  const start = halvesOf(plate);
+  const [letters, setLetters] = useState(start.letters);
+  const [digits, setDigits] = useState(start.digits);
 
-  const canonical = `${letters.replace(/\s+/g, '')} ${toAscii(digits).replace(/\s+/g, '')}`.trim();
+  const canonical = canonicalFromHalves(letters, digits);
   const usable = canonical.length > 0;
 
   return (

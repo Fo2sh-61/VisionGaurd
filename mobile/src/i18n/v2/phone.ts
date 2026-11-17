@@ -32,6 +32,9 @@ export const en = {
   'v2.phone.pfNowOnly': 'This screen shows the current reading only. History is in {s}.',
   'v2.phone.thisCam': 'This camera',
   'v2.phone.tapEdit': 'Tap Edit to change a value — edits save on their own.',
+  'v2.phone.drawLeadZone': 'Tap the picture to place each corner of the area that must stay empty. At least {n} points.',
+  'v2.phone.drawLeadStation': 'Tap the picture to place each corner of the work station - the floor where the worker stands. At least {n} points.',
+  'v2.phone.drawPicture': 'Camera picture. Tap to place a corner of the area.',
 } as const satisfies Record<string, string>;
 
 export type Key = keyof typeof en;
@@ -62,4 +65,7 @@ export const ar: Partial<Record<Key, string>> = {
   'v2.phone.pfNowOnly': 'تعرض هذه الشاشة القراءة الحالية فقط. السجل في {s}.',
   'v2.phone.thisCam': 'هذه الكاميرا',
   'v2.phone.tapEdit': 'اضغط «تعديل» لتغيير أي قيمة — تُحفظ التعديلات تلقائيًا.',
+  'v2.phone.drawLeadZone': 'اضغط على الصورة لوضع كل ركن من المنطقة اللي لازم تفضل فاضية. {n} نقاط على الأقل.',
+  'v2.phone.drawLeadStation': 'اضغط على الصورة لوضع كل ركن من محطة الشغل - الأرض اللي العامل بيقف عليها. {n} نقاط على الأقل.',
+  'v2.phone.drawPicture': 'صورة الكاميرا. اضغط لوضع ركن من المنطقة.',
 };

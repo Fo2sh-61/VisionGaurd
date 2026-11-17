@@ -1,0 +1,562 @@
+/* The zone picture (components/ZoneScene.tsx, shared with the console).
+
+   Copied from the console's styles/v2/scene.css: only the .zscene rules. The
+   console's camera tile, live strip and single-camera window (.vgt, .vgs, .vgf)
+   are not used on the phone, which has its own (cameras.css, v2.css).
+
+   Everything under .zscene sits inside the picture (CameraFrame's stage),
+   which is pinned dir="ltr": a box must stay on the body it describes in
+   Arabic exactly as in English. Positions are percentages of the picture. */
+
+/* ---------- the zone picture ---------- */
+
+.zscene {
+  --arm: 11px;
+  --bw: 2px;
+  --fs: 11px;
+  --move: 0.2s;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font-family: inherit;
+}
+
+.zscene--tile,
+.zscene--card {
+  /* Stronger than they were (7px, 1.5px): on a small tile thin corners read
+     as "nobody there" (owner, 17 Nov 2026). */
+  --arm: 10px;
+  --bw: 2px;
+  --fs: 9.5px;
+  --move: 0.35s;
+}
+
+.zscene--detail {
+  --move: 0.12s;
+}
+
+.zscene--wall {
+  --arm: 12px;
+  --fs: 12px;
+}
+
+/* the zone: hatched fill, glowing dashed edge */
+.zscene__zone {
+  position: absolute;
+  inset: 0;
+}
+
+.zscene__fill {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    135deg,
+    rgba(229, 86, 74, 0.34) 0 1.5px,
+    rgba(229, 86, 74, 0.13) 1.5px 7px
+  );
+  transition: background 0.3s ease;
+}
+
+.zscene__zone.is-hot .zscene__fill {
+  animation: zscene-breathe 1.6s ease-in-out infinite alternate;
+}
+
+.zscene__edge {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.zscene__edge polygon {
+  fill: none;
+  stroke: var(--det-red);
+  stroke-width: 2;
+  stroke-dasharray: 7 5;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 3px rgba(229, 86, 74, 0.85));
+  animation: zscene-march 1.2s linear infinite;
+  transition: stroke 0.3s ease;
+}
+
+/* not being watched: paused, outside its hours, camera or detector down */
+.zscene__zone.is-idle .zscene__fill {
+  background: repeating-linear-gradient(
+    135deg,
+    rgba(160, 170, 165, 0.26) 0 1.5px,
+    rgba(160, 170, 165, 0.1) 1.5px 7px
+  );
+}
+
+.zscene__zone.is-idle .zscene__edge polygon {
+  stroke: #9aa59f;
+  filter: none;
+  animation: none;
+}
+
+.zscene__tag {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  transform: translateY(calc(-100% - 3px));
+  background: var(--det-red);
+  color: #fff;
+  font-size: var(--fs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.2;
+  padding: 2px 7px;
+  border-radius: 4px;
+  white-space: nowrap;
+  box-shadow: 0 0 8px rgba(229, 86, 74, 0.5);
+}
+
+.zscene__tag.is-flipped {
+  transform: translate(-100%, calc(-100% - 3px));
+}
+
+.zscene__tag.is-below {
+  transform: translateY(4px);
+}
+
+.zscene__tag.is-below.is-flipped {
+  transform: translate(-100%, 4px);
+}
+
+.zscene__zone.is-idle .zscene__tag {
+  background: #6f7c75;
+  box-shadow: none;
+}
+
+.zscene__warn {
+  width: 1.15em;
+  height: 1.15em;
+  flex: none;
+}
+
+/* a body: white brackets and a dot at the feet */
+.zscene__who {
+  position: absolute;
+  inset: 0;
+}
+
+.zscene__body {
+  --bc: rgba(255, 255, 255, 0.92);
+  position: absolute;
+  transition:
+    left var(--move) linear,
+    top var(--move) linear,
+    width var(--move) linear,
+    height var(--move) linear;
+}
+
+.zscene__c {
+  position: absolute;
+  width: var(--arm);
+  height: var(--arm);
+  border: 0 solid var(--bc);
+  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.8));
+  transition: border-color 0.25s ease;
+}
+
+.zscene__c--tl {
+  top: 0;
+  left: 0;
+  border-top-width: var(--bw);
+  border-left-width: var(--bw);
+}
+
+.zscene__c--tr {
+  top: 0;
+  right: 0;
+  border-top-width: var(--bw);
+  border-right-width: var(--bw);
+}
+
+.zscene__c--bl {
+  bottom: 0;
+  left: 0;
+  border-bottom-width: var(--bw);
+  border-left-width: var(--bw);
+}
+
+.zscene__c--br {
+  bottom: 0;
+  right: 0;
+  border-bottom-width: var(--bw);
+  border-right-width: var(--bw);
+}
+
+.zscene__foot {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.55);
+  transition:
+    left var(--move) linear,
+    top var(--move) linear,
+    background 0.25s ease;
+}
+
+/* feet inside a watched zone: red brackets, ring under the feet, a chip */
+.zscene__who.is-in .zscene__body {
+  --bc: var(--det-red);
+}
+
+.zscene__who.is-in .zscene__foot {
+  background: var(--det-red);
+}
+
+.zscene__ring {
+  position: absolute;
+  aspect-ratio: 3.4 / 1;
+  transform: translate(-50%, -50%);
+  border: 2px solid var(--det-red);
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(229, 86, 74, 0.3), rgba(229, 86, 74, 0.06));
+  box-shadow: 0 0 8px rgba(229, 86, 74, 0.7);
+  animation: zscene-ring 1.3s ease-out infinite;
+  transition:
+    left var(--move) linear,
+    top var(--move) linear;
+}
+
+.zscene__chip {
+  position: absolute;
+  bottom: 100%;
+  left: -2px;
+  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--det-red);
+  color: #fff;
+  font-size: var(--fs);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 1.2;
+  padding: 1px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+  animation: zscene-chip 0.28s ease-out;
+}
+
+/* status panel, top right */
+.zscene__panel {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  min-width: 188px;
+  padding: 6px;
+  border-radius: 10px;
+  background: rgba(14, 18, 16, 0.82);
+  color: #e4eae5;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.zscene--wall .zscene__panel {
+  min-width: 220px;
+}
+
+.zscene--tile .zscene__panel,
+.zscene--card .zscene__panel {
+  top: 5px;
+  right: 5px;
+  min-width: 0;
+  padding: 4px;
+}
+
+.zscene__pill {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: var(--fs);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  transition:
+    background 0.3s ease,
+    color 0.3s ease;
+}
+
+.zscene__pill--alert {
+  background: var(--det-red);
+  color: #fff;
+}
+
+.zscene__pill--clear {
+  background: var(--det-green);
+  color: #0b2316;
+}
+
+.zscene__pill--idle {
+  background: #3a4540;
+  color: #cfd8d2;
+}
+
+.zscene__pilldot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+
+.zscene__counts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 8px 0 4px;
+}
+
+.zscene__count {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 0 10px;
+}
+
+.zscene__count + .zscene__count {
+  border-left: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.zscene__label {
+  font-size: calc(var(--fs) - 0.5px);
+  color: #9aa59f;
+  white-space: nowrap;
+}
+
+.zscene__count b {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  transition: color 0.3s ease;
+}
+
+.zscene__count b.is-hot {
+  color: var(--det-red);
+}
+
+.zscene--tile .zscene__count b,
+.zscene--card .zscene__count b {
+  font-size: 15px;
+}
+
+.zscene__plus {
+  position: absolute;
+  top: 14px;
+  right: 8px;
+  font-style: normal;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--det-red);
+  animation: zscene-plus 1.8s ease-out forwards;
+}
+
+/* captions on the wrapper (not inside the stage) */
+.zscene__live {
+  position: absolute;
+  bottom: 8px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #cfd8d2;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+.zscene__live i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--det-red);
+  animation: vg-pulse 1.6s infinite;
+}
+
+.zscene__note {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  max-width: calc(100% - 16px);
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #dfe7e2;
+  font-size: 10.5px;
+}
+
+html[dir='rtl'] .zscene * {
+  letter-spacing: 0 !important;
+}
+
+@keyframes zscene-march {
+  to {
+    stroke-dashoffset: -12;
+  }
+}
+
+@keyframes zscene-breathe {
+  from {
+    opacity: 0.85;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes zscene-ring {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.7);
+  }
+  25% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0.55;
+    transform: translate(-50%, -50%) scale(1.22);
+  }
+}
+
+@keyframes zscene-chip {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes zscene-plus {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.8);
+  }
+  15% {
+    opacity: 1;
+    transform: translateY(0) scale(1.12);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+}
+
+/* Reduced motion: colours still change, nothing moves or pulses. */
+@media (prefers-reduced-motion: reduce) {
+  .zscene__edge polygon,
+  .zscene__zone.is-hot .zscene__fill,
+  .zscene__ring,
+  .zscene__chip,
+  .zscene__live i {
+    animation: none;
+  }
+
+  .zscene__body,
+  .zscene__foot,
+  .zscene__ring {
+    transition: none;
+  }
+
+  .zscene__plus {
+    animation: zscene-plus-still 1.8s linear forwards;
+  }
+}
+
+@keyframes zscene-plus-still {
+  0%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+
+/* A body the engine stopped sending fades out where it was, never blinks. */
+.zscene__who {
+  transition: opacity 350ms ease-out;
+}
+.zscene__who.is-leaving {
+  opacity: 0;
+}
+
+/* ---------- enter / leave glow, from Mohamed's reference video (15 Nov 2026) ----------
+   Inside a watched zone a body is a glowing red filled box, as in the video;
+   the moment it steps in it flares brighter and the zone flashes. Stepping
+   out, it glows green with LEFT ZONE for two seconds. Every one of these is
+   the engine's own per-body decision (feet in the polygon); the browser only
+   draws it. */
+.zscene__who.is-in .zscene__body {
+  background: rgba(229, 86, 74, 0.2);
+  box-shadow:
+    0 0 0 1px rgba(229, 86, 74, 0.55),
+    0 0 14px rgba(229, 86, 74, 0.55);
+  border-radius: 3px;
+}
+
+.zscene__who.is-fresh .zscene__body {
+  animation: zscene-enter 1s ease-out;
+}
+
+@keyframes zscene-enter {
+  0% { background: rgba(229, 86, 74, 0.55); box-shadow: 0 0 0 2px rgba(229, 86, 74, 0.95), 0 0 34px rgba(229, 86, 74, 0.95); }
+  100% { background: rgba(229, 86, 74, 0.2); box-shadow: 0 0 0 1px rgba(229, 86, 74, 0.55), 0 0 14px rgba(229, 86, 74, 0.55); }
+}
+
+.zscene__who.is-left .zscene__body {
+  --bc: var(--det-green);
+  border-radius: 3px;
+  animation: zscene-leave 2s ease-out forwards;
+}
+
+@keyframes zscene-leave {
+  0% { background: rgba(62, 199, 118, 0.35); box-shadow: 0 0 0 2px rgba(62, 199, 118, 0.9), 0 0 26px rgba(62, 199, 118, 0.85); }
+  100% { background: rgba(62, 199, 118, 0); box-shadow: 0 0 0 0 rgba(62, 199, 118, 0), 0 0 0 rgba(62, 199, 118, 0); }
+}
+
+.zscene__chip--left {
+  background: var(--det-green);
+}
+
+/* The zone itself lights up when somebody steps in. */
+.zscene__flash {
+  position: absolute;
+  inset: 0;
+  background: rgba(229, 86, 74, 0.5);
+  animation: zscene-flash 1s ease-out forwards;
+  pointer-events: none;
+}
+
+@keyframes zscene-flash {
+  0% { opacity: 0.95; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zscene__who.is-fresh .zscene__body,
+  .zscene__who.is-left .zscene__body,
+  .zscene__flash { animation: none; }
+  .zscene__flash { display: none; }
+}

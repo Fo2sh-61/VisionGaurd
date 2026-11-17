@@ -7,17 +7,9 @@
 import { useLanguage, useT } from '@/app/LanguageContext';
 import { formatCount } from '@/services/format';
 import type * as W from '@/services/wire';
+import { type Chip, type Counts, hourLabel, trafficScale } from './kit';
 
-export type Chip = 'all' | 'inside' | 'left' | 'unknown' | 'blacklist';
-
-export interface Counts {
-  entered: number | null;
-  left: number | null;
-  inside: number | null;
-  unknown: number | null;
-  blacklist: number | null;
-  pairing: boolean;
-}
+export type { Chip, Counts } from './kit';
 
 export function Summary({ counts, gates, traffic, chip, onChip }: {
   counts: Counts;
@@ -52,11 +44,7 @@ export function Summary({ counts, gates, traffic, chip, onChip }: {
       note: t('v2.plates.nHome'), fg: 'var(--rd)' },
   ];
 
-  const top = Math.max(1, ...traffic.map((h) => Math.max(h.entered, h.left)));
-  const hourLabel = (h: number) => `${String(h).padStart(2, '0')}:00`;
-  const ticks = traffic.length === 0 ? []
-    : [traffic[0], traffic[Math.floor((traffic.length - 1) / 2)], traffic[traffic.length - 1]]
-      .map((h) => hourLabel(h.hour));
+  const { ticks, px } = trafficScale(traffic);
 
   return (
     <div className="pl1__summary">
@@ -103,9 +91,9 @@ export function Summary({ counts, gates, traffic, chip, onChip }: {
                     out: formatCount(h.left, language),
                   })}
                 >
-                  <div><i style={{ height: `${Math.round((h.entered / top) * 26)}px`, background: 'var(--ac)' }} /></div>
+                  <div><i style={{ height: `${px(h.entered)}px`, background: 'var(--ac)' }} /></div>
                   <span />
-                  <div><i style={{ height: `${Math.round((h.left / top) * 26)}px`, background: 'var(--am)' }} /></div>
+                  <div><i style={{ height: `${px(h.left)}px`, background: 'var(--am)' }} /></div>
                 </div>
               ))}
             </div>

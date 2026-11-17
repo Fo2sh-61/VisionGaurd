@@ -28,6 +28,9 @@ import {
   formatCount, formatEventTime, formatTime, plateLatin,
 } from '@/services/format';
 import type { Language } from '@/i18n';
+import { carLine } from '@/components/plates/kit';
+
+export { carLine } from '@/components/plates/kit';
 import type * as W from '@/services/wire';
 
 /** How many reads of one plate the panel lists. At the limit it says
@@ -64,18 +67,6 @@ function statusChip(status: string): { chip: Chip; label: 'v2.plates.kRegistered
   if (status === 'blacklist') return { chip: 'rd', label: 'v2.plates.kBlack' };
   if (status === 'expired') return { chip: 'am', label: 'v2.plates.kExpired' };
   return { chip: 'am', label: 'v2.plates.kNotReg' };
-}
-
-/** The car as the register holds it, in the order each language says it:
- *  "grey Hyundai Elantra", "هيونداي إلنترا رمادي". Empty when nothing is known. */
-export function carLine(
-  vehicle: Pick<W.RegisteredVehicle, 'carMake' | 'carColour'> | null | undefined,
-  language: Language,
-): string {
-  if (!vehicle) return '';
-  const parts = language === 'ar'
-    ? [vehicle.carMake, vehicle.carColour] : [vehicle.carColour, vehicle.carMake];
-  return parts.filter(Boolean).join(' ');
 }
 
 function directionText(direction: string, language: Language) {

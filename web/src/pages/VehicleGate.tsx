@@ -19,10 +19,12 @@ import { useLanguage, useT } from '@/app/LanguageContext';
 import { useToday } from '@/app/SiteContext';
 import { useToast } from '@/app/ToastContext';
 import { useAsync } from '@/app/useAsync';
-import { carLine } from '@/components/VehiclePasses';
 import { CarProfile } from '@/components/plates/CarProfile';
 import { FULL_ICON, type GateCam, GateCamCover, GateCamTiles } from '@/components/plates/GateCams';
-import { haystack, isExit, kindOf, matches, needle } from '@/components/plates/kit';
+import {
+  NONE_YET, carLine, forDay, haystack, isExit, keyed, kindOf, lastOf, matches, needle,
+  visitCounts,
+} from '@/components/plates/kit';
 import { NeedsAction } from '@/components/plates/NeedsAction';
 import {
   type Category, PlateList, type RegisterRow, type View, type VisitRow,
@@ -71,18 +73,6 @@ const typing = (target: EventTarget | null) => {
   const tag = (target as HTMLElement | null)?.tagName ?? '';
   return tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
 };
-
-/** A read and the day it answered for. */
-interface ForDay<T> { day: string | null; rows: T }
-const NONE_YET: ForDay<never[]> = { day: null, rows: [] };
-const keyed = async <T,>(day: string, load: Promise<T>): Promise<ForDay<T>> =>
-  ({ day, rows: await load });
-/** The rows when they answer the day on screen; otherwise none yet. */
-const forDay = <T,>(read: ForDay<T | never[]>, day: string, none: T): T =>
-  (read.day === day ? read.rows as T : none);
-
-/** The newest instant of a visit: its exit when it has one. */
-const lastOf = (v: VisitRow) => Date.parse((v.outAt ?? v.inAt).utc);
 
 export function VehicleGate() {
   const t = useT();
@@ -219,25 +209,10 @@ export function VehicleGate() {
     });
 
   const s = summary.data;
-  const counts: Counts = isToday
-    ? {
-      entered: s?.entered ?? null, left: s?.left ?? null, inside: s?.inside ?? null,
-      unknown: s?.unknown ?? null, blacklist: s?.blacklist ?? null,
-      pairing: s?.pairingAvailable ?? false,
-    }
-    : {
-      // A past day: the gates' own totals, and the day's entries by status.
-      // "Inside" is only ever now, so a past day has none to show.
-      entered: pastLoading ? null : gateRows.reduce((a, g) => a + g.entered, 0),
-      left: pastLoading || gateRows.some((g) => g.left === null) ? null
-        : gateRows.reduce((a, g) => a + (g.left ?? 0), 0),
-      inside: null,
-      unknown: dayPasses.data.day !== day ? null
-        : dayPassRows.filter((p) => !isExit(p.direction) && p.status === 'unknown').length,
-      blacklist: dayPasses.data.day !== day ? null
-        : dayPassRows.filter((p) => !isExit(p.direction) && p.status === 'blacklist').length,
-      pairing: gateRows.some((g) => g.pairingAvailable),
-    };
+  const counts: Counts = visitCounts({
+    isToday, summary: s, gates: gateRows, pastLoading,
+    dayPassesLoaded: dayPasses.data.day === day, dayPasses: dayPassRows,
+  });
 
   /* ---------- gate cameras ---------- */
 

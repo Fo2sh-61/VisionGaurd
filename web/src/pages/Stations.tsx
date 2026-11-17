@@ -16,7 +16,7 @@ import {
 } from '@/services/api';
 import type { PictureRect } from '@/services/frame';
 import type {
-  Camera, StationCard, StationDraft, StationState, TimelineBar, Tone,
+  Camera, StationCard, StationDraft, TimelineBar, Tone,
 } from '@/types';
 import { useCapability } from '@/app/CapabilityContext';
 import { useAccount } from '@/app/AuthContext';
@@ -25,57 +25,15 @@ import { LINKED_STYLE, useLinkedItem } from '@/app/useLinkedItem';
 import { useLanguage, useT } from '@/app/LanguageContext';
 import { useLicence } from '@/app/LicenceContext';
 import { useToast } from '@/app/ToastContext';
+import { formatCount, formatHms, formatPercent, stationStateTone } from '@/services/format';
 import {
-  formatCount, formatHms, formatPercent, formatWatched, stationStateLabel, stationStateTone,
-} from '@/services/format';
+  EVENT_COLOUR, SEGMENT_COLOUR, SHAPE, STATIONS_REFRESH_MS, STATION_DETAIL_REFRESH_MS, assignedLine,
+  chipText, clock12, eventLabel, hoursLine, stateClockText, stationFigures, stationSummary,
+  timelineSegments,
+} from '@/app/stationsView';
 
-/** The list's poll. The figures are a cheap sum in the engine's database, so
- *  this costs the Jetson almost nothing; at 5 s the clocks moved in visible
- *  jumps (Mohamed, 15 Nov 2026). */
-const REFRESH_MS = 2_000;
-/** The open station's poll: its clocks are the ones being watched. */
-const DETAIL_REFRESH_MS = 1_000;
-/** Between polls the clocks tick on from the engine's last figures, but never
- *  more than this far past them: a late poll pauses a clock rather than let it
- *  invent time somebody may not have spent. */
-const TICK_CAP_S = 3;
 const NO_STATIONS: StationCard[] = [];
 const NO_CAMERAS: Camera[] = [];
-
-/** The shape's colour per state, from the design (STC). A state colour, never
- *  who is standing there. */
-const SHAPE: Record<StationState, { fill: string; stroke: string }> = {
-  on: { fill: 'rgba(62,199,118,.22)', stroke: '#3ec776' },
-  away: { fill: 'rgba(223,162,63,.26)', stroke: '#dfa23f' },
-  absent: { fill: 'rgba(229,86,74,.28)', stroke: '#e5564a' },
-  notStarted: { fill: 'rgba(160,170,165,.16)', stroke: '#9aa59f' },
-  closed: { fill: 'rgba(160,170,165,.16)', stroke: '#9aa59f' },
-  unknown: { fill: 'rgba(160,170,165,.16)', stroke: '#9aa59f' },
-};
-
-const SEGMENT_COLOUR = {
-  on: 'var(--ac)',
-  away: 'var(--am)',
-  absent: 'var(--rd)',
-} as const;
-
-const EVENT_COLOUR: Record<string, string> = {
-  atStation: 'var(--ac)',
-  leftStation: 'var(--am)',
-  absenceAlert: 'var(--rd)',
-  acknowledged: 'var(--tx2)',
-};
-
-/** "07:00" as "7:00 AM" (Arabic: "7:00 ص"), the way the design words hours. */
-function clock12(hhmm: string, language: string): string {
-  const [h, m] = hhmm.split(':');
-  const n = Number(h);
-  if (!/^\d{1,2}$/.test(h ?? '') || !/^\d{2}/.test(m ?? '')) return hhmm;
-  if (!Number.isFinite(n) || m === undefined) return hhmm;
-  const pm = n >= 12;
-  const suffix = language === 'ar' ? (pm ? 'م' : 'ص') : (pm ? 'PM' : 'AM');
-  return `${n % 12 || 12}:${m.slice(0, 2)} ${suffix}`;
-}
 
 /** Work stations: places that must stay staffed.
  *
@@ -96,7 +54,7 @@ export function Stations() {
   const linked = useLinkedItem('station');
 
   const { data: stations, error, loading, reload } = useAsync(
-    () => getStations(language), [language], NO_STATIONS, REFRESH_MS);
+    () => getStations(language), [language], NO_STATIONS, STATIONS_REFRESH_MS);
   const { data: removed, reload: reloadRemoved } = useAsync(
     () => getStations(language, true).then((all) => all.filter((s) => s.deleted)),
     [language], NO_STATIONS);
@@ -113,7 +71,7 @@ export function Stations() {
   const [day, setDay] = useState('');
   const { data: detail, reload: reloadDetail } = useAsync(
     () => (selectedId ? getStation(selectedId, language, day || undefined) : Promise.resolve(null)),
-    [selectedId, language, day], null as StationCard | null, DETAIL_REFRESH_MS);
+    [selectedId, language, day], null as StationCard | null, STATION_DETAIL_REFRESH_MS);
   // The selected station's camera, opened over the page (the panel stays).
   const [big, setBig] = useState(false);
 
@@ -129,26 +87,12 @@ export function Stations() {
   const detailAt = useRef(performance.now());
   useEffect(() => { listAt.current = performance.now(); }, [stations]);
   useEffect(() => { detailAt.current = performance.now(); }, [detail]);
-  function clocks(s: StationCard): { work: number | null; away: number | null; current: number | null } {
+  function clocks(s: StationCard) {
     const at = detail && s === detail ? detailAt.current : listAt.current;
-    const extra = Math.min(TICK_CAP_S, Math.max(0, (performance.now() - at) / 1_000));
-    const out = s.state === 'away' || s.state === 'absent';
-    return {
-      work: s.workSeconds === null ? null : s.workSeconds + (s.state === 'on' ? extra : 0),
-      away: s.absentSeconds === null ? null : s.absentSeconds + (out ? extra : 0),
-      // The current state's own clock; none while the engine is still
-      // checking, or in a state that is not a person being here or not.
-      current: s.stateSeconds !== undefined && (s.state === 'on' || out) && !s.confirming
-        ? s.stateSeconds + extra : null,
-    };
+    return stationFigures(s, (performance.now() - at) / 1_000);
   }
-  /** "On station · 0:01:02", "Away from station · 0:00:05". */
   function stateClock(s: StationCard): string | null {
-    const c = clocks(s).current;
-    if (c === null) return null;
-    const key = s.state === 'on' ? 'v2.stations.clockOn'
-      : s.state === 'absent' ? 'v2.stations.clockAbsent' : 'v2.stations.clockAway';
-    return t(key, { time: formatHms(c) });
+    return stateClockText(s, clocks(s).current, t);
   }
 
   const [editing, setEditing] = useState<string | 'new' | null>(null);
@@ -169,16 +113,7 @@ export function Stations() {
     () => (assignee && reachCamera ? getFaceReach(reachCamera) : Promise.resolve(null)),
     [assignee, reachCamera], null);
 
-  const open = stations.filter((s) => s.state === 'on' || s.state === 'away' || s.state === 'absent');
-  const staffed = open.filter((s) => s.state === 'on').length;
-  const away = open.filter((s) => s.state === 'away').length;
-  const absent = open.filter((s) => s.state === 'absent').length;
-  const unknown = stations.filter((s) => s.state === 'unknown');
-  // The average of the open stations that have a rate. A station nobody has
-  // watched yet adds nothing: "not watched" is not 0%.
-  const rated = open.filter((s) => s.rate !== null);
-  const averageRate = rated.length > 0
-    ? rated.reduce((n, s) => n + (s.rate ?? 0), 0) / rated.length : null;
+  const { open, staffed, away, absent, unknown, averageRate } = stationSummary(stations);
 
   async function run(action: () => Promise<void>, done: string, failure: string) {
     setBusy(true);
@@ -229,77 +164,7 @@ export function Stations() {
     setEditing(station ? station.id : 'new');
   }
 
-  function assignedLine(s: StationCard): string {
-    if (!s.assigneeId) return t('stations.anyoneCounts');
-    if (s.assigneeMissing) return t('stations.assigneeMissing');
-    if (s.faceCheck === 'facesTooSmall') return t('stations.facesTooSmall');
-    if (s.faceCheck === 'noPhoto') {
-      return s.assigneeName
-        ? t('v2.stations.noPhoto', { name: s.assigneeName })
-        : t('v2.stations.noPhotoNoName');
-    }
-    // IT gets the id and no name (spec 022): "a person", not who.
-    return s.assigneeName
-      ? t('stations.assignedTo', { name: s.assigneeName })
-      : t('stations.assignedToPerson');
-  }
-
-  function stateName(s: StationCard): string {
-    switch (s.state) {
-      case 'on': return t('v2.stations.stOn');
-      case 'away': return t('v2.stations.stAway');
-      case 'absent': return t('v2.stations.stAbsent');
-      case 'notStarted': return t('v2.stations.stClosed');
-      default: return stationStateLabel(s.state, language);
-    }
-  }
-
-  /** The chip: "Away · since 09:41", "Not started · opens 09:00". A card keeps
-   *  to the state when the extra is a sentence (the reason is in the notice
-   *  above the grid). */
-  function chipText(s: StationCard, withReason: boolean): string {
-    // Just started: the engine has not seen enough to say Away yet.
-    if (s.confirming && s.state === 'away') return t('v2.stations.checking');
-    const state = stateName(s);
-    if ((s.state === 'away' || s.state === 'absent') && s.since) {
-      return t('v2.stations.chipSince', { state, time: clock12(s.since, language) });
-    }
-    if (s.state === 'notStarted' && s.opensAt) {
-      return t('v2.stations.chipOpens', { state, time: clock12(s.opensAt, language) });
-    }
-    if (withReason && s.state === 'unknown' && s.unknownReason) {
-      return t('v2.stations.chipReason', { state, reason: t(`stations.unknown.${s.unknownReason}`) });
-    }
-    return state;
-  }
-
-  function hoursLine(s: StationCard): string {
-    const w = s.watched;
-    if (w.mode === 'always') return t('v2.stations.allDay');
-    if (w.mode === 'custom' && w.from && w.to) {
-      return t('v2.stations.timedCustom', {
-        a: clock12(w.from, language), b: clock12(w.to, language),
-      });
-    }
-    if (w.mode === 'working') {
-      return workingHours
-        ? t('v2.stations.duringHours', {
-          a: clock12(workingHours.from, language), b: clock12(workingHours.to, language),
-        })
-        : t('v2.stations.duringHoursUnset');
-    }
-    if (w.mode === 'outsideWorking') return t('v2.stations.timedOutside');
-    return formatWatched(w, language);
-  }
-
-  function eventLabel(kind: string, minutes?: number, who?: string): string {
-    switch (kind) {
-      case 'atStation': return t('v2.stations.evAt');
-      case 'leftStation': return t('v2.stations.evLeft');
-      case 'absenceAlert': return t('v2.stations.evAlert', { n: minutes ?? 0 });
-      default: return t('v2.stations.evAck', { who: who ?? '' });
-    }
-  }
+  const chip = (s: StationCard, withReason: boolean) => chipText(s, withReason, t, language);
 
   if (editing !== null) {
     const initial = editingStation
@@ -422,13 +287,13 @@ export function Stations() {
                 camera={camera}
                 station={s}
                 cameraName={camera?.name ?? s.cameraName}
-                chip={chipText(s, false)}
+                chip={chip(s, false)}
                 tone={tone}
                 missing={t('v2.stations.noCamera')}
               />
               <div className="st-card__body">
                 <div className="st-card__name">{s.name}</div>
-                <div className="st-card__sub">{assignedLine(s)}</div>
+                <div className="st-card__sub">{assignedLine(s, t)}</div>
                 <div className="st-card__figs">
                   {s.workSeconds === null || s.absentSeconds === null ? (
                     <span>{t('v2.stations.notMeasured')}</span>
@@ -473,7 +338,7 @@ export function Stations() {
             camera={detailCamera}
             station={selected}
             cameraName={null}
-            chip={chipText(selected, true)}
+            chip={chip(selected, true)}
             tone={stationStateTone(selected.state)}
             banner={stateClock(selected)}
             live
@@ -497,7 +362,7 @@ export function Stations() {
         >
           <div className={`st-d__status st-tone--${stationStateTone(selected.state)}`}>
             <i aria-hidden="true" />
-            {chipText(selected, true)}
+            {chip(selected, true)}
             {clocks(selected).current !== null && (
               <b className="st-d__clock">{formatHms(clocks(selected).current ?? 0)}</b>
             )}
@@ -595,16 +460,16 @@ export function Stations() {
                 <div key={e.id} className="st-d__ev" style={{ color: EVENT_COLOUR[e.kind] }}>
                   <time dir="ltr">{clock12(e.time, language)}</time>
                   <i aria-hidden="true" />
-                  <b>{eventLabel(e.kind, e.limitMinutes, e.byWho)}</b>
+                  <b>{eventLabel(e.kind, t, e.limitMinutes, e.byWho)}</b>
                 </div>
               ))}
             </div>
           </div>
 
           <div className="st-d__rules">
-            <div>{assignedLine(selected)}</div>
+            <div>{assignedLine(selected, t)}</div>
             <div>{t('v2.stations.emptyLimit', { n: selected.limitMinutes })}</div>
-            <div>{hoursLine(selected)}</div>
+            <div>{hoursLine(selected, t, language, workingHours)}</div>
           </div>
 
           {(selected.alertEventId || (isAdmin && !selected.deleted)) && (
@@ -706,15 +571,8 @@ function StationPicture({ camera, station, cameraName, chip, tone, banner, live,
  *  clock does not mirror. */
 function Timeline({ bars, label, tall }: { bars: TimelineBar[]; label: string; tall?: boolean }) {
  if (bars.length === 0) return null;
-  // A flex row of widths, as in the design: a gap between engine bars is an
-  // unlabelled spacer, so it shows the track colour, never a state.
-  const segments: { key: string; state: TimelineBar['state'] | null; width: number; title?: string }[] = [];
-  let cursor = 0;
-  [...bars].sort((a, b) => a.start - b.start).forEach((b, i) => {
-    if (b.start > cursor) segments.push({ key: `gap${i}`, state: null, width: b.start - cursor });
-    segments.push({ key: `${b.from}-${i}`, state: b.state, width: b.width, title: `${b.from} - ${b.to}` });
-    cursor = Math.max(cursor, b.start + b.width);
-  });
+  // A gap between engine bars is an unlabelled spacer (see timelineSegments).
+  const segments = timelineSegments(bars);
   return (
     <div dir="ltr" role="img" aria-label={label} className={`st-tl${tall ? ' st-tl--tall' : ''}`}>
       {segments.map((g) => (

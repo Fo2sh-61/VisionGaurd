@@ -18,26 +18,9 @@ import { Plate } from '@/components/Plate';
 import { RecordControl } from '@/components/cameras/RecordControl';
 import { PageCover } from '@/components/v2/PageCover';
 import { formatCount, formatTime, plateLatin } from '@/services/format';
-import type * as W from '@/services/wire';
-import type { Camera } from '@/types';
-import { BOX, KIND_LABEL, type Kind } from './kit';
+import { BOX, type GateCam, KIND_LABEL } from './kit';
 
-/** One gate camera, joined with what it reads. */
-export interface GateCam {
-  camera: Camera;
-  /** The engine's own facing for this camera; null when the reader does not
-   *  know the camera yet. */
-  exit: boolean | null;
-  gate: number | null;
-  gateName: string | null;
-  /** The plate in front of it now, or the last one it read today. */
-  reading: { display: string; plate: string } | null;
-  /** True while a car is in front of it; false for "last read". */
-  now: boolean;
-  /** The pass the reading became, when it has become one. */
-  pass: W.VehiclePass | null;
-  kind: Kind | null;
-}
+export type { GateCam } from './kit';
 
 const ENLARGE_ICON = (
   <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
