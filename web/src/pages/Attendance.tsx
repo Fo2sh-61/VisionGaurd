@@ -17,6 +17,10 @@ import { useLanguage, useT } from '@/app/LanguageContext';
 import { useToday } from '@/app/SiteContext';
 import { useToast } from '@/app/ToastContext';
 import { useAsync } from '@/app/useAsync';
+import {
+  BOX_COLOUR, EVERYONE, TILES, chosenDate, doorwayNote, filterRows, findPerson, registerView,
+  tileCount, weekdayLabel, type Filter,
+} from '@/app/attendanceView';
 import { DataNotice, Empty, LoadError } from '@/components/ui';
 import { Avatar } from '@/components/v2/Avatar';
 import { DetailPanel } from '@/components/v2/DetailPanel';
@@ -27,31 +31,8 @@ import {
   excusePerson, exportAttendance, getGroups, getRegister, getWeek,
 } from '@/services/api';
 import { formatLongDate, formatShortDate } from '@/services/format';
-import type { Camera, Register, RegisterRow, RegisterStatus, Tone, WeekDay } from '@/types';
+import type { Camera, Register, RegisterRow, WeekDay } from '@/types';
 
-type Filter = 'all' | RegisterStatus;
-
-const TILES: {
-  filter: Filter;
-  key: 'everyone' | 'onTime' | 'late' | 'notArrived' | 'excused';
-  tone: Tone;
-}[] = [
-  { filter: 'all', key: 'everyone', tone: 'neutral' },
-  { filter: 'on_time', key: 'onTime', tone: 'good' },
-  { filter: 'late', key: 'late', tone: 'warn' },
-  { filter: 'absent', key: 'notArrived', tone: 'bad' },
-  { filter: 'excused', key: 'excused', tone: 'neutral' },
-];
-
-const BOX_COLOUR: Record<RegisterStatus, string> = {
-  on_time: 'var(--ac)',
-  late: 'var(--am)',
-  absent: 'var(--rd)',
-  excused: 'var(--tx3)',
-  unknown: 'var(--line)',
-};
-
-const EVERYONE = 'Everyone';
 const NO_GROUPS: { name: string }[] = [];
 
 /** The design opens the first row by itself on a wide screen and keeps the
@@ -100,7 +81,7 @@ export function Attendance() {
   const [marking, setMarking] = useState(false);
 
   // The picker cannot offer a future day; a typed one is pulled back to today.
-  const chosen = date && date <= today ? date : today;
+  const chosen = chosenDate(date, today);
   const isPast = chosen < today;
   const groupName = group || EVERYONE;
 
@@ -129,20 +110,10 @@ export function Attendance() {
   const recognitionOff = capability?.state === 'unavailable';
 
   const rows = current?.rows ?? [];
-  const visible = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return rows.filter((r) =>
-      (filter === 'all' || r.status === filter)
-      && (!q || r.name.toLowerCase().includes(q) || r.group.toLowerCase().includes(q)));
-  }, [rows, filter, query]);
+  const visible = useMemo(() => filterRows(rows, filter, query), [rows, filter, query]);
 
   // A person is named by id (People) or by name (`?person=<name>`).
-  const picked: RegisterRow | null = useMemo(() => {
-    const key = selectedKey?.trim().toLowerCase();
-    return key
-      ? rows.find((r) => (r.id && r.id === selectedKey) || r.name.toLowerCase() === key) ?? null
-      : null;
-  }, [rows, selectedKey]);
+  const picked: RegisterRow | null = useMemo(() => findPerson(rows, selectedKey), [rows, selectedKey]);
   const selected: RegisterRow | null = picked
     ?? (!selectedKey && autoOpen && wide && current && !recognitionOff ? visible[0] ?? null : null);
 
@@ -194,27 +165,9 @@ export function Attendance() {
   }
 
   const doorways: Camera[] = current?.cameras ?? [];
-  const tileCount = (filterKey: Filter): number => {
-    if (!current) return 0;
-    switch (filterKey) {
-      case 'all': return current.expected;
-      case 'on_time': return current.onTime;
-      case 'late': return current.late;
-      case 'absent': return current.absent;
-      case 'excused': return current.excused;
-      default: return 0;
-    }
-  };
+  const { nobodyEnrolled, showRegister } = registerView(current, recognitionOff, isPast);
 
-  const nobodyEnrolled = !!current && current.recorded && current.expected === 0 && !isPast;
-  const showRegister = !!current && !recognitionOff && current.recorded && !nobodyEnrolled;
-
-  const stripNote = [
-    current && current.recognitionElsewhere > 0
-      ? t('attendance.doorwayNoteElsewhere', { count: current.recognitionElsewhere })
-      : t('v2.attendance.doorwayNote'),
-    doorways.some((c) => c.offline) ? t('attendance.offlineNote') : '',
-  ].filter(Boolean).join(' ');
+  const stripNote = doorwayNote(t, current, doorways);
 
   return (
     <div className="v2-att">
@@ -258,7 +211,7 @@ export function Attendance() {
             <StatTile
               key={f}
               label={t(`attendance.tile.${key}`)}
-              value={tileCount(f)}
+              value={tileCount(current, f)}
               tone={tone}
               active={filter === f}
               muted={f === 'excused'}
@@ -364,7 +317,7 @@ export function Attendance() {
           ))}
           {visible.length === 0 && <Empty className="v2-att__empty">{t('attendance.noOneMatches')}</Empty>}
           <div className="v2-att__foot">
-            {t('v2.attendance.showing', { shown: visible.length, total: tileCount(filter) })}
+            {t('v2.attendance.showing', { shown: visible.length, total: tileCount(current, filter) })}
           </div>
         </div>
       )}
@@ -420,11 +373,7 @@ export function Attendance() {
             {week.data.length > 0 && (
               <div className="v2-att__hist">
                 {[...week.data].reverse().map((d) => {
-                  const isToday = d.date === today;
-                  const label = isToday
-                    ? t('v2.attendance.today')
-                    : new Date(`${d.date}T12:00:00`).toLocaleDateString(
-                      language === 'ar' ? 'ar-EG' : 'en-GB', { weekday: 'short' });
+                  const label = weekdayLabel(d.date, today, language, t);
                   return (
                     <div key={d.date} className="v2-att__day">
                       <div

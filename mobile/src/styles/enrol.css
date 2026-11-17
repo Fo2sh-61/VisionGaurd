@@ -1,48 +1,116 @@
-/** Enrol — CSS-only phone fit for the console's copy (spec 015, research R1).
- *
- *  `pages/Enrol.tsx` is untouched: same session model, same staged-photo
- *  rules, same `detections={false}` on the live preview, same disabled-Save
- *  reason. This file only rearranges how that markup looks at 360px, scoped
- *  to `.legacy` (the wrapper the route puts around a console copy). The
- *  generic `.legacy` rules in `app.css` already turn any inline
- *  `grid-template-columns` row into a wrapping flex row and raise every
- *  `input`/`select` to a 44px, 16px-font control — this file only covers what
- *  Enrol still needs on top of that.
- */
+/* Enrol a face on the phone (spec 030, slice 2): the console's three steps
+ * stacked in one column. Every class carries the penrol / pslot prefix. */
 
-/* The live camera preview: the console caps its column at 520px because it
- * sits beside a sidebar there. On the phone it is the only thing on the
- * screen, so it should fill whatever width the screen actually has. */
-.legacy [style*='max-width: 520px'] {
-  max-width: 100% !important;
-  width: 100%;
+.penrol { display: flex; flex-direction: column; gap: 14px; }
+.penrol__card { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.penrol__title { font-weight: 700; font-size: 16px; line-height: 1.3; }
+.penrol__sub { font-size: 13.5px; color: var(--tx2); line-height: 1.45; margin-top: 2px; }
+
+.penrol__leave {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  padding: 12px 14px; border-radius: 12px; background: linear-gradient(var(--am-bg), var(--am-bg)), var(--bg); color: var(--tx);
+  border-inline-start: 4px solid var(--am); font-size: 14px; line-height: 1.45;
+  position: sticky; top: 0; z-index: 20;
+}
+.penrol__leave-text { flex: 1 1 100%; }
+
+.penrol__error {
+  padding: 12px 14px; border-radius: 12px; background: var(--rd-bg); color: var(--rd);
+  font-size: 14px; line-height: 1.45;
 }
 
-/* The photo strip: five console columns (thumbnail, label, score, note,
- * remove) already wrap via the generic rule. Two of the five still need
- * sizing help: the note should read on its own full-width line rather than
- * fight the score bar for space, and the remove button — a single "×" — is
- * narrower than a finger without an explicit floor. */
-.legacy .row[style*='56px 1fr 110px'] > div:nth-of-type(4) {
-  flex-basis: 100%;
+.pfield { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13px; font-weight: 600; color: var(--tx2); }
+.pinput {
+  box-sizing: border-box; width: 100%; min-width: 0; min-height: 48px; padding-inline: 14px;
+  border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--tx);
+  font-family: inherit; font-size: 16px; font-weight: 400; outline: none;
 }
+.pinput:focus { border-color: var(--ac); }
+.pinput::placeholder { color: var(--tx3); }
+.ptwo { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 340px) { .ptwo { grid-template-columns: 1fr; } }
 
-.legacy button[aria-label^='Remove photo'] {
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0;
-  flex-shrink: 0;
+.pbtn {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding-inline: 18px;
+  border-radius: 12px; border: 1px solid transparent; background: var(--ac); color: var(--on-ac);
+  font-family: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
 }
+.pbtn:disabled, .pbtn[aria-disabled='true'] { opacity: 0.5; }
+.pbtn:disabled { cursor: not-allowed; }
+.pbtn--plain { background: var(--chip); color: var(--tx); border-color: var(--line); }
+.pbtn--amber { background: var(--am); color: var(--on-ac); }
+.pbtn--link { background: none; color: var(--tx); text-decoration: underline; padding-inline: 8px; }
+.pbtn--start { align-self: flex-start; }
 
-/* The pre-session field grid ("Full name", "Type", "Group", "Detail") is a
- * CSS grid with `repeat(auto-fit, minmax(200px, 1fr))` — the generic rule
- * matches a literal `grid-template-columns` string, and this value is built
- * from `repeat(...)`, so it needs its own rule. `minmax(200px` is unique to
- * this field grid (the console's other auto-fit grids use other widths), so
- * this cannot catch a form on a page this file does not own. At 360px a
- * 200px minimum still forces two uneven columns; one column reads better. */
-.legacy [style*='minmax(200px'] {
-  display: flex !important;
-  flex-direction: column;
-  gap: 12px;
+.penrol__who { font-weight: 700; font-size: 16px; overflow-wrap: anywhere; }
+.penrol__who span { font-weight: 500; color: var(--tx2); }
+
+/* The live picture. It takes the camera's own shape once a frame lands, so the
+ * outline (fractions of the frame) sits on the same pixels as the face. */
+.penrol__pic {
+  position: relative; border-radius: 12px; overflow: hidden; background: var(--frame);
+  min-height: 120px; aspect-ratio: 16 / 9;
+}
+.penrol__pic--live { aspect-ratio: auto; min-height: 0; }
+.penrol__cam {
+  position: absolute; inset-block-start: 8px; inset-inline-start: 8px; z-index: 3;
+  display: inline-flex; align-items: center; gap: 6px; max-width: 70%;
+  padding: 3px 9px; border-radius: 999px; background: rgba(0, 0, 0, 0.55); color: #fff;
+  font-size: 12px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+/* A camera-up / camera-down dot. It says nothing about who is in view. */
+.penrol__dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.penrol__status {
+  position: absolute; inset-block-end: 8px; inset-inline-end: 8px; z-index: 3; max-width: 90%;
+  padding: 3px 9px; border-radius: 999px; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 12px;
+}
+.penrol__status:empty { display: none; }
+.penrol__down {
+  position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; padding: 12px;
+  text-align: center; color: #d6ddd8; font-size: 14px; line-height: 1.45;
+}
+/* Amber: a face is outlined, not named. Green is for a recognised name. */
+.penrol__face { position: absolute; z-index: 3; border: 2px solid var(--det-amber); border-radius: 6px; pointer-events: none; }
+.penrol__face > span {
+  position: absolute; inset-block-start: -22px; inset-inline-start: 0; padding: 1px 7px; border-radius: 6px;
+  background: var(--det-amber); color: #1b1608; font-size: 12px; font-weight: 700; white-space: nowrap;
+}
+.penrol__face > i { position: absolute; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: var(--det-amber); }
+.penrol__btns { display: flex; flex-wrap: wrap; gap: 10px; }
+.penrol__btns .pbtn { flex: 1 1 140px; }
+.penrol__note { font-size: 13px; color: var(--tx2); line-height: 1.45; }
+
+.penrol__count { font-weight: 700; font-size: 15px; }
+.pslots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.pslot { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pslot__box {
+  aspect-ratio: 1; border-radius: 10px; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 2px; background-size: cover; background-position: center;
+  font-size: 12.5px; font-weight: 600; text-align: center; overflow: hidden;
+}
+.pslot__box--empty { border: 2px dashed var(--line); }
+.pslot__box--ok { background-color: var(--frame); color: #fff; outline: 2px solid var(--ac); outline-offset: -2px; font-size: 22px; }
+.pslot__box--bad { background: var(--rd-bg); color: var(--rd); }
+.pslot__remove {
+  min-height: 44px; min-width: 44px; padding-inline: 6px; border: none; background: none; color: inherit;
+  font-family: inherit; font-size: 13px; font-weight: 600; text-decoration: underline; cursor: pointer;
+}
+.pslot__n { font-size: 12px; color: var(--tx2); text-align: center; }
+.penrol__problem { padding: 10px 12px; border-radius: 10px; background: var(--rd-bg); color: var(--rd); font-size: 14px; line-height: 1.45; }
+
+.penrol__saved { padding: 16px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.penrol__pill {
+  display: inline-flex; padding: 4px 12px; border-radius: 999px; background: var(--chip); color: var(--ac2);
+  font-size: 13px; font-weight: 700;
+}
+.penrol__line { font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .penrol__cols { display: grid; grid-template-columns: 1.25fr 1fr; gap: 14px; align-items: start; }
+  .penrol__cols > .penrol__card { min-width: 0; }
+  .penrol__pic--live { width: min(100%, calc(52vh * 16 / 9)); aspect-ratio: 16 / 9; margin-inline: auto; }
+}
+.penrol__cols { display: flex; flex-direction: column; gap: 14px; }
+@media (orientation: landscape) and (max-height: 540px) {
+  .penrol__cols { display: grid; }
 }

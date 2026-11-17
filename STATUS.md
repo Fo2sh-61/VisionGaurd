@@ -38,6 +38,12 @@ The phone app is being rebuilt to the new phone design (the console v2 on a phon
 - **Shared logic** grew by 15 files on the parity list (licence words, Ask words, site links, toast, camera board, Home figures, tool badges, phone wording `i18n/v2/phone.ts`); the console's five licence/Ask components now import that logic back, behaviour unchanged. The phone's dev proxy lacked `/licence` and `/stations` (now the same list as the console's).
 - **Checked by eye** on the recorded clip as admin and IT, English and Arabic, light and dark, portrait and landscape. **Not yet checked by Mohamed.** Tracking, lost bag and knife keep their routes but have no entry point (as on the console).
 
+## Phone v2, slice 2 of 4 (17 Nov 2026) - `specs/030-phone-v2`, uncommitted
+
+Attendance, People (Directory and Groups), Population and Enrol rebuilt as the console v2 pages on a phone. The rules each page decides (tile counts, filters, levels and "no capacity, no percentage", the enrol status line) moved into four shared files both apps hold (`app/attendanceView.ts`, `peopleView.ts`, `populationView.ts`, `enrolGuide.ts`); the console pages import them, behaviour unchanged. A person (Attendance) and an area (Population) open full screen and Back closes them (owner, 17 Nov); enrol shows five photo slots, usable or not with the reason, no quality bar; the old person-history and group pages are gone, their links forward. Reviewed (one reviewer per page, each finding tried by a skeptic): six confirmed and fixed - a week said "no days recorded" while still loading; "recognition not running" shown while the register was loading; a failed Remove reported off-screen; the enrol picture clipped in landscape; the leave warning off-screen; an uploaded thumbnail landing on the wrong photo (also fixed on the console). Checked on the phone against the owner's running engine (flows open, close and go back); not yet checked by Mohamed.
+
+**Licence (17 Nov, committed in 81a7a28):** silent yearly licence - warns 7 days before the end (engine `EXPIRING_DAYS`, was 30), no date on activation, the warning can be closed until its next step. **Takes effect when the engine restarts.**
+
 ## Console v2 shell (10 Nov 2026) — branch `console-v2-jetson`, `specs/022-console-v2-shell`
 
 Not merged into Fo2sh yet. On that branch:

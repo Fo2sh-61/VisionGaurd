@@ -8,74 +8,13 @@ import { DetailPanel } from '@/components/v2/DetailPanel';
 import { LiveStrip } from '@/components/v2/LiveStrip';
 import { PageHead } from '@/components/v2/PageHead';
 import { Segmented } from '@/components/v2/Segmented';
+import {
+  HINT_KEY, HISTORY_WINDOW, LEVEL_TONE, RANGES, RANGE_KEY, REFRESH_MS, areaFacts, chartTicks, populationTotal,
+  rangeFromParam, sparkPoints, type Range,
+} from '@/app/populationView';
 import { getCount } from '@/services/api';
 import { formatCount, populationLevel } from '@/services/format';
-import type { Camera, CountArea, CountBar, CountResult, CountWindow, PopulationLevel } from '@/types';
-
-/** The three ranges of the design, each tied to the window the engine knows.
- *  "Right now" shows the live count on the cards; its sparkline and chart are
- *  today by hour, the finest history the engine records. */
-type Range = 'now' | 'today' | 'week';
-const RANGES: Range[] = ['now', 'today', 'week'];
-const RANGE_KEY = {
-  now: 'v2.population.rangeNow',
-  today: 'v2.population.rangeToday',
-  week: 'v2.population.rangeWeek',
-} as const;
-const HINT_KEY = {
-  now: 'v2.population.hintNow',
-  today: 'v2.population.hintToday',
-  week: 'v2.population.hintWeek',
-} as const;
-const HISTORY_WINDOW: Record<Range, CountWindow> = {
-  now: 'Today by hour',
-  today: 'Today by hour',
-  week: 'This week by day',
-};
-
-/** Design tones: empty and quiet are grey, busy green, near amber, over red. */
-const LEVEL_TONE: Record<PopulationLevel, 'mute' | 'ok' | 'am' | 'rd'> = {
-  empty: 'mute',
-  quiet: 'mute',
-  busy: 'ok',
-  near: 'am',
-  over: 'rd',
-};
-
-const REFRESH_MS = 10_000;
-
-/** One area's value in every bar of the history, oldest first. */
-function seriesOf(bars: CountBar[] | undefined, area: string): { labels: string[]; values: (number | null)[] } {
-  const labels: string[] = [];
-  const values: (number | null)[] = [];
-  for (const bar of bars ?? []) {
-    labels.push(bar.label);
-    // No part for this area means nothing was recorded for it, not zero people.
-    values.push(bar.parts.find((p) => p.name === area)?.value ?? null);
-  }
-  return { labels, values };
-}
-
-/** Highest recorded value, or null when nothing was recorded. */
-function highest(values: (number | null)[]): number | null {
-  const real = values.filter((v): v is number => v !== null);
-  return real.length ? Math.max(...real) : null;
-}
-
-/** Sparkline points in the design's 200 x 26 box. */
-function sparkPoints(values: (number | null)[]): string[] {
-  const max = Math.max(...values.map((v) => v ?? 0), 1);
-  const runs: string[][] = [[]];
-  values.forEach((v, i) => {
-    if (v === null) {
-      if (runs[runs.length - 1].length) runs.push([]);
-      return;
-    }
-    runs[runs.length - 1].push(`${((i * 200) / (values.length - 1)).toFixed(1)},${(24 - (v / max) * 21).toFixed(1)}`);
-  });
-  // A single recorded point cannot draw a line; give it a tiny stub.
-  return runs.filter((run) => run.length).map((run) => (run.length === 1 ? `${run[0]} ${run[0]}` : run.join(' ')));
-}
+import type { Camera, CountArea, CountBar, CountResult } from '@/types';
 
 export function Counting() {
   const t = useT();
@@ -84,8 +23,7 @@ export function Counting() {
   const [params] = useSearchParams();
 
   const asked = params.get('when');
-  const [range, setRange] = useState<Range>(
-    asked === 'Today by hour' ? 'today' : asked === 'This week by day' ? 'week' : 'now');
+  const [range, setRange] = useState<Range>(rangeFromParam(asked));
   // `?place=Cafeteria` from Ask opens that area's panel.
   const [selected, setSelected] = useState<string | null>(params.get('place'));
 
@@ -100,8 +38,7 @@ export function Counting() {
     [language, selected], null, REFRESH_MS);
 
   const areas = live.data?.areas ?? [];
-  const measured = areas.filter((a) => a.live);
-  const unmeasured = areas.filter((a) => !a.live);
+  const { total, measured, unmeasured } = populationTotal(areas);
   const bars = history.data?.bars;
   const selectedArea = areas.find((a) => a.name === selected) ?? null;
 
@@ -112,8 +49,6 @@ export function Counting() {
     const mine = all.filter((c) => c.area === selected);
     return [...mine, ...all.filter((c) => c.area !== selected)];
   }, [live.data, selected]);
-
-  const total = measured.reduce((sum, a) => sum + a.value, 0);
 
   return (
     <div className="vp">
@@ -220,16 +155,7 @@ function AreaCard({ area, range, bars, on, onPick }: {
 }) {
   const t = useT();
   const { language } = useLanguage();
-  const hasCap = area.capacity > 0;
-  const level = area.live ? populationLevel(area.value, area.capacity) : null;
-  const tone = level ? LEVEL_TONE[level] : 'mute';
-  const { values } = seriesOf(bars, area.name);
-  const peak = highest(values);
-
-  let rangeLine = '';
-  if (!area.live) rangeLine = t('v2.population.notMeasuredNote');
-  else if (range === 'today' && peak !== null) rangeLine = t('v2.population.peakToday', { n: formatCount(peak, language) });
-  else if (range === 'week' && peak !== null) rangeLine = t('v2.population.peakWeek', { n: formatCount(peak, language) });
+  const { hasCap, tone, barPct, values, peak, rangeLine } = areaFacts(area, range, bars, t, language);
 
   return (
     <button type="button" className={`vp__card${on ? ' vp__card--on' : ''}`} onClick={onPick}>
@@ -245,9 +171,9 @@ function AreaCard({ area, range, bars, on, onPick }: {
             : t('v2.population.noCapacity')}
         </span>
       </div>
-      {hasCap && area.live && (
+      {barPct !== null && (
         <div className="vp__bar">
-          <div className={`vp__barfill vp__tone--${tone}`} style={{ width: `${Math.min(100, (area.value / area.capacity) * 100)}%` }} />
+          <div className={`vp__barfill vp__tone--${tone}`} style={{ width: `${barPct}%` }} />
         </div>
       )}
       {area.live && peak !== null && values.length > 1 && (
@@ -272,15 +198,9 @@ function AreaPanel({ area, range, bars, cameras, camerasLoaded, onClose }: {
 }) {
   const t = useT();
   const { language } = useLanguage();
-  const hasCap = area.capacity > 0;
-  const level = area.live ? populationLevel(area.value, area.capacity) : null;
-  const tone = level ? LEVEL_TONE[level] : 'mute';
-  const { labels, values } = seriesOf(bars, area.name);
-  const peak = highest(values);
+  const { hasCap, tone, pct, labels, values, peak } = areaFacts(area, range, bars, t, language);
   const scale = Math.max(peak ?? 0, 1);
-  const ticks = labels.length > 5
-    ? [labels[0], labels[Math.floor(labels.length / 2)], labels[labels.length - 1]]
-    : labels;
+  const ticks = chartTicks(labels);
 
   return (
     <DetailPanel
@@ -299,8 +219,8 @@ function AreaPanel({ area, range, bars, cameras, camerasLoaded, onClose }: {
     >
       <div className="vp__dnum">
         <span className="vp__dbig">{area.live ? formatCount(area.value, language) : '—'}</span>
-        {hasCap && area.live && (
-          <span className={`vp__dpct vp__fg--${tone}`}>{Math.round((area.value / area.capacity) * 100)}%</span>
+        {pct !== null && (
+          <span className={`vp__dpct vp__fg--${tone}`}>{pct}%</span>
         )}
         {!area.live && <span className="vp__dpct vp__fg--mute">{t('v2.population.notMeasured')}</span>}
       </div>

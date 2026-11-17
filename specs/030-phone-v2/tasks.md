@@ -59,11 +59,11 @@ Stories: US1 shell + licence, US2 Ask, US3 Home/Tools/More/bell/sign-in. Paths a
 - [x] T030 Gates: pytest (no new failures), both `tsc`, parity (+ `--no-fixtures`), `python -m pyflakes engine/vg engine/tools engine/tests`
 - [x] T031 Update `STATUS.md` (phone v2 slice 1) and the slice-1 lines of `context.md`
 - [x] T031a Review workflow (4 angles, each finding refuted or confirmed): 9 confirmed and fixed - chat cleared on sign-out (both apps), camera line 'none' state, strip stale state, Pro card first, console overlay rule, page/top-bar padding, row heights, AskPanel CRLF restored
-- [ ] T032 Ask Mohamed to check by eye; commit slice 1 only when he says so
+- [x] T032 Ask Mohamed to check by eye; commit slice 1 only when he says so (committed 81a7a28 with the slice-2 groundwork and the licence change, 17 Nov)
 
 ## Slices 2–4 (detailed at each slice's start)
 
-- [ ] T040 Slice 2: owner questions, plan + tasks for Attendance, People (groups, enrol), Population
+- [x] T040 Slice 2: owner questions (17 Nov), maps by 5 readers, build by 4 agents, review + skeptics, 6 fixes, quick check on the owner's engine; commit when Mohamed says
 - [ ] T060 Slice 3: owner questions, plan + tasks for Cameras, wall, one camera, Health, Settings, Accounts, What was sent
 - [ ] T080 Slice 4: owner questions, plan + tasks for Car plates, Zones, Stations, phone drawing
 

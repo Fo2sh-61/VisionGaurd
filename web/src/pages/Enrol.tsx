@@ -44,24 +44,9 @@ import { ApiError } from '@/services/http';
 import type * as W from '@/services/wire';
 import { enrolmentReasonLine } from '@/services/format';
 import type { Camera, PersonType } from '@/types';
-
-/** The design offers two kinds of person. */
-const TYPES: PersonType[] = ['Staff', 'Visitor'];
-
-/** The engine's group that holds everyone; it is not a group to file anyone in. */
-const EVERYONE = 'Everyone';
-
-/** How often the live view re-asks where the face is.
- *
- *  Fast enough that the outline follows somebody moving rather than stepping
- *  after them, and it only runs while a session is open — nothing is detected
- *  on the engine when nobody is on this page. */
-const PREVIEW_REFRESH_MS = 300;
-
-/** A preview older than this is not a live picture, whatever it shows. On a
- *  slow machine the poll can fall behind; a stale outline over a moving person
- *  would be the page claiming to see something it no longer does. */
-const PREVIEW_STALE_MS = 3_000;
+import {
+  ENROL_TYPES, PREVIEW_REFRESH_MS, enrolMeta, groupChoices, previewIsFresh, previewStatus, saveFailedText,
+} from '@/app/enrolGuide';
 
 /** Thumbnails the browser holds for display, keyed by the engine's photo id.
  *  Deliberately not part of the session state on the server. */
@@ -99,6 +84,10 @@ export function Enrol() {
   const fileInput = useRef<HTMLInputElement>(null);
   // Object URLs have to be revoked or the tab leaks a blob per photo.
   const objectUrls = useRef<string[]>([]);
+  const latestSession = useRef<W.EnrolmentSession | null>(null);
+  useEffect(() => {
+    latestSession.current = session;
+  }, [session]);
 
   useEffect(() => {
     void getCameras(language)
@@ -115,7 +104,7 @@ export function Enrol() {
   // "No group" as the only choice, which is true.
   useEffect(() => {
     void getGroups(language)
-      .then((list) => setGroupNames(list.map((g) => g.name).filter((n) => n !== EVERYONE)))
+      .then((list) => setGroupNames(groupChoices(list)))
       .catch(() => setGroupNames([]));
   }, [language]);
 
@@ -191,21 +180,9 @@ export function Enrol() {
     };
   }, [sessionId, cameraId]);
 
-  /** A picture counts as live only when the engine says it saw one and it is
-   *  recent. Offline, no timestamp or an old one all mean "no picture". */
-  const previewFresh = !!preview && !preview.offline && !!preview.at
-    && now - Date.parse(preview.at.utc) <= PREVIEW_STALE_MS;
+  const previewFresh = previewIsFresh(preview, now);
 
-  /** What the operator needs to hear right now, in plain words, bottom-right
-   *  of the picture. What the camera can see comes first. */
-  const status = (() => {
-    if (!session || !live || live.offline) return '';
-    if (preview === null) return t('v2.people.looking');
-    if (!previewFresh) return preview.offline ? t('v2.people.camNoPic') : t('v2.people.stale');
-    if (preview.faces.length === 0) return t('v2.people.nobody');
-    if (preview.faces.length > 1) return t('v2.people.manyFaces', { count: preview.faces.length });
-    return t('v2.people.ready');
-  })();
+  const status = previewStatus(t, !!session, !!live && !live.offline, preview, previewFresh);
 
   const say = useCallback((err: unknown) => {
     setError(
@@ -244,9 +221,12 @@ export function Enrol() {
     setBusy(true);
     setError(null);
     try {
+      // Ids before THIS upload, from the engine's last answer (not the render's thumbs).
+      const before = new Set((latestSession.current?.photos ?? []).map((p) => p.id));
       const next = await call();
+      latestSession.current = next;
       if (thumbUrl) {
-        const fresh = next.photos.find((p) => !(p.id in thumbs));
+        const fresh = next.photos.find((p) => !before.has(p.id));
         if (fresh) {
           objectUrls.current.push(thumbUrl);
           setThumbs((prev) => ({ ...prev, [fresh.id]: thumbUrl }));
@@ -314,8 +294,7 @@ export function Enrol() {
       setDetail('');
     } catch (err) {
       // Say why, and keep the photos: the session is untouched.
-      const reason = err instanceof Error ? err.message : t('enrol.somethingWentWrong');
-      setError(t('v2.people.saveFailed', { reason: reason.replace(/[.\s]+$/, '') }));
+      setError(saveFailedText(t, err));
     } finally {
       setBusy(false);
     }
@@ -355,13 +334,7 @@ export function Enrol() {
   const slotCount = Math.max(required, photoCount);
   const firstBad = session?.photos.findIndex((p) => !p.usable) ?? -1;
   const camDown = !!live?.offline;
-  const meta = session
-    ? [
-      session.type === 'Visitor' ? t('v2.people.personVisitor') : t('v2.people.personStaff'),
-      session.group,
-      session.detail,
-    ].filter(Boolean).join(' · ')
-    : '';
+  const meta = enrolMeta(t, session);
 
   return (
     <div className="v2p">
@@ -430,7 +403,7 @@ export function Enrol() {
                 value={type}
                 onChange={(e) => setType(e.target.value as PersonType)}
               >
-                {TYPES.map((o) => (
+                {ENROL_TYPES.map((o) => (
                   <option key={o} value={o}>
                     {o === 'Visitor' ? t('v2.people.personVisitor') : t('v2.people.personStaff')}
                   </option>

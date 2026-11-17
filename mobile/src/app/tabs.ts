@@ -49,7 +49,7 @@ export interface ScreenDef {
 
 /** Longest prefix first: `/people/enrol` must match before `/people`. */
 const SCREENS: ScreenDef[] = [
-  { prefix: '/people/enrol', tab: 'people', title: 'enrol.title', parent: '/people' },
+  { prefix: '/people/enrol', tab: 'people', title: 'v2.people.enrolFace', parent: '/people' },
   { prefix: '/cameras', tab: 'cameras', title: 'nav.tab.cameras', parent: '/cameras' },
   { prefix: '/alerts', tab: 'home', title: 'bell.title', parent: '/' },
   // Ask is a screen of its own on the phone (spec 030): no tab bar, and Back

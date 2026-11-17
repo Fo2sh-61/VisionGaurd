@@ -11,24 +11,14 @@ import { useCapability } from '@/app/CapabilityContext';
 import { useAsync } from '@/app/useAsync';
 import { useToast } from '@/app/ToastContext';
 import { useLanguage, useT } from '@/app/LanguageContext';
-import type { MessageKey } from '@/i18n';
-
-/** The engine's group that holds everyone. A filter on it is no filter. */
-const EVERYONE = 'Everyone';
+import {
+  EVERYONE, countByType, filterPeople, groupAttendance, groupOnSite, photosText, typeLabel,
+  type TypeFilter,
+} from '@/app/peopleView';
 
 type View = 'list' | 'groups';
-/** The design's chips: everyone, staff, visitors. A person of any other type
- *  the engine may still hold shows under All with their own type written out. */
-type TypeFilter = 'All' | 'Staff' | 'Visitor';
-
 const NO_PEOPLE: DirectoryPerson[] = [];
 const NO_GROUPS: GroupSummary[] = [];
-
-function typeLabel(t: ReturnType<typeof useT>, type: DirectoryPerson['type']): string {
-  if (type === 'Staff') return t('v2.people.personStaff');
-  if (type === 'Visitor') return t('v2.people.personVisitor');
-  return t(`person.type.${type}` as MessageKey);
-}
 
 export function People() {
   const { language } = useLanguage();
@@ -96,23 +86,12 @@ export function People() {
   }
 
   // Real counts, from the rows the engine sent.
-  const counts = useMemo(() => {
-    const c: Record<TypeFilter, number> = { All: people.length, Staff: 0, Visitor: 0 };
-    for (const p of people) {
-      if (p.type === 'Staff') c.Staff += 1;
-      else if (p.type === 'Visitor') c.Visitor += 1;
-    }
-    return c;
-  }, [people]);
+  const counts = useMemo(() => countByType(people), [people]);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return people.filter(
-      (p) => (type === 'All' || p.type === type)
-        && (!group || group === EVERYONE || p.group === group)
-        && (!q || p.name.toLowerCase().includes(q)),
-    );
-  }, [people, type, query, group]);
+  const filtered = useMemo(
+    () => filterPeople(people, { type, group, query }),
+    [people, type, query, group],
+  );
 
   const known = !peopleLoading && !peopleError;
 
@@ -203,9 +182,7 @@ export function People() {
                     {/* What the cameras can actually do with this person: how
                         many faces are on file, or plainly that there is none. */}
                     <span className={`v2p-photos${p.photoOnFile ? '' : ' v2p-photos--none'}`}>
-                      {p.photoOnFile
-                        ? t(p.photos === 1 ? 'v2.people.photosOne' : 'v2.people.photosN', { n: p.photos })
-                        : t('v2.people.noFace')}
+                      {photosText(p, t)}
                     </span>
                     {/* Blank when nothing is recording attendance — an empty
                         register is not the same claim as everybody absent. */}
@@ -293,12 +270,7 @@ export function People() {
               const everyone = g.name === EVERYONE;
               // The figure with the days it rests on, or "no data": never a
               // 0% for a period nothing was watching.
-              const pct = g.attendance30d === null ? null : Math.round(g.attendance30d * 100);
-              const attLabel = g.recordedDays >= 30
-                ? t('v2.people.attTerm')
-                : g.recordedDays === 1
-                  ? t('v2.people.attOneDay')
-                  : t('v2.people.attDays', { n: g.recordedDays });
+              const { pct, label: attLabel } = groupAttendance(g, t);
               return (
                 <div key={g.name} className="v2p-group">
                   <div className="v2p-group__top">
@@ -306,9 +278,7 @@ export function People() {
                     <span className="v2p-group__n">{t('v2.people.groupPeople', { n: g.people })}</span>
                   </div>
                   <div className="v2p-group__line">
-                    {g.here === null
-                      ? t('v2.people.onSiteUnknown')
-                      : t('v2.people.onSiteToday', { n: g.here })}
+                    {groupOnSite(g, t)}
                   </div>
                   {pct === null ? (
                     <div className="v2p-group__line">{t('v2.people.attNone')}</div>

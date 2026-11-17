@@ -1,0 +1,89 @@
+/* Population on a phone (spec 030, slice 2). Values from the console's
+   web/src/styles/v2/population.css, in one column. */
+
+.pop { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+.pop__head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.pop__total { text-align: end; margin-inline-start: auto; }
+.pop__totaln {
+  font-size: 30px; font-weight: 700; letter-spacing: -0.02em;
+  line-height: 1.1; font-variant-numeric: tabular-nums;
+}
+.pop__totall {
+  font-size: 12.5px; color: var(--tx3);
+  display: flex; align-items: center; gap: 6px; justify-content: flex-end;
+}
+.pop__totall i {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--det-green); animation: vg-pulse 2s infinite;
+}
+.pop__note { font-size: 12.5px; color: var(--tx3); line-height: 1.5; }
+
+.pop__range { display: flex; align-items: center; gap: 10px 12px; flex-wrap: wrap; }
+.pop__rangelabel { font-size: 12.5px; font-weight: 600; color: var(--tx2); }
+
+.pop__grid { display: grid; gap: 12px; grid-template-columns: 1fr; }
+.pop__card {
+  text-align: start; cursor: pointer; font-family: inherit; font-size: inherit;
+  background: var(--card); color: var(--tx);
+  border-radius: 14px; box-shadow: var(--sh); border: 0;
+  padding: 16px; min-height: 44px;
+  display: flex; flex-direction: column; gap: 10px; width: 100%;
+}
+.pop__cardtop { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.pop__cardname { font-weight: 600; min-width: 0; }
+.pop__chip {
+  font-size: 11.5px; font-weight: 600; padding: 2px 8px;
+  border-radius: 6px; white-space: nowrap;
+}
+.pop__chip--mute { background: var(--line); color: var(--tx2); }
+.pop__chip--ok { background: var(--chip); color: var(--ac); }
+.pop__chip--am { background: var(--am-bg); color: var(--am); }
+.pop__chip--rd { background: var(--rd-bg); color: var(--rd); }
+.pop__cardnum { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.pop__n { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pop__cap { font-size: 12.5px; color: var(--tx3); }
+.pop__bar { height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.pop__barfill { height: 100%; }
+.pop__tone--mute { background: var(--tx2); }
+.pop__tone--ok { background: var(--ac); }
+.pop__tone--am { background: var(--am); }
+.pop__tone--rd { background: var(--rd); }
+.pop__spark { width: 100%; height: 26px; display: block; direction: ltr; }
+.pop__rangeline { font-size: 12px; color: var(--tx3); }
+
+/* the full-screen area */
+.pop__dnum { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 10px; }
+.pop__dbig {
+  font-size: 44px; font-weight: 700; letter-spacing: -0.02em;
+  line-height: 1; font-variant-numeric: tabular-nums;
+}
+.pop__dpct { font-size: 15px; font-weight: 600; }
+.pop__fg--mute { color: var(--tx2); }
+.pop__fg--ok { color: var(--ac); }
+.pop__fg--am { color: var(--am); }
+.pop__fg--rd { color: var(--rd); }
+.pop__chart { background: var(--card); border-radius: 12px; padding: 14px; box-shadow: var(--sh); }
+.pop__charthead { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 10px; gap: 8px; }
+.pop__charttitle { font-weight: 700; }
+.pop__peak { color: var(--tx3); }
+.pop__bars { display: flex; align-items: flex-end; gap: 4px; height: 110px; }
+.pop__col { flex: 1; background: var(--chip); border-radius: 3px 3px 0 0; min-height: 2px; }
+.pop__col--last { background: var(--ac); }
+.pop__ticks {
+  display: flex; justify-content: space-between;
+  font-size: 11px; color: var(--tx3); margin-top: 6px;
+}
+.pop__camshead { font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+.pop__cams { display: flex; flex-direction: column; gap: 6px; }
+.pop__cam {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 10px 12px; min-height: 44px; background: var(--card); border-radius: 10px; font-size: 13px;
+}
+.pop__camst { display: flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
+.pop__camst i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .pop__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pop__bars { height: 80px; }
+}

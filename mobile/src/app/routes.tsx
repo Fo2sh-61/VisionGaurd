@@ -138,7 +138,7 @@ export function AppRoutes() {
         <Route path="people" element={<RequireRole role="admin"><People /></RequireRole>} />
         <Route
           path="people/enrol"
-          element={<RequireRole role="admin"><div className="legacy"><Enrol /></div></RequireRole>}
+          element={<RequireRole role="admin"><Enrol /></RequireRole>}
         />
         <Route path="people/groups/:name" element={<RequireRole role="admin"><GroupRedirect /></RequireRole>} />
         <Route path="people/history/:name" element={<RequireRole role="admin"><PersonHistoryRedirect /></RequireRole>} />
