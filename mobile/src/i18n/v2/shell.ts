@@ -24,6 +24,8 @@ export const en = {
   // Panels, chips, boot
   'v2.shell.close': 'Close',
   'v2.shell.checkingSession': 'Checking your session…',
+  'v2.shell.engineWaiting': 'The engine is not answering yet. It may still be starting. We keep trying on our own.',
+  'v2.shell.tryNow': 'Try now',
 } as const satisfies Record<string, string>;
 
 export type Key = keyof typeof en;
@@ -42,4 +44,6 @@ export const ar: Partial<Record<Key, string>> = {
 
   'v2.shell.close': 'إغلاق',
   'v2.shell.checkingSession': 'جارٍ التحقق من جلستك…',
+  'v2.shell.engineWaiting': 'المحرّك لا يردّ بعد، وقد يكون ما زال يبدأ التشغيل. نحاول من جديد تلقائيًا.',
+  'v2.shell.tryNow': 'حاول الآن',
 };

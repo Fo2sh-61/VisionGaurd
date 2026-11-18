@@ -193,6 +193,17 @@ export function CameraSources() {
   const t = useT();
   const { language } = useLanguage();
   const [sources, setSources] = useState<CameraSource[]>([]);
+  /** Whether the list has been read. A failed read must never look like an
+   *  empty site: "0 cameras from 0 sources" is a claim, and an unreachable
+   *  engine (or an account that may not read it) cannot back it. */
+  const [loadState, setLoadState] = useState<'loading' | 'ok' | 'failed'>('loading');
+  const [loadReason, setLoadReason] = useState('');
+  /** The camera whose Remove is waiting for a second tap, and why the last
+   *  removal failed. The failure is shown by the list, not inside an open
+   *  panel, so it is seen whichever panel is (or is not) open. */
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const isAdmin = useAccount().role === 'admin';
   const [mode, setMode] = useState<SourceMode | null>(null);
   const [areaOpts, setAreaOpts] = useState<string[]>([]);
   const [form, setForm] = useState<ConnectForm>(EMPTY_FORM);
@@ -236,13 +247,26 @@ export function CameraSources() {
   const [testCam, setTestCam] = useState<Camera | null>(null);
 
   function reload() {
-    void getCameraSources().then(setSources);
+    void getCameraSources()
+      .then((list) => {
+        setSources(list);
+        setLoadState('ok');
+      })
+      .catch((error: Error) => {
+        setLoadReason(error.message);
+        setLoadState('failed');
+      });
   }
 
   useEffect(() => {
-    void getCameraSources().then(setSources);
-    void getAreaOptions().then(setAreaOpts);
-  }, []);
+    // Only an administrator may read the camera list; for anyone else the
+    // engine answers 403 and the panel below says so instead.
+    if (!isAdmin) return;
+    reload();
+    // The area list only fills the "where is it" choices; if it cannot be
+    // read the choices stay empty and "No area yet" is still offered.
+    getAreaOptions().then(setAreaOpts).catch(() => undefined);
+  }, [isAdmin]);
 
   function openMode(m: SourceMode) {
     setMode((current) => (current === m ? null : m));
@@ -449,7 +473,9 @@ export function CameraSources() {
     const source = mode === 'rtsp' ? form.rtspUrl : ipUrl(form);
 
     void addCamera({
-      name: form.name || (mode === 'rtsp' ? 'RTSP stream' : `Camera ${form.host}`),
+      name: form.name || (mode === 'rtsp'
+        ? t('v2.health.defaultRtspName')
+        : t('v2.health.defaultCameraName', { host: form.host })),
       source,
       kind: mode === 'rtsp' ? 'RTSP' : 'IP camera',
       // Empty, not the word "Unassigned": absence is absence, and CamGrid
@@ -538,6 +564,8 @@ export function CameraSources() {
   }
 
   function removeSource(id: string) {
+    setRemoving(null);
+    setRemoveError(null);
     // Optimistic: the row goes immediately, and comes back if the engine
     // refuses. Waiting on a round trip to remove a row feels broken.
     const previous = sources;
@@ -547,24 +575,45 @@ export function CameraSources() {
       .then(refreshRoster)
       .catch((error: Error) => {
         setSources(previous);
-        setConnectError(t('v2.health.removeFailed', { reason: error.message }));
+        setRemoveError(t('v2.health.removeFailed', { reason: error.message }));
       });
   }
 
   const total = sources.reduce((sum, s) => sum + s.channels, 0);
+
+  if (!isAdmin) {
+    return (
+      <div className="card">
+        <div style={{ fontWeight: 700, fontSize: 19, letterSpacing: '-.01em' }}>{t('source.title')}</div>
+        <Notice message={t('v2.health.sourcesAdminOnly')} />
+      </div>
+    );
+  }
 
   return (
     <div className="card">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
         <div>
           <div style={{ fontWeight: 700, fontSize: 19, letterSpacing: '-.01em' }}>{t('source.title')}</div>
-          <div style={{ fontSize: 13.5, color: 'var(--tx2)', marginTop: 2 }}>
-            {t('source.subtitle', { cameras: total, sources: sources.length })}
-          </div>
+          {loadState === 'ok' && (
+            <div style={{ fontSize: 13.5, color: 'var(--tx2)', marginTop: 2 }}>
+              {t('source.subtitle', { cameras: total, sources: sources.length })}
+            </div>
+          )}
         </div>
       </div>
 
-      {sources.map((src) => {
+      {loadState === 'failed' && (
+        <>
+          <ConnectError message={t('v2.health.sourcesUnreadable', { reason: loadReason })} />
+          <button type="button" className="linkbtn" style={{ marginTop: 8 }} onClick={reload}>
+            {t('state.tryAgain')}
+          </button>
+        </>
+      )}
+      {removeError && <ConnectError message={removeError} />}
+
+      {(loadState === 'ok' ? sources : []).map((src) => {
         const badge = badgeFor(src.status);
         return (
           <div key={src.id}>
@@ -605,9 +654,28 @@ export function CameraSources() {
               <button type="button" className="linkbtn linkbtn--quiet" onClick={() => openEdit(src)}>
                 {t('source.edit')}
               </button>
-              <button type="button" className="linkbtn linkbtn--quiet" onClick={() => removeSource(src.id)}>
-                {t('source.remove')}
-              </button>
+              {removing === src.id ? (
+                // Two taps: a camera is not deleted by one slip of a thumb.
+                <>
+                  <span style={{ fontSize: 12.5, fontWeight: 600 }}>
+                    {t('v2.health.removeAsk', { name: src.name })}
+                  </span>
+                  <button type="button" className="linkbtn" onClick={() => removeSource(src.id)}>
+                    {t('v2.health.removeYes')}
+                  </button>
+                  <button type="button" className="linkbtn linkbtn--quiet" onClick={() => setRemoving(null)}>
+                    {t('source.cancel')}
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="linkbtn linkbtn--quiet"
+                  onClick={() => { setRemoveError(null); setRemoving(src.id); }}
+                >
+                  {t('source.remove')}
+                </button>
+              )}
             </div>
 
             {editing === src.id && (

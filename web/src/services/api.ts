@@ -1528,7 +1528,7 @@ export async function editCamera(
 ): Promise<EditCameraResult> {
   const result = await request<W.EditCameraResult>(
     `/sources/${encodeURIComponent(id)}`,
-    { method: 'PATCH', body: JSON.stringify(changes) },
+    { method: 'PATCH', body: changes },
   );
   return {
     camera: toSource(result.camera),
@@ -1713,8 +1713,12 @@ export async function setAccountLanguage(language: Language): Promise<Account> {
  *  through `translate()`. Formatting them here would put English back in a
  *  place P11 just took it out of. */
 
+/** 130 s, not the 15 s default: the engine's own model call may take up to
+ *  `ask.timeout_seconds`, which the config allows up to 120 s. Giving up at 15 s
+ *  reported a slow answer as an engine that could not be reached. */
+export const ASK_TIMEOUT_MS = 130_000;
 export const ask = (question: string) =>
-  post<W.AskAnswer>('/ask', { question });
+  post<W.AskAnswer>('/ask', { question }, undefined, ASK_TIMEOUT_MS);
 
 /** The site's Ask plan and the tokens used today, for the meter under the
  *  chat. Every signed-in role may read it. */

@@ -119,3 +119,11 @@
   .hl__cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .hl-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* Plan tags beside a feature in the camera setup form (the console's
+   .lic-tag, which the phone did not have). */
+.lic-tag {
+  font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 6px; margin-inline-start: 6px;
+  color: var(--gold, var(--tx2)); background: rgba(201, 154, 62, 0.15);
+}
+.lic-tag--paused { color: var(--tx2); background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }

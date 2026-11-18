@@ -21,7 +21,9 @@ import type {
   SourceMode,
 } from '@/types';
 import { CamGrid } from './CamGrid';
+import { useAccount } from '@/app/AuthContext';
 import { useLanguage, useT } from '@/app/LanguageContext';
+import { useLicence } from '@/app/LicenceContext';
 import type { MessageKey } from '@/i18n';
 import { Badge } from './ui';
 
@@ -79,22 +81,28 @@ interface ConnectForm {
   enabled: boolean;
 }
 
+/** Blank on purpose. Every address, user name and path here belongs to the
+ *  person adding the camera; the form used to open with a made-up host,
+ *  stream address and recorder channels already typed in, so pressing Test
+ *  or Add without editing tried a camera nobody had chosen. 554 is the
+ *  standard RTSP port, and the rate matches the one job ticked by default
+ *  (counting needs 2 a second, see `recommendedRate`). */
 const EMPTY_FORM: ConnectForm = {
   name: '',
-  host: '192.168.1.50',
+  host: '',
   port: '554',
-  username: 'admin',
+  username: '',
   password: '',
-  rtspUrl: 'rtsp://192.168.1.150:554/stream1',
-  streamPath: '/Streaming/Channels/101',
+  rtspUrl: '',
+  streamPath: '',
   area: '',
   features: ['counting'],
   faces: false,
   gate: '',
   direction: 'entry',
-  template: 'rtsp://{host}:{port}/Streaming/Channels/{channel}',
-  channels: '101, 201, 301, 401',
-  fps: '5',
+  template: '',
+  channels: '',
+  fps: '2',
   rotate: '0',
   enabled: true,
 };
@@ -126,31 +134,28 @@ const STREAM_PATHS: { label: MessageKey; path: string }[] = [
   { label: 'source.template.onvif', path: '/onvif1' },
 ];
 
-/** What a camera can be watched for, and what each costs to run.
- *
- *  Six, not three: `track`, `vehicles` and `lostitems` could not be chosen
- *  here at all, so they could only ever be set by editing engine.yaml and
- *  restarting. `weapons` is not offered any more (spec 022): knife detection
- *  left the product's navigation, and a feature nobody can switch on here
- *  must not be advertised. An existing camera that still has it keeps it. */
+/** What a camera can be watched for, and what each costs to run: the five
+ *  v2 offers, in the design's order. Following a person and searching for
+ *  bags are not part of v2 for now, and knife detection left the navigation
+ *  (spec 022), so none of them can be switched on here. A camera that
+ *  already has one keeps it - ticking and un-ticking below only touches the
+ *  five. */
 const FEATURES: {
   key: string;
   label: MessageKey;
   cost: MessageKey;
   /** Needs the MOMENT rather than the minute, so it has to keep the higher
-   *  rate. A body being followed has to be matched between frames, a knife
-   *  is only in shot for a second, and a plate is only readable while the
-   *  car is in front of the camera. Counting and zone-watching are the other
-   *  kind of question — a person does not cross a room between two frames a
-   *  second apart, so those cameras can run slower for nothing. */
+   *  rate: a plate is only readable while the car is in front of the camera.
+   *  Counting and zone-watching are the other kind of question - a person
+   *  does not cross a room between two frames a second apart, so those
+   *  cameras can run slower for nothing. */
   fast?: true;
 }[] = [
   { key: 'counting', label: 'source.feature.counting', cost: 'source.feature.counting.cost' },
-  { key: 'intrusion', label: 'source.feature.intrusion', cost: 'source.feature.intrusion.cost' },
   { key: 'attendance', label: 'source.feature.attendance', cost: 'source.feature.attendance.cost' },
-  { key: 'track', label: 'source.feature.track', cost: 'source.feature.track.cost', fast: true },
   { key: 'vehicles', label: 'source.feature.vehicles', cost: 'source.feature.vehicles.cost', fast: true },
-  { key: 'lostitems', label: 'source.feature.lostitems', cost: 'source.feature.lostitems.cost' },
+  { key: 'intrusion', label: 'source.feature.intrusion', cost: 'source.feature.intrusion.cost' },
+  { key: 'stations', label: 'source.feature.stations', cost: 'source.feature.stations.cost' },
 ];
 
 /** The rate these features actually need, in frames a second.
@@ -188,6 +193,17 @@ export function CameraSources() {
   const t = useT();
   const { language } = useLanguage();
   const [sources, setSources] = useState<CameraSource[]>([]);
+  /** Whether the list has been read. A failed read must never look like an
+   *  empty site: "0 cameras from 0 sources" is a claim, and an unreachable
+   *  engine (or an account that may not read it) cannot back it. */
+  const [loadState, setLoadState] = useState<'loading' | 'ok' | 'failed'>('loading');
+  const [loadReason, setLoadReason] = useState('');
+  /** The camera whose Remove is waiting for a second tap, and why the last
+   *  removal failed. The failure is shown by the list, not inside an open
+   *  panel, so it is seen whichever panel is (or is not) open. */
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const isAdmin = useAccount().role === 'admin';
   const [mode, setMode] = useState<SourceMode | null>(null);
   const [areaOpts, setAreaOpts] = useState<string[]>([]);
   const [form, setForm] = useState<ConnectForm>(EMPTY_FORM);
@@ -215,6 +231,10 @@ export function CameraSources() {
   const [scanState, setScanState] = useState<'idle' | 'run' | 'done'>('idle');
   const [found, setFound] = useState<FoundDevice[]>([]);
   const [scanReason, setScanReason] = useState<string | null>(null);
+  /** The scan result whose stream path is being chosen, and what has been
+   *  typed for it. A scan finds an address, never a path or a password. */
+  const [picking, setPicking] = useState<number | null>(null);
+  const [pick, setPick] = useState({ path: '', username: '', password: '' });
 
   const [dvrStep, setDvrStep] = useState<'form' | 'connecting' | 'channels'>('form');
   // Empty. It used to start as eight invented rows, before any recorder had
@@ -231,13 +251,26 @@ export function CameraSources() {
   const [testCam, setTestCam] = useState<Camera | null>(null);
 
   function reload() {
-    void getCameraSources().then(setSources);
+    void getCameraSources()
+      .then((list) => {
+        setSources(list);
+        setLoadState('ok');
+      })
+      .catch((error: Error) => {
+        setLoadReason(error.message);
+        setLoadState('failed');
+      });
   }
 
   useEffect(() => {
-    void getCameraSources().then(setSources);
-    void getAreaOptions().then(setAreaOpts);
-  }, []);
+    // Only an administrator may read the camera list; for anyone else the
+    // engine answers 403 and the panel below says so instead.
+    if (!isAdmin) return;
+    reload();
+    // The area list only fills the "where is it" choices; if it cannot be
+    // read the choices stay empty and "No area yet" is still offered.
+    getAreaOptions().then(setAreaOpts).catch(() => undefined);
+  }, [isAdmin]);
 
   function openMode(m: SourceMode) {
     setMode((current) => (current === m ? null : m));
@@ -245,6 +278,7 @@ export function CameraSources() {
     setScanState('idle');
     setFound([]);
     setScanReason(null);
+    setPicking(null);
     setDvrStep('form');
     setDvrChannels([]);
     setDvrReason(null);
@@ -271,25 +305,59 @@ export function CameraSources() {
       });
   }
 
-  /** Add a discovered device. It used to push a made-up row into local state
-   *  and call nothing at all, so the camera vanished on the next refresh. */
-  function addFound(index: number) {
+  /** Open the stream-path form under a discovered device. The scan found an
+   *  address; the path to the picture is different for every brand, so it is
+   *  chosen or typed by the person, never guessed. A recorder goes through
+   *  the DVR / NVR form instead, which checks each channel. */
+  function chooseFound(index: number) {
     const device = found[index];
     if (device.added || device.duplicate) return;
+    setConnectError(null);
+    if (device.channels > 1) {
+      setMode('dvr');
+      setScanState('idle');
+      setDvrStep('form');
+      setForm((current) => ({ ...current, host: device.ip }));
+      return;
+    }
+    setPicking(index);
+    setPick({ path: '', username: '', password: '' });
+  }
+
+  /** Open the stream first, add the camera only if it answered. It used to
+   *  save an invented `rtsp://<ip>:554/stream1` and mark the device added
+   *  whether or not anything streamed from there. */
+  function addFound(index: number) {
+    const device = found[index];
+    const path = pick.path.trim().startsWith('/') ? pick.path.trim() : '/' + pick.path.trim();
+    const source = 'rtsp://' + device.ip + ':554' + path;
 
     setBusy(true);
-    void addCamera({
-      name: device.name,
-      source: `rtsp://${device.ip}:554/stream1`,
-      kind: device.channels > 1 ? 'NVR' : 'IP camera',
-      area: form.area,
-      features: ['counting'],
-    })
-      .then(() => {
-        setFound((current) =>
-          current.map((f, i) => (i === index ? { ...f, added: true } : f)));
-        reload();
-        refreshRoster();
+    setConnectError(null);
+    void testConnection(
+      { source, username: pick.username || undefined, password: pick.password || undefined },
+      language,
+    )
+      .then((cam) => {
+        if (cam.offline) {
+          setConnectError(t('v2.health.noAnswer', { reason: cam.status }));
+          return undefined;
+        }
+        return addCamera({
+          name: device.name,
+          source,
+          kind: 'IP camera',
+          area: form.area,
+          features: ['counting'],
+          username: pick.username || undefined,
+          password: pick.password || undefined,
+        }).then(() => {
+          setFound((current) =>
+            current.map((f, i) => (i === index ? { ...f, added: true } : f)));
+          setPicking(null);
+          reload();
+          refreshRoster();
+        });
       })
       .catch((error: Error) => setConnectError(error.message))
       .finally(() => setBusy(false));
@@ -409,7 +477,9 @@ export function CameraSources() {
     const source = mode === 'rtsp' ? form.rtspUrl : ipUrl(form);
 
     void addCamera({
-      name: form.name || (mode === 'rtsp' ? 'RTSP stream' : `Camera ${form.host}`),
+      name: form.name || (mode === 'rtsp'
+        ? t('v2.health.defaultRtspName')
+        : t('v2.health.defaultCameraName', { host: form.host })),
       source,
       kind: mode === 'rtsp' ? 'RTSP' : 'IP camera',
       // Empty, not the word "Unassigned": absence is absence, and CamGrid
@@ -498,6 +568,8 @@ export function CameraSources() {
   }
 
   function removeSource(id: string) {
+    setRemoving(null);
+    setRemoveError(null);
     // Optimistic: the row goes immediately, and comes back if the engine
     // refuses. Waiting on a round trip to remove a row feels broken.
     const previous = sources;
@@ -507,7 +579,7 @@ export function CameraSources() {
       .then(refreshRoster)
       .catch((error: Error) => {
         setSources(previous);
-        setConnectError(`Could not remove: ${error.message}`);
+        setRemoveError(t('v2.health.removeFailed', { reason: error.message }));
       });
   }
 
@@ -521,16 +593,27 @@ export function CameraSources() {
     : sources;
   const total = sources.reduce((sum, s) => sum + s.channels, 0);
 
+  if (!isAdmin) {
+    return (
+      <div className="card">
+        <div style={{ fontWeight: 700, fontSize: 19, letterSpacing: '-.01em' }}>{t('source.title')}</div>
+        <Notice message={t('v2.health.sourcesAdminOnly')} />
+      </div>
+    );
+  }
+
   return (
     <div className="card">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
         <div>
           <div style={{ fontWeight: 700, fontSize: 19, letterSpacing: '-.01em' }}>{t('source.title')}</div>
-          <div style={{ fontSize: 13.5, color: 'var(--tx2)', marginTop: 2 }}>
-            {t('source.subtitle', { cameras: total, sources: sources.length })}
-          </div>
+          {loadState === 'ok' && (
+            <div style={{ fontSize: 13.5, color: 'var(--tx2)', marginTop: 2 }}>
+              {t('source.subtitle', { cameras: total, sources: sources.length })}
+            </div>
+          )}
         </div>
-        {sources.length > 6 && (
+        {loadState === 'ok' && sources.length > 6 && (
           <input
             className="input"
             style={{ maxWidth: 220 }}
@@ -541,7 +624,17 @@ export function CameraSources() {
         )}
       </div>
 
-      {shown.map((src) => {
+      {loadState === 'failed' && (
+        <>
+          <ConnectError message={t('v2.health.sourcesUnreadable', { reason: loadReason })} />
+          <button type="button" className="linkbtn" style={{ marginTop: 8 }} onClick={reload}>
+            {t('state.tryAgain')}
+          </button>
+        </>
+      )}
+      {removeError && <ConnectError message={removeError} />}
+
+      {(loadState === 'ok' ? shown : []).map((src) => {
         const badge = badgeFor(src.status);
         return (
           <div key={src.id}>
@@ -562,10 +655,16 @@ export function CameraSources() {
                 <div style={{ fontWeight: 600, fontSize: 15 }}>{src.name}</div>
                 <div style={{ fontSize: 12.5, color: 'var(--tx3)' }}>
                   {src.type} · {src.ip}
-                  {src.features.length > 0 && ` · ${src.features.join(', ')}`}
+                  {src.features.length > 0 && ` · ${src.features
+                    .map((key) => {
+                      const known = FEATURES.find((f) => f.key === key);
+                      return known ? t(known.label) : key;
+                    })
+                    .join(language === 'ar' ? '، ' : ', ')}`}
                   {src.faces && ` · ${t('source.identityTier')}`}
                 </div>
               </div>
+              {src.overLimit && <Badge tone="warn">{t('v2.cameras.overLimit')}</Badge>}
               <Badge tone={badge.tone}>{t(badge.label)}</Badge>
               {src.status !== 'ok' && (
                 // Reconnection is the engine's job — it retries with backoff on
@@ -579,9 +678,28 @@ export function CameraSources() {
               <button type="button" className="linkbtn linkbtn--quiet" onClick={() => openEdit(src)}>
                 {t('source.edit')}
               </button>
-              <button type="button" className="linkbtn linkbtn--quiet" onClick={() => removeSource(src.id)}>
-                {t('source.remove')}
-              </button>
+              {removing === src.id ? (
+                // Two taps: a camera is not deleted by one slip of a thumb.
+                <>
+                  <span style={{ fontSize: 12.5, fontWeight: 600 }}>
+                    {t('v2.health.removeAsk', { name: src.name })}
+                  </span>
+                  <button type="button" className="linkbtn" onClick={() => removeSource(src.id)}>
+                    {t('v2.health.removeYes')}
+                  </button>
+                  <button type="button" className="linkbtn linkbtn--quiet" onClick={() => setRemoving(null)}>
+                    {t('source.cancel')}
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="linkbtn linkbtn--quiet"
+                  onClick={() => { setRemoveError(null); setRemoving(src.id); }}
+                >
+                  {t('source.remove')}
+                </button>
+              )}
             </div>
 
             {editing === src.id && (
@@ -616,14 +734,14 @@ export function CameraSources() {
                       onChange={(e) => setEditForm((c) => ({ ...c, name: e.target.value }))}
                     />
                   </Labeled>
-                  <Labeled label={t('source.field.whereIsIt')}>
+                  <Labeled label={t('v2.health.whereIsIt')}>
                     <select
                       className="input"
                       style={{ maxWidth: 200 }}
                       value={editForm.area}
                       onChange={(e) => setEditForm((c) => ({ ...c, area: e.target.value }))}
                     >
-                      <option value="">{t('camera.unassignedArea')}</option>
+                      <option value="">{t('v2.health.noArea')}</option>
                       {areaOpts.map((a) => (
                         <option key={a}>{a}</option>
                       ))}
@@ -724,7 +842,7 @@ export function CameraSources() {
         );
       })}
 
-      {sources.length > 0 && shown.length === 0 && (
+      {loadState === 'ok' && sources.length > 0 && shown.length === 0 && (
         <div style={{ padding: '16px 0', fontSize: 13.5, color: 'var(--tx2)' }}>
           {t('source.noneMatch')}
         </div>
@@ -749,7 +867,7 @@ export function CameraSources() {
           {scanState === 'idle' && (
             <>
               <div style={{ fontSize: 13.5, color: 'var(--tx2)', marginBottom: 12 }}>
-                {t('source.scanLead')}
+                {t('v2.health.scanLead')}
               </div>
               <button type="button" className="btn" onClick={startScan}>
                 {t('source.startScan')}
@@ -776,26 +894,82 @@ export function CameraSources() {
                 </div>
               )}
               {found.map((f, i) => (
-                <div
-                  key={f.ip}
-                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 0', borderBottom: '1px solid var(--line)' }}
-                >
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: 13.5 }}>{f.name}</div>
-                    <div style={{ fontSize: 12, color: 'var(--tx3)' }}>
-                      {f.ip} · {f.channels === 1
-                        ? t('source.channelCountOne')
-                        : t('source.channelCount', { count: f.channels })}
+                <div key={f.ip} style={{ borderBottom: '1px solid var(--line)' }}>
+                  <div
+                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 0' }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: 13.5 }}>{f.name}</div>
+                      <div style={{ fontSize: 12, color: 'var(--tx3)' }}>
+                        <bdi>{f.ip}</bdi> · {f.channels === 1
+                          ? t('source.channelCountOne')
+                          : t('source.channelCount', { count: f.channels })}
+                      </div>
                     </div>
+                    {!f.duplicate && !f.added ? (
+                      <button type="button" className="btn btn--ghost" style={{ height: 32, padding: '0 14px', fontSize: 12.5 }} onClick={() => chooseFound(i)} disabled={busy}>
+                        {t(f.channels > 1 ? 'v2.health.addAsRecorder' : 'source.add')}
+                      </button>
+                    ) : (
+                      <span style={{ fontSize: 12.5, color: 'var(--tx3)', whiteSpace: 'nowrap' }}>
+                        {t(f.duplicate ? 'source.alreadyAdded' : 'source.added')}
+                      </span>
+                    )}
                   </div>
-                  {!f.duplicate && !f.added ? (
-                    <button type="button" className="btn btn--ghost" style={{ height: 32, padding: '0 14px', fontSize: 12.5 }} onClick={() => addFound(i)} disabled={busy}>
-                      {t('source.add')}
-                    </button>
-                  ) : (
-                    <span style={{ fontSize: 12.5, color: 'var(--tx3)', whiteSpace: 'nowrap' }}>
-                      {t(f.duplicate ? 'source.alreadyAdded' : 'source.added')}
-                    </span>
+                  {picking === i && !f.added && (
+                    <div style={{ padding: '4px 0 14px' }}>
+                      <div style={{ fontSize: 13, color: 'var(--tx2)', marginBottom: 10 }}>
+                        {t('v2.health.pathLead')}
+                      </div>
+                      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                        <Labeled label={t('source.field.streamPath')}>
+                          <input
+                            className="input"
+                            dir="ltr"
+                            placeholder="/…"
+                            style={{ width: 220, fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 12.5 }}
+                            value={pick.path}
+                            onChange={(e) => setPick((c) => ({ ...c, path: e.target.value }))}
+                          />
+                        </Labeled>
+                        <Labeled label={t('source.field.username')}>
+                          <input className="input" style={{ width: 120 }} value={pick.username}
+                            onChange={(e) => setPick((c) => ({ ...c, username: e.target.value }))} />
+                        </Labeled>
+                        <Labeled label={t('source.field.password')}>
+                          <input className="input" type="password" style={{ width: 120 }} value={pick.password}
+                            onChange={(e) => setPick((c) => ({ ...c, password: e.target.value }))} />
+                        </Labeled>
+                        <button
+                          type="button"
+                          className="btn"
+                          style={{ whiteSpace: 'nowrap' }}
+                          onClick={() => addFound(i)}
+                          disabled={busy || !pick.path.trim()}
+                        >
+                          {t(busy ? 'v2.health.checking' : 'v2.health.checkAndAdd')}
+                        </button>
+                      </div>
+                      <div style={{ display: 'flex', gap: 8, marginTop: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: 12.5, color: 'var(--tx3)' }}>{t('source.templateHelp')}</span>
+                        {STREAM_PATHS.map((preset) => (
+                          <button
+                            key={preset.path}
+                            type="button"
+                            className="chip-btn chip-btn--off"
+                            style={{ height: 28, padding: '0 12px', fontSize: 12 }}
+                            onClick={() => setPick((c) => ({ ...c, path: preset.path }))}
+                          >
+                            {t(preset.label)}
+                          </button>
+                        ))}
+                      </div>
+                      {pick.path.trim() && (
+                        <div dir="ltr" style={{ fontSize: 12, color: 'var(--tx3)', marginTop: 8, fontFamily: 'ui-monospace, Menlo, monospace' }}>
+                          {'rtsp://' + f.ip + ':554' + (pick.path.trim().startsWith('/') ? '' : '/') + pick.path.trim()}
+                        </div>
+                      )}
+                    </div>
                   )}
                 </div>
               ))}
@@ -814,7 +988,7 @@ export function CameraSources() {
               </div>
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
                 <Labeled label={t('source.field.ip')}>
-                  <input className="input" style={{ width: 150, fontFamily: 'ui-monospace, Menlo, monospace' }} {...field('host')} />
+                  <input className="input" dir="ltr" style={{ width: 150, fontFamily: 'ui-monospace, Menlo, monospace' }} {...field('host')} />
                 </Labeled>
                 <Labeled label={t('source.field.port')}>
                   <input className="input" style={{ width: 70, fontFamily: 'ui-monospace, Menlo, monospace' }} {...field('port')} />
@@ -831,14 +1005,22 @@ export function CameraSources() {
                 <Labeled label={t('source.field.template')}>
                   <input
                     className="input"
+                    dir="ltr"
+                    placeholder="rtsp://{host}:{port}/…/{channel}"
                     style={{ minWidth: 340, flex: 1, fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 12.5 }}
                     {...field('template')}
                   />
                 </Labeled>
                 <Labeled label={t('source.field.channels')}>
-                  <input className="input" style={{ width: 180, fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 12.5 }} {...field('channels')} />
+                  <input className="input" dir="ltr" placeholder="1, 2, 3, 4" style={{ width: 180, fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 12.5 }} {...field('channels')} />
                 </Labeled>
-                <button type="button" className="btn" style={{ whiteSpace: 'nowrap' }} onClick={startDvrConnect}>
+                <button
+                  type="button"
+                  className="btn"
+                  style={{ whiteSpace: 'nowrap' }}
+                  onClick={startDvrConnect}
+                  disabled={!form.host.trim() || !form.template.trim() || parseChannels(form.channels).length === 0}
+                >
                   {t('source.connectAndPull')}
                 </button>
               </div>
@@ -907,7 +1089,7 @@ export function CameraSources() {
                         onChange={(e) =>
                           setChannelAreas((c) => ({ ...c, [ch.channel]: e.target.value }))}
                       >
-                        <option value="">{t('camera.unassignedArea')}</option>
+                        <option value="">{t('v2.health.noArea')}</option>
                         {areaOpts.map((a) => (
                           <option key={a}>{a}</option>
                         ))}
@@ -985,7 +1167,7 @@ export function CameraSources() {
                 {mode === 'ip' ? (
                   <>
                     <Labeled label={t('source.field.ip')}>
-                      <input className="input" style={{ width: 150, fontFamily: 'ui-monospace, Menlo, monospace' }} {...field('host')} />
+                      <input className="input" dir="ltr" style={{ width: 150, fontFamily: 'ui-monospace, Menlo, monospace' }} {...field('host')} />
                     </Labeled>
                     <Labeled label={t('source.field.username')}>
                       <input className="input" style={{ width: 120 }} {...field('username')} />
@@ -998,19 +1180,29 @@ export function CameraSources() {
                         camera using any other path was added and never
                         streamed, with nothing on screen to say why. */}
                     <Labeled label={t('source.field.streamPath')}>
-                      <input className="input" style={{ width: 220, fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 12.5 }} {...field('streamPath')} />
+                      <input className="input" dir="ltr" placeholder="/…" style={{ width: 220, fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 12.5 }} {...field('streamPath')} />
                     </Labeled>
                   </>
                 ) : (
-                  <Labeled label={t('source.field.rtspUrl')}>
+                  <Labeled label={t('v2.health.rtspAddress')}>
                     <input
                       className="input"
+                      dir="ltr"
+                      placeholder="rtsp://…"
                       style={{ minWidth: 280, flex: 1, fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 13 }}
                       {...field('rtspUrl')}
                     />
                   </Labeled>
                 )}
-                <button type="button" className="btn" style={{ whiteSpace: 'nowrap' }} onClick={runTest}>
+                <button
+                  type="button"
+                  className="btn"
+                  style={{ whiteSpace: 'nowrap' }}
+                  onClick={runTest}
+                  disabled={mode === 'rtsp'
+                    ? !form.rtspUrl.trim()
+                    : !form.host.trim() || !form.streamPath.trim()}
+                >
                   {t(mode === 'ip' ? 'source.testConnection' : 'source.testStream')}
                 </button>
               </div>
@@ -1031,9 +1223,11 @@ export function CameraSources() {
                     ))}
                   </div>
                   {/* Exactly what will be opened. No hidden guess. */}
-                  <div style={{ fontSize: 12, color: 'var(--tx3)', marginTop: 8, fontFamily: 'ui-monospace, Menlo, monospace' }}>
-                    {ipUrl(form)}
-                  </div>
+                  {form.host.trim() && form.streamPath.trim() && (
+                    <div dir="ltr" style={{ fontSize: 12, color: 'var(--tx3)', marginTop: 8, fontFamily: 'ui-monospace, Menlo, monospace' }}>
+                      {ipUrl(form)}
+                    </div>
+                  )}
                 </>
               )}
               {connectError && <ConnectError message={connectError} />}
@@ -1061,14 +1255,14 @@ export function CameraSources() {
                     {...field('name')}
                   />
                 </Labeled>
-                <Labeled label={t('source.field.whereIsIt')}>
+                <Labeled label={t('v2.health.whereIsIt')}>
                   <select
                     className="input"
                     style={{ maxWidth: 280 }}
                     value={form.area}
                     onChange={(e) => setForm((c) => ({ ...c, area: e.target.value }))}
                   >
-                    <option value="">{t('camera.unassignedArea')}</option>
+                    <option value="">{t('v2.health.noArea')}</option>
                     {areaOpts.map((a) => (
                       <option key={a}>{a}</option>
                     ))}
@@ -1111,19 +1305,28 @@ function FeaturePicker({
   t: (key: MessageKey, vars?: Record<string, string | number>) => string;
 }) {
   const has = (key: string) => form.features.includes(key);
+  const { status } = useLicence();
+  const isAdmin = useAccount().role === 'admin';
   const recommended = recommendedRate(form.features);
 
   return (
     <Labeled label={t('source.field.watchFor')}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 2 }}>
-        {FEATURES.map((f) => (
+        {FEATURES.map((f) => {
+          // Spec 029: a feature the plan lacks cannot be ticked (the engine
+          // would not run it); a paused one keeps its setup and says so.
+          const plan = status(f.key);
+          const locked = plan === 'not_in_plan';
+          return (
           <label
             key={f.key}
-            style={{ display: 'flex', gap: 8, alignItems: 'baseline', fontSize: 13 }}
+            style={{ display: 'flex', gap: 8, alignItems: 'baseline', fontSize: 13, opacity: locked ? 0.7 : 1 }}
+            title={locked && !isAdmin ? t('v2.licence.pickNotPlan') : plan === 'paused' ? t('v2.licence.pickPaused') : undefined}
           >
             <input
               type="checkbox"
               checked={has(f.key)}
+              disabled={locked}
               onChange={(e) =>
                 setForm((c) => ({
                   ...c,
@@ -1139,9 +1342,15 @@ function FeaturePicker({
                   stops "tick everything" being the default, which is how a
                   208-camera site becomes unaffordable one checkbox at a time. */}
               <span style={{ color: 'var(--tx3)' }}> · {t(f.cost)}</span>
+              {locked && isAdmin && <span className="lic-tag">{t('v2.licence.tagNotPlan')}</span>}
+              {locked && !isAdmin && (
+                <span style={{ color: 'var(--tx3)' }}> · {t('v2.licence.pickNotPlan')}</span>
+              )}
+              {plan === 'paused' && <span className="lic-tag lic-tag--paused">{t('v2.licence.tagPaused')}</span>}
             </span>
           </label>
-        ))}
+          );
+        })}
       </div>
 
       {/* The identity tier. Only worth asking about when this camera is doing
@@ -1209,7 +1418,7 @@ function FeaturePicker({
           />
         </Labeled>
         <span style={{ fontSize: 12, color: 'var(--tx3)', paddingBottom: 8, maxWidth: 460 }}>
-          {t('source.field.analyticsRate.help')}
+          {t('v2.health.rateHelp')}
         </span>
       </div>
 

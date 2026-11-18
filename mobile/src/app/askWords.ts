@@ -224,6 +224,21 @@ export function wordMessage(message: ChatMessage, t: Translate, language: Langua
       spans: [], say: null, yes: false, more: 0, plate: null, note: null, open: null,
     };
   }
+  if (message.kind === 'slow') {
+    return {
+      text: t('v2.home.askSlow'), stats: [], rows: [], spans: [], say: null,
+      yes: false, more: 0, plate: null, note: null, open: null,
+    };
+  }
+  if (message.kind === 'refused') {
+    return {
+      text: message.detail
+        ? t('v2.home.askRefusedWhy', { why: message.detail })
+        : t('v2.home.askRefused', { status: String(message.status) }),
+      stats: [], rows: [], spans: [], say: null,
+      yes: false, more: 0, plate: null, note: null, open: null,
+    };
+  }
   return {
     text: t('ask.engineUnreachable'), stats: [], rows: [], spans: [], say: null,
     yes: false, more: 0, plate: null, note: null, open: null,

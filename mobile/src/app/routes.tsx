@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { AppShell } from './AppShell';
 import { useAuth } from './AuthContext';
+import { useT } from './LanguageContext';
 import { Login } from '@/pages/Login';
 import { Home } from '@/pages/Home';
 import { Alerts } from '@/pages/Alerts';
@@ -90,12 +91,23 @@ function GroupRedirect() {
 }
 
 function SigningIn() {
+  const t = useT();
+  const { unreachable, retryNow } = useAuth();
   return (
     <div style={{
-      minHeight: '100dvh', display: 'flex', alignItems: 'center',
-      justifyContent: 'center', color: 'var(--tx2)', fontSize: 14,
+      minHeight: '100dvh', display: 'flex', flexDirection: 'column', alignItems: 'center',
+      justifyContent: 'center', gap: 12, padding: 24, textAlign: 'center',
+      color: 'var(--tx2)', fontSize: 14,
     }}>
-      Checking your session…
+      {unreachable === null ? t('v2.shell.checkingSession') : (
+        <>
+          <div>{t('v2.shell.engineWaiting')}</div>
+          <div style={{ fontSize: 12, color: 'var(--tx3)' }}>{unreachable}</div>
+          <button type="button" className="chip-btn chip-btn--on" onClick={retryNow}>
+            {t('v2.shell.tryNow')}
+          </button>
+        </>
+      )}
     </div>
   );
 }

@@ -21,14 +21,14 @@
  */
 
 import {
-  createContext, useCallback, useContext, useEffect, useMemo, useState,
+  createContext, useCallback, useContext, useEffect, useMemo, useRef, useState,
   type ReactNode,
 } from 'react';
 import {
   getMe, register as apiRegister, signIn as apiSignIn, signOut as apiSignOut,
 } from '@/services/api';
 import { clearChat } from '@/app/askChat';
-import { setUnauthorisedHandler } from '@/services/http';
+import { ApiError, setUnauthorisedHandler } from '@/services/http';
 import type { Language } from '@/i18n';
 import type { Role } from '@/types';
 
@@ -53,6 +53,12 @@ interface AuthValue {
    *  the sign-in form during this moment would flash it at somebody who is
    *  already signed in, on every refresh. */
   checking: boolean;
+  /** Why the engine could not tell us yet - null when it answered or we have
+   *  not yet failed. While set, `checking` stays true: an engine that is still
+   *  starting is not the same as "nobody is signed in". We retry on our own. */
+  unreachable: string | null;
+  /** Ask again now instead of waiting for the next automatic try. */
+  retryNow: () => void;
   signIn: (email: string, password: string) => Promise<void>;
   /** Create an account and land signed in. The engine decides the role — it
    *  is always `it`, never `admin`, whatever this page might prefer. */
@@ -67,18 +73,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [checking, setChecking] = useState(true);
 
   // Ask the engine who we are. On a fresh load this is what turns the cookie
-  // back into a session; a 401 simply means nobody is signed in, which is not
-  // an error worth showing.
-  useEffect(() => {
-    let cancelled = false;
+  // back into a session. Only a 401 means nobody is signed in. Anything else -
+  // the engine still starting, a 500, a time-out - means we do not know yet:
+  // keep waiting, say why, and ask again every three seconds. `attemptId`
+  // makes a late answer to an old request harmless, so tries never stack.
+  const [unreachable, setUnreachable] = useState<string | null>(null);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const attemptId = useRef(0);
+
+  const attempt = useCallback(() => {
+    if (retryTimer.current) clearTimeout(retryTimer.current);
+    retryTimer.current = null;
+    const mine = ++attemptId.current;
     getMe()
-      .then((me) => !cancelled && setAccount(me))
-      .catch(() => !cancelled && setAccount(null))
-      .finally(() => !cancelled && setChecking(false));
-    return () => {
-      cancelled = true;
-    };
+      .then((me) => {
+        if (mine !== attemptId.current) return;
+        setAccount(me);
+        setUnreachable(null);
+        setChecking(false);
+      })
+      .catch((err: unknown) => {
+        if (mine !== attemptId.current) return;
+        if (err instanceof ApiError && err.status === 401) {
+          setAccount(null);
+          setUnreachable(null);
+          setChecking(false);
+          return;
+        }
+        setUnreachable(err instanceof Error && err.message ? err.message : 'unknown error');
+        retryTimer.current = setTimeout(attempt, 3000);
+      });
   }, []);
+
+  useEffect(() => {
+    attempt();
+    return () => {
+      attemptId.current++;
+      if (retryTimer.current) clearTimeout(retryTimer.current);
+      retryTimer.current = null;
+    };
+  }, [attempt]);
 
   // One place decides what a 401 means. Without this a session that expires
   // mid-shift leaves every page showing "could not load" and no way to guess
@@ -123,8 +157,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ account, checking, signIn, register, signOut }),
-    [account, checking, signIn, register, signOut],
+    () => ({ account, checking, unreachable, retryNow: attempt, signIn, register, signOut }),
+    [account, checking, unreachable, attempt, signIn, register, signOut],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

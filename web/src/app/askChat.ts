@@ -18,6 +18,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { ask as askEngine, getAskUsage } from '@/services/api';
+import { ApiError } from '@/services/http';
 import type * as W from '@/services/wire';
 
 export type ChatMessage =
@@ -29,7 +30,12 @@ export type ChatMessage =
   /** What Premium changes. Static wording, no engine call. */
   | { id: number; who: 'bot'; kind: 'upsell' }
   /** The request itself failed: the console cannot reach the engine. */
-  | { id: number; who: 'bot'; kind: 'unreachable' };
+  | { id: number; who: 'bot'; kind: 'unreachable' }
+  /** The engine was reached but no answer came inside the client's time limit. */
+  | { id: number; who: 'bot'; kind: 'slow' }
+  /** The engine answered with an error status. `detail` is its own message,
+   *  if it gave one; nothing is made up. */
+  | { id: number; who: 'bot'; kind: 'refused'; status: number; detail?: string };
 
 interface ChatState {
   messages: ChatMessage[];
@@ -131,6 +137,23 @@ export function acceptClosing(label: string): void {
   void send(followUp(last.answer.say, last.asked), label);
 }
 
+/** What a failed request means. Only a real network failure is "unreachable":
+ *  http.ts reports a time-out as status 0 too, but its message ends "timed
+ *  out", and an error status means the engine was reached. */
+function failure(error: unknown):
+  | { kind: 'unreachable' } | { kind: 'slow' }
+  | { kind: 'refused'; status: number; detail?: string } {
+  if (error instanceof ApiError) {
+    if (error.status === 0) {
+      return error.message.endsWith('timed out') ? { kind: 'slow' } : { kind: 'unreachable' };
+    }
+    // A validation error's detail is a list, not a sentence: show the status alone.
+    const detail = typeof error.detail === 'string' && error.detail ? error.detail : undefined;
+    return { kind: 'refused', status: error.status, ...(detail ? { detail } : {}) };
+  }
+  return { kind: 'unreachable' };
+}
+
 /** Ask one question. `shown` is what the user's bubble says, when a brief row
  *  or the "Yes" chip asks on their behalf in other words. */
 export async function send(question: string, shown?: string): Promise<void> {
@@ -153,9 +176,9 @@ export async function send(question: string, shown?: string): Promise<void> {
       messages: [...state.messages, { id: nextId++, who: 'bot', kind: 'answer', answer }],
       usage: answer.usage ?? state.usage,
     });
-  } catch {
+  } catch (error) {
     if (mine !== generation) return;
-    set({ messages: [...state.messages, { id: nextId++, who: 'bot', kind: 'unreachable' }] });
+    set({ messages: [...state.messages, { id: nextId++, who: 'bot', ...failure(error) }] });
   } finally {
     if (mine === generation) set({ busy: false });
   }
