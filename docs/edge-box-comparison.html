@@ -1,0 +1,326 @@
+<title>VisionGuard Box Choice</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+/* Layout: one reading column. Verdict first, then what is in stock today, the side-by-side table, what to watch, and how the numbers were made. */
+:root{
+  --bg:#f5f6f4; --surface:#ffffff; --fg:#1d2321; --muted:#5c6763; --line:#d9dedb;
+  --accent:#0f6b5c; --accent-soft:#e2f0ec; --warn:#a15c00; --warn-soft:#fbefdc; --bad:#a3322a; --bad-soft:#f8e3e1; --good:#1f7a3a; --good-soft:#e2f2e6;
+  --bar:#0f6b5c; --bar-range:#9fcfc4;
+  --sans:"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#121615; --surface:#1a201e; --fg:#e4e9e6; --muted:#9aa7a2; --line:#2c3532;
+  --accent:#5cc2ad; --accent-soft:#17312b; --warn:#e4a54a; --warn-soft:#352812; --bad:#ef8a80; --bad-soft:#3a1d1a; --good:#7fd38f; --good-soft:#18301e;
+  --bar:#5cc2ad; --bar-range:#2b5a50; color-scheme:dark }}
+:root[data-theme="dark"]{
+  --bg:#121615; --surface:#1a201e; --fg:#e4e9e6; --muted:#9aa7a2; --line:#2c3532;
+  --accent:#5cc2ad; --accent-soft:#17312b; --warn:#e4a54a; --warn-soft:#352812; --bad:#ef8a80; --bad-soft:#3a1d1a; --good:#7fd38f; --good-soft:#18301e;
+  --bar:#5cc2ad; --bar-range:#2b5a50; color-scheme:dark }
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15px;line-height:1.55;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px));padding-block:28px 56px}
+.wrap{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:34px}
+h1,h2,h3{text-wrap:balance;margin:0;line-height:1.2}
+h1{font-size:clamp(26px,4vw,34px);font-weight:700;letter-spacing:-.01em}
+h2{font-size:21px;font-weight:600}
+h3{font-size:16px;font-weight:600}
+p{margin:0;max-width:72ch}
+.eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+section{display:flex;flex-direction:column;gap:14px}
+header{display:flex;flex-direction:column;gap:10px}
+.verdict{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:6px;padding:18px 20px;display:flex;flex-direction:column;gap:10px}
+.verdict ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+.rules{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font-size:13px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:4px 11px}
+.pill{display:inline-block;font-size:12px;font-weight:600;border-radius:4px;padding:2px 8px;white-space:nowrap}
+.pill.good{background:var(--good-soft);color:var(--good)}
+.pill.warn{background:var(--warn-soft);color:var(--warn)}
+.pill.bad{background:var(--bad-soft);color:var(--bad)}
+.pill.info{background:var(--accent-soft);color:var(--accent)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.card .top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.rank{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.price{font-family:var(--mono);font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
+.price small{font-size:13px;font-weight:500;color:var(--muted)}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:5px 12px;font-size:14px}
+dt{color:var(--muted)}
+dd{margin:0;min-width:0}
+.card p{font-size:14px}
+.tablebox{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;min-width:900px;font-size:13.5px}
+th,td{text-align:left;vertical-align:top;padding:9px 12px;border-bottom:1px solid var(--line)}
+thead th{font-size:12px;font-family:var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--muted);background:var(--bg)}
+tbody th{font-weight:600}
+tr:last-child td, tr:last-child th{border-bottom:none}
+td.n{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.chart{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.row{display:grid;grid-template-columns:minmax(120px,240px) 1fr;gap:12px;align-items:center}
+.row .lab{font-size:13.5px;min-width:0}
+.track{position:relative;height:22px;background:var(--bg);border-radius:4px}
+.range{position:absolute;top:4px;height:14px;background:var(--bar-range);border-radius:3px}
+.mid{position:absolute;top:1px;width:3px;height:20px;background:var(--bar);border-radius:2px}
+.need{position:absolute;top:-4px;bottom:-4px;width:0;border-left:2px dashed var(--warn)}
+.axis{display:grid;grid-template-columns:minmax(120px,240px) 1fr;gap:12px}
+.ticks{position:relative;height:18px;font-family:var(--mono);font-size:11px;color:var(--muted)}
+.ticks span{position:absolute;transform:translateX(-50%)}
+.legend{display:flex;flex-wrap:wrap;gap:16px;font-size:12.5px;color:var(--muted)}
+.legend i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.box{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px 18px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.box ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;font-size:14px}
+.note{font-size:13px;color:var(--muted)}
+a{color:var(--accent)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+code{font-family:var(--mono);font-size:13px;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+@media (max-width:520px){ .row,.axis{grid-template-columns:1fr} .axis>div:first-child{display:none} }
+</style>
+
+<div class="wrap">
+
+<header>
+  <span class="eyebrow">VisionGuard · branded edge box · checked in the shops on 17 Nov 2026</span>
+  <h1>Which small box can become the VisionGuard edge device?</h1>
+  <p class="muted">A small box we can sell as our own product, with the VisionGuard logo and a serial number on it. Two hard limits: <b>45,000 EGP or less</b> and <b>in stock today</b>. Any chip is allowed. The yardstick is the Jetson Orin Nano Super.</p>
+</header>
+
+<div class="verdict">
+  <span class="eyebrow">The short answer</span>
+  <ul>
+    <li><b>The Jetson Orin Nano Super is the only small box in stock under 45,000 EGP that reaches Orin Nano performance:</b> <span class="num">38,500 EGP</span> at Dev Boards Market, in stock, ships tomorrow. Our engine runs on it with no rewrite. It carries about 20 cameras.</li>
+    <li><b>To look like a product, it needs an enclosure.</b> The developer kit is an open board on a heatsink. Seeed's reComputer J3011 is the same Jetson in a finished aluminium box (47,500 EGP at Makers Electronics, out of stock), and Seeed takes orders with a customer's logo.</li>
+    <li><b>Everything else in stock at this price is either much weaker or needs a large engine rewrite.</b> The Intel mini PCs on Amazon.eg (22,850–35,800 EGP) carry about 4–12 cameras. The Orange Pi 6 Plus (35,000) and the Raspberry Pi 5 + Hailo (about 30,000) have strong AI chips, but our models would need rebuilding for them, with a real risk to accuracy.</li>
+    <li><b>No branded mini PC (Lenovo Tiny, HP Mini, Dell Micro, ASUS NUC) is in stock under 45,000 EGP</b> at Compumarts, Sigma, 2B, B.TECH, Raya, Egypt Laptop, El Badr or noon today.</li>
+  </ul>
+</div>
+
+<section>
+  <h2>In stock today, 45,000 EGP or less</h2>
+  <div class="cards">
+
+    <article class="card">
+      <div class="top"><span class="rank">1 · recommended</span><span class="pill good">In stock · ships 18 Nov</span></div>
+      <h3>NVIDIA Jetson Orin Nano Super 8GB</h3>
+      <div class="price">38,500 <small>EGP + SSD + enclosure</small></div>
+      <dl>
+        <dt>AI chip</dt><dd>Ampere GPU, 1,024 CUDA cores, 67 TOPS</dd>
+        <dt>Processor</dt><dd>6 Arm cores, 1.7 GHz</dd>
+        <dt>Memory</dt><dd>8 GB, shared</dd>
+        <dt>Size / power</dt><dd>100 × 79 × 21 mm board, 7–25 W</dd>
+        <dt>Cameras</dt><dd class="num">about 15–25</dd>
+        <dt>Engine work</dt><dd>None for the models; first run of our Jetson launcher on a real board</dd>
+        <dt>Shop</dt><dd>Dev Boards Market (online, cash on delivery). Also Most Electronic at 41,000 (online).</dd>
+      </dl>
+      <p class="muted">Add an NVMe SSD (Kingston NV3 1 TB: 7,499 EGP at Egytech; smaller ones cost less). Ask doesn't fit beside 20 cameras in 8 GB.</p>
+    </article>
+
+    <article class="card">
+      <div class="top"><span class="rank">2 · strong board, big rewrite</span><span class="pill good">In stock</span></div>
+      <h3>Orange Pi 6 Plus 16GB</h3>
+      <div class="price">35,000 <small>EGP + case, power, SSD</small></div>
+      <dl>
+        <dt>AI chip</dt><dd>CIX NPU, 45 TOPS (with GPU and CPU combined)</dd>
+        <dt>Processor</dt><dd>12-core Arm (CIX P1)</dd>
+        <dt>Memory</dt><dd>16 GB LPDDR5</dd>
+        <dt>Extras</dt><dd>Two 5 Gb network ports, two M.2 NVMe slots</dd>
+        <dt>Cameras</dt><dd class="num">unknown, maybe 10–25</dd>
+        <dt>Engine work</dt><dd>Large: our models must be rebuilt for CIX's NPU software, which is new and little used</dd>
+        <dt>Shop</dt><dd>Dev Boards Market</dd>
+      </dl>
+      <p class="muted">The most memory and processor power here, and 16 GB fits Ask. Treat it as an experiment, not a product, until our models run on its NPU with the same accuracy.</p>
+    </article>
+
+    <article class="card">
+      <div class="top"><span class="rank">3 · small and cheap, big rewrite</span><span class="pill good">In stock</span></div>
+      <h3>Raspberry Pi 5 4GB + AI HAT+ 2 (Hailo-10H)</h3>
+      <div class="price">about 30,000 <small>EGP + power + SSD</small></div>
+      <dl>
+        <dt>AI chip</dt><dd>Hailo-10H, 40 TOPS, 8 GB on the HAT</dd>
+        <dt>Processor</dt><dd>4 Arm Cortex-A76 cores, 2.4 GHz</dd>
+        <dt>Memory</dt><dd>4 GB (the 8 GB and 16 GB Pi 5 are out of stock)</dd>
+        <dt>Parts</dt><dd>Pi 5 4GB 10,500 · HAT+ 2 16,000 · active cooler 750 · SSD HAT 1,200 · case 1,300</dd>
+        <dt>Cameras</dt><dd class="num">about 5–10</dd>
+        <dt>Engine work</dt><dd>Large: models rebuilt for Hailo at INT8, which risks missing plates and small objects</dd>
+        <dt>Shop</dt><dd>Dev Boards Market</dd>
+      </dl>
+      <p class="muted">The AI chip is fast, but 4 processor cores and 4 GB can't decode and recognise faces for many cameras. Our Ask model won't run on the HAT.</p>
+    </article>
+
+    <article class="card">
+      <div class="top"><span class="rank">4 · Intel mini PC</span><span class="pill warn">1 left</span></div>
+      <h3>CHUWI LarkBox X, Core i3-1220P</h3>
+      <div class="price">35,800 <small>EGP</small></div>
+      <dl>
+        <dt>AI chip</dt><dd>Intel integrated graphics (no NPU)</dd>
+        <dt>Processor</dt><dd>Core i3-1220P, 10 cores / 12 threads</dd>
+        <dt>Memory / SSD</dt><dd>8 GB / 256 GB</dd>
+        <dt>Cameras</dt><dd class="num">about 8–12</dd>
+        <dt>Engine work</dt><dd>Intel OpenVINO path, about 2–4 days</dd>
+        <dt>Shop</dt><dd>Amazon.eg, sold by Egyptian Electric, delivered by Amazon</dd>
+      </dl>
+      <p class="muted">A finished metal mini PC, easy to brand. About half the Jetson's camera count.</p>
+    </article>
+
+    <article class="card">
+      <div class="top"><span class="rank">5 · fanless</span><span class="pill good">Ships in 4–5 days</span></div>
+      <h3>MINIX Z100 Fanless, Intel N100</h3>
+      <div class="price">34,999 <small>EGP</small></div>
+      <dl>
+        <dt>AI chip</dt><dd>Intel UHD integrated graphics</dd>
+        <dt>Processor</dt><dd>Intel N100, 4 cores, 6 W</dd>
+        <dt>Memory / SSD</dt><dd>16 GB / 512 GB</dd>
+        <dt>Cameras</dt><dd class="num">about 4–8</dd>
+        <dt>Engine work</dt><dd>Intel OpenVINO path</dd>
+        <dt>Shop</dt><dd>Amazon.eg, sold by Egyptian Electric</dd>
+      </dl>
+      <p class="muted">No fan, aluminium body, and it turns itself on after a power cut, which is ideal for 24/7. It's too slow for more than a small site.</p>
+    </article>
+
+    <article class="card">
+      <div class="top"><span class="rank">6 · cheapest</span><span class="pill warn">1 left</span></div>
+      <h3>GMKtec G3 Plus, Intel N150</h3>
+      <div class="price">22,850 <small>EGP</small></div>
+      <dl>
+        <dt>AI chip</dt><dd>Intel UHD integrated graphics</dd>
+        <dt>Processor</dt><dd>Intel N150, 4 cores</dd>
+        <dt>Memory / SSD</dt><dd>8 GB / 256 GB</dd>
+        <dt>Cameras</dt><dd class="num">about 4–8</dd>
+        <dt>Engine work</dt><dd>Intel OpenVINO path</dd>
+        <dt>Shop</dt><dd>Amazon.eg, sold by ELWataneya</dd>
+      </dl>
+      <p class="muted">Good for a small site with up to about 6 cameras, or as a demo unit.</p>
+    </article>
+
+  </div>
+</section>
+
+<section>
+  <h2>Where to buy</h2>
+  <p class="muted">Every shop that lists each device, with the price and stock we read on 17 Nov 2026. "Walk-in" means the shop has an address you can visit; "online" means delivery only.</p>
+  <div class="tablebox">
+    <table style="min-width:980px">
+      <thead><tr><th>Device</th><th>Shop</th><th>Type</th><th>Price (EGP)</th><th>Stock</th><th>Link</th></tr></thead>
+      <tbody>
+        <tr><th rowspan="5">Jetson Orin Nano Super 8GB</th><td>Dev Boards Market</td><td>Online, cash on delivery</td><td class="n">38,500</td><td><span class="pill good">In stock</span></td><td><a href="https://devboardsmarket.com/products/nvidia-jetson-orin-nano-super-developer-kit">devboardsmarket.com</a></td></tr>
+        <tr><td>RAM Electronics</td><td>Walk-in: 32 El Falaky St, Bab El Louk, Cairo</td><td class="n">40,000</td><td><span class="pill info">Not stated, call</span></td><td><a href="https://www.ram-e-shop.com/shop/nvidia-jetson-orin-nano-8gb-developer-kit-p3766-9812">ram-e-shop.com</a></td></tr>
+        <tr><td>Most Electronic</td><td>Online</td><td class="n">41,000</td><td><span class="pill info">Add to cart shown</span></td><td><a href="https://mostelectronic.com/shop/arduino-development-boards/nvidia-jetson-orin-nano-super-developer-kit-8gb/">mostelectronic.com</a></td></tr>
+        <tr><td>Future Electronics</td><td>Walk-in: Al-Sarayat St, Bldg 2, Abdo Pasha Sq, Abbasia, Cairo · 01229923337</td><td class="n">42,000</td><td><span class="pill warn">Sold out</span></td><td><a href="https://store.fut-electronics.com/products/nvidia-jetson-orin-nano-super-developer-kit-8gb-brand">store.fut-electronics.com</a></td></tr>
+        <tr><td>Makers Electronics</td><td>Walk-in: 158 Elhourya St, Elibrahymia, Alexandria</td><td class="n">45,000</td><td><span class="pill warn">Out of stock</span></td><td><a href="https://makerselectronics.com/product/nvidia-jetson-orin-nano-kit-8gb/">makerselectronics.com</a></td></tr>
+        <tr><th rowspan="2">Seeed reComputer J3011 (Orin Nano in an aluminium box)</th><td>Makers Electronics</td><td>Walk-in, Alexandria</td><td class="n">47,500</td><td><span class="pill warn">Out of stock</span></td><td><a href="https://makerselectronics.com/?p=456659">makerselectronics.com</a></td></tr>
+        <tr><td>OpenZeka (NVIDIA's embedded distributor for Egypt)</td><td>Distributor, by quotation</td><td class="n">on request</td><td><span class="pill info">Ask</span></td><td><a href="https://openzeka.com/en/egypt/">openzeka.com</a></td></tr>
+        <tr><th>Orange Pi 6 Plus 16GB</th><td>Dev Boards Market</td><td>Online</td><td class="n">35,000</td><td><span class="pill good">In stock</span></td><td><a href="https://devboardsmarket.com/products/orange-pi-6-plus-16gb-ram">devboardsmarket.com</a></td></tr>
+        <tr><th rowspan="4">Raspberry Pi 5 + AI HAT+ 2 (Hailo-10H)</th><td>Dev Boards Market: Pi 5 4GB</td><td>Online</td><td class="n">10,500</td><td><span class="pill good">In stock</span> (8 GB and 16 GB out)</td><td><a href="https://devboardsmarket.com/products/raspberry-pi-5">devboardsmarket.com</a></td></tr>
+        <tr><td>Dev Boards Market: AI HAT+ 2</td><td>Online</td><td class="n">16,000</td><td><span class="pill good">In stock</span></td><td><a href="https://devboardsmarket.com/products/raspberry-pi-ai-hat-2">devboardsmarket.com</a></td></tr>
+        <tr><td>Dev Boards Market: active cooler 750 · SSD HAT 1,200 · case with fan 1,300</td><td>Online</td><td class="n">3,250</td><td><span class="pill good">In stock</span></td><td><a href="https://devboardsmarket.com/products/active-cooler-for-raspberry-pi-5">cooler</a> · <a href="https://devboardsmarket.com/products/raspberry-pi-5-ssd-hat">SSD HAT</a> · <a href="https://devboardsmarket.com/products/raspberry-pi-5-case-with-fan">case</a></td></tr>
+        <tr><td>RAM Electronics: AI HAT+ 2</td><td>Walk-in, Bab El Louk</td><td class="n">16,500</td><td><span class="pill warn">Not for sale now</span></td><td><a href="https://www.ram-e-shop.com/shop/rpi-hat-2ai-raspberry-pi-ai-hat-2-9738">ram-e-shop.com</a></td></tr>
+        <tr><th>CHUWI LarkBox X (i3-1220P, 8 GB, 256 GB)</th><td>Amazon.eg, sold by Egyptian Electric</td><td>Online, delivered by Amazon</td><td class="n">35,800</td><td><span class="pill warn">1 left</span></td><td><a href="https://www.amazon.eg/dp/B0G4VYKB16">amazon.eg</a></td></tr>
+        <tr><th>MINIX Z100 Fanless (N100, 16 GB, 512 GB)</th><td>Amazon.eg, sold by Egyptian Electric</td><td>Online, delivered by Amazon</td><td class="n">34,999</td><td><span class="pill good">Ships in 4–5 days</span></td><td><a href="https://www.amazon.eg/dp/B0CPLQWN73">amazon.eg</a></td></tr>
+        <tr><th>GMKtec G3 Plus (N150, 8 GB, 256 GB)</th><td>Amazon.eg, sold by ELWataneya</td><td>Online, delivered by Amazon</td><td class="n">22,850</td><td><span class="pill warn">1 left</span></td><td><a href="https://www.amazon.eg/dp/B0F8TYMBT2">amazon.eg</a></td></tr>
+        <tr><th rowspan="2">NVMe SSD for the Jetson (Kingston NV3 1 TB)</th><td>Egytech</td><td>Shop listing via Qarenly</td><td class="n">7,499</td><td><span class="pill good">In stock</span></td><td><a href="https://qarenly.com/en/egytech/kingston-nv3-1tb-pcle-40-nvme-m2-internal-up-to-6000-mbs-19921">qarenly.com</a></td></tr>
+        <tr><td>Compumarts</td><td>Walk-in, 5 branches</td><td class="n">7,550</td><td><span class="pill good">In stock</span></td><td><a href="https://qarenly.com/en/compumarts/kingston-nv3-pcie-40-nvme-m2-2280-ssd-1tb-8753302241429">qarenly.com</a></td></tr>
+        <tr><th>UPS (Schneider Back-UPS BVS 800 VA)</th><td>2B</td><td>Walk-in, 60+ branches</td><td class="n">3,999</td><td><span class="pill good">In stock</span></td><td><a href="https://2b.com.eg/en/schneider-electric-back-ups-bvs-800va-bvs8001-gr.html">2b.com.eg</a></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">Shop addresses come from each shop's own contact page. The Egytech and Compumarts SSD prices were read on Qarenly, a price-comparison site. Call before going: stock in these shops changes daily.</p>
+</section>
+
+<section>
+  <h2>Side by side</h2>
+  <div class="tablebox">
+    <table>
+      <thead>
+        <tr><th></th><th>Jetson Orin Nano Super</th><th>Orange Pi 6 Plus</th><th>Pi 5 + Hailo-10H</th><th>CHUWI i3-1220P</th><th>MINIX N100</th><th>GMKtec N150</th></tr>
+      </thead>
+      <tbody>
+        <tr><th>Price (EGP)</th><td class="n">38,500 + SSD</td><td class="n">35,000 + parts</td><td class="n">~30,000 + parts</td><td class="n">35,800</td><td class="n">34,999</td><td class="n">22,850</td></tr>
+        <tr><th>Speed vs the Orin Nano</th><td>1× (yardstick)</td><td>Unknown</td><td>AI chip faster; processor much slower</td><td>About 0.4–0.6×</td><td>About 0.2–0.4×</td><td>About 0.2–0.4×</td></tr>
+        <tr><th>Cameras per box (estimate)</th><td class="n">15–25</td><td class="n">10–25?</td><td class="n">5–10</td><td class="n">8–12</td><td class="n">4–8</td><td class="n">4–8</td></tr>
+        <tr><th>Boxes for the 40-camera compound</th><td class="n">2</td><td class="n">2–4</td><td class="n">4–8</td><td class="n">4</td><td class="n">5–10</td><td class="n">5–10</td></tr>
+        <tr><th>Memory</th><td>8 GB shared</td><td>16 GB</td><td>4 GB + 8 GB on the HAT</td><td>8 GB</td><td>16 GB</td><td>8 GB</td></tr>
+        <tr><th>Ask (offline chat)</th><td>Only on a small site</td><td>Fits, on the processor</td><td>No</td><td>On the processor, slow</td><td>On the processor, very slow</td><td>On the processor, very slow</td></tr>
+        <tr><th>Engine work</th><td><span class="pill good">None</span></td><td><span class="pill bad">Large, new NPU software</span></td><td><span class="pill bad">Large, INT8 risk</span></td><td><span class="pill warn">Medium, 2–4 days</span></td><td><span class="pill warn">Medium</span></td><td><span class="pill warn">Medium</span></td></tr>
+        <tr><th>Power</th><td>7–25 W</td><td>about 15–40 W</td><td>about 7–15 W</td><td>about 15–40 W</td><td>about 6–15 W</td><td>about 6–15 W</td></tr>
+        <tr><th>Looks like a product?</th><td>Needs an enclosure</td><td>Needs an enclosure</td><td>Plastic Pi case; HAT needs a taller case</td><td>Yes, metal box</td><td>Yes, fanless aluminium</td><td>Yes, small box</td></tr>
+        <tr><th>Shop</th><td>Dev Boards Market (online)</td><td>Dev Boards Market</td><td>Dev Boards Market</td><td>Amazon.eg (Egyptian Electric)</td><td>Amazon.eg (Egyptian Electric)</td><td>Amazon.eg (ELWataneya)</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">Power for the non-Jetson boxes is an estimate from the chips' ratings. "Speed vs the Orin Nano" for the Intel boxes comes from published detector timings (Frigate's hardware list) and PassMark processor scores: N100 5,305, i3-1220P about 13,000 (not checked), our test laptop 10,531. None of these boxes has run VisionGuard yet.</p>
+</section>
+
+<section>
+  <h2>Cameras per box</h2>
+  <div class="chart" role="img" aria-label="Estimated cameras per box. Jetson 15 to 25. Orange Pi 6 Plus 10 to 25, unknown. Pi 5 with Hailo 5 to 10. CHUWI 8 to 12. MINIX 4 to 8. GMKtec 4 to 8.">
+    <div class="legend">
+      <span><i style="background:var(--bar-range)"></i>Estimated range</span>
+      <span><i style="background:var(--bar)"></i>Middle</span>
+    </div>
+    <!-- scale: 0 to 30 cameras; left% = value/30*100 -->
+    <div class="row"><div class="lab">Jetson Orin Nano Super</div><div class="track"><div class="range" style="left:50%;width:33.33%"></div><div class="mid" style="left:66.67%"></div></div></div>
+    <div class="row"><div class="lab">Orange Pi 6 Plus (unknown)</div><div class="track"><div class="range" style="left:33.33%;width:50%;opacity:.55"></div></div></div>
+    <div class="row"><div class="lab">Pi 5 + Hailo-10H</div><div class="track"><div class="range" style="left:16.67%;width:16.67%"></div><div class="mid" style="left:25%"></div></div></div>
+    <div class="row"><div class="lab">CHUWI i3-1220P</div><div class="track"><div class="range" style="left:26.67%;width:13.33%"></div><div class="mid" style="left:33.33%"></div></div></div>
+    <div class="row"><div class="lab">MINIX N100</div><div class="track"><div class="range" style="left:13.33%;width:13.33%"></div><div class="mid" style="left:20%"></div></div></div>
+    <div class="row"><div class="lab">GMKtec N150</div><div class="track"><div class="range" style="left:13.33%;width:13.33%"></div><div class="mid" style="left:20%"></div></div></div>
+    <div class="axis"><div></div><div class="ticks"><span style="left:0%">0</span><span style="left:16.67%">5</span><span style="left:33.33%">10</span><span style="left:50%">15</span><span style="left:66.67%">20</span><span style="left:83.33%">25</span><span style="left:100%">30</span></div></div>
+  </div>
+</section>
+
+<section>
+  <h2>Making the Jetson look like a VisionGuard product</h2>
+  <div class="two">
+    <div class="box">
+      <h3>Enclosure options</h3>
+      <ul>
+        <li><b>Seeed reComputer J3011:</b> the same Orin Nano in a finished aluminium box with a 128 GB SSD. 47,500 EGP at Makers Electronics, out of stock. Seeed offers custom logos on volume orders.</li>
+        <li><b>A local aluminium enclosure:</b> a sheet-metal or CNC box made to the board's 100 × 79 mm footprint, with vents and a logo plate. Price not checked.</li>
+        <li><b>Through NVIDIA's distributor:</b> OpenZeka covers Egypt and sells reComputer boxes on quotation.</li>
+      </ul>
+    </div>
+    <div class="box">
+      <h3>For 24/7</h3>
+      <ul>
+        <li>UPS: Schneider Back-UPS BVS 800 VA, <span class="num">3,999 EGP</span> at 2B, in stock. A Jetson draws so little that it runs for a long time on this.</li>
+        <li>Use an NVMe SSD, never a microSD card, for the system and recordings.</li>
+        <li>Keep it ventilated. The developer kit's fan is small, so Egyptian summers need airflow around the box.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Close but not available today</h2>
+  <div class="tablebox">
+    <table style="min-width:720px">
+      <thead><tr><th>Box</th><th>Price (EGP)</th><th>Shop</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><th>Seeed reComputer J3011 (Orin Nano in aluminium)</th><td class="n">47,500</td><td>Makers Electronics</td><td><span class="pill warn">Out of stock, over budget</span></td></tr>
+        <tr><th>Jetson Orin Nano Super 8GB</th><td class="n">40,000</td><td>RAM Electronics, Bab El Louk (walk-in)</td><td><span class="pill info">Listed; stock not stated, call</span></td></tr>
+        <tr><th>Jetson Orin Nano Super 8GB</th><td class="n">42,000</td><td>Future Electronics, Abbasia (walk-in)</td><td><span class="pill warn">Sold out</span></td></tr>
+        <tr><th>HP Pro Mini 400 G9, i5-14500T, 16 GB</th><td class="n">32,999</td><td>2B</td><td><span class="pill warn">Out of stock</span></td></tr>
+        <tr><th>Lenovo ThinkCentre neo 50q Gen 4/5 Tiny, i5-13420H</th><td class="n">26,000–31,199</td><td>noon, Compumarts</td><td><span class="pill warn">Out of stock or not confirmed</span></td></tr>
+        <tr><th>Beelink SER6 Pro, Ryzen 7 6800H, 32 GB</th><td class="n">25,999</td><td>Egypt Laptop</td><td><span class="pill warn">Out of stock</span></td></tr>
+        <tr><th>Beelink SER8, Ryzen 7 8845HS, 32 GB</th><td class="n">54,600</td><td>Amazon.eg</td><td><span class="pill bad">Over budget</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <h2>Sources (opened 17 Nov 2026)</h2>
+  <ul class="note" style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px">
+    <li>Dev Boards Market: <a href="https://devboardsmarket.com/products/nvidia-jetson-orin-nano-super-developer-kit">Jetson Orin Nano Super</a> · <a href="https://devboardsmarket.com/products/orange-pi-6-plus-16gb-ram">Orange Pi 6 Plus</a> · <a href="https://devboardsmarket.com/products/raspberry-pi-5">Raspberry Pi 5</a> · <a href="https://devboardsmarket.com/products/raspberry-pi-ai-hat-2">AI HAT+ 2</a></li>
+    <li>Amazon.eg: <a href="https://www.amazon.eg/dp/B0G4VYKB16">CHUWI LarkBox X</a> · <a href="https://www.amazon.eg/dp/B0CPLQWN73">MINIX Z100</a> · <a href="https://www.amazon.eg/dp/B0F8TYMBT2">GMKtec G3 Plus</a></li>
+    <li>Jetson elsewhere: <a href="https://mostelectronic.com/shop/arduino-development-boards/nvidia-jetson-orin-nano-super-developer-kit-8gb/">Most Electronic</a> · <a href="https://www.ram-e-shop.com/shop?search=jetson">RAM Electronics</a> · <a href="https://store.fut-electronics.com/products/nvidia-jetson-orin-nano-super-developer-kit-8gb-brand">Future Electronics</a></li>
+    <li>Detector timings: <a href="https://docs.frigate.video/frigate/hardware">Frigate hardware list</a> · Processor scores: <a href="https://www.cpubenchmark.net/">PassMark</a></li>
+    <li>Our measurements: <code>specs/009-workload-placement/measurements.md</code> §1d · Test plan: <code>docs/box-acceptance-test.md</code></li>
+  </ul>
+</section>
+
+</div>

@@ -76,7 +76,10 @@ function sameAnswer(a: DetectionBox[], b: DetectionBox[]): boolean {
   return a.every((x, i) => {
     const y = b[i];
     return x.x === y.x && x.y === y.y && x.w === y.w && x.h === y.h
-      && x.label === y.label && x.color === y.color;
+      && x.label === y.label && x.color === y.color
+      // Which drawn areas the feet are in: a step over a line with the box
+      // itself unchanged is still a new answer.
+      && (x.zoneIds ?? []).join() === (y.zoneIds ?? []).join();
   });
 }
 

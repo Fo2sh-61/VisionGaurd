@@ -5,6 +5,7 @@
     python engine/tools/ask_corpus.py --dry-run       # no network, no key
     python engine/tools/ask_corpus.py --provider local --weights models/ask/x.gguf
     python engine/tools/ask_corpus.py --corpus small  # the original 37
+    python engine/tools/ask_corpus.py --corpus conversations  # multi-turn
 
 `--corpus wide` (the default) is the 260-question benchmark in every language
 and phrasing; `small` is the original 37 that also proves the masking;
@@ -45,7 +46,16 @@ CORPORA = {
     "small": ENGINE / "tests" / "data" / "ask_questions.yaml",
     "wide": ENGINE / "tests" / "data" / "ask_questions_wide.yaml",
     "holdout": ENGINE / "tests" / "data" / "ask_questions_holdout.yaml",
+    # Multi-turn: each case carries the earlier exchange(s) as `history`.
+    "conversations": ENGINE / "tests" / "data" / "ask_conversations.yaml",
 }
+
+
+def _history_of(case, dictionary):
+    """The case's earlier exchanges, masked as the store masks them."""
+    return [(mask(t["asked"], dictionary)[0],
+             mask(t["said"], dictionary)[0] if t.get("said") else None)
+            for t in case.get("history") or []]
 
 
 def main() -> int:
@@ -166,7 +176,8 @@ def _measure(parser, label, cases, dictionary, retries, delay) -> int:
     for index, case in enumerate(cases):
         masked, _ = mask(case["ask"], dictionary)
         started = time.perf_counter()
-        parsed = _route(parser, masked, retries, delay)
+        parsed = _route(parser, masked, retries, delay,
+                        _history_of(case, dictionary))
         seconds.append(time.perf_counter() - started - delay)
         got = parsed if isinstance(parsed, str) else parsed.query
         print(f"  [{index + 1}/{len(cases)}] {got}", flush=True)
@@ -234,7 +245,8 @@ def _measure(parser, label, cases, dictionary, retries, delay) -> int:
     return 0 if score >= 95 else 1
 
 
-def _route(parser, masked: str, retries: int, delay: float) -> str:
+def _route(parser, masked: str, retries: int, delay: float,
+           history=None) -> str:
     """One question, waiting out the free tier's rate limit rather than
     counting a 429 as a wrong answer.
 
@@ -246,7 +258,8 @@ def _route(parser, masked: str, retries: int, delay: float) -> str:
 
     for attempt in range(retries + 1):
         try:
-            return parser.parse(masked)
+            return (parser.parse(masked, history=history) if history
+                    else parser.parse(masked))
         except ParserUnavailable as exc:
             # "offline" and "timeout" are transient too. Counting a dropped
             # connection as a wrong route is how the second run of this tool
@@ -264,6 +277,15 @@ def _route(parser, masked: str, retries: int, delay: float) -> str:
         finally:
             time.sleep(delay)
     return "<unavailable: busy>"
+
+
+def _default_of(query_id, param: str) -> str:
+    """The value the store gives a parameter the model left empty ("All")."""
+    from vg.ask import find
+
+    query = find(query_id)
+    spec = next((p for p in (query.params if query else ()) if p.name == param), None)
+    return spec.default if spec and spec.default and not spec.default.startswith("@") else ""
 
 
 def _wrong_params(case, parsed, dictionary, today) -> list[str]:
@@ -287,7 +309,8 @@ def _wrong_params(case, parsed, dictionary, today) -> list[str]:
         query = find(parsed.query)
         missing = parsed.missing or next(
             (name for name in (query.required if query else ())
-             if not parsed.params.get(name)), None)
+             if not parsed.params.get(name)), None) or (
+            query.needs(dict(parsed.params)) if query and query.needs else None)
         if missing != want_missing:
             bad.append(f"missing={missing!r} (wanted {want_missing!r})")
     group = expected.get("mode") == "group"
@@ -301,6 +324,8 @@ def _wrong_params(case, parsed, dictionary, today) -> list[str]:
             want = (today - timedelta(days=days)).isoformat()
             if days == 0 and got == "":
                 continue                       # no date given means today
+        if got == "" and _default_of(parsed.query, name).casefold() == want.casefold():
+            continue                           # left empty, and the store fills it
         if got.casefold() != want.casefold():
             bad.append(f"{name}={got!r} (wanted {want!r})")
     return bad

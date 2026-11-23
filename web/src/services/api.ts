@@ -1717,12 +1717,27 @@ export async function setAccountLanguage(language: Language): Promise<Account> {
  *  `ask.timeout_seconds`, which the config allows up to 120 s. Giving up at 15 s
  *  reported a slow answer as an engine that could not be reached. */
 export const ASK_TIMEOUT_MS = 130_000;
-export const ask = (question: string) =>
-  post<W.AskAnswer>('/ask', { question }, undefined, ASK_TIMEOUT_MS);
+export const ask = (question: string, history?: W.AskHistoryItem[]) =>
+  post<W.AskAnswer>('/ask', history?.length ? { question, history } : { question },
+    undefined, ASK_TIMEOUT_MS);
 
 /** The site's Ask plan and the tokens used today, for the meter under the
  *  chat. Every signed-in role may read it. */
 export const getAskUsage = () => get<W.AskUsage>('/ask/usage');
+
+/** Past Ask chats on the box, yours only (spec 031 part 3). The engine takes
+ *  the account from the session; a chat id never reaches another's chat. */
+export const getAskChats = () => get<W.AskChatSummary[]>('/ask/chats');
+export const getAskChat = (id: string) => get<W.AskChat>(`/ask/chats/${encodeURIComponent(id)}`);
+export const saveAskChat = (id: string, messages: unknown[]) =>
+  post<W.AskChatSummary>(`/ask/chats/${encodeURIComponent(id)}`, { messages });
+export const deleteAskChat = (id: string) =>
+  del<void>(`/ask/chats/${encodeURIComponent(id)}`);
+
+/** A live answer's figures read again (spec 031 part 2): no model, no audit
+ *  row, the same read the page polls. */
+export const refreshAsk = (body: W.AskRefreshRequest) =>
+  post<W.AskRefresh>('/ask/refresh', body);
 
 /** This box's plan (spec 028). Always answered by the engine; an unreachable
  *  engine is an error here, never "Free". */

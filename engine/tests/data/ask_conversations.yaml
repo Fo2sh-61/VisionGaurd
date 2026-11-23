@@ -1,0 +1,235 @@
+# Ask conversation corpus: a question that only makes sense after the one
+# before it (owner, 18 Nov 2026).
+#
+# Real failure: Ask said "I can only look up information about the site - would
+# you like to check today's attendance?", the guard typed "yes", and Ask said
+# the same thing again. Each case here is one earlier exchange (what the guard
+# asked, and Ask's own closing question as the real model would have written
+# it - never a result) plus the new question, and what a good reading is.
+#
+#     python engine/tools/ask_corpus.py --provider local --corpus conversations
+#
+# Same shape as ask_questions_wide.yaml, plus `history`: a list of
+# {asked, said}, oldest first. `said` is written with real names, because that
+# is what the chat holds; the tool masks it with the question. `query: null`
+# means "no lookup" (small talk or a refusal). `params` are scored like the
+# wide corpus (`date: today-1` is yesterday).
+#
+# Some cases are there to prove the OPPOSITE: a new, unrelated question after
+# an old one must stand alone and not be pulled into it.
+#
+# **Written by Claude, not read by a native speaker.** Mohamed corrects the
+# Egyptian and the Franco. Never copy a case into the prompt's examples, and
+# this file is not the hold-out set.
+
+people:
+  - Sara Ahmed
+  - Ali Hassan
+  - Layla Ibrahim
+  - Nour Mostafa
+  - Omar Khaled
+  - Sara Mahmoud
+
+plates:
+  - ص ب د ٢٣٤
+  - ط ح ل ٧٨٩
+
+areas:
+  - Main entrance
+  - Library
+  - Yard
+  - Chemistry lab
+
+groups:
+  - Grade 8
+  - Grade 9
+
+questions:
+  # -- "yes" after an off-topic offer (the real failure) -----------------------
+  - ask: "yes"
+    lang: en
+    history: [{asked: "what is the weather like", said: "Weather isn't my thing, I only know this site - would you like to check today's attendance?"}]
+    query: attendance
+    accept: [group_roster]
+  - ask: "yes please"
+    lang: en
+    history: [{asked: "tell me a joke", said: "Jokes aren't my thing - would you like to see how the cameras are doing?"}]
+    query: system_state
+  - ask: "أيوه"
+    lang: eg
+    history: [{asked: "مين كسب الماتش امبارح", said: "الرياضة مش تخصصي، أنا بعرف الموقع بس - تحب تشوف مين غاب النهاردة؟"}]
+    query: attendance
+    accept: [group_roster]
+  - ask: "aywa"
+    lang: franco
+    history: [{asked: "what is 12 times 3", said: "Maths isn't my thing, I only know this site - want to see which cars are still inside?"}]
+    query: vehicles_inside
+
+  # -- "yes" after small talk ---------------------------------------------------
+  - ask: "sure"
+    lang: en
+    history: [{asked: "hello", said: "Hi! Would you like to see which cars are still inside?"}]
+    query: vehicles_inside
+  - ask: "aywa"
+    lang: franco
+    history: [{asked: "ezayak", said: "Ana tamam el7amdulillah! Te7eb te3raf kam wa7ed fel Library delwa2ty?"}]
+    query: headcount
+    params: {place: Library}
+
+  # -- "yes" after a lookup's own closing question -----------------------------
+  - ask: "اه"
+    lang: eg
+    history: [{asked: "علي حسن جه النهاردة؟", said: "تحب تعرف علي حسن راح فين بعدها؟"}]
+    query: person_path
+    params: {person: Ali Hassan}
+  - ask: "yes"
+    lang: en
+    history: [{asked: "how many people are in the Library", said: "Would you like to know who came into the Library today?"}]
+    query: people_seen
+    params: {place: Library}
+  - ask: "ah"
+    lang: franco
+    history: [{asked: "kam 3arabeya da5alet el naharda", said: "Te7eb te3raf anhi 3arabeyat lessa gowwa?"}]
+    query: vehicles_inside
+  - ask: "yes"
+    lang: en
+    history: [{asked: "who went into a locked room today", said: "Would you like the whole week?"}]
+    query: zone_breaches
+    params: {window: last7}
+  - ask: "yes"
+    lang: en
+    history: [{asked: "who is absent from Grade 8 today", said: "Would you like to see the list of Grade 8?"}]
+    query: group_roster
+    params: {group: Grade 8}
+
+  # -- "yes" after a refusal that offered something ----------------------------
+  - ask: "yes"
+    lang: en
+    history: [{asked: "close gate 2", said: "I can only look things up - would you like today's cars at gate 2?"}]
+    query: vehicle_passes
+    params: {gate: "2"}
+
+  # -- a short reply to a clarifying question ----------------------------------
+  - ask: "cars"
+    lang: en
+    history: [{asked: "who passed gate 2 this morning", said: "Do you mean cars or people?"}]
+    query: vehicle_passes
+    params: {gate: "2"}
+  - ask: "عربيات"
+    lang: eg
+    history: [{asked: "مين عدى من بوابة ٣ النهاردة", said: "تقصد العربيات ولا الناس؟"}]
+    query: vehicle_passes
+    params: {gate: "3"}
+  - ask: "الناس"
+    lang: eg
+    history: [{asked: "مين عدى من Main entrance الصبح", said: "تقصد العربيات ولا الناس؟"}]
+    query: people_seen
+    params: {place: Main entrance}
+  - ask: "3arabeyat"
+    lang: franco
+    history: [{asked: "meen 3eddy men bawaba 2", said: "Te2sod el 3arabeyat wala el nas?"}]
+    query: vehicle_passes
+    params: {gate: "2"}
+  - ask: "Omar Khaled"
+    lang: en
+    history: [{asked: "where is he", said: "Who do you mean?"}]
+    query: person_path
+    params: {person: Omar Khaled}
+  - ask: "المكتبة"
+    lang: eg
+    history: [{asked: "عدد الموجودين كام؟", said: "في أنهي مكان؟"}]
+    query: headcount
+    params: {place: Library}
+  - ask: "el maktaba"
+    lang: franco
+    history: [{asked: "kam wa7ed mawgood", said: "Fe anhi makan?"}]
+    query: headcount
+    params: {place: Library}
+
+  # -- a follow-up that keeps everything else ----------------------------------
+  - ask: "and yesterday?"
+    lang: en
+    history: [{asked: "did Ali Hassan come in today", said: "Would you like to see where Ali Hassan went next?"}]
+    query: attendance
+    params: {mode: person, subject: Ali Hassan, date: today-1}
+  - ask: "و امبارح؟"
+    lang: eg
+    history: [{asked: "كام عربية عدت على البوابات النهاردة", said: "تحب تعرف أنهي عربيات لسه جوه؟"}]
+    query: gate_totals
+    params: {date: today-1}
+  - ask: "w embare7?"
+    lang: franco
+    history: [{asked: "omar khaled gah el naharda?", said: "Te7eb te3raf Omar Khaled raa7 fen ba3dein?"}]
+    query: attendance
+    params: {mode: person, subject: Omar Khaled, date: today-1}
+  - ask: "what about gate 2?"
+    lang: en
+    history: [{asked: "cars through gate 3 today", said: "Would you like to know which are still inside?"}]
+    query: vehicle_passes
+    params: {gate: "2"}
+  - ask: "والبوابة ٢؟"
+    lang: eg
+    history: [{asked: "العربيات اللي عدت من بوابة ٣ النهاردة", said: "تحب تعرف أنهي عربيات لسه جوه؟"}]
+    query: vehicle_passes
+    params: {gate: "2"}
+  - ask: "and the Yard?"
+    lang: en
+    history: [{asked: "how many people are in the Library", said: "Would you like to know who came into the Library today?"}]
+    query: headcount
+    params: {place: Yard}
+  - ask: "طب والحوش؟"
+    lang: eg
+    history: [{asked: "في كام واحد في المكتبة", said: "تحب تعرف مين دخل المكتبة النهاردة؟"}]
+    query: headcount
+    params: {place: Yard}
+
+  # -- a name carried from an earlier turn -------------------------------------
+  - ask: "where did she go after?"
+    lang: en
+    history: [{asked: "did Layla Ibrahim come in today", said: "Would you like to see where Layla Ibrahim went after arriving?"}]
+    query: person_path
+    params: {person: Layla Ibrahim}
+  - ask: "طب وراحت فين بعد كده؟"
+    lang: eg
+    history: [{asked: "نور مصطفى حضرت النهاردة؟", said: "تحب تعرف نور مصطفى راحت فين؟"}]
+    query: person_path
+    params: {person: Nour Mostafa}
+  - ask: "w ghab kam yom el shahr da?"
+    lang: franco
+    history: [{asked: "ali hassan geh el naharda?", said: "Te7eb te3raf Ali Hassan beyghib kteer?"}]
+    query: person_history
+    params: {person: Ali Hassan}
+  - ask: "and is he in the system?"
+    lang: en
+    history: [{asked: "was Omar Khaled late today", said: "Would you like to see Omar Khaled's record over the last weeks?"}]
+    query: person_directory
+    accept: [person_history]
+    params: {person: Omar Khaled}
+  - ask: "is it registered?"
+    lang: en
+    history: [{asked: "did car ص ب د ٢٣٤ pass gate 3 today", said: "Would you like to know if ص ب د ٢٣٤ is registered?"}]
+    query: vehicle_registered
+    params: {plate: ص ب د ٢٣٤}
+
+  # -- a new, unrelated question must stand alone ------------------------------
+  - ask: "how many people are in the Library"
+    lang: en
+    history: [{asked: "did Ali Hassan come in today", said: "Would you like to see where Ali Hassan went next?"}]
+    query: headcount
+    params: {place: Library}
+  - ask: "كام عربية جوه دلوقتي؟"
+    lang: eg
+    history: [{asked: "علي حسن جه النهاردة؟", said: "تحب تعرف علي حسن راح فين بعدها؟"}]
+    query: vehicles_inside
+  - ask: "hello"
+    lang: en
+    history: [{asked: "cars through gate 3 today", said: "Would you like to know which are still inside?"}]
+    query: null
+  - ask: "no thanks"
+    lang: en
+    history: [{asked: "who went into a locked room today", said: "Would you like the whole week?"}]
+    query: null
+  - ask: "are all cameras online"
+    lang: en
+    history: [{asked: "what is the weather like", said: "Weather isn't my thing, I only know this site - would you like to check today's attendance?"}]
+    query: system_state

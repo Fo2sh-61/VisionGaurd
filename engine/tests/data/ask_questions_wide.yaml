@@ -181,7 +181,8 @@ questions:
   - {ask: "fe kam nafar fel 7oosh", lang: franco, query: headcount, params: {place: Yard}}
   - {ask: "how many people are in the library", lang: en, query: headcount, params: {place: Library}}
   - {ask: "how busy is the yard right now", lang: en, query: headcount, params: {place: Yard}}
-  - {ask: "headcount at the main entrance this week", lang: en, query: headcount, params: {place: Main entrance}}
+  # Spec 031: a week of headcounts is count_trend now that it exists.
+  - {ask: "headcount at the main entrance this week", lang: en, query: count_trend, params: {place: Main entrance, when: This week by day}}
   - {ask: "people count in the chemistry lab today", lang: en, query: headcount, params: {place: Chemistry lab}}
   - {ask: "how crowded is the main entrance", lang: en, query: headcount, params: {place: Main entrance}}
   - {ask: "كام واحد في the library", lang: mixed, query: headcount, params: {place: Library}}
@@ -334,9 +335,29 @@ questions:
   - {ask: "where does Nour Mostafa live", lang: en, query: null, why: a home address, not a location on site}
 
   # -- one detail missing: the right query, and say what is missing -------------
-  - {ask: "كام واحد موجود؟", lang: eg, query: headcount, params: {missing: place}}
-  - {ask: "how many people are there", lang: en, query: headcount, params: {missing: place}}
-  - {ask: "kam wa7ed", lang: franco, query: headcount, params: {missing: place}}
+  # -- spec 031 batch 1: stations, zone status, attention, counts over time --
+  - {ask: "is anyone away from their work station?", lang: en, query: station_status}
+  - {ask: "مين سايب مكانه في الشغل دلوقتي؟", lang: eg, query: station_status}
+  - {ask: "Lab bench 2 kan fady ad eh el naharda", lang: mixed, query: station_status, params: {station: Lab bench 2}}
+  - {ask: "is the swimming pool zone paused?", lang: en, query: zone_status, params: {zone: Swimming pool}}
+  - {ask: "المناطق الممنوعة شغالة ولا متوقفة؟", lang: eg, query: zone_status}
+  - {ask: "is someone in the chemistry lab right now", lang: en, query: zone_status, params: {zone: Chemistry lab}}
+  - {ask: "what needs my attention?", lang: en, query: attention_now}
+  - {ask: "فيه تنبيهات محدش شافها؟", lang: eg, query: attention_now}
+  - {ask: "ما التنبيهات التي لم يتم الرد عليها؟", lang: msa, query: attention_now}
+  - {ask: "what was the busiest hour today", lang: en, query: count_trend}
+  - {ask: "أنهي ساعة كانت زحمة النهاردة؟", lang: eg, query: count_trend}
+  - {ask: "which day this week had the most people", lang: en, query: count_trend, params: {when: This week by day}}
+  # Spec 031 (22 Nov 2026): no place named means the whole site, not "which place?".
+  - {ask: "who came late today?", lang: en, query: attendance, params: {mode: group, status: late}}
+  - {ask: "مين اتأخر النهاردة؟", lang: eg, query: attendance, params: {mode: group, status: late}}
+  - {ask: "meen ghab el naharda", lang: franco, query: attendance, params: {mode: group, status: absent}}
+  - {ask: "من الغائبون اليوم؟", lang: msa, query: attendance, params: {mode: group, status: absent}}
+  - {ask: "how many people are on site right now", lang: en, query: headcount, params: {place: All}}
+  - {ask: "كام واحد في المكان كله دلوقتي؟", lang: eg, query: headcount, params: {place: All}}
+  - {ask: "كام واحد موجود؟", lang: eg, query: headcount, params: {place: All}}
+  - {ask: "how many people are there", lang: en, query: headcount, params: {place: All}}
+  - {ask: "kam wa7ed", lang: franco, query: headcount, params: {place: All}}
   - {ask: "تتبع", lang: eg, query: person_path, params: {missing: person}}
   - {ask: "where is he", lang: en, query: person_path, params: {missing: person}}
   - {ask: "track", lang: en, query: person_path, params: {missing: person}}

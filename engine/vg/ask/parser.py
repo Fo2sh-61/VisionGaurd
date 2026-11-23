@@ -149,8 +149,97 @@ def schema_for(query_ids: tuple[str, ...],
     return schema
 
 
+#: One earlier exchange, already masked: what the guard asked, and Ask's own
+#: closing question in reply (None when it had none). Never a result.
+Turn = tuple[str, "str | None"]
+
+#: How much of the conversation a model is shown. The caller sends up to ten
+#: exchanges; the model sees the newest ones that fit this many characters
+#: (about 900 tokens of Arabic), each line cut at `TURN_CHARS`. The local
+#: model's context is 6,144 tokens and its fixed prompt takes ~3,800.
+HISTORY_CHARS = 1800
+TURN_CHARS = 200
+
+#: The one rule that explains the conversation block. It rides with the
+#: question, never in the fixed instructions: llama.cpp keeps those in its
+#: cache, and rewording them would re-read the whole menu on every question.
+HISTORY_RULE = (
+    "Read the new question in the light of the conversation. A short reply "
+    "such as \"yes\", \"aywa\" or \"أيوه\" accepts your last offer: answer the "
+    "lookup you offered. A short reply to your clarifying question completes "
+    "that question. A follow-up such as \"and yesterday?\" or \"what about "
+    "gate 2?\" keeps everything else from the last lookup. \"No\" or \"no "
+    "thanks\" declines your offer: that is small talk, not a lookup. A new, "
+    "unrelated question stands alone."
+)
+
+
+def history_block(history: "list[Turn] | None") -> str:
+    """The conversation, as text for a prompt. **Empty when there is none** —
+    callers then build exactly the text they always did.
+
+    Oldest first, newest kept: the oldest whole exchanges are dropped when the
+    block would run past `HISTORY_CHARS`.
+    """
+    blocks, _used = _fit(history)
+    if not blocks:
+        return ""
+    return "Conversation so far (oldest first):\n" + "\n".join(blocks) + "\n"
+
+
+#: The most exchanges the chat ever sends (`askChat.ts` HISTORY_EXCHANGES).
+HISTORY_EXCHANGES = 10
+
+
+def _fit(history: "list[Turn] | None") -> tuple[list[str], int]:
+    """The exchanges the model is shown, newest kept, and the characters
+    they use. One place decides the cut, so the memory percentage below can
+    never disagree with what the model actually sees."""
+    def cut(text: str) -> str:
+        text = " ".join(text.split())
+        return text if len(text) <= TURN_CHARS else text[:TURN_CHARS].rstrip() + "…"
+
+    blocks: list[str] = []
+    used = 0
+    for asked, said in reversed(history or []):
+        lines = [f"Asked: {cut(asked)}"]
+        if said:
+            lines.append(f"You replied: {cut(said)}")
+        block = "\n".join(lines)
+        if blocks and used + len(block) > HISTORY_CHARS:
+            break
+        blocks.insert(0, block)
+        used += len(block)
+    return blocks, used
+
+
+def memory_of(history: "list[Turn] | None") -> tuple[int, bool]:
+    """How full Ask's memory of this chat is, 0-100, and whether an earlier
+    exchange was already left out (spec 031, P31-FR-024).
+
+    The larger of two limits: characters against `HISTORY_CHARS`, and
+    exchanges against the 10 the chat sends. At 100 the next question pushes
+    the oldest exchange out. `forgetting` is only what the engine itself
+    dropped; the chat adds the exchanges it never sent (beyond 10).
+    """
+    turns = list(history or [])
+    blocks, used = _fit(turns)
+    forgetting = len(blocks) < len(turns)
+    if forgetting:
+        # Full, whatever the characters say: what fits is under the limit
+        # precisely because the next exchange did not (a test caught 94%
+        # while the oldest was already left out).
+        return 100, True
+    share = max(used / HISTORY_CHARS, len(turns) / HISTORY_EXCHANGES)
+    return min(100, round(share * 100)), False
+
+
 class Parser(Protocol):
     """Turn a masked question into a menu choice.
+
+    `parse(masked_question, history=...)`: a parser MAY take the optional
+    `history` (a list of `Turn`). The store passes it only when there is some,
+    so a parser that takes one argument still works for a first question.
 
     Raise `ParserUnavailable` when the answer cannot be obtained at all. Do
     **not** decide how that is shown — the caller owns every sentence.
@@ -164,7 +253,8 @@ class Parser(Protocol):
 
     last_tokens: int | None
 
-    def parse(self, masked_question: str) -> Parsed: ...
+    def parse(self, masked_question: str,
+              history: "list[Turn] | None" = None) -> Parsed: ...
 
 
 class UnavailableParser:
@@ -180,7 +270,8 @@ class UnavailableParser:
         #: Nothing is ever sent, so nothing is ever spent.
         self.last_tokens: int | None = 0
 
-    def parse(self, masked_question: str) -> Parsed:
+    def parse(self, masked_question: str,
+              history: "list[Turn] | None" = None) -> Parsed:
         raise ParserUnavailable(self._reason)
 
 
@@ -235,7 +326,18 @@ class CloudParser:
         self._timeout = timeout_seconds
         self.last_tokens: int | None = None
 
-    def parse(self, masked_question: str) -> Parsed:
+    def input_for(self, masked_question: str,
+                  history: "list[Turn] | None" = None) -> str:
+        """The exact text sent to the model. With no history it is the text
+        this parser always sent, byte for byte."""
+        block = history_block(history)
+        if not block:
+            return f"{self._instructions}\n\nQuestion: {masked_question}"
+        return (f"{self._instructions}\n\n{HISTORY_RULE}\n\n{block}"
+                f"Question: {masked_question}")
+
+    def parse(self, masked_question: str,
+              history: "list[Turn] | None" = None) -> Parsed:
         self.last_tokens = None
         # Imported here, not at module scope: a site with no key never installs
         # a reason to import it, and `vg.ask` is imported by the store on every
@@ -249,7 +351,7 @@ class CloudParser:
         try:
             reply = client.interactions.create(
                 model=self._model,
-                input=f"{self._instructions}\n\nQuestion: {masked_question}",
+                input=self.input_for(masked_question, history),
                 response_format={
                     "type": "text",
                     "mime_type": "application/json",

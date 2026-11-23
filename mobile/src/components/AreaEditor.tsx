@@ -1,5 +1,5 @@
 import '@/styles/editor.css';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CameraFrame, type PictureState } from '@/components/CameraFrame';
 import { withoutZone } from '@/components/AreaPicture';
 import { Field, Select } from '@/components/ui';
@@ -75,6 +75,11 @@ export function ZoneAlertField({ value, onChange }: {
   );
 }
 
+/** StationFields tells the editor "One person is chosen but nobody is picked
+ *  yet", so Save can say why it is off. The page cannot know this: the choice
+ *  lives inside the fields. */
+const PickPendingContext = createContext<(pending: boolean) => void>(() => undefined);
+
 /** Assigned person, the face-distance note and the empty limit for a station.
  *  `people` are the names the engine knows; `reach` is what the engine measured
  *  for the chosen camera (null = not measured, which is said, never guessed). */
@@ -89,10 +94,18 @@ export function StationFields({ people, assignee, onAssignee, limit, onLimit, re
   reachUnknown: string;
 }) {
   const t = useT();
+  // "One person" is a choice of its own: a station with an assignee opens on it.
+  const [oneChosen, setOneChosen] = useState(assignee !== '');
+  const one = oneChosen || assignee !== '';
+  const setPending = useContext(PickPendingContext);
+  useEffect(() => {
+    setPending(one && assignee === '');
+    return () => setPending(false);
+  }, [one, assignee, setPending]);
   const near = reach !== null && reach.facePx !== null && reach.facePx >= reach.needed;
-  let note = t('v2.editor.anyoneNote');
+  let note = one ? '' : t('v2.editor.anyoneNote');
   let warn = false;
-  if (assignee) {
+  if (one && assignee) {
     if (!reach || reach.facePx === null) {
       note = reachUnknown;
       warn = true;
@@ -107,12 +120,27 @@ export function StationFields({ people, assignee, onAssignee, limit, onLimit, re
   return (
     <>
       <div className="ed__field">
-        <Field label={t('v2.editor.assignL')}>
-          <Select value={assignee} onChange={onAssignee}
-            options={['', ...people.map((p) => p.id)]}
-            label={(id) => (id === '' ? t('v2.editor.anyone') : (names.get(id) ?? id))} />
-        </Field>
-        <span className={`ed__help${warn ? ' ed__help--warn' : ''}`}>{note}</span>
+        <span className="ed__label">{t('v2.editor.assignL')}</span>
+        <div className="ed__chips" role="group" aria-label={t('v2.editor.assignL')}>
+          <button type="button" aria-pressed={!one}
+            className={`ed__chip${!one ? ' ed__chip--on' : ''}`}
+            onClick={() => { setOneChosen(false); onAssignee(''); }}>
+            {t('v2.editor.anyoneArea')}
+          </button>
+          <button type="button" aria-pressed={one}
+            className={`ed__chip${one ? ' ed__chip--on' : ''}`}
+            onClick={() => setOneChosen(true)}>
+            {t('v2.editor.onePerson')}
+          </button>
+        </div>
+        {one && (
+          <Field label={t('v2.editor.pickPerson')}>
+            <Select value={assignee} onChange={onAssignee}
+              options={['', ...people.map((p) => p.id)]}
+              label={(id) => (id === '' ? t('v2.editor.pickPerson') : (names.get(id) ?? id))} />
+          </Field>
+        )}
+        {note && <span className={`ed__help${warn ? ' ed__help--warn' : ''}`}>{note}</span>}
       </div>
       <label className="ed__field">
         <span className="ed__label">{t('v2.editor.limitL')}</span>
@@ -240,6 +268,7 @@ export function AreaEditor({
   const [rect, setRect] = useState<PictureRect | null>(null);
   const [picture, setPicture] = useState<PictureState>('none');
   const [askDelete, setAskDelete] = useState(false);
+  const [pickPending, setPickPending] = useState(false);
 
   const isEditing = editing ?? originalName !== '';
   const isZone = kind === 'zone';
@@ -280,12 +309,14 @@ export function AreaEditor({
   const modes = kind === 'zone' ? ZONE_HOURS : STATION_HOURS;
   const customOk = customHoursOk(kind, watched);
   const hasPicture = !!camera && !camera.offline && !!camera.snapshotUrl;
-  const missing = useMemo(() => {
+  const baseMissing = useMemo(() => {
     const why = areaMissingKey({
       kind, hasPicture, name, problem, pointCount: points.length, customOk, extraReady,
     });
     return why ? t(why.key, why.args) : null;
   }, [hasPicture, name, problem, points.length, customOk, extraReady, kind, t]);
+  // "One person" chosen but nobody picked: said plainly, after the other reasons.
+  const missing = baseMissing ?? (pickPending ? t('v2.editor.needPerson') : null);
 
   // The stage takes the picture's own shape once it is known, so the picture
   // runs edge to edge across the phone's width.
@@ -479,7 +510,7 @@ export function AreaEditor({
               {hint && <span className={`ed__help${hintWarn ? ' ed__help--warn' : ''}`}>{hint}</span>}
             </div>
 
-            {children}
+            <PickPendingContext.Provider value={setPickPending}>{children}</PickPendingContext.Provider>
 
             <div className="ed__field">
               <span className="ed__label">{t('v2.editor.notifyL')}</span>

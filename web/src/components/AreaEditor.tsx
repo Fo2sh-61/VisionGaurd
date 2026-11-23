@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CameraFrame } from '@/components/CameraFrame';
 import { withoutZone } from '@/components/AreaPicture';
 import { useAsync } from '@/app/useAsync';
@@ -53,6 +53,11 @@ export function ZoneAlertField({ value, onChange }: {
   );
 }
 
+/** StationFields tells the editor "One person is chosen but nobody is picked
+ *  yet", so Save can say why it is off. The page cannot know this: the choice
+ *  lives inside the fields. */
+const PickPendingContext = createContext<(pending: boolean) => void>(() => undefined);
+
 /** Assigned person, the face-distance note and the empty limit for a station,
  *  drawn as the design's fields. `people` are the names the engine knows;
  *  `reach` is what the engine measured for the chosen camera (null = not
@@ -68,10 +73,18 @@ export function StationFields({ people, assignee, onAssignee, limit, onLimit, re
   reachUnknown: string;
 }) {
   const t = useT();
+  // "One person" is a choice of its own: a station with an assignee opens on it.
+  const [oneChosen, setOneChosen] = useState(assignee !== '');
+  const one = oneChosen || assignee !== '';
+  const setPending = useContext(PickPendingContext);
+  useEffect(() => {
+    setPending(one && assignee === '');
+    return () => setPending(false);
+  }, [one, assignee, setPending]);
   const near = reach !== null && reach.facePx !== null && reach.facePx >= reach.needed;
-  let note = t('v2.editor.anyoneNote');
+  let note = one ? '' : t('v2.editor.anyoneNote');
   let warn = false;
-  if (assignee) {
+  if (one && assignee) {
     if (!reach || reach.facePx === null) {
       note = reachUnknown;
       warn = true;
@@ -84,14 +97,29 @@ export function StationFields({ people, assignee, onAssignee, limit, onLimit, re
   }
   return (
     <>
-      <label className="ed__field">
+      <div className="ed__field">
         {t('v2.editor.assignL')}
-        <select value={assignee} onChange={(e) => onAssignee(e.target.value)}>
-          <option value="">{t('v2.editor.anyone')}</option>
-          {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
-        <span className={`ed__help${warn ? ' ed__help--warn' : ''}`}>{note}</span>
-      </label>
+        <div className="ed__chips" role="group" aria-label={t('v2.editor.assignL')}>
+          <button type="button" aria-pressed={!one}
+            className={`ed__chip${!one ? ' ed__chip--on' : ''}`}
+            onClick={() => { setOneChosen(false); onAssignee(''); }}>
+            {t('v2.editor.anyoneArea')}
+          </button>
+          <button type="button" aria-pressed={one}
+            className={`ed__chip${one ? ' ed__chip--on' : ''}`}
+            onClick={() => setOneChosen(true)}>
+            {t('v2.editor.onePerson')}
+          </button>
+        </div>
+        {one && (
+          <select value={assignee} aria-label={t('v2.editor.pickPerson')}
+            onChange={(e) => onAssignee(e.target.value)}>
+            <option value="">{t('v2.editor.pickPerson')}</option>
+            {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        )}
+        {note && <span className={`ed__help${warn ? ' ed__help--warn' : ''}`}>{note}</span>}
+      </div>
       <label className="ed__field">
         {t('v2.editor.limitL')}
         <input type="number" min={1} max={MAX_MINUTES_OR_SECONDS} value={limit}
@@ -170,6 +198,7 @@ export function AreaEditor({
   const [email, setEmail] = useState(initial?.notifyEmail ?? false);
   const [rect, setRect] = useState<PictureRect | null>(null);
   const [askDelete, setAskDelete] = useState(false);
+  const [pickPending, setPickPending] = useState(false);
 
   const isEditing = editing ?? originalName !== '';
   const isZone = kind === 'zone';
@@ -197,12 +226,14 @@ export function AreaEditor({
   const modes = kind === 'zone' ? ZONE_HOURS : STATION_HOURS;
   const customOk = customHoursOk(kind, watched);
   const hasPicture = !!camera && !camera.offline && !!camera.snapshotUrl;
-  const missing = useMemo(() => {
+  const baseMissing = useMemo(() => {
     const why = areaMissingKey({
       kind, hasPicture, name, problem, pointCount: points.length, customOk, extraReady,
     });
     return why ? t(why.key, why.args) : null;
   }, [hasPicture, name, problem, points.length, customOk, extraReady, kind, t]);
+  // "One person" chosen but nobody picked: said plainly, after the other reasons.
+  const missing = baseMissing ?? (pickPending ? t('v2.editor.needPerson') : null);
 
   function addPoint(event: React.MouseEvent<HTMLDivElement>) {
     const point = pointFromTap(event.currentTarget.getBoundingClientRect(),
@@ -372,7 +403,7 @@ export function AreaEditor({
             {hint && <span className={`ed__help${hintWarn ? ' ed__help--warn' : ''}`}>{hint}</span>}
           </div>
 
-          {children}
+          <PickPendingContext.Provider value={setPickPending}>{children}</PickPendingContext.Provider>
 
           <div className="ed__field">
             {t('v2.editor.notifyL')}

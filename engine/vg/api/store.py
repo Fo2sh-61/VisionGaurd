@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 import random
+import re
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Protocol
 
@@ -284,7 +285,8 @@ class Store(Protocol):
     # data of its own: it calls `self.attendance(...)` and the rest, which
     # resolve to whichever store is mounted. See `MockStore.ask`.
     def ask(self, question: str, actor: str,
-            parser: object | None = None) -> S.AskAnswer: ...
+            parser: object | None = None, role: str = "admin",
+            history: list[S.AskTurn] | None = None) -> S.AskAnswer: ...
     def ask_usage(self) -> S.AskUsage: ...
 
 
@@ -1700,8 +1702,15 @@ class MockStore:
     # -----------------------------------------------------------------------
 
     def ask(self, question: str, actor: str,
-            parser: object | None = None, role: str = "admin") -> S.AskAnswer:
+            parser: object | None = None, role: str = "admin",
+            history: list[S.AskTurn] | None = None) -> S.AskAnswer:
         """Answer one question from one existing query, or say why not.
+
+        `history` is the chat's memory of the last exchanges, oldest first
+        (owner, 18 Nov 2026): what was asked and Ask's own closing question,
+        never a result. Nothing is stored here; it is masked with the
+        question and shown to the parser, so a reply like "yes" is read in
+        context.
 
         `role` is the asker's. A query whose `reads` path is admin-only under
         `auth/deps.py` is refused to anyone else with `ask.adminsOnly`, so
@@ -1719,6 +1728,28 @@ class MockStore:
         #    per question and never cached: a stale one is a name that leaves.
         dictionary = Dictionary.build(self._ask_names(), self._ask_plates())
         masked, used = mask(question, dictionary)
+        # The earlier exchanges are masked with the SAME dictionary, one text
+        # at a time. A placeholder is fixed by the dictionary (the person's
+        # number is decided when it is built), not by position in the text, so
+        # PERSON_1 in an earlier turn is PERSON_1 in this question - no joined
+        # text and no separator needed. `used` gathers every placeholder from
+        # every text, so `unmask` works on the model's answer wherever the name
+        # was first written. `said` is Ask's own sentence, already unmasked on
+        # its way to the guard's screen, so it is masked again here.
+        turns: list[tuple[str, str | None]] = []
+        history_texts: list[str] = []
+        for turn in history or []:
+            asked_masked, asked_used = mask(turn.asked, dictionary)
+            used.update(asked_used)
+            said_masked = None
+            if turn.said:
+                said_masked, said_used = mask(turn.said, dictionary)
+                used.update(said_used)
+            turns.append((asked_masked, said_masked))
+            # Only what the guard typed is checked for stray words. `said` is
+            # Ask's own sentence (names in it are masked above), and checking
+            # it made every Arabic or Franco reply warn about Ask's own words.
+            history_texts.append(turn.asked)
         # Words the site does not know — minus the ones it plainly does. An
         # area or a group is not a person, and warning that "Library" left the
         # site is noise. Noise is how a warning stops being read, and this one
@@ -1728,8 +1759,14 @@ class MockStore:
             for name in [*self._ask_places(), *self._ask_groups()]
             for w in str(name).split()
         }
-        stray = [w for w in unrecognised(question, dictionary)
-                 if w.casefold() not in site_words]
+        # The history goes where the question goes, so a word the site does
+        # not know in an earlier turn is reported too.
+        stray: list[str] = []
+        for text in [question, *history_texts]:
+            for w in unrecognised(text, dictionary):
+                if (w.casefold() not in site_words
+                        and w.casefold() not in {s.casefold() for s in stray}):
+                    stray.append(w)
 
         # 2. Audit BEFORE the send, not after. The row records the question as
         #    typed and the exact text about to leave, so a question asked
@@ -1747,15 +1784,35 @@ class MockStore:
         if parser is None:
             parser = self._ask_parser()
         leaves = getattr(parser, "leaves_site", True)
+        # The earlier exchanges went (or were read on site) with the question,
+        # masked: the row says how many, so it never understates what the model
+        # saw. `AskAnswer.sent_off_site` still shows the question alone. They
+        # also cost tokens from the Free plan's daily allowance - the parser
+        # reports what it used, prompt included, so nothing is changed there.
+        earlier = f" (+{len(turns)} earlier exchanges)" if turns else ""
         entry = self._log(actor, "ask", question,
                           "refused: allowance used" if spent
-                          else f"sent: {masked}" if leaves
-                          else f"answered on site: {masked}")
+                          else f"sent: {masked}{earlier}" if leaves
+                          else f"answered on site: {masked}{earlier}")
+
+        # How full Ask's memory of this chat is (spec 031 part 3), from the
+        # same cut the model is shown, so the ring never disagrees with it.
+        from vg.ask.parser import HISTORY_EXCHANGES, memory_of
+
+        percent, forgetting = memory_of(turns)
+        memory = S.AskMemory(percent=percent, forgetting=forgetting)
 
         # The model's closing question, set once the parser has answered.
         say: str | None = None
+        # The parser's label ("lookup", "chat", "weapons", "action", ...),
+        # set once it has answered: the writer is told why there is no
+        # lookup, not only that there is none.
+        kind: str | None = None
 
-        def answer(outcome: S.AskOutcome, **kw) -> S.AskAnswer:
+        def answer(outcome: S.AskOutcome, *, write: bool = True,
+                   facts: list[str] | None = None, summary: str | None = None,
+                   anything: bool | None = None, chart=None,
+                   live: bool = False, **kw) -> S.AskAnswer:
             kw.setdefault("say", say)
             note = kw.pop("note", None)
             # The words that left are worth saying whatever else happened, but
@@ -1763,12 +1820,44 @@ class MockStore:
             if (note is None and stray and leaves
                     and outcome is S.AskOutcome.ANSWERED):
                 note = notes.note("ask.words_left_site", words=", ".join(stray))
-            return S.AskAnswer(outcome=outcome, note=note,
-                               sent_off_site="" if spent or not leaves else masked,
-                               audit_id=entry.id, usage=self.ask_usage(), **kw)
+            result = S.AskAnswer(outcome=outcome, note=note,
+                                 sent_off_site="" if spent or not leaves else masked,
+                                 audit_id=entry.id, usage=self.ask_usage(),
+                                 memory=memory, **kw)
+            # Spec 031: the model words the reply from the real result. Only
+            # a parser that can write does (the local one); `write=False`
+            # where no model call may happen (allowance used, model down).
+            writer = getattr(parser, "write", None) if write else None
+            if writer is None:
+                return with_memory(result)
+            from vg.ask import blocks as B
+
+            extra = list(facts or [])
+            if B.can_chart(chart):
+                extra.append("A chart is available: SHOW: chart puts it under your reply.")
+            reply, verdict, pieces = self._ask_reply(
+                writer, result, question, masked, turns, dictionary, used,
+                kind=kind, extra=extra, summary=summary, anything=anything)
+            entry.detail = f"{entry.detail} -> {verdict}"
+            if reply:
+                result = result.model_copy(update={
+                    "reply": reply, "say": None,
+                    "blocks": _ask_blocks(result, pieces, reply, chart, live,
+                                          question)})
+            return with_memory(result)
+
+        def with_memory(result: S.AskAnswer) -> S.AskAnswer:
+            """The memory as it will be for the NEXT question: this exchange
+            included. Reported before it, the ring would warn one exchange
+            late. Ask's words are masked like the history the chat sends."""
+            said = result.reply or result.say
+            nxt = [*turns, (masked, mask(said, dictionary)[0] if said else None)]
+            percent, forgetting = memory_of(nxt[-HISTORY_EXCHANGES:])
+            return result.model_copy(update={"memory": S.AskMemory(
+                percent=percent, forgetting=forgetting or len(nxt) > HISTORY_EXCHANGES)})
 
         if spent:
-            return answer(S.AskOutcome.UNAVAILABLE,
+            return answer(S.AskOutcome.UNAVAILABLE, write=False,
                           note=notes.note("ask.quota_spent",
                                           allowance=usage.allowance))
 
@@ -1783,7 +1872,10 @@ class MockStore:
         tokens = None
         try:
             try:
-                parsed = parser.parse(masked)
+                # History only when there is some, so a parser written before
+                # it existed (one argument) still works for a first question.
+                parsed = (parser.parse(masked, history=turns) if turns
+                          else parser.parse(masked))
             finally:
                 tokens = getattr(parser, "last_tokens", None)
         except ParserUnavailable as exc:
@@ -1793,10 +1885,10 @@ class MockStore:
             # every greeting (owner, 17 Nov 2026).
             if is_greeting(question):
                 entry.detail = f"{entry.detail} -> greeting, model down"
-                return answer(S.AskOutcome.UNAVAILABLE,
+                return answer(S.AskOutcome.UNAVAILABLE, write=False,
                               note=notes.note("ask.greeting_offline"))
             charge(tokens)
-            return answer(S.AskOutcome.UNAVAILABLE,
+            return answer(S.AskOutcome.UNAVAILABLE, write=False,
                           note=notes.note("ask.cloud_unavailable",
                                           reason=exc.reason))
         except Exception:
@@ -1809,6 +1901,7 @@ class MockStore:
         #     — but that one refusal costs nothing: the site did not get an
         #     answer it could have had. Every other outcome is charged.
         say = _closing_question(parsed.say, used)
+        kind = parsed.kind
         routed = None if (parsed.kind == "unclear" and say) else find(parsed.query)
         not_in_plan = (routed is not None and routed.feature is not None
                        and not self._feature_included(routed.feature))
@@ -1885,7 +1978,8 @@ class MockStore:
              if AMBIGUOUS in str(parsed.params.get(spec.name, ""))), None)
 
         missing = unclear or parsed.missing or next(
-            (name for name in query.required if not params.get(name)), None)
+            (name for name in query.required if not params.get(name)), None) or (
+            query.needs(params) if query.needs else None)
         if missing:
             return answer(S.AskOutcome.NEEDS_DETAIL, understood=understood,
                           note=notes.note("ask.needs_detail", parameter=missing))
@@ -1941,9 +2035,129 @@ class MockStore:
         return answer(S.AskOutcome.ANSWERED, understood=understood,
                       headline=result.headline, rows=result.rows,
                       deep_link=query.route(params),
-                      spans=self._ask_spans(query.id, params))
+                      spans=self._ask_spans(query.id, params),
+                      facts=result.facts, summary=result.summary,
+                      anything=result.anything, chart=result.chart,
+                      live=query.live)
+
+    def _ask_reply(self, write, result: S.AskAnswer, question: str,
+                   masked: str, turns: list[tuple[str, str | None]],
+                   dictionary, asked_used: dict[str, str], *,
+                   kind: str | None = None, extra: list[str] | None = None,
+                   summary: str | None = None, anything: bool | None = None,
+                   ) -> tuple:
+        """The model's reply to `result`, checked, or None and why not.
+
+        The writer is handed the masked question, the masked conversation and
+        the result as masked facts - text only, never the store. Its reply
+        may state only what those contain (`vg.ask.truth`).
+        """
+        from vg.ask.local import language_of
+        from vg.ask.writer import facts_for, language_line, reply_for
+
+        understood = result.understood
+        facts, used = facts_for(
+            result.outcome.value,
+            understood.query if understood else None,
+            dict(understood.params) if understood else {},
+            result.headline, result.rows, result.note, dictionary,
+            self._ask_today(), kind=kind, extra=extra or [], summary=summary)
+        language_text = question
+        if turns and len(question.split()) <= 3:
+            language_text = f"{turns[-1][0]} {question}"
+        # The writer sees what the person asked before, NOT Ask's earlier
+        # replies word for word: shown those, the small model copied them -
+        # four replies running opened "I'm doing well, thanks for asking"
+        # (Mohamed, 22 Nov 2026). Only Ask's last closing question is kept,
+        # so "yes" can be read as yes to that.
+        # The conversation goes with it (Mohamed: "chat should have context
+        # to understand conversation, not question by question") - their
+        # messages, and of Ask's own replies only the closing question.
+        # Shown without a label it answered old questions again ("hi" ->
+        # "My name is Ask"), so it is marked as already answered and the
+        # new message comes last. Repeats are still cut by `_prune`.
+        earlier_lines = [f"They: {asked}" + (
+            f"\nYou asked them: {q}" if (q := next(
+                (s for s in reversed(_sentences_of(said)) if s.endswith(("?", "؟"))),
+                None)) else "") for asked, said in turns[-6:]]
+        context = ("The conversation so far, oldest first. ALREADY ANSWERED: use "
+                   "it only to understand the new message (what 'he', 'that', "
+                   "'yes' or 'and yesterday?' refer to). Do not answer these "
+                   "again.\n" + "\n".join(earlier_lines) + "\n") if earlier_lines else ""
+        last_offer = next((s for s in reversed(_sentences_of(turns[-1][1]))
+                           if s.endswith(("?", "؟"))), None) if turns else None
+        language = language_of(language_text)
+        user_text = (f"{language_line(language)}\n"
+                     + context
+                     + (f"Your last question to them was: {last_offer}\n"
+                        if last_offer else "")
+                     + "Reply to the NEW message only, in new words.\n"
+                     + f"New message: {masked}\nFacts:\n{facts}")
+        allowed = "\n".join([facts, masked,
+                             *(t for turn in turns for t in turn if t)])
+        # Placeholders from the question and the conversation go back too.
+        used = {**asked_used, **used}
+        return reply_for(write, user_text=user_text, allowed=allowed,
+                         used=used, site_names=self._ask_site_names(),
+                         language=language,
+                         earlier=[said for _, said in turns if said],
+                         small_talk=result.outcome is S.AskOutcome.CHAT,
+                         answered=result.outcome is S.AskOutcome.ANSWERED,
+                         anything=anything,
+                         # Small talk and refusals ran nothing either, but
+                         # "nobody" is ordinary there ("nobody can predict
+                         # the weather"). Guarded where a lookup was meant.
+                         looked_up=(result.outcome is S.AskOutcome.ANSWERED
+                                    or understood is None))
+
+    def _ask_site_names(self) -> list[str]:
+        """Every place, group, zone, station and camera name, for the truth
+        check: a reply naming one the result did not is dropped."""
+        names: list[str] = [*self._ask_places(), *self._ask_groups()]
+        for read in (lambda: [z.name for z in self.zones()],
+                     lambda: [s.name for s in self.stations()],
+                     lambda: [c.name for c in self.sources()]):
+            try:
+                names.extend(n for n in read() if n)
+            except Exception:                       # noqa: BLE001 - a list, not a fault
+                continue
+        return names
 
     # -- the small things `ask` needs from the store it is running on -------
+
+    def ask_refresh(self, req: S.AskRefreshRequest, role: str = "admin") -> S.AskRefresh:
+        """One live answer's figures, read again (spec 031 part 2).
+
+        No model, no new question, no audit row: it is the same read the
+        matching page polls every few seconds. The same two gates as `ask`
+        hold - the path rule for the role, and the licence - and only a
+        lookup marked `live` may be re-read, so this can never become a way
+        to run person_path (which audits every read) on a timer.
+
+        Raises `PermissionError` (403) or `ValueError` (400); a subsystem
+        that is down raises `SubsystemUnavailable` (503) as everywhere else.
+        """
+        from datetime import datetime, timezone
+
+        from vg.ask import blocks as B
+        from vg.ask import find
+
+        query = find(req.query)
+        if query is None or not query.live:
+            raise ValueError(f"{req.query!r} is not a live Ask lookup")
+        if role != "admin" and requires_admin("GET", query.reads):
+            raise PermissionError("only an administrator can read this")
+        if query.feature is not None and not self._feature_included(query.feature):
+            raise PermissionError(f"{query.feature} is not in this site's plan")
+        result = query.run(self, dict(req.params))
+        try:
+            offset = self.site().tz_offset_minutes
+        except Exception:                           # noqa: BLE001 - a clock, not a fault
+            offset = 0
+        return S.AskRefresh(
+            headline=result.headline, rows=result.rows,
+            blocks=B.rebuild(req.kinds, query.id, result),
+            at=S.Instant(utc=datetime.now(timezone.utc), tz_offset_minutes=offset))
 
     def _ask_spans(self, query_id: str, params: dict[str, str]) -> list[S.AskSpan]:
         """The asked time range as long clips. None in demo mode: there is no
@@ -2032,6 +2246,34 @@ class MockStore:
         except Exception:                          # noqa: BLE001
             return vgconfig.AskConfig()
 
+    # -- past chats (spec 031 part 3) ----------------------------------------
+    #
+    # `account` is always the signed-in user's id, passed by the route from the
+    # session: a chat id alone never reaches another account's chat.
+
+    def _ask_chats(self):
+        chats = getattr(self, "ask_chat_store", None)
+        if chats is None:
+            from vg.ask.chats import AskChats
+
+            chats = AskChats()
+            self.ask_chat_store = chats
+        return chats
+
+    def ask_chats(self, account: str) -> list[S.AskChatSummary]:
+        return [S.AskChatSummary(**r) for r in self._ask_chats().list(account)]
+
+    def ask_chat(self, account: str, chat_id: str) -> S.AskChat | None:
+        row = self._ask_chats().get(account, chat_id)
+        return S.AskChat(**row) if row else None
+
+    def save_ask_chat(self, account: str, chat_id: str,
+                      body: S.AskChatSave) -> S.AskChatSummary:
+        return S.AskChatSummary(**self._ask_chats().save(account, chat_id, body.messages))
+
+    def delete_ask_chat(self, account: str, chat_id: str) -> bool:
+        return self._ask_chats().delete(account, chat_id)
+
     def _ask_ledger(self):
         """Today's token count. In memory unless the app attached one backed
         by the database (`ask_ledger`)."""
@@ -2080,7 +2322,9 @@ class MockStore:
         if person:
             checks.append(("person", person, known(self._ask_names())))
 
-        if params.get("place"):
+        # "All" is every area added up (spec 031: "how many are on site?"),
+        # which both stores' `count` understand; it is not an area's name.
+        if params.get("place") and params["place"].casefold() != "all":
             checks.append(("place", params["place"], known(self.areas())))
 
         group = params.get("group") or (
@@ -2096,6 +2340,49 @@ class MockStore:
             if allowed and value.casefold() not in allowed:
                 return name, value
         return None, ""
+
+
+#: A question that asks for a chart in so many words. Then the chart is shown
+#: whenever there is data for one, whatever the model picked (live, 23 Nov
+#: 2026: "...show a chart" got a table).
+_WANTS_CHART = re.compile(
+    r"\b(?:chart|graph|plot|bar ?chart|visuali[sz]e|sha?rt|grafe?)\b"
+    r"|رسم(?:ه| بياني)?|شارت|جراف|منحنى",
+    re.IGNORECASE)
+
+
+def _ask_blocks(result: S.AskAnswer, pieces, reply: str, chart=None,
+                live: bool = False, question: str = "") -> list[S.AskBlock]:
+    """The pieces the model asked for, filled by code (spec 031, part 2).
+
+    A table only when the lookup has rows for one; a chart only when the
+    lookup has figures for one; choice buttons only under a reply that asks
+    something; next questions always allowed. A live lookup adds a `live`
+    piece on its own - it is a property of the figures, not a choice. Anything
+    else the model wrote on its SHOW line is ignored.
+    """
+    from vg.ask import blocks as B
+
+    out: list[S.AskBlock] = []
+    query = result.understood.query if result.understood else None
+    if ("chart" in pieces.show or _WANTS_CHART.search(question or "")) and B.can_chart(chart):
+        out.append(B.chart(chart))
+    if "table" in pieces.show and B.can_table(query, result.rows):
+        out.append(B.table(query, result.rows))
+    if live and query and result.outcome is S.AskOutcome.ANSWERED:
+        out.append(B.live(query, result.understood.params))
+    if pieces.choices and reply.rstrip().endswith(("?", "؟")):
+        if (block := B.options("choices", pieces.choices)) is not None:
+            out.append(block)
+    if (block := B.options("suggestions", pieces.next)) is not None:
+        out.append(block)
+    return out
+
+
+def _sentences_of(text: str | None) -> list[str]:
+    from vg.ask.writer import _sentences
+
+    return _sentences(text or "")
 
 
 def _closing_question(text: str | None, used: dict[str, str]) -> str | None:

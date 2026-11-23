@@ -6,6 +6,7 @@ import {
 } from '@/components/AreaEditor';
 import { withoutZone } from '@/components/AreaPicture';
 import { CameraFrame } from '@/components/CameraFrame';
+import type { SmoothBox } from '@/components/smoothBoxes';
 import { DataNotice, Empty, LoadError } from '@/components/ui';
 import { StatTile, StatTiles } from '@/components/v2/StatTiles';
 import {
@@ -576,7 +577,17 @@ function StationPicture({ camera, station, cameraName, chip, tone, banner, live,
         <CameraFrame camera={withoutZone(camera)} size={large ? 'lg' : 'sm'} fill live={live}
           badge={null} onPicture={setRect} quiet={!large}
           {...(large
-            ? { detections: true, feature: 'stations' as const, glow: true, nameCards: true }
+            ? {
+              detections: true, feature: 'stations' as const, glow: true, nameCards: true,
+              // A ring at the feet of each body inside this station, drawn
+              // white (never green: green means a recognised face).
+              overlay: ({ drawn }: { drawn: SmoothBox[] }) => drawn
+                .filter((b) => b.zoneIds?.includes(station.id))
+                .map((b) => (
+                  <span key={b.key} className="stn-pic__foot"
+                    style={{ left: `${b.x + b.w / 2}%`, top: `${b.y + b.h}%` }} />
+                )),
+            }
             : { detections: false })} />
       ) : (
         <div className="stn-pic__none">{missing}</div>

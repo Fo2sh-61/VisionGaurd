@@ -1,29 +1,31 @@
 /** The Ask conversation on Home, kept while the console is open.
  *
  *  Module state rather than component state, because the design keeps the
- *  conversation when somebody leaves Home and comes back. It is not saved
- *  anywhere: a reload starts a new chat, and nothing about a question outlives
- *  the tab except the engine's own audit row.
+ *  conversation when somebody leaves Home and comes back. A reload starts a
+ *  new chat; the chat before it is saved on the box under the signed-in
+ *  account after every answer (spec 031 part 3, Mohamed 22 Nov 2026) and can
+ *  be opened again from the past-chats sidebar. Only that account's last 10
+ *  are kept.
  *
  *  Only what the engine answered is kept, unworded. The sentences are built at
  *  render, so switching language rewords the whole conversation at once.
  *
- *  **Two replies are read in context** (Mohamed, 16 Nov 2026), because every
- *  answer now ends with a question and a guard answers questions briefly:
- *  - a reply to a CLARIFYING question ("cars, or people?" — "cars") is joined
- *    to the question it clarifies and asked again as one;
- *  - "yes" to a CLOSING question ("Would you like to see where he went?")
- *    asks that question.
- *  Anything else is a new question, exactly as typed. */
+ *  **Replies are read in context by the engine** (Mohamed, 18 Nov 2026): every
+ *  question goes with the last 10 exchanges the engine answered (what was
+ *  asked, and Ask's own closing question, never a result), so "yes" or "cars"
+ *  is understood against the conversation. What is typed is sent as typed.
+ *  The history is built here, from the open chat; nothing is stored anywhere. */
 
 import { useSyncExternalStore } from 'react';
-import { ask as askEngine, getAskUsage } from '@/services/api';
+import {
+  ask as askEngine, deleteAskChat, getAskChat, getAskChats, getAskUsage, saveAskChat,
+} from '@/services/api';
 import { ApiError } from '@/services/http';
 import type * as W from '@/services/wire';
 
 export type ChatMessage =
   /** `asked` is what went to the engine when it differs from what the
-   *  bubble shows — a joined clarification, or an accepted closing question. */
+   *  bubble shows — a brief row asking in other words. */
   | { id: number; who: 'me'; text: string; asked?: string }
   /** The engine's answer, as it came. */
   | { id: number; who: 'bot'; kind: 'answer'; answer: W.AskAnswer }
@@ -44,9 +46,25 @@ interface ChatState {
   usage: W.AskUsage | null;
   /** `/ask/usage` could not be read, so the plan is not known. */
   usageFailed: boolean;
+  /** This chat's id on the box (spec 031 part 3): it is saved under it after
+   *  every answer, so it can be opened again from the past-chats sidebar. */
+  chatId: string;
+  /** Your past chats, newest first; null until read. */
+  chats: W.AskChatSummary[] | null;
+  /** The list could not be read or a save failed: the sidebar says so. */
+  chatsFailed: boolean;
 }
 
-let state: ChatState = { messages: [], busy: false, usage: null, usageFailed: false };
+function newChatId(): string {
+  return typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+let state: ChatState = {
+  messages: [], busy: false, usage: null, usageFailed: false,
+  chatId: newChatId(), chats: null, chatsFailed: false,
+};
 let nextId = 1;
 /** Bumped by `clearChat`: an answer that lands after it belongs to nobody on
  *  this screen any more, so it is dropped. */
@@ -76,65 +94,35 @@ export async function refreshUsage(): Promise<void> {
   }
 }
 
-/** "yes" in the ways a guard types it: English, Egyptian, Franco. */
-const YES = new Set([
-  'yes', 'yeah', 'yep', 'ok', 'okay', 'sure', 'please', 'go on', 'yes please',
-  'أيوه', 'ايوه', 'ايوة', 'أيوة', 'اه', 'آه', 'نعم', 'أكيد', 'اكيد', 'تمام',
-  'ماشي', 'اوكي', 'يلا', 'ياريت',
-  'aywa', 'aiwa', 'aywah', 'ah', 'tamam', 'mashy', 'mashi', 'akeed', 'na3am', 'yalla',
-]);
+/** The earlier exchanges the engine answered, oldest first, as the engine's
+ *  `history`: what was asked, and Ask's own closing question. Never a result,
+ *  a figure or a row. An exchange whose request failed is left out: the
+ *  engine never saw it. Strings are clipped to the engine's limits. */
+const HISTORY_EXCHANGES = 10;
+const ASKED_MAX = 500;
+const SAID_MAX = 400;
 
-export function isYes(text: string): boolean {
-  const plain = text.trim().toLowerCase().replace(/[!.,؟?،]+/g, '').replace(/\s+/g, ' ');
-  return YES.has(plain);
-}
-
-/** The last answer, and the question that produced it, if the last thing in
- *  the chat is an answer. */
-function lastExchange(): { answer: W.AskAnswer; asked: string } | null {
-  const msgs = state.messages;
-  const bot = msgs[msgs.length - 1];
-  const me = msgs[msgs.length - 2];
-  if (!bot || bot.who !== 'bot' || bot.kind !== 'answer') return null;
-  if (!me || me.who !== 'me') return null;
-  return { answer: bot.answer, asked: me.asked ?? me.text };
-}
-
-/** A reply short enough to be an answer to "which one?" rather than a new
- *  question in its own right. */
-const SHORT_REPLY_WORDS = 6;
-
-/** An accepted closing question, carrying the question it followed. Sent
- *  alone, "the cars that came in at the same time?" lost the time it meant
- *  and Ask asked it back (16 Nov 2026); the engine's prompt reads
- *  `[after: …]` as "take the gate, place, time or person from here". */
-function followUp(say: string, asked: string): string {
-  return `${say} [after: ${asked}]`;
-}
-
-/** What to send for what was typed, given the question the chat just asked. */
-export function inContext(typed: string): string {
-  const last = lastExchange();
-  if (!last) return typed;
-  const { answer, asked } = last;
-  if (answer.outcome === 'needs_detail'
-      && typed.split(/\s+/).length <= SHORT_REPLY_WORDS) {
-    return `${asked} — ${typed}`;
+export function historyOf(messages: ChatMessage[]): W.AskHistoryItem[] {
+  const out: W.AskHistoryItem[] = [];
+  for (let i = 0; i + 1 < messages.length; i++) {
+    const me = messages[i];
+    const bot = messages[i + 1];
+    if (me.who !== 'me' || bot.who !== 'bot' || bot.kind !== 'answer') continue;
+    out.push({
+      asked: (me.asked ?? me.text).slice(0, ASKED_MAX),
+      // The model's reply when it wrote one (spec 031), else its closing
+      // question: what Ask last said, so "yes" and "and yesterday?" are read
+      // against it.
+      said: (bot.answer.reply ?? bot.answer.say)?.slice(0, SAID_MAX) ?? null,
+    });
   }
-  // A greeting's reply is not an offer: "yes" after "hello" is a new question.
-  if (answer.say && answer.outcome !== 'needs_detail' && answer.outcome !== 'chat'
-      && isYes(typed)) {
-    return followUp(answer.say, asked);
-  }
-  return typed;
+  return out.slice(-HISTORY_EXCHANGES);
 }
 
-/** The "Yes" chip under the newest answer: ask its closing question, in
- *  context. `label` is what the asker's bubble says. */
+/** The "Yes" chip under the newest answer: it asks what the guard sees on the
+ *  chip, as a normal question, so it reads exactly as if typed. */
 export function acceptClosing(label: string): void {
-  const last = lastExchange();
-  if (!last?.answer.say) return;
-  void send(followUp(last.answer.say, last.asked), label);
+  void send(label);
 }
 
 /** What a failed request means. Only a real network failure is "unreachable":
@@ -154,13 +142,14 @@ function failure(error: unknown):
   return { kind: 'unreachable' };
 }
 
-/** Ask one question. `shown` is what the user's bubble says, when a brief row
- *  or the "Yes" chip asks on their behalf in other words. */
+/** Ask one question, with the earlier exchanges. `shown` is what the user's
+ *  bubble says, when a brief row asks on their behalf in other words. */
 export async function send(question: string, shown?: string): Promise<void> {
   const typed = question.trim();
   if (!typed || state.busy) return;
-  const text = shown === undefined ? inContext(typed) : typed;
+  const text = typed;
   const bubble = shown ?? typed;
+  const history = historyOf(state.messages);
   const mine = generation;
   set({
     busy: true,
@@ -170,12 +159,13 @@ export async function send(question: string, shown?: string): Promise<void> {
     ],
   });
   try {
-    const answer = await askEngine(text);
+    const answer = await askEngine(text, history);
     if (mine !== generation) return;
     set({
       messages: [...state.messages, { id: nextId++, who: 'bot', kind: 'answer', answer }],
       usage: answer.usage ?? state.usage,
     });
+    void saveChat();
   } catch (error) {
     if (mine !== generation) return;
     set({ messages: [...state.messages, { id: nextId++, who: 'bot', ...failure(error) }] });
@@ -186,21 +176,86 @@ export async function send(question: string, shown?: string): Promise<void> {
 
 /** Say what Premium changes, once in a row. */
 export function upsell(): void {
+  if (state.busy) return; // a row between a question and its answer would drop that exchange from the history
   const last = state.messages[state.messages.length - 1];
   if (last && last.who === 'bot' && last.kind === 'upsell') return;
   set({ messages: [...state.messages, { id: nextId++, who: 'bot', kind: 'upsell' }] });
 }
 
+/** A clean chat with a new id. The one before stays in your past chats. */
 export function newChat(): void {
   if (state.busy) return;
-  set({ messages: [] });
+  set({ messages: [], chatId: newChatId() });
 }
 
-/** Forget everything: the conversation, an answer still on its way, and the
- *  plan read for this account. Called when nobody is signed in any more, so
- *  the next person on a shared screen (a gate tablet, a guard's phone) never
- *  reads the last person's questions (spec 030 review, 16 Nov 2026). */
+/** Forget everything: the conversation, an answer still on its way, the
+ *  plan read for this account and its list of past chats. Called when nobody
+ *  is signed in any more, so the next person on a shared screen (a gate
+ *  tablet, a guard's phone) never reads the last person's questions (spec 030
+ *  review, 16 Nov 2026). The chats stay on the box, under their owner. */
 export function clearChat(): void {
   generation += 1;
-  set({ messages: [], busy: false, usage: null, usageFailed: false });
+  set({
+    messages: [], busy: false, usage: null, usageFailed: false,
+    chatId: newChatId(), chats: null, chatsFailed: false,
+  });
+}
+
+// -- past chats (spec 031 part 3) -------------------------------------------
+
+/** Read your past chats for the sidebar. */
+export async function loadChats(): Promise<void> {
+  try {
+    set({ chats: await getAskChats(), chatsFailed: false });
+  } catch {
+    set({ chatsFailed: true });
+  }
+}
+
+/** Save the open chat on the box, then refresh the list. Called after every
+ *  answer. A failed save is said in the sidebar, never silently dropped. */
+async function saveChat(): Promise<void> {
+  const { chatId, messages } = state;
+  if (!messages.some((m) => m.who === 'me')) return;
+  const mine = generation;
+  try {
+    await saveAskChat(chatId, messages);
+    if (mine === generation) await loadChats();
+  } catch {
+    if (mine === generation) set({ chatsFailed: true });
+  }
+}
+
+/** Open a past chat and carry on from where it stopped. */
+export async function openChat(id: string): Promise<void> {
+  if (state.busy || id === state.chatId) return;
+  const mine = generation;
+  try {
+    const chat = await getAskChat(id);
+    if (mine !== generation) return;
+    // Fresh ids, so they never collide with messages already on screen.
+    const messages = (chat.messages as ChatMessage[]).map((m) => ({ ...m, id: nextId++ }));
+    set({ messages, chatId: chat.id, chatsFailed: false });
+  } catch {
+    set({ chatsFailed: true });
+  }
+}
+
+/** Delete one of your past chats. Deleting the open one starts a new chat. */
+export async function deleteChat(id: string): Promise<void> {
+  try {
+    await deleteAskChat(id);
+    if (id === state.chatId) newChat();
+    await loadChats();
+  } catch {
+    set({ chatsFailed: true });
+  }
+}
+
+/** How full Ask's memory of this chat is (P31-FR-024): what the engine said
+ *  with its last answer, for the next question. Null before any answer. */
+export function memoryOf(messages: ChatMessage[]): W.AskMemory | null {
+  const last = [...messages].reverse().find(
+    (m): m is Extract<ChatMessage, { kind: 'answer' }> => m.who === 'bot' && m.kind === 'answer');
+  return last?.answer.memory ?? null;
 }

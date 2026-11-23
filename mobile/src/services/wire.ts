@@ -1592,6 +1592,92 @@ export interface AskRow {
   confidence: number | null;
   clipUrl: string | null;
   note: Note | null;
+  /** The row's state as an enum value ("late", "absent"), for Ask's writer. */
+  status?: string | null;
+  /** Minutes that go with `status`: late by, empty for. */
+  minutes?: number | null;
+}
+
+/** A cell of a table piece: a value, never a sentence. Instants are worded
+ *  by format.ts like everywhere else. */
+export type AskCell = string | number | Instant | null;
+
+export interface AskTableRow {
+  cells: Record<string, AskCell>;
+  ref?: string | null;
+}
+
+/** A tappable answer or next question: `label` shown, `ask` sent. */
+export interface AskChoice {
+  label: string;
+  ask: string;
+}
+
+/** How full Ask's memory of this chat will be for the next question
+ *  (spec 031 part 3). `forgetting`: the oldest exchange is being left out. */
+export interface AskMemory {
+  percent: number;
+  forgetting: boolean;
+}
+
+/** One past chat in the sidebar. */
+export interface AskChatSummary {
+  id: string;
+  /** The first question, cut to 60 characters. */
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One past chat with the messages the chat saved, as it saved them. */
+export interface AskChat extends AskChatSummary {
+  messages: unknown[];
+}
+
+/** One bar or point of a chart piece; `value` null = not measured (a gap). */
+export interface AskPoint {
+  label: string;
+  value: number | null;
+}
+
+/** One interactive piece under Ask's reply. A kind uses only its fields:
+ *  table = columns + rows; chart = style + measure + points;
+ *  choices / suggestions = options; live = query + params + every. */
+export interface AskBlock {
+  kind: 'table' | 'chart' | 'choices' | 'suggestions' | 'live';
+  /** Column keys; worded by `v2.home.askCol.<key>`. */
+  columns: string[];
+  rows: AskTableRow[];
+  options: AskChoice[];
+  style?: 'bar' | 'line' | null;
+  /** What a chart counts; worded by `v2.home.askMeasure.<key>`. */
+  measure?: string | null;
+  points?: AskPoint[];
+  query?: string | null;
+  params?: Record<string, string>;
+  every?: number | null;
+}
+
+/** Re-read one live answer (POST /ask/refresh). */
+export interface AskRefreshRequest {
+  query: string;
+  params: Record<string, string>;
+  /** The pieces to rebuild: 'table', 'chart'. */
+  kinds: string[];
+}
+
+export interface AskRefresh {
+  headline: Metric[];
+  rows: AskRow[];
+  blocks: AskBlock[];
+  at: Instant;
+}
+
+/** One earlier exchange the chat sends with a question, oldest first, at most 10.
+ *  `said` is Ask's own closing question from that answer; never a result. */
+export interface AskHistoryItem {
+  asked: string;
+  said: string | null;
 }
 
 export interface AskAnswer {
@@ -1614,6 +1700,17 @@ export interface AskAnswer {
   /** The asked time range as long clips, one per camera — offered, never
    *  fetched until somebody presses play. */
   spans?: AskSpan[];
+  /** Interactive pieces under the reply (spec 031 part 2): picked by the
+   *  model, every value filled by the engine from the real result. */
+  blocks?: AskBlock[];
+  /** How full Ask's memory of the chat is for the next question (part 3). */
+  memory?: AskMemory | null;
+  /** The model's own reply (spec 031), written from the real result and
+   *  checked by the engine: every number, time, person and place in it is in
+   *  the result. Ends with one question. When set, it replaces the fixed
+   *  sentence and `say` is null; the stats and rows stay under it. Null when
+   *  the model is down or the check dropped it. */
+  reply?: string | null;
 }
 
 /** "Gate 1, 8:00 to 8:30" as one long clip. `estimateSeconds` is measured on

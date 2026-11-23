@@ -30,6 +30,8 @@ import {
 import {
   BRIEF_QUESTION, askFootNote, askMeter, askStarters, briefKey, clipWindow, pageName, useClip, wordMessage,
 } from '@/app/askWords';
+import { AskBlocks, LiveLine, useLiveAnswer } from '@/components/AskBlocks';
+import { ChatsButton, ChatsSidebar, MemoryNote, MemoryRing } from '@/components/AskChats';
 import { Plate } from '@/components/Plate';
 import { DetailSlotContext } from '@/components/v2/DetailPanel';
 import type { Language } from '@/i18n';
@@ -75,6 +77,7 @@ export function AskPanel({ brief, briefReady, briefLine }: {
   const { runs } = useLicence();
   const [folded, setFolded] = useState(readFolded);
   const [question, setQuestion] = useState('');
+  const [chatsOpen, setChatsOpen] = useState(false);
   const [briefAt, setBriefAt] = useState(() => new Date());
   const isAdmin = account.role === 'admin';
   const firstName = account.name.split(' ')[0];
@@ -111,6 +114,9 @@ export function AskPanel({ brief, briefReady, briefLine }: {
 
   const empty = chat.messages.length === 0 && !chat.busy;
   const lastBotId = [...chat.messages].reverse().find((m) => m.who === 'bot')?.id;
+  // Only the newest live answer keeps updating; older ones say they stopped.
+  const lastLiveId = [...chat.messages].reverse().find((m) => m.who === 'bot'
+    && m.kind === 'answer' && (m.answer.blocks ?? []).some((b) => b.kind === 'live'))?.id;
   const footNote = askFootNote(plan, allowance, t, language);
 
   const panel = folded ? (
@@ -129,6 +135,8 @@ export function AskPanel({ brief, briefReady, briefLine }: {
   ) : (
     <aside className="ask" aria-label={t('v2.home.askTitle')}>
       <div className="ask__card">
+        <ChatsSidebar open={chatsOpen} onClose={() => setChatsOpen(false)}
+          t={t} lang={language} cls="ask" />
         <div className="ask__head">
           <span aria-hidden="true" className="vg-orb vg-orb-live" style={{ width: 24, height: 24 }} />
           <span className="ask__title">{t('v2.home.askTitle')}</span>
@@ -142,8 +150,10 @@ export function AskPanel({ brief, briefReady, briefLine }: {
             </span>
           )}
           <span style={{ flex: 1 }} />
-          {/* No New chat (owner, 17 Nov 2026): every visit starts a clean
-              conversation anyway, so the button only cleared the screen. */}
+          {/* Past chats (spec 031 part 3, 22 Nov 2026). New chat lives in the
+              sidebar: on 17 Nov a bare New chat button only cleared the
+              screen; now the chat before it is kept and can be reopened. */}
+          <ChatsButton open={chatsOpen} onToggle={() => setChatsOpen((o) => !o)} t={t} cls="ask" />
           <button
             type="button"
             className="ask__new ask__fold"
@@ -238,6 +248,10 @@ export function AskPanel({ brief, briefReady, briefLine }: {
                 // Only the newest answer's closing question is still open.
                 onYes={m.id === lastBotId && !chat.busy && !spent
                   ? () => acceptClosing(t('v2.home.askYes')) : null}
+                // A tapped choice is the guard's next message.
+                onAsk={m.id === lastBotId && !chat.busy && !spent
+                  ? (text) => ask(text) : null}
+                live={m.id === lastLiveId}
               />
             ))}
 
@@ -286,7 +300,10 @@ export function AskPanel({ brief, briefReady, briefLine }: {
               {isAdmin && (<button type="button" onClick={upsell}>{t('v2.home.askUpgrade')}</button>)}
             </div>
           ) : (
+            <>
+            <MemoryNote messages={chat.messages} t={t} cls="ask" />
             <div className="ask__box vg-ask-box">
+              <MemoryRing messages={chat.messages} t={t} lang={language} cls="ask" />
               <input
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
@@ -307,6 +324,7 @@ export function AskPanel({ brief, briefReady, briefLine }: {
                 </svg>
               </button>
             </div>
+            </>
           )}
           <div className="ask__note">{footNote}</div>
         </div>
@@ -325,7 +343,7 @@ function Chevron() {
   );
 }
 
-function Message({ message, t, language, allowance, onOpen, onYes }: {
+function Message({ message, t, language, allowance, onOpen, onYes, onAsk, live }: {
   message: ChatMessage;
   t: Translate;
   language: Language;
@@ -333,12 +351,22 @@ function Message({ message, t, language, allowance, onOpen, onYes }: {
   onOpen: (to: string) => void;
   /** Accept the closing question. Null once a newer answer has replaced it. */
   onYes: (() => void) | null;
+  /** Send a tapped choice. Null once a newer answer has replaced this one. */
+  onAsk: ((text: string) => void) | null;
+  /** This is the newest live answer: keep its figures updating. */
+  live: boolean;
 }) {
+  // Before any early return: a hook must run on every render.
+  const liveNow = useLiveAnswer(
+    message.who === 'bot' && message.kind === 'answer' ? message.answer : null, live);
+
   if (message.who === 'me') {
     return <div className="ask__me vg-msg">{message.text}</div>;
   }
 
-  const w = wordMessage(message, t, language, allowance);
+  const shown = message.kind === 'answer' && liveNow.answer
+    ? { ...message, answer: liveNow.answer } : message;
+  const w = wordMessage(shown, t, language, allowance);
   if (!w) return null;
 
   const page = w.open ? pageName(w.open, t) : null;
@@ -376,6 +404,10 @@ function Message({ message, t, language, allowance, onOpen, onYes }: {
         {w.more > 0 && (
           <div className="ask__more">{t('v2.home.askMore', { n: formatCount(w.more, language) })}</div>
         )}
+        <AskBlocks blocks={w.blocks.filter((b) => b.kind === 'chart' || b.kind === 'table')}
+          t={t} lang={language} cls="ask" onAsk={onAsk} />
+        <LiveLine at={liveNow.at} stopped={liveNow.stopped} writtenAt={liveNow.writtenAt}
+          t={t} lang={language} cls="ask" />
         {w.note && <div className="ask__more">{w.note}</div>}
         {w.spans.map((span) => (
           <FullVideo key={`${span.cameraId}${span.start.utc}`} span={span} t={t} language={language} />
@@ -395,6 +427,19 @@ function Message({ message, t, language, allowance, onOpen, onYes }: {
             )}
           </div>
         )}
+        {/* The model's reply ends on its own question (spec 031): "Yes"
+            answers that one. */}
+        {!w.say && w.yes && onYes && (
+          <div className="ask__say">
+            <button type="button" className="ask__yes" onClick={onYes}>
+              {t('v2.home.askYes')}
+            </button>
+          </div>
+        )}
+        {/* Choice buttons and next questions come last: they are what the
+            guard does next. */}
+        <AskBlocks blocks={w.blocks.filter((b) => b.kind === 'choices' || b.kind === 'suggestions')}
+          t={t} lang={language} cls="ask" onAsk={onAsk} />
       </div>
     </div>
   );

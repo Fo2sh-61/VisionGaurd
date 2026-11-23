@@ -77,6 +77,8 @@ export interface Worded {
   plate: string | null;
   note: string | null;
   open: string | null;
+  /** Interactive pieces under the reply (spec 031 part 2). */
+  blocks: W.AskBlock[];
 }
 
 export const TONE: Record<string, string> = {
@@ -88,8 +90,33 @@ export function wordAnswer(a: W.AskAnswer, t: Translate, lang: Language): Worded
     text: '', stats: [], rows: [], spans: a.spans ?? [], say: a.say ?? null,
     // "Yes" answers a closing question. A clarifying one needs a reply.
     yes: Boolean(a.say) && a.outcome !== 'needs_detail',
-    more: 0, plate: null, note: null, open: a.deepLink,
+    more: 0, plate: null, note: null, open: a.deepLink, blocks: [],
   };
+
+  // The model's own reply (spec 031), already checked by the engine against
+  // the real result. It replaces the fixed sentence; for an answer, the
+  // stats, rows, clips and the page button stay under it as the evidence.
+  // Its closing question gets the "Yes" chip, except a clarifying one.
+  if (a.reply) {
+    const evidence = a.outcome === 'answered'
+      ? wordAnswer({ ...a, reply: null, say: null }, t, lang)
+      : out;
+    const blocks = a.blocks ?? [];
+    // A table or a chart IS the list: the short row list would say it twice.
+    const table = blocks.some((b) => b.kind === 'table' || b.kind === 'chart');
+    const choices = blocks.some((b) => b.kind === 'choices');
+    return {
+      ...evidence,
+      text: a.reply,
+      say: null,
+      // The table IS the list: the short row list would say it twice.
+      rows: table ? [] : evidence.rows,
+      more: table ? 0 : evidence.more,
+      blocks,
+      // Choice buttons answer the closing question; "Yes" would be a fifth.
+      yes: !choices && a.outcome !== 'needs_detail' && /[?؟]\s*$/.test(a.reply),
+    };
+  }
 
   // A clarifying question IS the answer ("cars, or people?"), so it is not
   // said twice.
@@ -221,13 +248,13 @@ export function wordMessage(message: ChatMessage, t: Translate, language: Langua
         { k: t('v2.home.askUpNow'), v: t('v2.home.askUpNowV', { m: formatCount(allowance, language) }), clip: null },
         { k: t('v2.home.askUpWith'), v: t('v2.home.askUpWithV'), clip: null },
       ],
-      spans: [], say: null, yes: false, more: 0, plate: null, note: null, open: null,
+      spans: [], say: null, yes: false, more: 0, plate: null, note: null, open: null, blocks: [],
     };
   }
   if (message.kind === 'slow') {
     return {
       text: t('v2.home.askSlow'), stats: [], rows: [], spans: [], say: null,
-      yes: false, more: 0, plate: null, note: null, open: null,
+      yes: false, more: 0, plate: null, note: null, open: null, blocks: [],
     };
   }
   if (message.kind === 'refused') {
@@ -236,12 +263,12 @@ export function wordMessage(message: ChatMessage, t: Translate, language: Langua
         ? t('v2.home.askRefusedWhy', { why: message.detail })
         : t('v2.home.askRefused', { status: String(message.status) }),
       stats: [], rows: [], spans: [], say: null,
-      yes: false, more: 0, plate: null, note: null, open: null,
+      yes: false, more: 0, plate: null, note: null, open: null, blocks: [],
     };
   }
   return {
     text: t('ask.engineUnreachable'), stats: [], rows: [], spans: [], say: null,
-    yes: false, more: 0, plate: null, note: null, open: null,
+    yes: false, more: 0, plate: null, note: null, open: null, blocks: [],
   };
 }
 

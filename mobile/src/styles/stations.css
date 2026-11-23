@@ -644,3 +644,19 @@
     padding-block-start: 8px;
   }
 }
+
+/* A ring on the floor at the feet of somebody inside this station, drawn the
+   moment the engine says their feet are in - before the On/Away confirm. White,
+   never green: green means a face was recognised (rule 1), and the ring says
+   only "somebody is standing here". It goes when the live boxes go. */
+.stn-pic__foot {
+  position: absolute;
+  width: 34px;
+  height: 12px;
+  margin: -6px 0 0 -17px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  background: rgba(255, 255, 255, 0.22);
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.9);
+  pointer-events: none;
+}

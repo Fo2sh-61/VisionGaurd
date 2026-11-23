@@ -681,6 +681,14 @@ class LiveStore(MockStore):
             if person is not None:
                 names[reading.assignee_at] = person.name
 
+        # Which stations each body is inside on THIS frame, straight from the
+        # feature's own reading - so a step in shows before the confirm delay
+        # that flips On/Away, and a step out clears at once. Not carried over.
+        inside: dict[int, list[str]] = {}
+        for reading in seen.stations:
+            for index in reading.inside:
+                inside.setdefault(index, []).append(reading.station_id)
+
         boxes: list[S.Box] = []
         for i, (bx, by, bw, bh) in enumerate(seen.bodies):
             x, y, w, h = _inside_frame(bx, by, bw, bh)
@@ -689,6 +697,7 @@ class LiveStore(MockStore):
             name = names.get(i)
             boxes.append(S.Box(
                 x=x, y=y, w=w, h=h,
+                zone_ids=inside.get(i, []),
                 label=name,
                 kind="match" if name else "person",
                 match=S.MatchKind.FACE if name else S.MatchKind.NONE,

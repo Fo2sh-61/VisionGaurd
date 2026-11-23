@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>VisionGuard review board</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./vendor/react.js"></script>
+<script src="./vendor/react-dom.js"></script>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;600;700&amp;display=swap" rel="stylesheet">
+<style>html,body{margin:0;background:#cdd3ce;overflow:hidden}a{color:#33705b}a:hover{color:#285948}</style>
+</helmet>
+<section style="height:100vh; display:flex; flex-direction:column; font-family:'Albert Sans', sans-serif; color:#1f2b26">
+  <!-- header: plan and license switches; the board below pans and zooms -->
+  <div style="flex:none; padding:16px 28px 12px; display:flex; align-items:center; gap:10px 22px; flex-wrap:wrap; background:#d8ded9; border-bottom:1px solid rgba(0,0,0,.08); position:relative; z-index:1">
+    <div style="font-size:18px; font-weight:700; margin-inline-end:6px">VisionGuard console · review</div>
+    <div style="display:flex; align-items:center; gap:10px">
+      <span style="font-size:14px; font-weight:700">Plan</span>
+      <div role="radiogroup" aria-label="Plan" style="display:inline-flex; padding:4px; border-radius:12px; background:#e4eae5; box-shadow:inset 0 0 0 1px rgba(0,0,0,.06)">
+        <sc-for list="{{ plans }}" as="o" hint-placeholder-count="2"><button role="radio" aria-checked="{{ o.on }}" onClick="{{ o.go }}" style="display:flex; align-items:center; gap:7px; padding:7px 14px; border-radius:9px; border:none; cursor:pointer; font-family:inherit; font-size:14px; font-weight:700; background:{{ o.bg }}; color:{{ o.fg }}; box-shadow:{{ o.sh }}"><span style="width:8px; height:8px; border-radius:50%; background:{{ o.ic }}"></span>{{ o.label }}</button></sc-for>
+      </div>
+    </div>
+    <sc-if value="{{ std }}" hint-placeholder-val="{{ true }}">
+      <div style="display:flex; align-items:center; gap:10px">
+        <span style="font-size:14px; font-weight:700">License</span>
+        <div role="radiogroup" aria-label="License" style="display:inline-flex; padding:4px; border-radius:12px; background:#e4eae5; box-shadow:inset 0 0 0 1px rgba(0,0,0,.06)">
+          <sc-for list="{{ lics }}" as="o" hint-placeholder-count="4"><button role="radio" aria-checked="{{ o.on }}" onClick="{{ o.go }}" style="display:flex; align-items:center; gap:7px; padding:7px 14px; border-radius:9px; border:none; cursor:pointer; font-family:inherit; font-size:14px; font-weight:700; background:{{ o.bg }}; color:{{ o.fg }}; box-shadow:{{ o.sh }}"><span style="width:8px; height:8px; border-radius:50%; background:{{ o.ic }}"></span>{{ o.label }}</button></sc-for>
+        </div>
+      </div>
+    </sc-if>
+    <div style="flex:1"></div>
+    <div style="font-size:13px; color:#57655d">Two fingers to move · pinch or Ctrl + scroll to zoom · drag the grey area to move · double-click it to fit · <span ref="{{ zRef }}" style="font-weight:700; font-variant-numeric:tabular-nums"></span></div>
+  </div>
+
+  <!-- the board: free pan and zoom; inside a console the mouse works as usual -->
+  <div ref="{{ vpRef }}" onPointerDown="{{ down }}" onPointerMove="{{ move }}" onPointerUp="{{ up }}" onPointerCancel="{{ up }}" onDoubleClick="{{ dbl }}" style="flex:1; min-height:0; position:relative; overflow:hidden; cursor:grab; touch-action:none; background:#cdd3ce">
+    <div ref="{{ stRef }}" style="position:absolute; left:0; top:0; transform-origin:0 0; display:flex; gap:90px; padding:48px; align-items:flex-start; user-select:none">
+      <div style="display:flex; flex-direction:column; gap:14px">
+        <div style="display:flex; align-items:center; gap:10px; font-size:17px; font-weight:600"><span style="background:#1f2b26; color:#fff; padding:2px 10px; border-radius:6px; font-size:14px">Admin</span>Mohamed Fouad · everything, including attendance, people, the vehicle register, plans and billing</div>
+        <div data-console="1" style="width:1440px; height:900px; border-radius:12px; box-shadow:0 30px 70px rgba(0,0,0,.24), 0 0 0 1px rgba(0,0,0,.12); cursor:auto; user-select:text">
+          <dc-import name="VisionGuard-Console" variant="A" theme="light" lang="en" role="admin" plan="{{ plan }}" licence="{{ licence }}" style="width:1440px; height:900px" hint-size="1440px,900px"></dc-import>
+        </div>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:14px">
+        <div style="display:flex; align-items:center; gap:10px; font-size:17px; font-weight:600"><span style="background:#57655d; color:#fff; padding:2px 10px; border-radius:6px; font-size:14px">IT</span>Youssef Hamdy · cameras, recorders and system health; never sees plans or features that were not bought</div>
+        <div data-console="1" style="width:1440px; height:900px; border-radius:12px; box-shadow:0 30px 70px rgba(0,0,0,.24), 0 0 0 1px rgba(0,0,0,.12); cursor:auto; user-select:text">
+          <dc-import name="VisionGuard-Console" variant="A" theme="light" lang="en" role="it" plan="{{ plan }}" licence="{{ licence }}" style="width:1440px; height:900px" hint-size="1440px,900px"></dc-import>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1520,"height":1220}}'>
+class Component extends DCLogic {
+  state = { plan: 'pro', licence: 'active' };
+  // view transform lives on the stage element itself, so panning never re-renders the consoles
+  v = { x: 0, y: 0, s: 1 };
+  touched = false;
+  apply() {
+    if (this._st) this._st.style.transform = 'translate(' + this.v.x + 'px,' + this.v.y + 'px) scale(' + this.v.s + ')';
+    if (this._z) this._z.textContent = Math.round(this.v.s * 100) + '%';
+  }
+  fit() {
+    const vp = this._vp, st = this._st; if (!vp || !st) return;
+    const W = vp.clientWidth, H = vp.clientHeight, w = st.offsetWidth, h = st.offsetHeight; if (!W || !H || !w || !h) return;
+    const s = Math.min(W / w, H / h);
+    this.v = { s, x: (W - w * s) / 2, y: Math.max(0, (H - h * s) / 2) }; this.apply();
+  }
+  zoomAt(cx, cy, f) {
+    const r = this._vp.getBoundingClientRect(), mx = cx - r.left, my = cy - r.top;
+    const s = Math.min(3, Math.max(0.15, this.v.s * f)), k = s / this.v.s;
+    this.v = { s, x: mx - (mx - this.v.x) * k, y: my - (my - this.v.y) * k }; this.touched = true; this.apply();
+  }
+  inConsole(t) { return !!(t && t.closest && t.closest('[data-console]')); }
+  // can something inside the console still scroll this way? then the console scrolls first, like any page
+  innerScrolls(t, dx, dy) {
+    for (let el = t; el && el !== this._vp; el = el.parentElement) {
+      if (el.nodeType !== 1) continue;
+      const cs = getComputedStyle(el);
+      if (dy && /(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1 && (dy > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0)) return true;
+      if (dx && /(auto|scroll)/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 1 && (dx > 0 ? el.scrollLeft + el.clientWidth < el.scrollWidth - 1 : el.scrollLeft > 0)) return true;
+      if (el.hasAttribute && el.hasAttribute('data-console')) break;
+    }
+    return false;
+  }
+  wheel = e => {
+    const k = e.deltaMode === 1 ? 20 : e.deltaMode === 2 ? 400 : 1, dx = e.deltaX * k, dy = e.deltaY * k;
+    // pinch on a touchpad, or Ctrl + wheel: zoom toward the pointer
+    if (e.ctrlKey || e.metaKey) { e.preventDefault(); this.zoomAt(e.clientX, e.clientY, Math.exp(-Math.max(-60, Math.min(60, dy)) * 0.01)); return; }
+    const inside = this.inConsole(e.target);
+    // a mouse wheel notch (whole steps, no sideways part) over the grey area zooms
+    const mouseWheel = e.deltaMode === 1 || (dx === 0 && Math.abs(dy) >= 50 && Number.isInteger(e.deltaY));
+    if (mouseWheel && !inside) { e.preventDefault(); this.zoomAt(e.clientX, e.clientY, Math.exp(-Math.max(-60, Math.min(60, dy)) * 0.0025)); return; }
+    // two-finger swipe: scroll the console page under the fingers while it can, otherwise move the board
+    if (inside && this.innerScrolls(e.target, dx, dy)) return;
+    e.preventDefault();
+    this.v = { ...this.v, x: this.v.x - dx, y: this.v.y - dy }; this.touched = true; this.apply();
+  };
+  vpRef = el => {
+    if (el === this._vp) return;
+    if (this._vp) this._vp.removeEventListener('wheel', this.wheel);
+    if (this._ro) this._ro.disconnect();
+    this._vp = el;
+    if (el) {
+      el.addEventListener('wheel', this.wheel, { passive: false });
+      if (typeof ResizeObserver !== 'undefined') { this._ro = new ResizeObserver(() => { if (!this.touched) this.fit(); }); this._ro.observe(el); }
+      requestAnimationFrame(() => { if (!this.touched) this.fit(); });
+    }
+  };
+  stRef = el => { this._st = el; if (el) { this.apply(); requestAnimationFrame(() => { if (!this.touched) this.fit(); }); } };
+  zRef = el => { this._z = el; if (el) this.apply(); };
+  down = e => {
+    if (!(e.button === 1 || (e.button === 0 && !this.inConsole(e.target)))) return;
+    e.preventDefault();
+    this._drag = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: this.v.x, oy: this.v.y };
+    if (this._vp) { this._vp.setPointerCapture(e.pointerId); this._vp.style.cursor = 'grabbing'; }
+  };
+  move = e => {
+    const d = this._drag; if (!d || d.id !== e.pointerId) return;
+    this.v = { ...this.v, x: d.ox + e.clientX - d.x, y: d.oy + e.clientY - d.y }; this.touched = true; this.apply();
+  };
+  up = e => { if (!this._drag) return; this._drag = null; if (this._vp) this._vp.style.cursor = 'grab'; };
+  dbl = e => { if (this.inConsole(e.target)) return; this.touched = false; this.fit(); };
+  componentWillUnmount() { if (this._vp) this._vp.removeEventListener('wheel', this.wheel); if (this._ro) this._ro.disconnect(); }
+  renderVals() {
+    const S = this.state;
+    const pick = (key, k, label, ic) => ({ label, on: S[key] === k ? 'true' : 'false', go: () => this.setState({ [key]: k }),
+      bg: S[key] === k ? '#ffffff' : 'transparent', fg: S[key] === k ? '#1f2b26' : '#57655d', sh: S[key] === k ? '0 1px 4px rgba(0,0,0,.12)' : 'none', ic: S[key] === k ? ic : '#8a968e' });
+    const std = S.plan === 'pro';
+    return { plan: S.plan, licence: std ? S.licence : 'active', std,
+      vpRef: this.vpRef, stRef: this.stRef, zRef: this.zRef, down: this.down, move: this.move, up: this.up, dbl: this.dbl,
+      plans: [pick('plan', 'pro', 'Pro', '#33705b'), pick('plan', 'free', 'Free', '#33705b')],
+      lics: [pick('licence', 'active', 'Active', '#33705b'), pick('licence', 'expiring', '30 days left', '#c99a3e'), pick('licence', 'grace', 'Grace period', '#c99a3e'), pick('licence', 'expired', 'Expired', '#a5372c')] };
+  }
+}
+</script>
+</body>
+</html>

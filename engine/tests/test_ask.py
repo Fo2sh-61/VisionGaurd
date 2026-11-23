@@ -77,7 +77,10 @@ class TestShape:
         """
         # `deep_link` is a page address built by `menu.py`'s `route`, never by
         # the model; `sent_off_site` and `audit_id` are records, not prose.
-        allowed = {"sent_off_site", "audit_id", "deep_link", "say"}
+        # SECOND exception, decided by Mohamed on 22 Nov 2026 (spec 031):
+        # `reply`, the model's own reply, shown only after `vg.ask.truth`
+        # finds every fact in it in the real result (test_ask_writer.py).
+        allowed = {"sent_off_site", "audit_id", "deep_link", "say", "reply"}
         free_text = {
             name for name, field in S.AskAnswer.model_fields.items()
             if field.annotation in (str, str | None) and name not in allowed
@@ -91,8 +94,10 @@ class TestShape:
         row = S.AskRow(label="Main entrance")
         # `camera_id` (16 Nov 2026) is an id, not prose: what the chat's
         # 10-second clip button asks the recorder for.
+        # `status` and `minutes` (spec 031) are an enum value and a number.
         assert set(S.AskRow.model_fields) == {
-            "label", "at", "camera", "camera_id", "confidence", "clip_url", "note"}
+            "label", "at", "camera", "camera_id", "confidence", "clip_url",
+            "note", "status", "minutes"}
         assert row.note is None
 
     def test_the_outcomes_stay_distinct_things(self):
@@ -436,12 +441,28 @@ class TestHonestStates:
         assert answer.outcome is S.AskOutcome.UNSUPPORTED
 
     def test_a_missing_parameter_asks_once_and_does_not_run(self, store):
-        answer = store.ask("how many", "guard",
-                           parser=StubParser(query="headcount"))
+        # A person asked about without a name. (Until spec 031 this was
+        # headcount with no place; that now means the whole site.)
+        answer = store.ask("did he come", "guard",
+                           parser=StubParser(query="attendance",
+                                             params={"mode": "person"}))
         assert answer.outcome is S.AskOutcome.NEEDS_DETAIL
         assert answer.note.code == "ask.needs_detail"
-        assert answer.note.args["parameter"] == "place"
+        assert answer.note.args["parameter"] == "subject"
         assert not answer.rows, "the query ran despite a missing parameter"
+
+    def test_no_place_and_no_group_mean_the_whole_site(self, store):
+        """Spec 031, found live 22 Nov 2026: "who came late today?" and "how
+        many people are on site?" name no group or place, and were refused."""
+        count = store.ask("how many people are on site", "guard",
+                          parser=StubParser(query="headcount"))
+        assert count.outcome is S.AskOutcome.ANSWERED
+        assert count.understood.params["place"] == "All"
+        late = store.ask("who came late today", "guard",
+                         parser=StubParser(query="attendance",
+                                           params={"status": "late"}))
+        assert late.outcome is S.AskOutcome.ANSWERED
+        assert late.rows and all(r.status == "late" for r in late.rows)
 
     def test_an_unknown_person_is_not_an_absence(self, store):
         """An empty register row and a person nobody has heard of are

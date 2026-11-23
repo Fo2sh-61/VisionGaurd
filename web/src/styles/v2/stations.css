@@ -514,3 +514,19 @@
 .st-pic__banner.st-tone--warn { background: #c98a22; color: #fff; box-shadow: 0 0 16px #c98a22; }
 .st-pic__banner.st-tone--bad { background: #d9443a; color: #fff; box-shadow: 0 0 16px #d9443a; }
 .st-pic__banner.st-tone--neutral { background: rgba(15, 20, 24, 0.85); color: #fff; }
+
+/* A ring on the floor at the feet of somebody inside this station, drawn the
+   moment the engine says their feet are in - before the On/Away confirm. White,
+   never green: green means a face was recognised (rule 1), and the ring says
+   only "somebody is standing here". It goes when the live boxes go. */
+.st-pic__foot {
+  position: absolute;
+  width: 34px;
+  height: 12px;
+  margin: -6px 0 0 -17px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  background: rgba(255, 255, 255, 0.22);
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.9);
+  pointer-events: none;
+}

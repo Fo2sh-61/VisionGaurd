@@ -600,6 +600,15 @@ async def lifespan(app: FastAPI):
             app.state.ask_ledger = store.ask_ledger
         except Exception:                              # noqa: BLE001
             log.exception("ask usage ledger failed to open; counting in memory")
+        # Past Ask chats, per account, on the box (spec 031 part 3). In memory
+        # if the file will not open: they then last until the engine restarts.
+        try:
+            from vg.ask.chats import AskChats
+
+            store.ask_chat_store = AskChats(_database(cfg))
+            app.state.ask_chat_store = store.ask_chat_store
+        except Exception:                              # noqa: BLE001
+            log.exception("ask chats failed to open; keeping them in memory")
         store.recognition_error = app.state.recognition_error
         store.people_error = app.state.people_error
         store.zones_error = app.state.zones_error
@@ -635,8 +644,12 @@ async def lifespan(app: FastAPI):
         # failure is shown on System Health by `_ask_state` (rule 8).
         if cfg.ask.enabled and cfg.ask.provider == "local":
             try:
-                from vg.ask.local import model_for
+                from vg.ask.local import hold_until_cameras_settle, model_for
 
+                # The feature workers are loading their own models onto the
+                # graphics card right now; started alongside them, llama.cpp
+                # stalled and never loaded (23 Nov 2026). It starts after.
+                hold_until_cameras_settle()
                 model_for(cfg.ask.local)
             except Exception:
                 log.exception("ask: the local model failed to start")
@@ -733,6 +746,9 @@ async def lifespan(app: FastAPI):
         ask_ledger = getattr(app.state, "ask_ledger", None)
         if ask_ledger is not None:
             ask_ledger.close_db()
+        ask_chat_store = getattr(app.state, "ask_chat_store", None)
+        if ask_chat_store is not None:
+            ask_chat_store.close_db()
         licence = getattr(app.state, "licence", None)
         if licence is not None:
             licence.store.close_db()
@@ -3158,7 +3174,66 @@ def _mount(app: FastAPI) -> None:
         instead restricted to what the weakest role can already read, and
         `test_ask.py` holds that line.
         """
-        return store.ask(body.question, actor, role=user.role)
+        # Only when there is some, so a store (or a test's stand-in) written
+        # before the conversation memory existed still answers a first question.
+        extra = {"history": body.history} if body.history else {}
+        return store.ask(body.question, actor, role=user.role, **extra)
+
+    # -- past chats (spec 031 part 3) ---------------------------------------
+    #
+    # Every route takes the account from the session, never the request, so
+    # nobody can list, read, overwrite or delete another person's chats. A
+    # chat that is not yours is "not found", the same as one that never was.
+
+    @app.get("/ask/chats", response_model=list[S.AskChatSummary], tags=["ask"])
+    async def ask_chats(store: StoreDep, user: auth_deps.CurrentUser) -> list[S.AskChatSummary]:
+        """Your past chats, newest first: at most 10."""
+        return store.ask_chats(user.id)
+
+    @app.get("/ask/chats/{chat_id}", response_model=S.AskChat, tags=["ask"])
+    async def ask_chat(chat_id: str, store: StoreDep,
+                       user: auth_deps.CurrentUser) -> S.AskChat:
+        chat = store.ask_chat(user.id, chat_id)
+        if chat is None:
+            raise HTTPException(status_code=404, detail="no such chat")
+        return chat
+
+    # POST, not PUT: the consoles' HTTP client sends GET/POST/PATCH/DELETE.
+    @app.post("/ask/chats/{chat_id}", response_model=S.AskChatSummary, tags=["ask"])
+    async def save_ask_chat(chat_id: str, body: S.AskChatSave, store: StoreDep,
+                            user: auth_deps.CurrentUser) -> S.AskChatSummary:
+        """Save the open chat. Only your 10 newest are kept."""
+        if not (1 <= len(chat_id) <= 64):
+            raise HTTPException(status_code=400, detail="bad chat id")
+        return store.save_ask_chat(user.id, chat_id, body)
+
+    @app.delete("/ask/chats/{chat_id}", status_code=204, tags=["ask"])
+    async def delete_ask_chat(chat_id: str, store: StoreDep,
+                              user: auth_deps.CurrentUser) -> None:
+        if not store.delete_ask_chat(user.id, chat_id):
+            raise HTTPException(status_code=404, detail="no such chat")
+
+    @app.post("/ask/refresh", response_model=S.AskRefresh, tags=["ask"])
+    async def ask_refresh(
+        body: S.AskRefreshRequest,
+        store: StoreDep,
+        user: auth_deps.CurrentUser,
+    ) -> S.AskRefresh:
+        """A live answer's figures, read again (spec 031 part 2).
+
+        The chat calls this every few seconds while a live answer (a
+        headcount, who is away from a station) is on screen. No model and no
+        audit row: it is the same read the matching page polls. The role and
+        licence rules are checked inside, as for a question.
+        """
+        try:
+            return store.ask_refresh(body, role=user.role)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except SubsystemUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     @app.get("/ask/usage", response_model=S.AskUsage, tags=["ask"])
     async def ask_usage(store: StoreDep) -> S.AskUsage:

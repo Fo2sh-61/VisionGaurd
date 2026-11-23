@@ -126,7 +126,7 @@ export function CameraTile({
             detections={!!overlay}
             quiet
             glow
-            nameCards
+            nameCards={overlay !== 'counting'}
           />
         )}
       </div>

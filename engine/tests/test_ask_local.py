@@ -220,6 +220,38 @@ class TestLocalModel:
         second = real_model_for(cfg)
         assert second is not first and len(started) == 2
 
+    def test_the_model_waits_for_the_cameras_to_settle(self, monkeypatch, tmp_path):
+        """Regression, dev PC 23 Nov 2026: started while the camera pipeline
+        was loading its models onto the graphics card, llama.cpp stalled at
+        "threadpool init" for 10 minutes and never loaded. Started seconds
+        later it loaded in 5 s. The engine now holds it until they settle."""
+        import time
+
+        launched: list[list[str]] = []
+        monkeypatch.setattr(LocalModel, "_launch", lambda self, args: launched.append(args))
+        weights = tmp_path / "m.gguf"
+        weights.write_bytes(b"x")
+        try:
+            local_module.hold_until_cameras_settle(0.3)
+            model = LocalModel(Path(__file__), weights, "gpu")
+            model.start()
+            assert launched == [] and model.state == "starting"
+            deadline = time.monotonic() + 3
+            while not launched and time.monotonic() < deadline:
+                time.sleep(0.05)
+            assert len(launched) == 1, "it started once the cameras settled"
+        finally:
+            local_module.CAMERAS_SETTLED.set()
+
+    def test_tools_and_tests_start_the_model_at_once(self, monkeypatch, tmp_path):
+        launched: list[list[str]] = []
+        monkeypatch.setattr(LocalModel, "_launch", lambda self, args: launched.append(args))
+        weights = tmp_path / "m.gguf"
+        weights.write_bytes(b"x")
+        assert local_module.CAMERAS_SETTLED.is_set()
+        LocalModel(Path(__file__), weights, "gpu").start()
+        assert len(launched) == 1
+
     def test_a_model_that_never_loaded_is_not_retried_forever(self, tmp_path):
         model = LocalModel(None, tmp_path / "x.gguf", "gpu")
         model.start()

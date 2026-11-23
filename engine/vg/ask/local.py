@@ -37,6 +37,7 @@ import json
 import logging
 import os
 import re
+import random
 import shutil
 import socket
 import subprocess
@@ -49,7 +50,8 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Callable
 
-from vg.ask.parser import Parsed, ParserUnavailable, loads
+from vg.ask.parser import (HISTORY_RULE, Parsed, ParserUnavailable, Turn,
+                            history_block, loads)
 
 log = logging.getLogger(__name__)
 
@@ -67,6 +69,16 @@ LOAD_SECONDS = 600.0
 #: small next to the model itself.
 CONTEXT_TOKENS = 6144
 
+#: llama-server slots: 0 = choose the lookup, 1 = write the reply (spec 031).
+SLOTS = 2
+ROUTE_SLOT, WRITE_SLOT = 0, 1
+
+#: The writer (spec 031). Warm, so the same question is worded differently
+#: each time; ~60 tokens is a normal reply, the cap only stops rambling.
+WRITE_TEMPERATURE = 0.8
+#: Room for the SHOW/CHOICES/NEXT lines after the reply too (spec 031 part 2).
+WRITE_TOKENS = 300
+
 #: How long a model that failed to load waits before the next question or
 #: health check tries it again. A load can fail for a passing reason - the
 #: graphics card full while something else held it (17 Nov 2026: a test run
@@ -75,6 +87,27 @@ CONTEXT_TOKENS = 6144
 #: runs for months; Ask must come back on its own. Two minutes keeps a model
 #: that cannot load from being started over and over.
 RETRY_SECONDS = 120.0
+
+#: Set once the engine's camera pipeline has had time to load its models onto
+#: the graphics card; the Ask model waits for it before starting (23 Nov 2026:
+#: started at the same moment, llama.cpp stalled for 10 minutes and never
+#: loaded; started seconds later it loaded in 5 s). Set by default, so tools
+#: and tests start at once; the engine clears it at startup (`app.py`).
+CAMERAS_SETTLED = threading.Event()
+CAMERAS_SETTLED.set()
+
+#: How long the engine waits after starting the cameras, and the most the
+#: Ask model ever waits for that signal.
+SETTLE_SECONDS = 30.0
+SETTLE_MAX_SECONDS = 120.0
+
+
+def hold_until_cameras_settle(seconds: float = SETTLE_SECONDS) -> None:
+    """The engine's call at startup: the Ask model waits `seconds`."""
+    CAMERAS_SETTLED.clear()
+    timer = threading.Timer(seconds, CAMERAS_SETTLED.set)
+    timer.daemon = True
+    timer.start()
 
 
 def find_server(configured: str | None) -> Path | None:
@@ -143,10 +176,14 @@ class LocalModel:
             "-m", str(self.weights),
             "--host", "127.0.0.1",
             "--port", str(self.port),
-            "-c", str(CONTEXT_TOKENS),
-            # One question at a time. Two slots would split the cache, and the
-            # cached menu is what makes each question cheap.
-            "-np", "1",
+            # Two slots, each with the full context (spec 031): slot 0 chooses
+            # the lookup and keeps the long menu cached; slot 1 writes the
+            # reply and keeps the writer's rules cached. With one slot each
+            # call would push the other's prompt out of the cache and every
+            # question would re-read the menu. The cost is the second slot's
+            # cache - small next to the model.
+            "-c", str(CONTEXT_TOKENS * SLOTS),
+            "-np", str(SLOTS),
             # Every layer on the GPU, or none. Half and half is slower than
             # either and still holds the GPU memory.
             "-ngl", "999" if self.device == "gpu" else "0",
@@ -154,6 +191,20 @@ class LocalModel:
             "--jinja",
             "--no-webui",
         ]
+        if not CAMERAS_SETTLED.is_set():
+            # Not while the camera pipeline is putting its own models on the
+            # graphics card: started at that same moment, llama.cpp stalled at
+            # "threadpool init" and never loaded (dev PC, 23 Nov 2026), and a
+            # stuck server then stalls every later one. Still "starting"
+            # meanwhile, so a question gets the honest "still loading".
+            def later() -> None:
+                CAMERAS_SETTLED.wait(SETTLE_MAX_SECONDS)
+                self._launch(args)
+            threading.Thread(target=later, name="ask-model-wait", daemon=True).start()
+            return
+        self._launch(args)
+
+    def _launch(self, args: list[str]) -> None:
         log.info("ask: starting the local model %s on %s",
                  self.weights.name, self.device)
         try:
@@ -298,43 +349,45 @@ class LocalParser:
         self._today = today
         self.last_tokens: int | None = None
 
-    def parse(self, masked_question: str) -> Parsed:
-        self.last_tokens = None
+    def user_text(self, masked_question: str, today: date,
+                  history: list[Turn] | None = None) -> str:
+        """What follows the cached menu: the date, the question, and, when
+        there is a conversation, the conversation. With no history this is
+        the text this parser always sent, byte for byte."""
+        block = history_block([(merge_names(a), s and merge_names(s))
+                               for a, s in history or []])
+        # A short reply ("yes", "و امبارح؟") has no language of its own: it
+        # answers in the language the conversation is in.
+        language_text = masked_question
+        if block and len(masked_question.split()) <= 3:
+            language_text = f"{history[-1][0]} {masked_question}"
+        return (
+            # The date goes with the question, never with the menu:
+            # the menu is cached and the date changes at midnight.
+            # Both days are given outright - a 4B model asked to
+            # subtract one from a date gets it wrong often enough to
+            # matter.
+            f"Today is {today.isoformat()} ({today:%A}). "
+            f"Yesterday was {(today - timedelta(days=1)).isoformat()}. "
+            # Told, not left to the model: asked in English, it
+            # answered "say" in Egyptian Arabic (16 Nov 2026).
+            f'Write "say" in {language_of(language_text)}.\n'
+            + (f"{HISTORY_RULE}\n{block}" if block else "")
+            + f"Question: {masked_question}")
+
+    def _ready(self) -> LocalModel:
         model = self._model
         if model.state == "starting":
             raise ParserUnavailable("still loading")
         if model.state != "ready":
             raise ParserUnavailable("not installed" if model.server is None
                                     or not model.weights.is_file() else "failed")
+        return model
 
-        today = self._today()
-        masked_question = merge_names(masked_question)
-        body = {
-            "messages": [
-                {"role": "system", "content": self._system},
-                {"role": "user", "content": (
-                    # The date goes with the question, never with the menu:
-                    # the menu is cached and the date changes at midnight.
-                    # Both days are given outright — a 4B model asked to
-                    # subtract one from a date gets it wrong often enough to
-                    # matter.
-                    f"Today is {today.isoformat()} ({today:%A}). "
-                    f"Yesterday was {(today - timedelta(days=1)).isoformat()}. "
-                    # Told, not left to the model: asked in English, it
-                    # answered "say" in Egyptian Arabic (16 Nov 2026).
-                    f'Write "say" in {language_of(masked_question)}.\n'
-                    f"Question: {masked_question}")},
-            ],
-            "temperature": 0,
-            # The route is ~30 tokens; the closing question up to ~60 more.
-            "max_tokens": 260,
-            "cache_prompt": True,
-            "grammar": self._grammar,
-            # Models that reason before answering (Qwen 3.5, Gemma 4) are told
-            # not to. The grammar forbids it anyway; this keeps the template
-            # from opening a thinking block the grammar would then fight.
-            "chat_template_kwargs": {"enable_thinking": False},
-        }
+    def _complete(self, body: dict) -> tuple[str, int | None]:
+        """One chat completion. Every failure is `ParserUnavailable` with a
+        short reason, never a 500 on the Ask endpoint."""
+        model = self._ready()
         request = urllib.request.Request(
             model.url + "/v1/chat/completions",
             data=json.dumps(body).encode("utf-8"),
@@ -344,21 +397,76 @@ class LocalParser:
             with urllib.request.urlopen(request, timeout=self._timeout) as r:
                 reply = json.loads(r.read().decode("utf-8"))
         except Exception as exc:                   # noqa: BLE001
-            # Same rule as the cloud: every failure is one honest outcome with
-            # a short reason, never a 500 on this endpoint.
             name = type(exc).__name__.lower()
             reason = "timeout" if "timeout" in name or "timed out" in str(exc) else "error"
             log.warning("ask: local model failed: %s", exc)
             raise ParserUnavailable(reason) from exc
-
         total = (reply.get("usage") or {}).get("total_tokens")
-        if isinstance(total, int) and total >= 0:
-            self.last_tokens = total
+        tokens = total if isinstance(total, int) and total >= 0 else None
         try:
-            text = reply["choices"][0]["message"]["content"]
+            return reply["choices"][0]["message"]["content"], tokens
         except (KeyError, IndexError, TypeError) as exc:
             raise ParserUnavailable("malformed") from exc
-        return tidy(loads(text), today, masked_question)
+
+    def write(self, user_text: str) -> str:
+        """Ask's reply in the model's own words (spec 031).
+
+        `user_text` is built by the store: language, conversation, masked
+        question and masked facts. Free text, no grammar, and warm enough
+        that the same question is worded differently each time - the facts
+        are held by `vg.ask.truth`, not by the temperature.
+        """
+        from vg.ask.writer import WRITER_RULES
+
+        text, tokens = self._complete({
+            "messages": [
+                {"role": "system", "content": WRITER_RULES},
+                {"role": "user", "content": user_text},
+            ],
+            "temperature": WRITE_TEMPERATURE,
+            "top_p": 0.95,
+            # Within one reply: the model once said its offer four times in a
+            # row (22 Nov 2026). Across replies, `writer._prune` cuts repeats.
+            "repeat_penalty": 1.15,
+            "repeat_last_n": 128,
+            "seed": random.randrange(1 << 30),
+            "max_tokens": WRITE_TOKENS,
+            "cache_prompt": True,
+            "id_slot": WRITE_SLOT,
+            "chat_template_kwargs": {"enable_thinking": False},
+        })
+        if tokens:
+            self.last_tokens = (self.last_tokens or 0) + tokens
+        return text
+
+    def parse(self, masked_question: str,
+              history: list[Turn] | None = None) -> Parsed:
+        self.last_tokens = None
+        self._ready()
+        today = self._today()
+        masked_question = merge_names(masked_question)
+        text, self.last_tokens = self._complete({
+            "messages": [
+                {"role": "system", "content": self._system},
+                {"role": "user",
+                 "content": self.user_text(masked_question, today, history)},
+            ],
+            "temperature": 0,
+            # The route is ~30 tokens; the closing question up to ~60 more.
+            "max_tokens": 260,
+            "cache_prompt": True,
+            "id_slot": ROUTE_SLOT,
+            "grammar": self._grammar,
+            # Models that reason before answering (Qwen 3.5, Gemma 4) are told
+            # not to. The grammar forbids it anyway; this keeps the template
+            # from opening a thinking block the grammar would then fight.
+            "chat_template_kwargs": {"enable_thinking": False},
+        })
+        # A person named only earlier in the conversation is still grounded:
+        # "where did he go after?" may take PERSON_1 from the turn before.
+        grounding = " ".join([masked_question] + [
+            t for turn in history or [] for t in turn if t])
+        return tidy(loads(text), today, grounding)
 
 
 #: The kinds of question Ask refuses. Labelled before any query is chosen.
@@ -486,6 +594,8 @@ kam wa7ed nas fe fel feeh meen delwa2ty el
 #: Which parameters name a person, and which a place or group.
 _NAME_SLOTS = frozenset({"person", "subject"})
 _PLACE_SLOTS = frozenset({"place", "group"})
+#: Names the router copies from the question as written (spec 031).
+_NAMED_THINGS = frozenset({"zone", "station"})
 
 
 def _words(text: str) -> list[str]:
@@ -503,6 +613,15 @@ def _ungrounded(name: str, value: str, question: str, group: bool) -> bool:
         return True
     if name in _PLACE_SLOTS or (name == "subject" and group):
         return all(w in _GENERIC for w in _words(question))
+    if name in _NAMED_THINGS:
+        # Spec 031: "is the swimming pool zone paused?" came back as zone
+        # "Sports hall", a place from the site list the question never said.
+        # A zone or station must share a word with the question; when it
+        # does not, Ask asks which one rather than answering about another.
+        from vg.ask.mask import normalise
+
+        asked = set(_words(normalise(question)))
+        return not any(w in asked for w in _words(normalise(value)) if len(w) >= 3)
     return False
 
 
@@ -539,7 +658,11 @@ def tidy(parsed: Parsed, today: date, question: str | None = None) -> Parsed:
             # Ask ask which one: the safe failure. A wrong guess here is an
             # answer about the wrong place.
             del params[name]
-            missing = missing or name
+            # A zone or station is optional: none named means all of them
+            # ("is anyone in the restricted zone?" -> every zone), so the
+            # invented one is dropped without asking "which one?".
+            if name not in _NAMED_THINGS:
+                missing = missing or name
             continue
         if tokens:
             definite = {t for t in tokens if "UNCLEAR" not in t}
@@ -588,6 +711,8 @@ are on the system is person_directory.
 Cars are never headcount. Cars through a gate are vehicle_passes. How many \
 people, or how crowded, at a place is headcount; WHO was recognised at a place \
 is people_seen. Anyone entering a restricted or locked area is zone_breaches.
+2b. Work stations, desks, posts, "away from his desk", "station empty" is station_status. zone_status is ONLY whether a zone is on or paused, when it is watched, or who is inside one at this very moment; anything that already happened - entered, been in, went into, da5al, دخل, breaches, intrusion alerts - is zone_breaches, even with "today". attention_now is ONLY "everything waiting / what needs my attention" across all features; alerts of one kind go to that feature (intrusion -> zone_breaches, bags -> lost_item). How many, how busy or crowded is headcount, even "right now"; count_trend is ONLY busiest, quietest, peak, or how it changed across hours or days.
+2c. When a group or place IS named, always copy it ("from Grade 8" -> subject Grade 8). Only when NONE is named is it the whole site: "who came late" is attendance with mode group, status late and no subject; "how many people now" is headcount with place All. That is not "missing".
 3. If the person, place, plate or group needed is not in the question ("he", \
 "هي", "this car", nothing), put its name in "missing". Never invent one.
 4. A place named in Arabic or Franco IS named (المكتبة = el maktaba = Library): \
@@ -623,7 +748,21 @@ Examples (unlisted parameters are null):
 "PERSON_4 له ملف عندنا؟" -> {"kind": "lookup", "query": "person_directory", "missing": null, "params": {"person": "PERSON_4"}, "say": "تحب تعرف هو فين دلوقتي؟"}
 "meen fel Grade 7" -> {"kind": "lookup", "query": "group_roster", "missing": null, "params": {"group": "Grade 7"}, "say": "Te7eb te3raf meen ghayeb el naharda?"}
 "fe kam wa7ed fel gym" -> {"kind": "lookup", "query": "headcount", "missing": null, "params": {"place": "Gym"}, "say": "Te7eb el 3adad tool el esbo3?"}
-"عدد الموجودين كام؟" -> {"kind": "lookup", "query": "headcount", "missing": "place", "params": {}, "say": "في أنهي مكان؟"}
+"عدد الموجودين كام؟" -> {"kind": "lookup", "query": "headcount", "missing": null, "params": {"place": "All"}, "say": "تحب تشوف كل منطقة لوحدها؟"}
+"total people in the building at the moment" -> {"kind": "lookup", "query": "headcount", "missing": null, "params": {"place": "All"}, "say": "Would you like the busiest area?"}
+"anyone late this morning" -> {"kind": "lookup", "query": "attendance", "missing": null, "params": {"mode": "group", "status": "late"}, "say": "Would you like to see who is absent too?"}
+"مين اللي غايب انهارده" -> {"kind": "lookup", "query": "attendance", "missing": null, "params": {"mode": "group", "status": "absent"}, "say": "تحب تعرف مين اتأخر كمان؟"}
+"is anybody off their post right now" -> {"kind": "lookup", "query": "station_status", "missing": null, "params": {}, "say": "Would you like to know which alerts are waiting?"}
+"el desk 3 fady men emta" -> {"kind": "lookup", "query": "station_status", "missing": null, "params": {"station": "desk 3"}, "say": "Te7eb teshoof el stations kollaha?"}
+"which locked areas are switched off" -> {"kind": "lookup", "query": "zone_status", "missing": null, "params": {}, "say": "Would you like today's entries into those areas?"}
+"فيه حد جوه أوضة السيرفر دلوقتي؟" -> {"kind": "lookup", "query": "zone_status", "missing": null, "params": {"zone": "Server room"}, "say": "تحب تشوف مين دخلها النهارده؟"}
+"did anybody walk into the roof area this morning" -> {"kind": "lookup", "query": "zone_breaches", "missing": null, "params": {"window": "today"}, "say": "Would you like to know if the roof area is on right now?"}
+"how packed is the cafeteria at the moment" -> {"kind": "lookup", "query": "headcount", "missing": null, "params": {"place": "Cafeteria"}, "say": "Would you like the busiest hour there today?"}
+"left-behind luggage warnings" -> {"kind": "lookup", "query": "lost_item", "missing": null, "params": {}, "say": "Would you like the alerts waiting for you?"}
+"anything I should look at?" -> {"kind": "lookup", "query": "attention_now", "missing": null, "params": {}, "say": "Would you like to see the work stations too?"}
+"إيه اللي مستني مني رد؟" -> {"kind": "lookup", "query": "attention_now", "missing": null, "params": {}, "say": "تحب تشوف المناطق الممنوعة؟"}
+"when was the place most packed today" -> {"kind": "lookup", "query": "count_trend", "missing": null, "params": {"place": "All", "when": "Today by hour"}, "say": "Would you like the same for this week?"}
+"anhy yom kan za7ma aktar el esbo3 da" -> {"kind": "lookup", "query": "count_trend", "missing": null, "params": {"place": "All", "when": "This week by day"}, "say": "Te7eb te3raf el 3adad delwa2ty?"}
 "حد دخل مكان ممنوع الأسبوع اللي فات؟" -> {"kind": "lookup", "query": "zone_breaches", "missing": null, "params": {"window": "last7"}, "say": "تحب تشوف النهاردة بس؟"}
 "PLATE_1 عدت من بوابة 3؟" -> {"kind": "lookup", "query": "vehicle_passes", "missing": null, "params": {"plate": "PLATE_1", "gate": "3"}, "say": "تحب تعرف هي متسجلة؟"}
 "cars through gate 3 between 13:00 and 13:20" -> {"kind": "lookup", "query": "vehicle_passes", "missing": null, "params": {"gate": "3", "from": "13:00", "to": "13:20"}, "say": "Would you like to know which are still inside?"}

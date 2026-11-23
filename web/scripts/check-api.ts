@@ -52,5 +52,84 @@ eq('editCamera body is an object, encoded once',
   eq('ask() waits at least 120 s', delays.some((d) => d >= 120_000), true);
 }
 
+// 18 Nov 2026: Ask read one question at a time, so "yes" to its own closing
+// question got the same refusal back. The chat now sends its earlier exchanges.
+{
+  const { ask } = await import('../src/services/api');
+  const said = 'I only know this site — want today’s attendance?';
+  sent.length = 0;
+  await ask('hi').catch(() => undefined);
+  eq('ask() with no history sends no history key',
+    Object.keys(JSON.parse(String(sent[0]?.body))), ['question']);
+  sent.length = 0;
+  await ask('yes', [{ asked: 'what is 7 times 8', said }]).catch(() => undefined);
+  eq('ask() sends the history unchanged', JSON.parse(String(sent[0]?.body)),
+    { question: 'yes', history: [{ asked: 'what is 7 times 8', said }] });
+
+  // The chat: drive send() and read what the third request carries.
+  const { send, historyOf, clearChat, upsell } = await import('../src/app/askChat');
+  const okAnswer = (say: string | null) => new Response(JSON.stringify({
+    outcome: 'chat', understood: null, headline: [], rows: [], note: null,
+    deepLink: null, sentOffSite: '', auditId: 'a', say,
+  }), { status: 200, headers: { 'content-type': 'application/json' } });
+  // Second request fails: the engine never saw that exchange.
+  const realFetch = globalThis.fetch;
+  let n = 0;
+  globalThis.fetch = (async (url: string, init: RequestInit = {}) => {
+    sent.push({ url: String(url), method: init.method ?? 'GET', body: init.body });
+    // Saving the chat (`/ask/chats/...`) is not a question: it does not count.
+    if (!/\/ask(\?|$)/.test(String(url))) {
+      return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    n += 1;
+    if (n === 2) throw new TypeError('down');
+    return okAnswer(n === 1 ? 'first say?' : null);
+  }) as typeof fetch;
+  sent.length = 0;
+  clearChat();
+  await send('one');
+  await send('two');
+  await send('three');
+  await send('yes');
+  // Questions only: since spec 031 part 3 the chat also saves itself on the
+  // box after every answer (`/ask/chats/...`), which is not a question.
+  const bodyOf = (i: number) => JSON.parse(String(
+    sent.filter((s) => /\/ask(\?|$)/.test(s.url))[i].body));
+  eq('first question has no history', bodyOf(0), { question: 'one' });
+  eq('failed exchange is left out, answered one is kept', bodyOf(2),
+    { question: 'three', history: [{ asked: 'one', said: 'first say?' }] });
+  eq('history is oldest first and "yes" is sent as typed', bodyOf(3),
+    { question: 'yes', history: [
+      { asked: 'one', said: 'first say?' }, { asked: 'three', said: null }] });
+  eq('historyOf keeps only the last 10', historyOf(Array.from({ length: 12 }, (_, i) => [
+    { id: 2 * i, who: 'me' as const, text: `q${i}` },
+    { id: 2 * i + 1, who: 'bot' as const, kind: 'answer' as const,
+      answer: { say: null } as never },
+  ]).flat())[0].asked, 'q2');
+  // An upsell clicked while a question is in flight must not break the pairing.
+  clearChat();
+  let release: () => void = () => undefined;
+  globalThis.fetch = (async (url: string, init: RequestInit = {}) => {
+    sent.push({ url: String(url), method: init.method ?? 'GET', body: init.body });
+    await new Promise<void>((r) => { release = r; });
+    return okAnswer('say?');
+  }) as typeof fetch;
+  sent.length = 0;
+  const pending = send('first');
+  upsell();
+  release();
+  await pending;
+  globalThis.fetch = (async (url: string, init: RequestInit = {}) => {
+    sent.push({ url: String(url), method: init.method ?? 'GET', body: init.body });
+    return okAnswer(null);
+  }) as typeof fetch;
+  await send('yes');
+  eq('upsell while busy keeps the answered exchange', bodyOf(1),
+    { question: 'yes', history: [{ asked: 'first', said: 'say?' }] });
+  clearChat();
+  eq('clearChat clears the history', historyOf([]), []);
+  globalThis.fetch = realFetch;
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

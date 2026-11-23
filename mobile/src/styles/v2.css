@@ -730,3 +730,142 @@ button.pstat { cursor: pointer; }
   .lic-banner__text { flex: 1 1 auto; }
   .lic-banner__acts { flex-wrap: nowrap; padding-inline-start: 0; flex: none; }
 }
+
+/* -- Interactive pieces under a reply (spec 031 part 2) ------------------ */
+/* Tables scroll sideways inside the bubble on a phone (P31-FR-022). */
+.pask__table { display: flex; flex-direction: column; gap: 6px; }
+.pask__tablescroll { overflow-x: auto; max-height: 320px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); -webkit-overflow-scrolling: touch; }
+.pask__table table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.pask__table thead th { position: sticky; top: 0; background: var(--card); border-bottom: 1px solid var(--line); text-align: start; padding: 0; }
+.pask__table thead button { all: unset; display: block; padding: 8px 10px; color: var(--tx2); font-weight: 600; cursor: pointer; white-space: nowrap; }
+.pask__table td { padding: 7px 10px; border-top: 1px solid var(--line); color: var(--tx); white-space: nowrap; }
+.pask__table tbody tr:first-child td { border-top: 0; }
+.pask__table td[data-status="late"], .pask__table td[data-status="away"], .pask__table td[data-status="warn"], .pask__table td[data-status="paused"] { color: var(--am); font-weight: 600; }
+.pask__table td[data-status="absent"], .pask__table td[data-status="critical"] { color: var(--rd); font-weight: 600; }
+.pask__export { align-self: flex-start; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--tx); font-family: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.pask__choices, .pask__next { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pask__choice, .pask__chip { padding: 7px 14px; border-radius: 999px; font-family: inherit; font-size: 13.5px; line-height: 1.2; cursor: pointer; }
+.pask__choice { border: 1px solid var(--ac); background: transparent; color: var(--ac); font-weight: 600; }
+.pask__chip { border: 1px solid var(--line); background: var(--card); color: var(--tx2); font-weight: 500; }
+.pask__choice:disabled, .pask__chip:disabled { opacity: 0.5; cursor: default; }
+.pask__nextlabel { font-size: 12px; color: var(--tx3); width: 100%; }
+
+/* Chart piece (spec 031 part 2): one measure, one colour - the accent.
+   Bars rise from the baseline with 4px rounded tops and a 2px gap; an
+   unmeasured point is an outlined gap, never a zero. Text stays in ink. */
+.pask__chart { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.pask__chartcap { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--tx2); }
+.pask__chartval { color: var(--tx2); }
+.pask__chartval b { color: var(--tx); font-weight: 600; }
+.pask__bars {
+  display: flex; align-items: stretch; gap: 2px;
+  height: 128px; padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+  position: relative;
+}
+.pask__bar {
+  all: unset; flex: 1 1 0; min-width: 0; position: relative;
+  display: flex; flex-direction: column; justify-content: flex-end; cursor: pointer;
+}
+.pask__bar:focus-visible { outline: 2px solid var(--ac); outline-offset: 1px; border-radius: 4px; }
+.pask__barfill { display: block; width: 100%; background: var(--ac); opacity: 0.55; border-radius: 4px 4px 0 0; }
+.pask__barfill--on { opacity: 1; }
+.pask__barfill--gap { background: transparent; border: 1px dashed var(--line); border-bottom: 0; opacity: 1; }
+.pask__barlabel {
+  position: absolute; top: 100%; inset-inline: -10px;
+  margin-top: 3px; font-size: 10px; color: var(--tx3); text-align: center;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pask__live { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 11.5px; color: var(--tx2); }
+.pask__livedot { width: 7px; height: 7px; border-radius: 50%; background: var(--ac); animation: pask-live 2s ease-in-out infinite; }
+.pask__live--off .pask__livedot { background: var(--tx3); animation: none; }
+.pask__livenote { color: var(--tx3); width: 100%; }
+@keyframes pask-live { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .pask__livedot { animation: none; } }
+
+/* Phone: the drawer covers the chat; tap outside or Escape closes it. */
+.pask { position: relative; }
+.pask__top { display: flex; justify-content: flex-start; padding: 6px 10px 0; }
+
+/* -- Memory ring and past chats (spec 031 part 3) ------------------------ */
+
+
+.pask__chatsbtn {
+  flex: none; width: 32px; height: 32px; border-radius: 8px; border: none;
+  background: none; color: var(--tx2); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.pask__chatsbtn:hover, .pask__chatsbtn[aria-expanded="true"] { background: var(--bg); color: var(--tx); }
+.pask__chatsbtn:focus-visible { outline: 2px solid var(--ac); outline-offset: 1px; }
+
+/* The drawer: from the start edge (left in English, right in Arabic). */
+.pask__chatsback { position: absolute; inset: 0; z-index: 4; background: rgba(10, 16, 13, 0.35); border-radius: inherit; }
+.pask__chats {
+  position: absolute; z-index: 5; inset-block: 0; inset-inline-start: 0;
+  width: min(270px, 86%);
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 14px 12px;
+  background: var(--card);
+  border-inline-end: 1px solid var(--line);
+  border-start-start-radius: inherit; border-end-start-radius: inherit;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  overflow-y: auto;
+  animation: pask-chats-in 160ms ease-out;
+}
+[dir="rtl"] .pask__chats { animation-name: pask-chats-in-rtl; }
+@keyframes pask-chats-in { from { transform: translateX(-12px); opacity: 0; } }
+@keyframes pask-chats-in-rtl { from { transform: translateX(12px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .pask__chats { animation: none; } }
+.pask__chatshead { font-size: 13px; font-weight: 600; color: var(--tx); padding-inline: 4px; }
+.pask__chatnew {
+  padding: 8px 10px; border-radius: 10px; border: 1px solid var(--ac);
+  background: transparent; color: var(--ac); font-family: inherit; font-weight: 600;
+  font-size: 13px; text-align: start; cursor: pointer;
+}
+.pask__chatnew:hover:not(:disabled) { background: var(--bg); }
+.pask__chatnew:disabled { opacity: 0.5; cursor: default; }
+.pask__chatsnote { font-size: 12px; color: var(--tx3); line-height: 1.45; padding-inline: 4px; }
+.pask__chatlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.pask__chat { display: flex; align-items: center; gap: 2px; border-radius: 9px; }
+.pask__chat:hover, .pask__chat--on { background: var(--bg); }
+.pask__chatopen {
+  all: unset; flex: 1; min-width: 0; cursor: pointer; padding: 7px 8px;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.pask__chatopen:focus-visible { outline: 2px solid var(--ac); outline-offset: -2px; border-radius: 9px; }
+.pask__chattitle { font-size: 13px; color: var(--tx); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pask__chat--on .pask__chattitle { font-weight: 600; }
+.pask__chatday { font-size: 11px; color: var(--tx3); }
+.pask__chatdel {
+  flex: none; width: 28px; height: 28px; border-radius: 7px; border: none;
+  background: none; color: var(--tx3); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.pask__chatdel:hover { color: var(--rd); background: var(--card); }
+.pask__chatsfoot { margin-top: auto; font-size: 11px; color: var(--tx3); padding-inline: 4px; }
+
+/* The ring, inside the input box. Accent, amber from 80%, red when the start
+   is being forgotten; the number beside it, so colour is never alone. */
+.pask__mem { flex: none; display: inline-flex; align-items: center; gap: 3px; cursor: default; }
+.pask__memtrack { fill: none; stroke: var(--line); stroke-width: 2.5; }
+.pask__memfill { fill: none; stroke: var(--ac); stroke-width: 2.5; stroke-linecap: round; transition: stroke-dasharray 300ms ease; }
+.pask__mem--high .pask__memfill { stroke: var(--am); }
+.pask__mem--full .pask__memfill { stroke: var(--rd); }
+.pask__mempct { font-size: 10.5px; color: var(--tx3); font-variant-numeric: tabular-nums; }
+.pask__mem--high .pask__mempct { color: var(--am); }
+.pask__mem--full .pask__mempct { color: var(--rd); font-weight: 600; }
+.pask__memnote {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-bottom: 6px; padding: 7px 10px; border-radius: 10px;
+  font-size: 12px; border: 1px solid var(--line); background: var(--card); color: var(--tx2);
+}
+.pask__memnote--high { border-color: var(--am); }
+.pask__memnote--full { border-color: var(--rd); color: var(--tx); }
+.pask__memnote button {
+  flex: none; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--ac);
+  background: transparent; color: var(--ac); font-family: inherit; font-weight: 600;
+  font-size: 12px; cursor: pointer;
+}
+.pask__chats { width: min(300px, 86%); }
+.pask__chatopen { padding: 10px 8px; }
+.pask__chatdel { width: 36px; height: 36px; }

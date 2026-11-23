@@ -30,7 +30,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -216,11 +216,12 @@ class Box(Wire):
     #: cannot answer that without the capture resolution — which the console
     #: does not have and should not have to learn.
     plate_width_px: int | None = None
-    #: The restricted zones this body's FEET are inside right now. Restricted-
-    #: zone overlay only, and only zones that are being watched at this moment:
-    #: a paused zone, or one outside its hours, never appears. `None` means this
-    #: overlay does not say; an empty list means the engine looked and the body
-    #: is outside every zone.
+    #: The drawn areas this body is inside right now, for the feature asked:
+    #: restricted zones (feet inside, only zones being watched at this moment:
+    #: a paused zone, or one outside its hours, never appears) or work stations
+    #: (the ids of the stations the body is inside on this frame). `None` means
+    #: this overlay does not say; an empty list means the engine looked and the
+    #: body is outside every area.
     zone_ids: list[str] | None = None
     #: Face boxes only: a face the camera found but that is too small to
     #: name (under 80 px, see infer/faces.py). The console says "too far to
@@ -2749,6 +2750,12 @@ class AskRow(Wire):
     #: exit, a weak plate read. A row that is less certain than its
     #: neighbours must say so on the row, not in a footnote.
     note: Note | None = None
+    #: The row's state as the query reports it - an enum value such as
+    #: "late", "absent", "away" - so Ask's reply can say who was late, not
+    #: only who was seen (spec 031). A value, never a sentence.
+    status: str | None = None
+    #: Minutes that go with `status`: minutes late, minutes empty.
+    minutes: int | None = None
 
 
 class AskUsage(Wire):
@@ -2848,16 +2855,123 @@ class AskClipRequest(Wire):
     end: datetime
 
 
+class AskChatSummary(Wire):
+    """One past chat in the sidebar list (spec 031 part 3)."""
+
+    id: str
+    #: The first question, cut to 60 characters.
+    title: str
+    created_at: str
+    updated_at: str
+
+
+class AskChat(AskChatSummary):
+    """One past chat with its messages, exactly as the chat saved them."""
+
+    messages: list[dict[str, Any]] = []
+
+
+class AskChatSave(Wire):
+    """The whole conversation as the screen holds it. Opaque to the engine:
+    only the chat that saved it reads it back."""
+
+    messages: list[dict[str, Any]] = Field(default_factory=list, max_length=400)
+
+
+class AskMemory(Wire):
+    """How full Ask's memory of this chat is (spec 031, P31-FR-024),
+    computed from what the model was actually shown."""
+
+    percent: int = Field(ge=0, le=100)
+    #: An earlier exchange was already left out of what the model saw.
+    forgetting: bool = False
+
+
+class AskTableRow(Wire):
+    """One row of a table piece. `cells` are values keyed by column: a name,
+    an Instant, a number, an enum value. Never a sentence."""
+
+    cells: dict[str, str | float | Instant | None]
+    #: What the row is about (a person id, a pass id) for later actions.
+    ref: str | None = None
+
+
+class AskChoice(Wire):
+    """A tappable answer or next question: `label` is shown, `ask` is sent as
+    the guard's next message. Written by the model, checked like its reply."""
+
+    label: str = Field(min_length=1, max_length=120)
+    ask: str = Field(min_length=1, max_length=500)
+
+
+class AskPoint(Wire):
+    """One bar or point of a chart piece. `value` None = not measured, which
+    the chart leaves as a gap rather than drawing a zero."""
+
+    label: str
+    value: float | None = None
+
+
+class AskBlock(Wire):
+    """An interactive piece under Ask's reply (spec 031, part 2).
+
+    The model chooses WHICH pieces; every value inside one comes from the
+    lookup's own result, filled by code. One shape for every kind, so the
+    contract stays flat: a kind uses only its own fields.
+
+        table        columns + rows  (sortable, exportable in the console)
+        chart        style + measure + points
+        choices      options         (answers to Ask's closing question)
+        suggestions  options         (next questions the guard might ask)
+        live         query + params + every: the console re-reads this
+                     lookup every `every` seconds (POST /ask/refresh, no
+                     model) and redraws the figures, table and chart
+    """
+
+    kind: Literal["table", "chart", "choices", "suggestions", "live"]
+    #: Column keys, in order. The console words them (`v2.home.askCol.*`).
+    columns: list[str] = []
+    rows: list[AskTableRow] = []
+    options: list[AskChoice] = []
+    style: Literal["bar", "line"] | None = None
+    #: What the chart counts (`v2.home.askMeasure.*`): people, cars, ...
+    measure: str | None = None
+    points: list[AskPoint] = []
+    query: str | None = None
+    params: dict[str, str] = {}
+    every: int | None = None
+
+
+class AskRefreshRequest(Wire):
+    """Re-read one live lookup (spec 031 part 2). Nothing is asked of the
+    model and nothing is written: it is the same read the page polls."""
+
+    query: str = Field(min_length=1, max_length=64)
+    params: dict[str, str] = {}
+    #: The pieces to rebuild: "table", "chart".
+    kinds: list[str] = Field(default_factory=list, max_length=4)
+
+
+class AskRefresh(Wire):
+    """The lookup's figures as they are now, and when that was."""
+
+    headline: list[Metric] = []
+    rows: list[AskRow] = []
+    blocks: list[AskBlock] = []
+    at: Instant
+
+
 class AskAnswer(Wire):
     """The answer to one question.
 
-    **Every fact the operator reads is built by the console** from `note`,
-    `understood`, `headline` and `rows` — never by the model. The single
-    exception is `say`, decided by Mohamed on 16 Nov 2026: one closing
-    question the model writes, to keep the conversation going ("Do you want to
-    see where he went next?") or to ask what an unclear question meant ("Cars,
-    or people?"). It is written before any result exists, so it cannot state
-    one; it is held to a question about something the system can do.
+    `reply` (spec 031, Mohamed 22 Nov 2026) is the model's own reply,
+    written AFTER the lookup from its real result, then checked: every number,
+    time, person, plate and place in it must be in that result, or it is
+    dropped and `reply` is None. When it is None the console builds the text
+    itself from `note`, `understood`, `headline` and `rows`, as before, with
+    `say` - the router's closing question, written before any result - under
+    it. `headline` and `rows` are always sent: they are the evidence under the
+    reply.
     """
 
     outcome: AskOutcome
@@ -2886,6 +3000,28 @@ class AskAnswer(Wire):
     #: The asked time range as long clips, one per camera, offered — never
     #: fetched until the operator asks.
     spans: list[AskSpan] = []
+    #: The model's reply in its own words, checked and with names put back.
+    #: Ends with one question. None when the model is down, wrote nothing, or
+    #: the truth check dropped it; `say` is None whenever this is set.
+    reply: str | None = None
+    #: Interactive pieces under the reply, in order (spec 031 part 2). Empty
+    #: when the model wrote no reply: then the bubble is today's.
+    blocks: list[AskBlock] = []
+    #: How full Ask's memory of the chat was for this question (part 3).
+    memory: AskMemory | None = None
+
+
+class AskTurn(Wire):
+    """One earlier exchange the chat remembers (owner, 18 Nov 2026).
+
+    Only what the model needs to read a short reply in context: what the guard
+    asked, and Ask's own closing question. Never a result, a figure or a row.
+    """
+
+    #: As typed (or the brief's question the chat asked on their behalf).
+    asked: str = Field(min_length=1, max_length=500)
+    #: `AskAnswer.say` of the engine's answer to it; None when it had none.
+    said: str | None = Field(default=None, max_length=400)
 
 
 class AskRequest(Wire):
@@ -2894,6 +3030,10 @@ class AskRequest(Wire):
     No language field. The parser reads mixed script, and asking the console to
     guess a language in order to help it is a way to be wrong about a sentence
     that is half Arabic and half English — which is most of them here.
+
+    `history` is the chat's own memory of the last exchanges, oldest first.
+    The engine keeps none: absent or empty is exactly one question, as before.
     """
 
     question: str = Field(min_length=1, max_length=500)
+    history: list[AskTurn] = Field(default_factory=list, max_length=10)
