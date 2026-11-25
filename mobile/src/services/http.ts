@@ -54,8 +54,36 @@ const DEFAULT_TIMEOUT_MS = 15_000;
  *  session from the cookie. */
 let sessionToken: string | null = null;
 
+/** Spec 020: the one exception to the rule above. An app paired with a site
+ *  keeps the token in localStorage so a reopened app stays signed in (there is
+ *  no cookie through the relay). The engine ends a session unused for 12 hours,
+ *  which is the "sign in again after a while". Not paired: memory only, as
+ *  always, and any copy left behind is removed. */
+const TOKEN_KEY = 'vg.token';
+
+function readStoredToken(): string | null {
+  try {
+    if (isPaired()) return window.localStorage.getItem(TOKEN_KEY);
+    window.localStorage.removeItem(TOKEN_KEY); // forgotten site: nothing stays behind
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function currentToken(): string | null {
+  if (!sessionToken) sessionToken = readStoredToken();
+  return sessionToken;
+}
+
 export function setSessionToken(token: string | null): void {
   sessionToken = token;
+  try {
+    if (token && isPaired()) window.localStorage.setItem(TOKEN_KEY, token);
+    else window.localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    /* storage blocked: the token stays in memory, which is today's behaviour */
+  }
 }
 
 /** Called when the engine says 401 on a request we thought was authenticated.
@@ -208,7 +236,8 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 
     const headers: Record<string, string> = {};
     if (body && !isForm) headers['Content-Type'] = 'application/json';
-    if (sessionToken) headers.Authorization = `Bearer ${sessionToken}`;
+    const token = currentToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
 
     const response = await send(path, query, {
       method,
@@ -231,7 +260,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
       // account was disabled. Handled in one place so every page does not
       // need its own "am I still signed in" branch.
       if (response.status === 401 && !path.startsWith('/auth/login')) {
-        sessionToken = null;
+        setSessionToken(null);
         onUnauthorised?.();
       }
 
@@ -314,7 +343,8 @@ export async function download(
   options: { method?: 'GET' | 'POST'; query?: RequestOptions['query']; fallbackName: string },
 ): Promise<void> {
   const headers: Record<string, string> = {};
-  if (sessionToken) headers.Authorization = `Bearer ${sessionToken}`;
+  const token = currentToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
 
   const response = await send(path, options.query, {
     method: options.method ?? 'GET',
@@ -331,7 +361,7 @@ export async function download(
       /* a non-JSON error body is not worth failing over */
     }
     if (response.status === 401) {
-      sessionToken = null;
+      setSessionToken(null);
       onUnauthorised?.();
     }
     throw new ApiError(message, response.status, response.status >= 500);
