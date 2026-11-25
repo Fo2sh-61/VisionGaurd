@@ -278,6 +278,8 @@ class Store(Protocol):
     def restore_deliveries(self, ids: list[str], actor: str) -> S.DeliveriesRestored: ...
 
     def audit(self, limit: int) -> list[S.AuditEntry]: ...
+    def log_access(self, actor: str, action: str, subject: str | None,
+                   detail: str) -> S.AuditEntry: ...
     def capabilities(self) -> list[S.Capability]: ...
 
     # -- ask (P12) --
@@ -1685,6 +1687,13 @@ class MockStore:
 
     def audit(self, limit: int) -> list[S.AuditEntry]:
         return list(reversed(self._audit))[:limit]
+
+    def log_access(self, actor: str, action: str, subject: str | None,
+                   detail: str) -> S.AuditEntry:
+        """Sign-in, lockout and sign-up entries, written by the API layer
+        (spec 020). `detail` says where the attempt came from. Written
+        before the answer, like every audit entry."""
+        return self._log(actor, action, subject, detail)
 
     def _log(self, actor: str, action: str, subject: str | None,
              detail: str | None) -> S.AuditEntry:

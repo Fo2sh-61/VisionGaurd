@@ -659,3 +659,12 @@ remote:
   live_views: 2                 # live views one account may hold at once
   live_view_seconds: 120        # a live view pauses after this, until tapped
   daily_budget_mb: 3500         # live views refused past this per 24 h (zrok stops at 5,000)
+
+# Sign-in lockout (spec 020): this many wrong passwords for one account within
+# the window lock it for lockout_min. One address failing this often across
+# any accounts waits too. Defaults; the block may be left out.
+auth:
+  lockout_attempts: 5
+  lockout_window_min: 15
+  lockout_min: 15
+  address_attempts: 20
