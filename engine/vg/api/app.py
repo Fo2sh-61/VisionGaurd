@@ -29,6 +29,7 @@ from vg import config as vgconfig
 from vg.areas import AreaError
 from vg.auth import deps as auth_deps
 from vg.auth import dev_signin  # DEV-SIGNIN: temporary, development only
+from vg.api import remote  # spec 020: is_remote()
 from vg.api import schemas as S
 from vg.clock import clock_for
 from vg.settings_store import clip_days
@@ -2119,7 +2120,10 @@ def create_app() -> FastAPI:
         "allowed to do this" are different questions. This answers the first.
         """
         request.state.user = auth_deps.user_from(request)
-        request.state.user = request.state.user or dev_signin.user_for(request)  # DEV-SIGNIN
+        # The password-free developer sign-in is a LAN shortcut only: never
+        # through the relay, where anyone on the internet could reach it.
+        if not remote.is_remote(request):
+            request.state.user = request.state.user or dev_signin.user_for(request)  # DEV-SIGNIN
 
         # CORS preflight carries no credentials by design; blocking it would
         # break the browser before it ever gets to send the real request.

@@ -1462,6 +1462,82 @@ class StationsConfig:
 
 
 @dataclass(frozen=True)
+class RemoteConfig:
+    """Remote access through a relay (spec 020).
+
+    The engine runs a second, tiny listener on 127.0.0.1 that answers only
+    sealed calls; the relay (zrok) forwards the public address to it. Off by
+    default: a site that never set it up runs exactly as before.
+    """
+
+    enabled: bool = False
+    #: The relay listener. Always on 127.0.0.1 - never on a LAN address.
+    port: int = 8002
+    #: The relay's public address, e.g. https://<name>.share.zrok.io. Empty
+    #: means "not set up": nothing to build a site link from.
+    public_url: str = ""
+    #: The only origin the listener answers CORS for: where the apps live.
+    app_origin: str = "https://vision-guard.org"
+    #: A remote camera tile: at most one picture this often, this wide.
+    tile_interval_s: float = 0.5
+    tile_width: int = 320
+    #: A remote live view: this wide, this many pictures a second.
+    live_width: int = 720
+    live_fps: float = 10.0
+    #: Live views one account may hold open through the relay at once.
+    live_views: int = 2
+    #: A remote live view pauses after this long, until the viewer taps on.
+    live_view_seconds: float = 120.0
+    #: Live views are refused once the relay has carried this much in 24 h.
+    #: zrok's free plan switches the address off at 5,000.
+    daily_budget_mb: float = 3500.0
+
+    @classmethod
+    def parse(cls, raw: dict[str, Any] | None, where: str) -> "RemoteConfig":
+        raw = raw or {}
+        enabled = raw.get("enabled", cls.enabled)
+        if not isinstance(enabled, bool):
+            raise ConfigError(f"{where}.enabled: expected true or false, got {enabled!r}")
+
+        def number(name: str, kind: type) -> Any:
+            try:
+                value = kind(raw.get(name, getattr(cls, name)))
+            except (TypeError, ValueError):
+                raise ConfigError(
+                    f"{where}.{name}: expected a number, got {raw.get(name)!r}") from None
+            if not value > 0:
+                raise ConfigError(f"{where}.{name}: must be above zero, got {value}")
+            return value
+
+        port = number("port", int)
+        if port > 65535:
+            raise ConfigError(f"{where}.port: must be a port number, got {port}")
+
+        def url(name: str, required: bool) -> str:
+            value = str(raw.get(name, getattr(cls, name)) or "").strip().rstrip("/")
+            if not value and not required:
+                return ""
+            if not value.startswith("https://") or len(value) <= len("https://"):
+                raise ConfigError(
+                    f"{where}.{name}: expected an https:// address, got {value!r}")
+            return value
+
+        return cls(
+            enabled=enabled,
+            port=port,
+            public_url=url("public_url", required=False),
+            app_origin=url("app_origin", required=True),
+            tile_interval_s=number("tile_interval_s", float),
+            tile_width=number("tile_width", int),
+            live_width=number("live_width", int),
+            live_fps=number("live_fps", float),
+            live_views=number("live_views", int),
+            live_view_seconds=number("live_view_seconds", float),
+            daily_budget_mb=number("daily_budget_mb", float),
+        )
+
+
+@dataclass(frozen=True)
 class EngineConfig:
     site_name: str
     timezone: str
@@ -1488,6 +1564,8 @@ class EngineConfig:
     alerts: AlertsConfig = field(default_factory=AlertsConfig)
     # Work stations: how long before somebody is "away" (spec 025).
     stations: StationsConfig = field(default_factory=StationsConfig)
+    # Remote access through a relay (spec 020). Off unless set up.
+    remote: RemoteConfig = field(default_factory=RemoteConfig)
 
     def camera(self, camera_id: str) -> CameraConfig | None:
         return next((c for c in self.cameras if c.id == camera_id), None)
@@ -1634,6 +1712,7 @@ def load(path: Path | str | None = None) -> EngineConfig:
         ask=AskConfig.parse(raw.get("ask"), "ask"),
         alerts=AlertsConfig.parse(raw.get("alerts"), "alerts"),
         stations=StationsConfig.parse(raw.get("stations"), "stations"),
+        remote=RemoteConfig.parse(raw.get("remote"), "remote"),
     )
 
 

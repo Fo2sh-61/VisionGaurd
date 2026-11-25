@@ -49,6 +49,11 @@ cryptography>=42            # Ed25519: the box checks a Pro key against the
                             # public key only, offline (spec 028). Was here
                             # only by way of google-auth/pywebpush; the licence
                             # must not depend on them keeping it
+                            # Also the relay's sealed channel (spec 020):
+                            # P-256 ECDH, HKDF and AES-GCM
+pywebpush==2.5.0            # phone notifications (spec 020): Web Push with the
+                            # site's own VAPID keys, encrypted for each phone
+                            # (RFC 8291). MPL-2.0. No Google or Firebase account
 
 # --- config / util ---------------------------------------------------------
 PyYAML>=6.0

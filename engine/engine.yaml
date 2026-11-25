@@ -643,3 +643,19 @@ stations:
   gap_tolerance_seconds: 2     # a missed detection shorter than this does not break a run
   stall_seconds: 10            # no frame this long = not watched
   min_face_px: 80              # below this, faces are too small to check an assignee
+
+# Remote access through a relay (spec 020). The engine runs a second listener
+# on 127.0.0.1 that answers only sealed calls; zrok forwards the public address
+# to it. Off until a site sets it up - see specs/020-private-remote-access.
+remote:
+  enabled: false
+  port: 8002                    # the relay listener, 127.0.0.1 only
+  public_url: ""                # https://<name>.share.zrok.io once reserved
+  app_origin: https://vision-guard.org   # where the apps are installed from
+  tile_interval_s: 0.5          # a remote tile: one picture this often...
+  tile_width: 320               # ...at most this wide
+  live_width: 720               # a remote live view: this wide...
+  live_fps: 10                  # ...this many pictures a second
+  live_views: 2                 # live views one account may hold at once
+  live_view_seconds: 120        # a live view pauses after this, until tapped
+  daily_budget_mb: 3500         # live views refused past this per 24 h (zrok stops at 5,000)

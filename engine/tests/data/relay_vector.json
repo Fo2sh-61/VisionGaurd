@@ -1,0 +1,42 @@
+{
+  "_comment": "spec 020 contracts/relay.md. Frozen: engine/tests/test_remote_channel.py and web `npm run check:relay` both check against it. Never regenerate casually - both sides must change together.",
+  "site_private_pkcs8_b64": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgXu1RcwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGhRANCAAST3ETykXNyCQbxhmQhSgeIOo1Kj1UG1E4ZBl7Hp0ffWXwKiylB7YZbxAwxTHajSOIdMqJSzC1JV2Bnb4NxnKXf",
+  "site_point_hex": "0493dc44f29173720906f18664214a07883a8d4a8f5506d44e19065ec7a747df597c0a8b2941ed865bc40c314c76a348e21d32a252cc2d495760676f83719ca5df",
+  "site_spki_b64url": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEk9xE8pFzcgkG8YZkIUoHiDqNSo9VBtROGQZex6dH31l8CospQe2GW8QMMUx2o0jiHTKiUswtSVdgZ2-DcZyl3w",
+  "fingerprint": "pn23gmrrrkaln3dki5jrlmg5ykfdvsxn",
+  "app_private_pkcs8_b64": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgCpkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKhRANCAAQ2XmVFMO/A3yWo5hTN+KgWhdw6Oy+aTD0YGTVFEJJej1Bcsg/P9uhMUMCxJmLaIIBOvkKeTAUw+4MmjvOhgXDw",
+  "app_point_hex": "04365e654530efc0df25a8e614cdf8a81685dc3a3b2f9a4c3d1819354510925e8f505cb20fcff6e84c50c0b12662da20804ebe429e4c0530fb83268ef3a18170f0",
+  "k_up_hex": "3692aac7dc3c866e3e91cbecf7177597ae729ceed54fe4248d2aa244e4fe4020",
+  "k_down_hex": "fd4a317b871ed9bf8136f540a6d3f877de72fe8b9a243619618b8dd2a9439c02",
+  "now_ms": 1764072000000,
+  "request": {
+    "nonce_hex": "0102030405060708090a0b0c",
+    "head": {
+      "t": 1764072000000,
+      "m": "POST",
+      "p": "/auth/login",
+      "h": {
+        "content-type": "application/json"
+      }
+    },
+    "body_utf8": "{\"email\":\"a@example.com\",\"password\":\"correct horse battery\"}",
+    "envelope_hex": "0104365e654530efc0df25a8e614cdf8a81685dc3a3b2f9a4c3d1819354510925e8f505cb20fcff6e84c50c0b12662da20804ebe429e4c0530fb83268ef3a18170f00102030405060708090a0b0c0b550e94f74c53d1ca1957e9f7373346b47ed0abed6b7638cee255418b014e6c23f866ee33359eba4794149632115c366dbb99dade6aee400971bafa7c2b55479421cbc7b2c2df34b8d0caa9673214177713e90221aadc59166b8b133387dec81181b0e425f8357ae7464ac0cd5558a8a71bd2e6be88ec44721e1c1263133b36dbccdbb86f340a316f2317cd2704f06c792c22e39fcba94b17da6688718052d9c664183c0e"
+  },
+  "response": {
+    "nonce_hex": "15161718191a1b1c1d1e1f20",
+    "head": {
+      "s": 200,
+      "h": {
+        "content-type": "application/json"
+      }
+    },
+    "body_utf8": "{\"token\":\"t0k3n\"}",
+    "sealed_hex": "15161718191a1b1c1d1e1f20fa8c77ab91096e163438cc6f2f2138b90201844d764730ad35afa6186ae2329ee2b879e9ba1dc6e07385fe8a253dee6eb67fcbb739e7c10ac13ed8bab6134ceb8d825b3bc2725d700c66336a462a5cf6070095"
+  },
+  "chunk": {
+    "nonce_hex": "292a2b2c2d2e2f3031323334",
+    "kind": 2,
+    "payload_utf8": "--vgframe\r\n",
+    "framed_hex": "00000028292a2b2c2d2e2f30313233342fdff3b62da1cc2785b6a0d17e134cf5b9b6a455e86ef9769d8e79fd"
+  }
+}
