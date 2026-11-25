@@ -41,6 +41,17 @@ export const en = {
   'v2.remote.notSetUp': 'Remote access is not set up',
   'v2.remote.noReason': 'No reason was given.',
   'v2.remote.loading': 'Loading…',
+
+  // Camera pictures through the relay (T034).
+  'v2.remote.tileEvery': 'every {s} s',
+  'v2.remote.tileStale': 'Old picture',
+  'v2.remote.tileUnreachable': 'The site cannot be reached',
+  'v2.remote.liveReduced': 'Live, reduced',
+  'v2.remote.keepWatching': 'Tap to keep watching',
+  'v2.remote.budgetUsed': 'Live video from outside is used up for today. It is back at {time}.',
+  'v2.remote.budgetUsedNoTime': 'Live video from outside is used up for today.',
+  'v2.remote.slotsFull': 'Two live views are already open. Close one to open another.',
+  'v2.remote.liveFailed': 'The live view could not be opened. Tap to try again.',
 };
 
 export type Key = keyof typeof en;
@@ -76,4 +87,14 @@ export const ar: Partial<Record<Key, string>> = {
   'v2.remote.notSetUp': 'الوصول عن بُعد مش متظبط',
   'v2.remote.noReason': 'ما اتذكرش سبب.',
   'v2.remote.loading': 'بيحمّل…',
+
+  'v2.remote.tileEvery': 'كل {s} ث',
+  'v2.remote.tileStale': 'صورة قديمة',
+  'v2.remote.tileUnreachable': 'ما قدرناش نوصل للموقع',
+  'v2.remote.liveReduced': 'بث مباشر، بجودة أقل',
+  'v2.remote.keepWatching': 'اضغط عشان تكمّل مشاهدة',
+  'v2.remote.budgetUsed': 'الفيديو المباشر من بره خلص لليوم. بيرجع الساعة {time}.',
+  'v2.remote.budgetUsedNoTime': 'الفيديو المباشر من بره خلص لليوم.',
+  'v2.remote.slotsFull': 'فيه بثّين مباشرين مفتوحين بالفعل. اقفل واحد عشان تفتح غيره.',
+  'v2.remote.liveFailed': 'ما قدرناش نفتح البث المباشر. اضغط عشان تجرّب تاني.',
 };

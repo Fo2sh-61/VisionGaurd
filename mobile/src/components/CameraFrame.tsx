@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ImgHTMLAttributes, ReactNode, RefObject } from 'react';
-import { useT } from '@/app/LanguageContext';
+import { useLanguage, useT } from '@/app/LanguageContext';
 import { useSite } from '@/app/SiteContext';
 import type { CameraFeature } from '@/services/api';
 import { getCameraDetections } from '@/services/api';
-import { plateWidthTone, siteClock } from '@/services/format';
+import { formatTime, plateWidthTone, siteClock } from '@/services/format';
 import type { PictureRect } from '@/services/frame';
 import { pictureRect, tileBoxRefreshMs, tileRefreshMs } from '@/services/frame';
+import { isPaired } from '@/services/relay';
+import { openLiveView, watchTile, type LiveEnd, type TileView } from '@/services/remoteTiles';
 import type { BoxColor, Camera, DetectionBox } from '@/types';
 import { DetectBoxes, isBodyBox, useBodyColours } from './DetectBoxes';
 import { PlateGlow, isPlateBox } from './PlateGlow';
@@ -66,6 +68,10 @@ const CLOCK_TICK_MS = 1_000;
  *  watching is what pays for the higher rate. The payload is a few hundred
  *  bytes and the response is ~4 ms. */
 const DETECTION_REFRESH_MS = 100;
+
+/** The enlarged view's boxes through the relay: the relay allows five calls a
+ *  second in all, and the picture stream is one of them. */
+const RELAY_BOX_REFRESH_MS = 500;
 
 /** How often a view re-fetches its boxes while its picture is scrolled off
  *  screen but the page still shows what they report - the phone's camera
@@ -182,6 +188,49 @@ function StreamImage({
   }, [src]);
 
   return <img ref={ref} {...rest} />;
+}
+
+/** Why the relay's live view stopped, in plain words. Paused, slots and a
+ *  broken stream can be started again with a tap; a used-up budget cannot. */
+function LiveEndNotice({
+  end,
+  language,
+  onRetry,
+}: {
+  end: LiveEnd;
+  language: Parameters<typeof formatTime>[1];
+  onRetry: () => void;
+}) {
+  const t = useT();
+  const text =
+    end.reason === 'budget'
+      ? end.until
+        ? t('v2.remote.budgetUsed', { time: formatTime(end.until, language) })
+        : t('v2.remote.budgetUsedNoTime')
+      : end.reason === 'slots'
+        ? t('v2.remote.slotsFull')
+        : end.reason === 'failed'
+          ? t('v2.remote.liveFailed')
+          : t('v2.remote.keepWatching');
+  const inner = (
+    <span style={{ color: '#e6ece8', fontSize: 13, fontWeight: 600, textAlign: 'center', padding: '0 14px' }}>
+      {text}
+    </span>
+  );
+  if (end.reason === 'budget') return <div className="camframe__nosignal">{inner}</div>;
+  return (
+    <button
+      type="button"
+      className="camframe__nosignal"
+      style={{ border: 0, cursor: 'pointer', width: '100%' }}
+      onClick={(e) => {
+        e.stopPropagation();
+        onRetry();
+      }}
+    >
+      {inner}
+    </button>
+  );
 }
 
 /** Whether this view is showing a real picture from the camera.
@@ -328,6 +377,7 @@ export function CameraFrame({
 }) {
   const s = SCALE[size];
   const t = useT();
+  const { language } = useLanguage();
   const tzOffsetMinutes = useSite().site?.tzOffsetMinutes ?? 0;
   const zone = camera.zone;
   // Keep the zone label inside the frame when the zone starts near the top edge.
@@ -352,8 +402,15 @@ export function CameraFrame({
   const [frameSize, setFrameSize] = useState({ width: 0, height: 0 });
   const [aspect, setAspect] = useState<number | null>(null);
 
-  const useStream = live && !!camera.streamUrl && !camera.offline;
-  const usePolling = !useStream && !!camera.snapshotUrl && !imageFailed;
+  // Paired with a site (spec 020): the pictures cannot be `<img src>` any more,
+  // because an image request cannot carry the relay's sealed header. Tiles are
+  // fed by one page-level call (`watchTile`) and the enlarged view by the
+  // relay's stream. Not paired: everything below is exactly as it was.
+  const relayed = useMemo(() => isPaired(), []);
+  const relayLive = relayed && live && !camera.offline;
+  const relayTile = relayed && !live && !camera.offline;
+  const useStream = !relayed && live && !!camera.streamUrl && !camera.offline;
+  const usePolling = !relayed && !useStream && !!camera.snapshotUrl && !imageFailed;
 
   // On screen, in a tab that is in front, and not covered by the page.
   //
@@ -365,6 +422,44 @@ export function CameraFrame({
   const onScreen = useOnScreen(frameRef);
   const pageVisible = usePageVisible();
   const showing = onScreen && pageVisible && !paused;
+
+  // Relay tiles: this tile's share of the page-level poll.
+  const [relayView, setRelayView] = useState<TileView | null>(null);
+  const tileFeature = tileOverlay && detections ? feature : undefined;
+  useEffect(() => {
+    if (!relayTile || !showing) return;
+    const stop = watchTile(camera.id, tileFeature, setRelayView);
+    return () => {
+      stop();
+      // The picture is let go with the subscription; never keep showing it.
+      setRelayView(null);
+    };
+  }, [relayTile, showing, camera.id, tileFeature]);
+  const relayPicture =
+    relayTile && relayView?.picture && !relayView.stale ? relayView.picture : null;
+  const relayFailed = relayTile && !!relayView && !relayPicture;
+
+  // Relay live view: one sealed stream, cut into pictures. It ends on its own
+  // (paused, budget, slots) and says so; it is restarted only by a tap.
+  const [livePicture, setLivePicture] = useState<string | null>(null);
+  const [liveEnd, setLiveEnd] = useState<LiveEnd | null>(null);
+  const [liveRun, setLiveRun] = useState(0);
+  useEffect(() => {
+    if (!relayLive || !showing) return;
+    setLiveEnd(null);
+    const close = openLiveView(
+      camera.id,
+      setLivePicture,
+      (end) => {
+        setLivePicture(null);
+        setLiveEnd(end);
+      },
+    );
+    return () => {
+      close();
+      setLivePicture(null);
+    };
+  }, [relayLive, showing, camera.id, liveRun]);
 
   // Counted among the tiles on screen while it is asking for pictures, and
   // its rate is the screen's budget shared by that many. A live stream is
@@ -403,6 +498,11 @@ export function CameraFrame({
     setImageFailed(false);
     setLoaded(false);
   }, [camera.id, camera.snapshotUrl, camera.streamUrl]);
+
+  useEffect(() => {
+    if (relayTile && !relayPicture) setLoaded(false);
+    if (relayLive && !livePicture) setLoaded(false);
+  }, [relayTile, relayPicture, relayLive, livePicture]);
 
   useEffect(() => {
     if (!imageFailed) return;
@@ -489,20 +589,39 @@ export function CameraFrame({
   // its own rule.
   const reported = !!(onCount || onBoxes);
   const wantLiveBoxes =
-    (useStream || tileOverlay) && detections && pageVisible && !paused && (onScreen || reported);
+    !relayTile &&
+    (useStream || relayLive || tileOverlay) && detections && pageVisible && !paused && (onScreen || reported);
   // The enlarged view tracks a moving box at 100 ms. A tile is small and there
   // may be a screenful of them, so it polls at the grid's overlay rate, which
   // stayed where it was when the pictures sped up.
+  // Through the relay the live view's boxes come no faster than the relay
+  // allows: every 0.5 s at most, never the LAN's 100 ms.
   const boxRefreshMs = useStream
     ? (onScreen ? DETECTION_REFRESH_MS : OFF_SCREEN_REPORT_MS)
-    : tileBoxRefreshMs(tilesShowing);
+    : relayLive
+      ? (onScreen ? RELAY_BOX_REFRESH_MS : OFF_SCREEN_REPORT_MS)
+      : tileBoxRefreshMs(tilesShowing);
 
   // When the last poll went out, and what it asked about.
   const lastBoxPoll = useRef({ question: '', at: 0 });
 
+  // A relay tile's boxes arrive with its picture, in the same call.
+  const reportRef = useRef({ onCount, onBoxes });
+  reportRef.current = { onCount, onBoxes };
+  useEffect(() => {
+    if (!relayTile) return;
+    if (!tileOverlay || !detections || !relayView || relayView.error || relayView.stale) {
+      setLiveBoxes(null);
+      return;
+    }
+    setLiveBoxes(relayView.boxes);
+    reportRef.current.onCount?.(relayView.people);
+    reportRef.current.onBoxes?.(relayView.boxes);
+  }, [relayTile, relayView, tileOverlay, detections]);
+
   useEffect(() => {
     if (!wantLiveBoxes) {
-      setLiveBoxes(null);
+      if (!relayTile) setLiveBoxes(null);
       return;
     }
 
@@ -536,7 +655,7 @@ export function CameraFrame({
       cancelled = true;
       clearInterval(timer);
     };
-  }, [wantLiveBoxes, boxRefreshMs, camera.id, onCount, onBoxes, feature, colour, quiet]);
+  }, [wantLiveBoxes, relayTile, boxRefreshMs, camera.id, onCount, onBoxes, feature, colour, quiet]);
 
   // Boxes come from live polling and from nowhere else — never from
   // `camera.boxes`.
@@ -612,13 +731,17 @@ export function CameraFrame({
   // The picture is real only once a frame has drawn. Over the placeholder a
   // clock would be the current time printed on nothing, and a LIVE chip would
   // claim a feed nobody is receiving.
-  const pictureShown = loaded && !imageFailed;
-  const pictureState: PictureState = pictureShown ? 'shown' : imageFailed ? 'failed' : 'none';
+  const liveFailed = relayLive && liveEnd?.reason === 'failed';
+  const failed = imageFailed || relayFailed || liveFailed;
+  const pictureShown = loaded && !failed && (relayTile ? !!relayPicture : relayLive ? !!livePicture : true);
+  const pictureState: PictureState = pictureShown ? 'shown' : failed ? 'failed' : 'none';
   useEffect(() => {
     onState?.(pictureState);
   }, [onState, pictureState]);
 
-  const timestamp = !pictureShown ? null : camera.offline ? (camera.time ?? null) : clock;
+  // Through the relay a tile is a picture every second or so, not a feed, so
+  // it carries no ticking clock; the tile says how often it refreshes instead.
+  const timestamp = !pictureShown || relayTile ? null : camera.offline ? (camera.time ?? null) : clock;
 
   // Cache-busting: the URL is stable, so without this the browser would serve
   // the first frame forever.
@@ -741,6 +864,8 @@ export function CameraFrame({
         ) : (
           <img src={frameSrc} key={attempt} {...pictureProps} />
         ))}
+      {relayPicture && <img src={relayPicture} {...pictureProps} />}
+      {relayLive && livePicture && <img src={livePicture} {...pictureProps} />}
 
       {/* From here down, everything is positioned inside the PICTURE.
 
@@ -890,7 +1015,43 @@ export function CameraFrame({
 
       {/* LIVE only while the picture really is moving: a paused tile held
           under the enlarged view is a still, and must not be badged live. */}
-      {chrome && !camera.offline && badge !== null && showing && pictureShown && (
+      {relayLive && showing && pictureShown && (
+        <div
+          className="camframe__live"
+          style={{ top: s.inset, left: s.insetX, fontSize: s.chrome }}
+        >
+          <span className="dot" style={{ width: 6, height: 6 }} />
+          {t('v2.remote.liveReduced')}
+        </div>
+      )}
+
+      {/* How often this tile really refreshes, measured. Never LIVE. */}
+      {relayTile && showing && pictureShown && relayView?.intervalMs != null && (
+        <div
+          style={{
+            position: 'absolute',
+            left: s.insetX,
+            bottom: s.inset,
+            fontSize: s.chrome,
+            color: '#dfe7e1',
+            background: 'rgba(0,0,0,.55)',
+            padding: '1px 6px',
+            borderRadius: 4,
+            pointerEvents: 'none',
+          }}
+        >
+          {t('v2.remote.tileEvery', { s: (relayView.intervalMs / 1000).toFixed(1) })}
+        </div>
+      )}
+
+      {relayLive && liveEnd && liveEnd.reason !== 'failed' && (
+        <LiveEndNotice end={liveEnd} language={language} onRetry={() => setLiveRun((n) => n + 1)} />
+      )}
+      {relayLive && liveFailed && (
+        <LiveEndNotice end={{ reason: 'failed', until: null }} language={language} onRetry={() => setLiveRun((n) => n + 1)} />
+      )}
+
+      {chrome && !camera.offline && !relayed && badge !== null && showing && pictureShown && (
         <div
           className="camframe__live"
           style={{ top: s.inset, left: s.insetX, fontSize: s.chrome }}
@@ -918,9 +1079,15 @@ export function CameraFrame({
       {notices && !camera.offline && !pictureShown && (
         <div className="camframe__nosignal" style={{ background: 'transparent' }}>
           <span style={{ color: '#9aa59f', fontSize: 12, textAlign: 'center', padding: '0 12px' }}>
-            {imageFailed || !camera.snapshotUrl
-              ? t('v2.scene.noPictureNote')
-              : t('v2.scene.picturePending')}
+            {relayView?.error === 'unreachable'
+              ? t('v2.remote.tileUnreachable')
+              : relayView?.error === 'identity'
+                ? t('v2.remote.mismatch')
+                : relayView?.stale
+                  ? t('v2.remote.tileStale')
+                  : failed || !camera.snapshotUrl
+                    ? t('v2.scene.noPictureNote')
+                    : t('v2.scene.picturePending')}
           </span>
         </div>
       )}

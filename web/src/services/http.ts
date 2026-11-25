@@ -383,6 +383,49 @@ export async function download(
   setTimeout(() => URL.revokeObjectURL(href), 10_000);
 }
 
+/** The headers every sealed call carries: the session and the language. For
+ *  the relay's live stream, which `request()` cannot carry. */
+export function authHeaders(): Record<string, string> {
+  const headers: Record<string, string> = {};
+  const token = currentToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const language = typeof document !== 'undefined' ? document.documentElement.lang : '';
+  if (language) headers['Accept-Language'] = language;
+  return headers;
+}
+
+/** One GET whose answer is bytes, not JSON (the tile picture bundle). Same
+ *  session, same relay routing and same 401 handling as `request()`. */
+export async function getBytes(
+  path: string,
+  query?: RequestOptions['query'],
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+): Promise<ArrayBuffer> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const headers: Record<string, string> = {};
+    const token = currentToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const response = await send(path, query, { method: 'GET', headers, signal: controller.signal });
+    if (!response.ok) {
+      if (response.status === 401) {
+        setSessionToken(null);
+        onUnauthorised?.();
+      }
+      throw new ApiError(`GET ${path} failed (${response.status})`, response.status,
+        response.status >= 500 || response.status === 429);
+    }
+    return await response.arrayBuffer();
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw new ApiError('Cannot reach the engine. Is it running?', 0, true,
+      error instanceof Error ? error.message : undefined);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Absolute URL for a snapshot, clip or stream path the engine handed back. */
 export function assetUrl(path: string | null | undefined): string | undefined {
   if (!path) return undefined;
