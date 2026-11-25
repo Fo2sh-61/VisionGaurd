@@ -57,23 +57,48 @@ NOT_ULTRALYTICS = {
 }
 
 
-def fp16_available() -> bool:
-    """Can this install build an FP16 engine?
+def _tensorrt_major() -> int | None:
+    """The installed TensorRT's major version, or None if it cannot be read."""
+    try:
+        import tensorrt
+        return int(str(tensorrt.__version__).split(".", 1)[0])
+    except Exception:
+        return None
 
-    On TensorRT 11 ultralytics routes FP16 through NVIDIA's `modelopt`
-    (`modelopt.onnx.autocast`), which is a separate multi-hundred-megabyte
-    package. Without it, asking for `half=True` fails the whole export with
-    `ModuleNotFoundError` — and losing the engine entirely to gain nothing is
-    a bad trade when FP32 already gives most of the win.
 
-    So: build FP32 and say so. FP16 is roughly another 1.5x on top and is
-    worth revisiting once the plate models have been measured under real load.
-    """
+def _modelopt_present() -> bool:
     try:
         from modelopt.onnx import autocast
     except Exception:
         return False
     return autocast is not None
+
+
+def fp16_available(trt_major: int | None = None,
+                   modelopt: bool | None = None) -> bool:
+    """Can this install build an FP16 engine?
+
+    It depends on the TensorRT line, because ultralytics takes two different
+    roads to FP16:
+
+    - **TensorRT 10 and older** (the Jetson: JetPack 6 ships 10.3) set
+      TensorRT's own FP16 builder flag. Nothing extra is needed. This check
+      once demanded `modelopt` here too, so the first production Jetson built
+      every engine FP32 and gave away roughly 1.5-2x for no reason.
+    - **TensorRT 11** is strongly typed and removed that flag, so ultralytics
+      bakes FP16 into the ONNX graph with NVIDIA's `modelopt`
+      (`modelopt.onnx.autocast`), a separate multi-hundred-megabyte package.
+      Without it, `half=True` fails the whole export with
+      `ModuleNotFoundError` - losing the engine entirely to gain nothing - so
+      there we build FP32 and say so.
+
+    An unreadable version is treated as 11: asking for FP16 where it cannot
+    be built loses the engine, asking for FP32 only loses speed.
+    """
+    major = _tensorrt_major() if trt_major is None else trt_major
+    if major is not None and major < 11:
+        return True
+    return _modelopt_present() if modelopt is None else modelopt
 
 
 def build(name: str, weights: Path, imgsz: int, half: bool, force: bool) -> tuple[str, str]:
@@ -150,7 +175,7 @@ def main() -> int:
 
     half = fp16_available()
     if not half:
-        print("  modelopt is not installed, so engines are built FP32.")
+        print("  TensorRT 11 without modelopt, so engines are built FP32.")
         print("  TensorRT 11 routes FP16 through it; FP32 needs nothing extra")
         print("  and already gives most of the speed-up.")
         print()
