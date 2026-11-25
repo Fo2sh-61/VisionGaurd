@@ -207,6 +207,18 @@ class LocalModel:
     def _launch(self, args: list[str]) -> None:
         log.info("ask: starting the local model %s on %s",
                  self.weights.name, self.device)
+        # The server is started from a thread of its own that lives exactly as
+        # long as the server does. On Linux `_die_with_parent` kills the child
+        # when the THREAD that forked it ends, not the process: started from
+        # the short-lived `ask-model-wait` thread, the server was SIGKILLed the
+        # instant that thread returned - "stopped while loading the model
+        # (exit code -9)" with an empty log, on the first production Jetson.
+        threading.Thread(target=self._own, args=(args,), name="ask-model",
+                         daemon=True).start()
+
+    def _own(self, args: list[str]) -> None:
+        """Start the server, wait for it to load, then hold this thread until
+        it exits - so the forking thread outlives the child (see `_launch`)."""
         try:
             self._proc = subprocess.Popen(
                 args,
@@ -218,8 +230,10 @@ class LocalModel:
         except OSError as exc:
             self._fail(f"the llama.cpp server would not start: {exc.strerror or exc}")
             return
-        threading.Thread(target=self._wait_until_ready, name="ask-model",
-                         daemon=True).start()
+        proc = self._proc
+        self._wait_until_ready()
+        if proc is not None:
+            proc.wait()
 
     def _wait_until_ready(self) -> None:
         deadline = time.monotonic() + LOAD_SECONDS

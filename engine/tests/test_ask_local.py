@@ -243,6 +243,50 @@ class TestLocalModel:
         finally:
             local_module.CAMERAS_SETTLED.set()
 
+    def test_the_thread_that_starts_the_server_outlives_it(self, monkeypatch, tmp_path):
+        """Regression, first production Jetson 25 Nov 2026: Linux kills a
+        child with PDEATHSIG when the THREAD that forked it ends. The server
+        was forked from the short-lived settle-wait thread and died with exit
+        code -9 the moment that thread returned. The forking thread must stay
+        alive for as long as the server runs."""
+        import time
+
+        server_exits = threading.Event()
+        forked_on: list[threading.Thread] = []
+
+        class FakeProc:
+            def poll(self):
+                return 0 if server_exits.is_set() else None
+
+            def wait(self, timeout=None):
+                server_exits.wait(timeout)
+                return 0
+
+        def fake_popen(*args, **kwargs):
+            forked_on.append(threading.current_thread())
+            return FakeProc()
+
+        monkeypatch.setattr(local_module.subprocess, "Popen", fake_popen)
+        monkeypatch.setattr(LocalModel, "_wait_until_ready", lambda self: None)
+        model = LocalModel(Path(__file__), tmp_path / "m.gguf", "gpu")
+
+        # Launched from a thread that ends at once, as the settle-wait does.
+        caller = threading.Thread(target=model._launch, args=(["x"],))
+        caller.start()
+        caller.join()
+        deadline = time.monotonic() + 3
+        while not forked_on and time.monotonic() < deadline:
+            time.sleep(0.02)
+        try:
+            assert forked_on, "the server was started"
+            assert forked_on[0] is not caller
+            time.sleep(0.1)
+            assert forked_on[0].is_alive(), "the forking thread must outlive the call"
+        finally:
+            server_exits.set()
+        forked_on[0].join(2)
+        assert not forked_on[0].is_alive(), "and end once the server has exited"
+
     def test_tools_and_tests_start_the_model_at_once(self, monkeypatch, tmp_path):
         launched: list[list[str]] = []
         monkeypatch.setattr(LocalModel, "_launch", lambda self, args: launched.append(args))
