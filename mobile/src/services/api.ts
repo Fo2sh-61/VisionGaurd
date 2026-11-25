@@ -925,6 +925,11 @@ export async function getSystemHealth(lang: Language): Promise<SystemHealth> {
     memoryUsedMb: health.memoryUsedMb ?? undefined,
     memoryTotalMb: health.memoryTotalMb ?? undefined,
     hasGpuReading: health.gpuPercent != null || health.gpuMemoryTotalMb != null,
+    gpuPercent: health.gpuPercent ?? undefined,
+    gpuMemoryUsedMb: health.gpuMemoryUsedMb ?? undefined,
+    gpuMemoryTotalMb: health.gpuMemoryTotalMb ?? undefined,
+    cpuMachinePercent: health.cpuMachinePercent ?? undefined,
+    uptimeSeconds: health.uptimeSeconds ?? undefined,
     summary: parts.length
       ? `${parts.join('; ')}.`
       : 'Everything is recording and being analysed.',
@@ -983,6 +988,7 @@ export async function getSystemHealth(lang: Language): Promise<SystemHealth> {
       online: r.online,
     })),
     pipeline: health.pipeline.map((p) => ({
+      key: p.key,
       name: p.name,
       detail: p.detail,
       status: p.healthy ? 'Healthy' : 'Needs attention',

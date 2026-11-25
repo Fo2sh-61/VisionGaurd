@@ -544,6 +544,8 @@ export interface WorkerLoadItem {
 }
 
 export interface PipelineItem {
+  /** The engine's id for the stage (`ingest`, `workers`, `clock`, ...). */
+  key?: string;
   name: string;
   detail: string;
   status: string;
@@ -624,6 +626,15 @@ export interface SystemHealth {
   /** True when the engine could read the graphics card. False means the
    *  board has no separate graphics memory, so the memory above is shared. */
   hasGpuReading: boolean;
+  /** Whole-device readings from the driver and the OS, kept here as well as
+   *  on `capacity` so the load bars still draw when no worker is running.
+   *  Absent when they could not be read - never 0, which would read as idle. */
+  gpuPercent?: number;
+  gpuMemoryUsedMb?: number;
+  gpuMemoryTotalMb?: number;
+  cpuMachinePercent?: number;
+  /** How long this engine has been running. Absent when unknown. */
+  uptimeSeconds?: number;
   summary: string;
   stats: Stat[];
   /** Absent when no worker is running. Not zero — that would read as a

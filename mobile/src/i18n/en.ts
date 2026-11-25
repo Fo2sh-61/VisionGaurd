@@ -1001,6 +1001,7 @@ export const en: Record<MessageKey, string> = {
   'settings.alerts.reason.provider_refused': 'The courier refused it.',
   'settings.alerts.reason.timeout': 'The courier did not answer in time.',
   'settings.alerts.reason.unreachable': 'The courier could not be reached.',
+  'settings.alerts.reason.repeat': 'Not sent: the same alert from this camera went out a few minutes ago.',
   'settings.alerts.courierSaid': 'The courier said: {words}',
   'settings.alerts.attempts': '{count} tries',
   'settings.alerts.addTitle': 'Add someone',

@@ -1,3 +1,6 @@
+import { getCameraSources, getSystemHealth } from '@/services/api';
+import { healthBoard, type BoardSource } from '@/app/healthView';
+import { useAsync } from '@/app/useAsync';
 import { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAccount } from '@/app/AuthContext';
@@ -68,10 +71,20 @@ export function Sidebar() {
   const { licence, status } = useLicence();
   const [proOpen, setProOpen] = useState(readOpen);
   const isAdmin = account.role === 'admin';
+  // System health's number is the count of things its page lists under Needs
+  // attention, worked out the same way, so the two never disagree.
+  const { data: health } = useAsync(() => getSystemHealth(language), [language], null, 30_000);
+  const { data: healthSources } = useAsync<BoardSource[] | null>(
+    () => (isAdmin ? getCameraSources().then((list) => list.map((s) => ({
+      id: s.id, name: s.name, status: s.status, enabled: s.enabled,
+    }))) : Promise.resolve(null)),
+    [isAdmin], null, 30_000);
+  const healthIssues = health ? healthBoard(t, language, health, healthSources).issues.length : 0;
 
   // The number says how many; the tooltip and screen readers say of what.
   const badgeTitle = (id: ToolId, count: number) =>
-    id === 'attendance' ? t('nav.badge.attendance', { count: formatCount(count, language) })
+    id === 'system' ? t('v2.health.verdictMany', { n: formatCount(count, language) })
+    : id === 'attendance' ? t('nav.badge.attendance', { count: formatCount(count, language) })
       : id === 'vehicles' ? t('nav.badge.vehicles', { count: formatCount(count, language) })
         : id === 'intrusion' ? t('nav.badge.zones', { count: formatCount(count, language) })
           : id === 'stations' ? t('nav.badge.stations', { count: formatCount(count, language) })
@@ -145,7 +158,7 @@ export function Sidebar() {
   }
 
   const itemLink = (item: NavEntry, trailing?: JSX.Element) => {
-    const count = badges[item.id];
+    const count = item.id === 'system' ? healthIssues : badges[item.id];
     return (
       <NavLink key={item.id} to={item.path} className={linkClass}>
         <span>{labelOf(item.id)}</span>

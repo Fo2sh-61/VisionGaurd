@@ -31,6 +31,7 @@ from vg.auth import deps as auth_deps
 from vg.auth import dev_signin  # DEV-SIGNIN: temporary, development only
 from vg.api import schemas as S
 from vg.clock import clock_for
+from vg.settings_store import clip_days
 from vg.api.store import (
     TZ_OFFSET_MINUTES,
     AlreadyBusy,
@@ -260,7 +261,7 @@ async def lifespan(app: FastAPI):
     """
     app.state.registry = None
     try:
-        cfg = vgconfig.load()
+        cfg = _with_saved_settings(vgconfig.load())
         app.state.config = cfg
         log.info("loaded config for %s (%d cameras)", cfg.site_name, len(cfg.cameras))
     except vgconfig.ConfigError as exc:
@@ -624,7 +625,8 @@ async def lifespan(app: FastAPI):
             app.state.alerts.bind(camera_name=store._roster_name,
                                   attendance_counts=store._attendance_counts,
                                   hours=store.hours,
-                                  zone_channels=store.zone_channels)
+                                  zone_channels=store.zone_channels,
+                                  delivery=store.delivery_settings)
             try:
                 app.state.alerts.start()
             except Exception as exc:
@@ -1144,6 +1146,39 @@ def _start_alerts(cfg, registry):
         log.exception("alert delivery failed to start")
         _reraise_if_strict(exc, "alert delivery")
         return None, None, f"the alert database could not be opened: {_reason(exc)}"
+
+
+def _with_saved_settings(cfg):
+    """engine.yaml with the time zone and clip retention saved in Settings
+    laid over it, before anything that reads either starts.
+
+    The database is the source of truth and engine.yaml only the seed. A save
+    while running reaches the clocks and sweeps directly (`LiveStore`); this is
+    what makes the same choice hold after a restart. Nothing here can stop the
+    engine: rows that cannot be read leave the file's values in force.
+    """
+    import dataclasses
+
+    from vg import settings_store as site_store
+
+    try:
+        store = site_store.SiteSettingsStore(_database(cfg))
+        try:
+            saved = store.get_all()
+        finally:
+            store.close_db()
+    except Exception:
+        log.exception("saved settings could not be read at start; using engine.yaml")
+        return cfg
+    zone = site_store.timezone_name(cfg.timezone, saved)
+    days = site_store.clip_retention_days(cfg.storage.clip_retention_days, saved)
+    site_store.set_clip_days(days)
+    if zone == cfg.timezone and days == cfg.storage.clip_retention_days:
+        return cfg
+    log.info("settings saved in the console: time zone %s, clips kept %d days", zone, days)
+    return dataclasses.replace(
+        cfg, timezone=zone,
+        storage=dataclasses.replace(cfg.storage, clip_retention_days=days))
 
 
 def _start_site_settings(cfg):
@@ -1803,8 +1838,8 @@ def _start_vehicles(cfg, registry, roster):
             if now - last_sweep[0] >= timedelta(hours=1):
                 last_sweep[0] = now
                 try:
-                    store.expire(
-                        now - timedelta(days=cfg.storage.clip_retention_days))
+                    store.expire(now - timedelta(
+                        days=clip_days(cfg.storage.clip_retention_days)))
                 except Exception:  # noqa: BLE001 - reported, never raised
                     log.exception("could not expire old gate images")
 

@@ -1008,6 +1008,7 @@ export type UiKey =
   | 'settings.alerts.reason.provider_refused'
   | 'settings.alerts.reason.timeout'
   | 'settings.alerts.reason.unreachable'
+  | 'settings.alerts.reason.repeat'
   | 'settings.alerts.courierSaid'
   | 'settings.alerts.attempts'
   | 'settings.alerts.addTitle'

@@ -1,3 +1,4 @@
+import { startPage } from '@/app/devicePrefs';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/AuthContext';
@@ -74,7 +75,8 @@ export function Login() {
       } else {
         await signIn(email, password);
       }
-      navigate('/', { replace: true });
+      // The page this device chose to open on (Settings › Appearance).
+      navigate(startPage(), { replace: true });
     } catch (caught) {
       // The engine's own message, not one invented here. For sign-in it says
       // the same thing for a wrong password and an unknown account on purpose,

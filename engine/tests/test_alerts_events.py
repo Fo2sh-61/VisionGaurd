@@ -882,6 +882,8 @@ class TestTheEngineWiresTheSender:
             "hours": "store.hours",
             # Each zone's own Notify choice (spec 025).
             "zone_channels": "store.zone_channels",
+            # Quiet hours and the repeat window Settings saved, per event.
+            "delivery": "store.delivery_settings",
         }
         assert "app.state.alerts.start" in names
         assert names.index("alerts.stop") < names.index("alerts_store.close_db")

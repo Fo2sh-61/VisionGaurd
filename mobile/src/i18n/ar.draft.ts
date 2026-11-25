@@ -974,6 +974,7 @@ export const arDraft: Partial<Record<MessageKey, string>> = {
   'settings.alerts.reason.provider_refused': 'رفضها مزوّد الخدمة.',
   'settings.alerts.reason.timeout': 'لم يردّ مزوّد الخدمة في الوقت المحدد.',
   'settings.alerts.reason.unreachable': 'تعذّر الوصول إلى مزوّد الخدمة.',
+  'settings.alerts.reason.repeat': 'لم يُرسل: خرج التنبيه نفسه من هذه الكاميرا قبل دقائق.',
   'settings.alerts.courierSaid': 'قال مزوّد الخدمة: {words}',
   'settings.alerts.attempts': '{count} محاولات',
   'settings.alerts.addTitle': 'إضافة شخص',

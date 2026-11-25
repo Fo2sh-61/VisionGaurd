@@ -104,6 +104,13 @@ class AlertService:
         self._camera_name: Callable[[str], str | None] = lambda camera_id: None
         self._attendance_counts: Callable[[str], Any] | None = None
         self._zone_channels: Callable[[str], frozenset[str] | None] | None = None
+        #: How emails are paced (quiet hours, the repeat window), read afresh
+        #: for every event so a save in Settings reaches the next one.
+        self._delivery: Callable[[], Any] | None = None
+        #: When each (kind, what, camera) last had messages recorded, for the
+        #: repeat window. In memory: a restart forgets it, and the worst that
+        #: costs is one extra message.
+        self._last_recorded: dict[tuple, datetime] = {}
 
     # -- lifecycle -----------------------------------------------------------
 
@@ -111,6 +118,7 @@ class AlertService:
              attendance_counts: Callable[[str], Any] | None = None,
              hours: Callable[[], Any] | None = None,
              zone_channels: Callable[[str], frozenset[str] | None] | None = None,
+             delivery: Callable[[], Any] | None = None,
              ) -> None:
         """What the sender needs from the rest of the engine, once it exists.
 
@@ -119,6 +127,8 @@ class AlertService:
         """
         if zone_channels is not None:
             self._zone_channels = zone_channels
+        if delivery is not None:
+            self._delivery = delivery
         if hours is not None:
             self.hours = hours
         if camera_name is not None:
@@ -440,6 +450,15 @@ class AlertService:
 
             if event.kind == "vehicles" and not rule.reason_on(event.facts.get("reason")):
                 return []
+            repeat = self._repeat_key(event)
+            if repeat is not None:
+                pacing = self._pacing()
+                last = self._last_recorded.get(repeat)
+                window = timedelta(minutes=pacing.repeat_minutes) if pacing else None
+                if window and last is not None and now - last < window:
+                    self._skip_all(event, "repeat", now)
+                    return []
+                self._last_recorded[repeat] = now
             for channel in CHANNELS:
                 # An event that carries its own channels (a zone's or station's
                 # Notify ticks) is not second-guessed by the kind's rule.
@@ -495,11 +514,56 @@ class AlertService:
             rows = [dict(row, outcome="failed", reason=give_up)
                     if row["outcome"] == "queued" else row for row in rows]
         ids = self.store.add_rows(event.event_key, event.kind, rows, at=now)
+        due = self._after_quiet(event, now)
         for row_id, row in zip(ids, rows):
             if row["outcome"] == "queued":
                 self._pending.append(_Pending(row_id, event, row["recipient"],
-                                              row["channel"], row["language"], due=now))
+                                              row["channel"], row["language"], due=due))
         return ids
+
+    # -- pacing ----------------------------------------------------------------
+
+    def _pacing(self):
+        if self._delivery is None:
+            return None
+        try:
+            return self._delivery()
+        except Exception:
+            log.exception("alerts: could not read the delivery settings; not pacing")
+            return None
+
+    @staticmethod
+    def _urgent(event: AlertEvent) -> bool:
+        """Never held for quiet hours and never cut by the repeat window: a
+        knife, somebody in a restricted zone, a blacklisted car, a test."""
+        return (event.kind in ("weapon", "intrusion", "test")
+                or (event.kind == "vehicles" and event.facts.get("reason") == "blacklist"))
+
+    def _repeat_key(self, event: AlertEvent) -> tuple | None:
+        """What counts as "the same alert": one kind, one template, one camera
+        (and one station or plate when the event names it). None when the
+        event is never limited - urgent ones, and anything with no camera,
+        like the daily attendance report."""
+        if self._urgent(event) or not event.camera_id:
+            return None
+        return (event.kind, event.template, event.camera_id,
+                event.facts.get("station"), event.facts.get("plate"))
+
+    def _after_quiet(self, event: AlertEvent, now: datetime) -> datetime:
+        """When a queued message may go: now, or when the quiet hours end."""
+        if self._urgent(event):
+            return now
+        pacing = self._pacing()
+        if pacing is None:
+            return now
+        local = self.clock.local(now)
+        try:
+            if not pacing.quiet_at(local):
+                return now
+            return now + (pacing.quiet_ends(local) - local)
+        except ValueError:
+            log.exception("alerts: quiet hours could not be read; sending now")
+            return now
 
     def _skip_all(self, event: AlertEvent, reason: str, now: datetime) -> None:
         rule = self.store.rules().get(event.kind)

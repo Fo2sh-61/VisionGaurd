@@ -1,39 +1,54 @@
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
-import { CameraSources } from '@/components/CameraSources';
 import { PageHead } from '@/components/v2/PageHead';
-import { Badge, Card, CardHeader, Empty, LoadError, Stats, toneGlyph } from '@/components/ui';
-import { getCameraWall, getSystemHealth } from '@/services/api';
-import {
-  formatCapacityAsks, formatCapacityRow,
-  formatEngineBusy, formatWorkerQueue, formatWorkerThroughput,
-} from '@/services/format';
-import type { MessageKey } from '@/i18n/keys';
+import { Card, Empty, LoadError } from '@/components/ui';
+import { getCameraSources, getCameraWall, getSystemHealth } from '@/services/api';
 import type { SystemHealth as SystemHealthData } from '@/types';
-import { cameraSince, capacityBarView, downCameras, healthSub, overLimitText, stageLabel } from '@/app/healthView';
+import {
+  cameraSince, healthBoard, overLimitText, supportReport, uptimeText,
+  type BoardAction, type BoardSource, type BoardTone,
+} from '@/app/healthView';
+import { useAccount } from '@/app/AuthContext';
 import { useCameras } from '@/app/CameraContext';
 import { useLicence } from '@/app/LicenceContext';
+import { useToast } from '@/app/ToastContext';
 import { useAsync } from '@/app/useAsync';
 import { LINKED_STYLE, useLinkedItem } from '@/app/useLinkedItem';
 import { useLanguage, useT } from '@/app/LanguageContext';
 
+const GLYPH: Record<BoardTone, string> = { good: '✓', warn: '!', bad: '✕', neutral: '–' };
+
+/** System health: is everything running, and if not, what to do about it.
+ *  Status only. How things are set up lives in Settings, and every problem
+ *  listed here carries one action that goes there (design, 23 Nov 2026). */
 export function SystemHealth() {
   const { language } = useLanguage();
   const t = useT();
-  // A dark-camera alert lands here on that camera: `?camera=` is its id, and
-  // its tile in the grid below is outlined and brought into view.
+  const toast = useToast();
+  const admin = useAccount().role === 'admin';
+  // A dark-camera alert lands here on that camera: `?camera=` is its id. The
+  // dark cameras open, and its tile is outlined and brought into view.
   const linked = useLinkedItem('camera');
   const { cameras: roster, loading: rosterLoading } = useCameras();
   const linkedMissing = linked.id !== null && !rosterLoading
     && !roster.some((c) => c.id === linked.id);
-  // Every three seconds. This is the page that says how full the machine
-  // is RIGHT NOW, and until 3 Sep 2026 it loaded once and sat there - a
-  // reading with no refresh is a snapshot pretending to be a gauge.
+  const [showDown, setShowDown] = useState(false);
+  useEffect(() => { if (linked.id) setShowDown(true); }, [linked.id]);
+  const [report, setReport] = useState<string | null>(null);
+
+  // Every three seconds: this page says how things are RIGHT NOW.
   const { data: health, error, loading, reload } = useAsync<SystemHealthData | null>(
-    () => getSystemHealth(language),
-    [language],
-    null,
-    3000,
-  );
+    () => getSystemHealth(language), [language], null, 3000);
+  const [checkedAt, setCheckedAt] = useState<Date | null>(null);
+  useEffect(() => { if (health) setCheckedAt(new Date()); }, [health]);
+  // The Settings list carries the wrong-password state. An IT account may not
+  // read it, and then the health payload's own connected / not is used.
+  const { data: sources } = useAsync<BoardSource[] | null>(
+    () => (admin ? getCameraSources().then((list) => list.map((s) => ({
+      id: s.id, name: s.name, status: s.status, enabled: s.enabled,
+    }))) : Promise.resolve(null)),
+    [admin], null, 10_000);
+
   // Cameras beyond the licence's places are recorded but not analysed (spec
   // 029): name them here, from the engine's own wall, never hide them.
   const { licence } = useLicence();
@@ -44,265 +59,206 @@ export function SystemHealth() {
   const overNames = (wall?.cameras ?? []).filter((c) => c.overLimit).map((c) => c.name);
   const overText = overLimitText(t, language, licence, overNames);
 
-  // This page is the one an operator opens when something is wrong, so it is
-  // the one page that must never fail quietly. It used to render
-  // `lead="Loading…"` whenever health was null — and a failed request leaves
-  // it null forever, so the page that exists to report faults sat there
-  // claiming to be loading, indefinitely, with no error and no retry.
-  if (!health) {
+  const board = useMemo(
+    () => (health ? healthBoard(t, language, health, sources) : null),
+    [health, sources, t, language]);
+
+  // The page that exists to report faults must never sit there "loading"
+  // after a failed request: it says the engine is silent, and offers a retry.
+  if (!health || !board) {
     return (
       <div className="v2-hpage">
         <PageHead title={t('health.title')} lead={t('health.lead')} />
         <LoadError error={error} onRetry={reload} what="load.systemHealth" />
         <Card>
-          {loading ? (
-            <Empty>{t('health.checking')}</Empty>
-          ) : (
-            <Empty>
-              {t('health.engineSilent')}
-            </Empty>
-          )}
+          <Empty>{loading ? t('health.checking') : t('health.engineSilent')}</Empty>
         </Card>
       </div>
     );
   }
 
-  // The summary sentence lives in `app/healthView.ts`, shared with the phone.
-  const down = downCameras(health);
+  const down = board.down;
+  const checked = checkedAt
+    ? t('v2.health.checked', {
+      time: checkedAt.toLocaleTimeString(language === 'ar' ? 'ar-EG' : 'en-GB',
+        { hour: 'numeric', minute: '2-digit' }),
+    })
+    : '';
+  const up = uptimeText(t, language, health.uptimeSeconds);
+  const about = [
+    licence?.serial ? t('v2.health.aboutSerial', { serial: licence.serial }) : t('v2.health.aboutDevice'),
+    up,
+  ].filter(Boolean).join(' · ');
+
+  async function copyReport() {
+    const text = supportReport(health as SystemHealthData, licence?.serial);
+    try {
+      await navigator.clipboard.writeText(text);
+      setReport(null);
+      toast.show(t('v2.health.reportCopied'));
+    } catch {
+      // Some browsers refuse the clipboard outside a secure page. The report
+      // is then shown to copy by hand, rather than a toast claiming it worked.
+      setReport(text);
+      toast.show(t('v2.health.copyFailed'));
+    }
+  }
+
   return (
-    <div className="v2-hpage">
+    <div className="v2-hpage" style={{ gap: 18 }}>
       <PageHead title={t('health.title')} lead={t('health.lead')} />
       <LoadError error={error} onRetry={reload} what="load.latestSystemHealth" />
       {linkedMissing && (
         <div className="linked-missing" role="status">{t('health.linkedCameraMissing')}</div>
       )}
 
-      <Card>
-        <CardHeader
-          title={t('health.camerasOnline', {
-            online: health.camerasOnline, total: health.camerasTotal,
-          })}
-          sub={healthSub(t, health)}
-        />
-        <Stats items={health.stats} columns={4} />
+      {/* the verdict */}
+      <div className="hx-verdict" data-tone={board.verdict.tone} role="status">
+        <span className="hx-glyph" aria-hidden="true">{GLYPH[board.verdict.tone]}</span>
+        <div className="hx-verdict__body">
+          <div className="hx-verdict__t">{board.verdict.title}</div>
+          <div className="hx-verdict__s">{board.verdict.sub}</div>
+        </div>
+        {checked && <span className="hx-verdict__when">{checked}</span>}
+      </div>
 
-        <div className="section-title">{t('health.pipeline')}</div>
-        {health.pipeline.length === 0 && (
-          <Empty>{t('health.noStages')}</Empty>
-        )}
-        {health.pipeline.map((p) => (
-          <div key={p.name} className="row" style={{ gridTemplateColumns: '1.2fr 1.6fr 1fr' }}>
-            <span className="row__name">{p.name}</span>
-            <span className="row__muted">{p.detail}</span>
-            <span>
-              {/* The engine rates every stage. Hardcoding `tone="good"` here
-                  drew "Needs attention" inside a healthy green badge. */}
-              <Badge tone={p.tone} glyph={toneGlyph[p.tone]}>
-                {stageLabel(t, p.tone)}
-              </Badge>
-            </span>
-            {/* No Restart here: no endpoint restarts anything, and the
-                button this row used to carry did nothing when pressed. */}
-            {/* Per-worker load, on the one row that carries it.
-                Every figure is a counter the engine already kept and never
-                showed, which is why a saturated machine used to look
-                identical to a comfortable one. `behind` is the engine's
-                call - full queue AND dropping - not a threshold invented
-                here. */}
-            {p.workers?.length ? (
-              <div className="row__sub" style={{ gridColumn: '1 / -1' }}>
-                {p.workers.map((w) => (
-                  <div
-                    key={w.name}
-                    className="row"
-                    style={{ gridTemplateColumns: '1fr 1fr 1fr 1fr' }}
-                  >
-                    <span className="row__muted">{w.name}</span>
-                    <span className="row__muted">
-                      {formatWorkerThroughput(w, language)}
-                    </span>
-                    <span className="row__muted">
-                      {formatWorkerQueue(w, language)}
-                    </span>
-                    <span>
-                      {w.behind ? (
-                        <Badge tone="warn" glyph={toneGlyph.warn}>
-                          {t('health.behind')}
-                        </Badge>
-                      ) : (
-                        <span className="row__muted">
-                          {t('health.keepingUp')}
-                        </span>
-                      )}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-          </div>
+      {/* cameras, cameras & recorders, AI analysis, server load */}
+      <div className="hx-tiles">
+        {board.tiles.map((k) => (
+          k.to.startsWith('#') ? (
+            <a key={k.key} className="hx-tile" data-tone={k.tone} href={k.to}>
+              <TileBody label={k.label} value={k.value} sub={k.sub} />
+            </a>
+          ) : (
+            <Link key={k.key} className="hx-tile" data-tone={k.tone} to={k.to}>
+              <TileBody label={k.label} value={k.value} sub={k.sub} />
+            </Link>
+          )
         ))}
-      </Card>
+      </div>
 
-      {/* How full the machine is.
-          The bars are READINGS: the driver's own utilisation figure for the
-          graphics card and the OS's for the processor, whole device, every
-          program, refreshed every three seconds. Under each bar: how much of
-          that is this engine, measured over the last few seconds; and, kept
-          apart and labelled, what the configuration asks for - the
-          projection that lets somebody see the wall before adding the
-          camera that hits it.
-
-          The first version drew the projection AS the bar, and it read
-          100% over a card the driver had at 18%. A bar is a claim about
-          now; only a measurement gets to make it.
-
-          The second version stopped drawing it as the bar but kept a
-          percentage under it, worked out from the workers' own wall clock
-          as though 1,000 ms a second were the whole card. Wall clock
-          inside analyse() counts preparing the frame and reading the
-          result back too, so that share ran ahead of the driver's figure
-          directly above it. The graphics row now states milliseconds and
-          leaves the share to the driver; see formatEngineBusy.
-
-          Two bars, never one number. Face recognition is OpenCV with no
-          CUDA path, so its milliseconds and the person detector's are not
-          the same milliseconds. The whole card is absent when no worker is
-          running - zeros would read as a machine with room to spare. */}
-      {health.capacity && (
-        <Card>
-          <CardHeader
-            title={t('health.capacity')}
-            sub={t('health.capacityNote', {
-              cores: health.capacity.cores,
-              window: Math.round(health.capacity.windowSeconds),
-            })}
-          />
-
-          <CapacityBar
-            label={t('health.capacityGpu')}
-            percent={health.capacity.gpuPercent}
-            t={t}
-          />
-          <div className="row__muted" style={{ marginTop: 4, fontSize: 12.5, lineHeight: 1.5 }}>
-            {formatEngineBusy('gpu', health.capacity.gpuBusyMsPerSecond,
-                              health.capacity.gpuBudgetMs, language)}
-            {' · '}
-            {t('health.capacityAsksTotal', {
-              ms: Math.round(health.capacity.gpuMsPerSecond),
-            })}
-            {health.capacity.gpuMemoryUsedMb != null && health.capacity.gpuMemoryTotalMb != null && (
-              <>
-                {' · '}
-                {t('health.capacityGpuMemory', {
-                  used: Math.round(health.capacity.gpuMemoryUsedMb).toLocaleString(),
-                  total: Math.round(health.capacity.gpuMemoryTotalMb).toLocaleString(),
-                })}
-              </>
-            )}
-          </div>
-
-          <CapacityBar
-            label={t('health.capacityCpu', { cores: health.capacity.cores })}
-            percent={health.capacity.cpuMachinePercent}
-            t={t}
-          />
-          <div className="row__muted" style={{ marginTop: 4, fontSize: 12.5, lineHeight: 1.5 }}>
-            {formatEngineBusy('cpu', health.capacity.cpuBusyMsPerSecond,
-                              health.capacity.cpuBudgetMs, language)}
-            {health.capacity.cpuEnginePercent != null && (
-              <>
-                {' · '}
-                {t('health.capacityCpuEngine', {
-                  percent: Math.round(health.capacity.cpuEnginePercent),
-                })}
-              </>
-            )}
-            {' · '}
-            {t('health.capacityAsksTotal', {
-              ms: Math.round(health.capacity.cpuMsPerSecond),
-            })}
-          </div>
-
-          <div className="section-title" style={{ marginTop: 14 }}>
-            {t('health.capacityRows')}
-          </div>
-          {health.capacity.rows.map((r) => (
-            <div
-              key={r.name}
-              className="row"
-              style={{ gridTemplateColumns: '1fr 1.7fr .8fr 1.4fr' }}
-            >
-              <span className="row__name">{r.name}</span>
-              {/* The reading: what it did, over the window. */}
-              <span className="row__muted">
-                {r.onDemand && r.analysedPerSecond === 0
-                  ? t('health.capacityOnDemand')
-                  : formatCapacityRow(r, language)}
-                {r.shared && ` · ${t('v2.health.shared')}`}
-              </span>
-              <span className="row__muted">
-                {t('health.capacityBusyNow', { ms: Math.round(r.busyMsPerSecond) })}
-              </span>
-              {/* The projection, kept apart and badged for where its cost
-                  came from. An em dash, never a zero, for a worker whose
-                  rate nothing fixes. */}
-              <span className="row__muted">
-                {r.msPerSecond == null ? '—' : formatCapacityAsks(r, language)}
-                {' '}
-                <Badge tone={r.measured ? 'good' : 'neutral'}>
-                  {t(r.measured ? 'health.capacityMeasured' : 'health.capacityEstimate')}
-                </Badge>
-              </span>
+      {/* what needs attention: one plain line each, one action each */}
+      {board.issues.length > 0 && (
+        <div className="hx-card">
+          <div className="hx-card__t">{t('v2.health.needsAttention')}</div>
+          {board.issues.map((i) => (
+            <div key={i.key} className="hx-issue" data-tone={i.tone}>
+              <span className="hx-glyph" aria-hidden="true">{GLYPH[i.tone]}</span>
+              <div className="hx-issue__body">
+                <div className="hx-issue__t">{i.title}</div>
+                <div className="hx-issue__s">{i.sub}</div>
+                {i.key === 'down' && showDown && (
+                  <div className="v2-downgrid">
+                    {down.map((cam) => (
+                      <DownTile
+                        key={cam.id}
+                        cam={cam}
+                        linked={cam.id === linked.id}
+                        linkedRef={linked.ref}
+                        since={cameraSince(t, cam.lastPictureUtc, language)}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+              {i.action && (
+                <IssueAction
+                  action={i.action}
+                  open={showDown}
+                  onToggle={() => setShowDown((v) => !v)}
+                  hide={t('v2.health.hide')}
+                />
+              )}
             </div>
           ))}
-
-          {!health.capacity.allMeasured && (
-            <div className="row__muted" style={{ marginTop: 10, lineHeight: 1.5 }}>
-              {t('health.capacityEstimateNote')}
-            </div>
-          )}
-          {health.capacity.unplacedMsPerSecond > 0 && (
-            <div className="row__muted" style={{ marginTop: 6, lineHeight: 1.5 }}>
-              {t('health.capacityUnplaced', {
-                ms: Math.round(health.capacity.unplacedMsPerSecond),
-              })}
-            </div>
-          )}
-        </Card>
+        </div>
       )}
 
-      {overText && (
-        <div className="lk-notice" role="status">{overText}</div>
-      )}
+      {overText && <div className="lk-notice" role="status">{overText}</div>}
 
-      <CameraSources />
-
-      <div>
-        <div className="section-title">{t('health.camerasNeedingAttention')}</div>
-        <div className="v2-hpage__note">{t('health.camerasNeedingAttentionNote')}</div>
-        {down.length === 0 ? (
-          <div className="v2-hpage__note v2-hpage__note--gap">{t('v2.health.allAnswering')}</div>
-        ) : (
-          <div className="v2-downgrid">
-            {down.map((cam) => (
-              <DownTile
-                key={cam.id}
-                cam={cam}
-                linked={cam.id === linked.id}
-                linkedRef={linked.ref}
-                since={cameraSince(t, cam.lastPictureUtc, language)}
-              />
-            ))}
+      {/* the AI analysis, in plain words, and how busy the server is */}
+      <div className="hx-two">
+        <div className="hx-card">
+          <div className="hx-card__t">{t('v2.health.aiTitle')}</div>
+          {board.stages.length === 0 && (
+            <div className="hx-stage"><div className="hx-stage__s">{t('health.noStages')}</div></div>
+          )}
+          {board.stages.map((s) => (
+            <div key={s.name} className="hx-stage" data-tone={s.tone}>
+              <div className="hx-stage__body">
+                <div className="hx-stage__n">{s.name}</div>
+                <div className="hx-stage__s">{s.sub}</div>
+              </div>
+              <span className="hx-chip">{s.status}</span>
+            </div>
+          ))}
+        </div>
+        <div className="hx-card hx-card--pad" id="load">
+          <div className="hx-card__head" data-tone={board.load.tone}>
+            <span>{t('v2.health.serverTitle')}</span>
+            <span className="hx-chip">{board.load.label}</span>
           </div>
-        )}
+          {board.load.bars.map((b) => (
+            <div key={b.label} className="hx-bar">
+              <div className="hx-bar__top">
+                <span>{b.label}</span>
+                <span>{b.percent == null ? t('v2.health.unread') : `${b.percent}%`}</span>
+              </div>
+              <div
+                className="hx-bar__track"
+                role="img"
+                aria-label={`${b.label}: ${b.percent == null ? t('v2.health.unread') : `${b.percent}%`}`}
+              >
+                <div className="hx-bar__fill" style={{ width: `${b.share}%`, background: b.colour }} />
+              </div>
+              <div className="hx-bar__s">{b.sub}</div>
+            </div>
+          ))}
+        </div>
       </div>
+
+      {/* this device, and a report for support */}
+      <div className="hx-about">
+        <span>{about}</span>
+        <button type="button" className="hx-btn" onClick={() => void copyReport()}>
+          {t('v2.health.copyReport')}
+        </button>
+      </div>
+      {report && (
+        <textarea className="hx-report" readOnly value={report} onFocus={(e) => e.currentTarget.select()} />
+      )}
     </div>
   );
 }
 
-/** One camera that is not answering: the design's small dark tile, with
- *  NO SIGNAL over whatever last frame the engine still holds. Opens the
- *  camera full-screen on the Cameras page. */
+function TileBody({ label, value, sub }: { label: string; value: string; sub: string }) {
+  return (
+    <>
+      <span className="hx-tile__label"><span className="hx-dot" />{label}</span>
+      <span className="hx-tile__v">{value}</span>
+      <span className="hx-tile__s">{sub}</span>
+    </>
+  );
+}
+
+function IssueAction({ action, open, onToggle, hide }: {
+  action: BoardAction;
+  open: boolean;
+  onToggle: () => void;
+  hide: string;
+}) {
+  if ('toggle' in action) {
+    return (
+      <button type="button" className="hx-btn" aria-expanded={open} onClick={onToggle}>
+        {open ? hide : action.label}
+      </button>
+    );
+  }
+  return <Link className="hx-btn" to={action.to}>{action.label}</Link>;
+}
+
+/** One camera that is not answering: NO SIGNAL over whatever last frame the
+ *  engine still holds. Opens the camera full-screen on the Cameras page. */
 function DownTile({ cam, since, linked, linkedRef }: {
   cam: SystemHealthData['cameras'][number];
   since: string;
@@ -310,11 +266,12 @@ function DownTile({ cam, since, linked, linkedRef }: {
   linkedRef: (element: HTMLElement | null) => void;
 }) {
   const t = useT();
+  const style: CSSProperties | undefined = linked ? LINKED_STYLE : undefined;
   return (
     <Link
       to={`/cameras?camera=${encodeURIComponent(cam.id)}`}
       className="v2-down"
-      style={linked ? LINKED_STYLE : undefined}
+      style={style}
       ref={linked ? linkedRef : undefined}
     >
       <div className="v2-down__pic">
@@ -335,52 +292,5 @@ function DownTile({ cam, since, linked, linkedRef }: {
         <div className="v2-down__st">{t('v2.health.offline')}</div>
       </div>
     </Link>
-  );
-}
-
-
-/** One reading, drawn as a bar.
- *
- *  `percent` is the driver's or the OS's own figure for the whole device.
- *  Absent means "could not be asked", and the bar says so rather than
- *  drawing an empty track that would read as idle. The bar is clamped at
- *  its own end; the number is not.
- */
-function CapacityBar({
-  label,
-  percent,
-  t,
-}: {
-  label: string;
-  percent: number | undefined;
-  t: (key: MessageKey, vars?: Record<string, string | number>) => string;
-}) {
-  const { known, share, colour } = capacityBarView(percent);
-  return (
-    <div style={{ marginTop: 12 }}>
-      <div
-        style={{
-          display: 'flex', justifyContent: 'space-between',
-          alignItems: 'baseline', gap: 12, fontSize: 13,
-        }}
-      >
-        <span style={{ fontWeight: 600 }}>{label}</span>
-        <span style={{ color: 'var(--tx3)', fontSize: 12.5 }}>
-          {percent != null
-            ? t('health.capacityPercent', { percent: Math.round(percent) })
-            : t('health.capacityUnreadable')}
-        </span>
-      </div>
-      <div
-        role="img"
-        aria-label={`${label}: ${known ? `${share}%` : t('health.capacityUnreadable')}`}
-        style={{
-          height: 8, borderRadius: 999, marginTop: 6,
-          background: 'var(--toggle-off)', overflow: 'hidden',
-        }}
-      >
-        <div style={{ width: `${share}%`, height: '100%', background: colour }} />
-      </div>
-    </div>
   );
 }

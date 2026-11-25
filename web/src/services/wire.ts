@@ -843,6 +843,23 @@ export interface SchoolProfile {
   timezone: string;
   /** Python weekday numbers (Monday is 0, Sunday is 6) the site works on. */
   workingDays: number[];
+  /** The IANA time zones Settings offers; `timezone` is always among them. */
+  timezoneChoices: string[];
+  /** How long alert clips and gate pictures are kept, and the choices. */
+  clipRetentionDays: number;
+  clipRetentionChoices: number[];
+  /** The disk the clips are written to. Absent when it could not be read -
+   *  never 0, which would read as an empty disk. */
+  diskUsedBytes?: number | null;
+  diskTotalBytes?: number | null;
+  /** Alert emails wait during quiet hours (not restricted zones or
+   *  blacklisted cars), and the same alert from one camera goes at most once
+   *  per `repeatMinutes`. */
+  quietOn: boolean;
+  quietFrom: string;
+  quietTo: string;
+  repeatMinutes: number;
+  repeatChoices: number[];
 }
 
 /** `PATCH /settings/site`. Every field is optional; only what is sent changes.
@@ -855,6 +872,12 @@ export interface SiteSettingsUpdate {
   termFrom?: string;
   termTo?: string;
   workingDays?: number[];
+  timezone?: string;
+  clipRetentionDays?: number;
+  quietOn?: boolean;
+  quietFrom?: string;
+  quietTo?: string;
+  repeatMinutes?: number;
 }
 
 /* ---------- alert delivery (spec 013) ----------
@@ -877,7 +900,9 @@ export type DeliveryReason =
   | 'engine_stopped'
   | 'provider_refused'
   | 'timeout'
-  | 'unreachable';
+  | 'unreachable'
+  /** The same alert from the same camera, inside the repeat window. */
+  | 'repeat';
 
 /** One kind of alert and its channels. `inApp` is null where Home has no item
  *  for the kind (the noon report). The `vehicle*` switches exist only on the

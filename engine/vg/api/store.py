@@ -25,6 +25,7 @@ from typing import Protocol
 from vg.api import schemas as S
 from vg.auth.deps import requires_admin
 from vg.config import HoursConfig
+from vg import settings_store as site_store
 from vg.settings_store import checked_changes, overlay
 
 log = logging.getLogger(__name__)
@@ -1440,13 +1441,22 @@ class MockStore:
 
     def school_profile(self) -> S.SchoolProfile:
         hours = overlay(self._seed_hours, self._site)
+        pacing = site_store.delivery(self._site)
         return S.SchoolProfile(
             name=self._site.get("name", SCHOOL_NAME),
             hours_from=hours.start.strftime("%H:%M"),
             hours_to=hours.end.strftime("%H:%M"),
             term_from=hours.term_from, term_to=hours.term_to,
             late_cutoff=hours.late_cutoff.strftime("%H:%M"),
-            timezone="Africa/Cairo", working_days=sorted(hours.working_days),
+            timezone=site_store.timezone_name("Africa/Cairo", self._site),
+            working_days=sorted(hours.working_days),
+            timezone_choices=list(site_store.TIMEZONES),
+            clip_retention_days=site_store.clip_retention_days(30, self._site),
+            clip_retention_choices=list(site_store.CLIP_DAYS),
+            # The demo store has no disk of its own to report: absent, never 0.
+            quiet_on=pacing.quiet_on, quiet_from=pacing.quiet_from,
+            quiet_to=pacing.quiet_to, repeat_minutes=pacing.repeat_minutes,
+            repeat_choices=list(site_store.REPEAT_MINUTES),
         )
 
     def save_site_settings(self, actor: str,

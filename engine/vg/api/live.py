@@ -18,6 +18,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import shutil
 import sqlite3
 import threading
 from dataclasses import replace as dc_replace
@@ -34,6 +35,7 @@ from vg.events.attendance import AttendanceLedger
 from vg.events.sightings import DailyRegister
 from vg.ingest.recorder import AlreadyRecording
 from vg.config import PERSON_FEATURES, CameraConfig, EngineConfig, HoursConfig
+from vg import settings_store as site_store
 from vg.settings_store import checked_changes, overlay
 from vg.api import schemas as S
 from vg.api.notes import note
@@ -1723,7 +1725,8 @@ class LiveStore(MockStore):
             cameras_total=len(self.registry.workers),
             places=([self.ALL_PLACES] + areas) if areas else [],
             areas=areas,
-            clip_retention_days=self.config.storage.clip_retention_days,
+            clip_retention_days=site_store.clip_days(
+                self.config.storage.clip_retention_days),
         )
 
     # -- restricted zones ---------------------------------------------------
@@ -2655,7 +2658,7 @@ class LiveStore(MockStore):
         """
         if self.weapon_scenes is None:
             return 0
-        days = self.config.storage.clip_retention_days
+        days = site_store.clip_days(self.config.storage.clip_retention_days)
         return self.weapon_scenes.expire(
             datetime.now(timezone.utc) - timedelta(days=days))
 
@@ -5537,8 +5540,32 @@ class LiveStore(MockStore):
                 log.exception("site name could not be read; using engine.yaml")
         return self.config.site_name
 
+    def _saved_site(self) -> dict:
+        if self.site_settings is None:
+            return {}
+        try:
+            return self.site_settings.get_all()
+        except sqlite3.Error:
+            log.exception("site settings could not be read; using engine.yaml")
+            return {}
+
+    def delivery_settings(self) -> site_store.Delivery:
+        """How alert emails are paced now. Read by the sender for every event."""
+        return site_store.delivery(self._saved_site())
+
     def school_profile(self) -> S.SchoolProfile:
         hours = self.hours()
+        saved = self._saved_site()
+        pacing = site_store.delivery(saved)
+        zone = site_store.timezone_name(self.config.timezone, saved)
+        used = total = None
+        try:
+            disk = shutil.disk_usage(self.config.storage.clips_dir
+                                     if self.config.storage.clips_dir.exists()
+                                     else self.config.storage.clips_dir.anchor or ".")
+            used, total = int(disk.used), int(disk.total)
+        except OSError:
+            log.warning("the clips disk could not be read", exc_info=True)
         return S.SchoolProfile(
             name=self._site_name(),
             hours_from=hours.start.strftime("%H:%M"),
@@ -5546,8 +5573,19 @@ class LiveStore(MockStore):
             term_from=hours.term_from,
             term_to=hours.term_to,
             late_cutoff=hours.late_cutoff.strftime("%H:%M"),
-            timezone=self.config.timezone,
+            timezone=zone,
             working_days=sorted(hours.working_days),
+            timezone_choices=list(site_store.TIMEZONES) + (
+                [] if zone in site_store.TIMEZONES else [zone]),
+            clip_retention_days=site_store.clip_retention_days(
+                self.config.storage.clip_retention_days, saved),
+            clip_retention_choices=sorted(set(site_store.CLIP_DAYS) | {
+                site_store.clip_retention_days(
+                    self.config.storage.clip_retention_days, saved)}),
+            disk_used_bytes=used, disk_total_bytes=total,
+            quiet_on=pacing.quiet_on, quiet_from=pacing.quiet_from,
+            quiet_to=pacing.quiet_to, repeat_minutes=pacing.repeat_minutes,
+            repeat_choices=list(site_store.REPEAT_MINUTES),
         )
 
     def save_site_settings(self, actor: str,
@@ -5568,7 +5606,28 @@ class LiveStore(MockStore):
         self._log(actor, "settings.site", "site settings",
                   ", ".join(f"{k} -> {v}" for k, v in sorted(changes.items())) or "no change")
         store.save(changes, actor)
+        self._apply_saved(store.get_all())
         return self.school_profile()
+
+    def _apply_saved(self, saved: dict) -> None:
+        """Put a saved time zone and clip retention in force now, no restart.
+
+        Every site clock moves together, so the register, the top bar and the
+        alert sender agree on what day it is. The clip sweeps read the
+        retention afresh on their next pass.
+        """
+        zone = site_store.timezone_name(self.config.timezone, saved)
+        days = site_store.clip_retention_days(self.config.storage.clip_retention_days, saved)
+        if zone != self.config.timezone or days != self.config.storage.clip_retention_days:
+            self.config = dc_replace(
+                self.config, timezone=zone,
+                storage=dc_replace(self.config.storage, clip_retention_days=days))
+        if getattr(self.clock, "name", zone) != zone and hasattr(type(self.clock), "retarget_all"):
+            type(self.clock).retarget_all(zone)
+        site_store.set_clip_days(days)
+        worker = getattr(self, "weapons_worker", None)
+        if worker is not None and getattr(worker, "retention_days", None):
+            worker.retention_days = days
 
     #: The group that holds the whole school. Every enrolled person is in it,
     #: always, and a specific group is something extra on top rather than

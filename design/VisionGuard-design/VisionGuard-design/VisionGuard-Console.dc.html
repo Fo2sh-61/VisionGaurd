@@ -186,7 +186,7 @@ input,button,select{font-family:inherit;font-size:inherit}
           </sc-for>
           <div style="padding:18px 12px 6px; font-size:10.5px; font-weight:700; letter-spacing:0.1em; color:var(--tx3)">{{ t.system }}</div>
           <sc-for list="{{ navSys }}" as="n" hint-placeholder-count="2">
-            <button onClick="{{ n.go }}" style="display:flex; align-items:center; padding:9px 12px; border-radius:10px; border:none; cursor:pointer; text-align:start; font-size:14px; background:{{ n.bg }}; color:{{ n.fg }}; font-weight:{{ n.fw }}; box-shadow:{{ n.sh }}">{{ n.label }}</button>
+            <button onClick="{{ n.go }}" style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 12px; border-radius:10px; border:none; cursor:pointer; text-align:start; font-size:14px; background:{{ n.bg }}; color:{{ n.fg }}; font-weight:{{ n.fw }}; box-shadow:{{ n.sh }}"><span>{{ n.label }}</span><sc-if value="{{ n.badge }}" hint-placeholder-val="{{ false }}"><span style="font-size:11px; font-weight:700; padding:1px 7px; border-radius:9px; background:var(--rd-bg); color:var(--rd)">{{ n.badge }}</span></sc-if></button>
           </sc-for>
           <div style="flex:1"></div>
           <sc-if value="{{ navPausedOn }}" hint-placeholder-val="{{ false }}">
@@ -1838,64 +1838,242 @@ input,button,select{font-family:inherit;font-size:inherit}
             </div>
           </sc-if>
 
-          <!-- HEALTH -->
+          <!-- HEALTH: is everything running? Status only — how things are set up lives in Settings -->
           <sc-if value="{{ isHealth }}" hint-placeholder-val="{{ false }}">
             <div style="flex:1; overflow:auto">
-              <div style="padding:var(--pg); max-width:var(--maxw); margin:0 auto; display:flex; flex-direction:column; gap:16px">
+              <div style="padding:var(--pg); max-width:var(--maxw); margin:0 auto; display:flex; flex-direction:column; gap:18px">
                 <div><h1 style="margin:0; font-size:var(--h1); font-weight:700; letter-spacing:-0.02em">{{ t.health }}</h1><div style="color:var(--tx2); margin-top:2px">{{ t.healthLead }}</div></div>
-                <div style="background:var(--card); border-radius:14px; padding:24px; box-shadow:var(--sh)">
-                  <div style="font-weight:700; font-size:21px; letter-spacing:-0.01em">{{ H.camsOnline }}</div>
-                  <div style="font-size:13.5px; color:var(--tx2); margin:2px 0 18px">{{ H.camsSub }}</div>
-                  <div style="display:grid; gap:12px; margin-bottom:22px; grid-template-columns:repeat(4, 1fr)">
-                    <sc-for list="{{ H.stats }}" as="s" hint-placeholder-count="4">
-                      <div style="background:var(--bg); border-radius:10px; padding:13px 15px"><div style="font-size:12.5px; color:var(--tx2)">{{ s.label }}</div><div style="font-size:22px; font-weight:700">{{ s.value }}</div></div>
+
+                <!-- the verdict -->
+                <div style="display:flex; align-items:center; gap:16px; padding:20px 22px; border-radius:16px; background:var(--card); box-shadow:var(--sh); border-inline-start:4px solid {{ HX.vFg }}">
+                  <span aria-hidden="true" style="width:46px; height:46px; border-radius:50%; display:grid; place-items:center; flex:none; background:{{ HX.vBg }}; color:{{ HX.vFg }}; font-weight:800; font-size:21px">{{ HX.vGlyph }}</span>
+                  <div style="flex:1; min-width:0"><div style="font-size:19px; font-weight:700; letter-spacing:-.01em">{{ HX.vT }}</div><div style="font-size:13.5px; color:var(--tx2); margin-top:2px">{{ HX.vS }}</div></div>
+                  <span data-pdesk="1" style="font-size:12.5px; color:var(--tx3); white-space:nowrap">{{ HX.checked }}</span>
+                </div>
+
+                <!-- four tiles: cameras, recorders, AI analysis, server load -->
+                <div style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:12px">
+                  <sc-for list="{{ HX.tiles }}" as="k" hint-placeholder-count="4">
+                    <button onClick="{{ k.go }}" style="text-align:start; border:none; cursor:pointer; font-family:inherit; color:var(--tx); background:var(--card); box-shadow:var(--sh); border-radius:14px; padding:16px 18px; display:flex; flex-direction:column; gap:5px; min-width:0" style-hover="box-shadow:0 0 0 1.5px var(--line), var(--sh)">
+                      <span style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600; color:var(--tx2)"><span style="width:8px; height:8px; border-radius:50%; flex:none; background:{{ k.c }}"></span>{{ k.label }}</span>
+                      <span dir="ltr" style="align-self:flex-start; unicode-bidi:isolate; font-size:26px; font-weight:700; line-height:1.15; font-variant-numeric:tabular-nums; white-space:nowrap">{{ k.v }}</span>
+                      <span style="font-size:13px; font-weight:600; color:{{ k.c }}">{{ k.s }}</span>
+                    </button>
+                  </sc-for>
+                </div>
+
+                <!-- what needs attention: one plain line each, one action each -->
+                <sc-if value="{{ HX.anyIssue }}" hint-placeholder-val="{{ true }}">
+                  <div style="background:var(--card); border-radius:14px; box-shadow:var(--sh); padding:6px 22px">
+                    <div style="font-weight:700; font-size:15px; padding:12px 0 10px">{{ t.needsAttention }}</div>
+                    <sc-for list="{{ HX.issues }}" as="i" hint-placeholder-count="3">
+                      <div style="display:flex; align-items:flex-start; gap:14px; padding:14px 0; border-top:1px solid var(--line); flex-wrap:wrap">
+                        <span aria-hidden="true" style="width:30px; height:30px; border-radius:50%; display:grid; place-items:center; flex:none; font-weight:800; font-size:14px; background:{{ i.bg }}; color:{{ i.fg }}">{{ i.glyph }}</span>
+                        <div style="flex:1 1 200px; min-width:0">
+                          <div style="font-weight:600; font-size:14.5px">{{ i.title }}</div>
+                          <div style="font-size:13px; color:var(--tx2); margin-top:2px; line-height:1.5">{{ i.sub }}</div>
+                          <sc-if value="{{ i.open }}" hint-placeholder-val="{{ false }}">
+                            <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; margin-top:12px">
+                              <sc-for list="{{ H.downCams }}" as="c" hint-placeholder-count="4">
+                                <button onClick="{{ c.go }}" aria-label="{{ c.name }}" style="border:none; padding:0; cursor:pointer; text-align:start; border-radius:10px; overflow:hidden; background:var(--bg); font-family:inherit; color:var(--tx)">
+                                  <span style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; aspect-ratio:16/9; background:var(--frame); color:#e4eae5"><b style="font-size:11px; letter-spacing:.06em">{{ t.noSignalShort }}</b><span style="font-size:11px; color:#9aa59f">{{ c.since }}</span></span>
+                                  <span style="display:block; padding:7px 10px; font-size:12.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{ c.name }}</span>
+                                </button>
+                              </sc-for>
+                            </div>
+                          </sc-if>
+                        </div>
+                        <sc-if value="{{ i.hasAct }}" hint-placeholder-val="{{ true }}"><button onClick="{{ i.go }}" style="flex:none; padding:8px 14px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--tx); font-weight:600; font-size:13px; cursor:pointer; white-space:nowrap; font-family:inherit">{{ i.act }}</button></sc-if>
+                      </div>
                     </sc-for>
                   </div>
-                  <div style="font-weight:700; font-size:15px; margin-bottom:8px">{{ t.pipeline }}</div>
-                  <sc-for list="{{ H.pipeline }}" as="p" hint-placeholder-count="5">
-                    <div style="display:grid; align-items:center; gap:10px; padding:11px 0; border-bottom:1px solid var(--line); font-size:14px; grid-template-columns:1.2fr 1.6fr 1fr">
-                      <span style="font-weight:600">{{ p.name }}</span>
-                      <span style="color:var(--tx2)">{{ p.detail }}</span>
-                      <span><span style="display:inline-block; padding:3px 10px; border-radius:8px; font-size:12px; font-weight:600; white-space:nowrap; background:{{ p.bg }}; color:{{ p.fg }}">{{ p.status }}</span></span>
-                      <sc-if value="{{ p.hasWorkers }}" hint-placeholder-val="{{ false }}">
-                        <div style="grid-column:1 / -1">
-                          <sc-for list="{{ p.workers }}" as="w" hint-placeholder-count="2">
-                            <div style="display:grid; align-items:center; gap:10px; padding:11px 0; border-bottom:1px solid var(--line); font-size:14px; grid-template-columns:1fr 1fr 1fr 1fr">
-                              <span style="color:var(--tx2)">{{ w.name }}</span><span style="color:var(--tx2)">{{ w.tp }}</span><span style="color:var(--tx2)">{{ w.q }}</span>
-                              <span><sc-if value="{{ w.behind }}" hint-placeholder-val="{{ false }}"><span style="display:inline-block; padding:3px 10px; border-radius:8px; font-size:12px; font-weight:600; white-space:nowrap; background:var(--am-bg); color:var(--am)">! {{ t.behind }}</span></sc-if><sc-if value="{{ w.ok }}" hint-placeholder-val="{{ true }}"><span style="color:var(--tx2)">{{ t.keepingUp }}</span></sc-if></span>
-                            </div>
+                </sc-if>
+
+                <!-- the AI analysis, in plain words, and how busy the server is -->
+                <div style="display:grid; grid-template-columns:minmax(0, 1.25fr) minmax(0, 1fr); gap:16px; align-items:start">
+                  <div style="background:var(--card); border-radius:14px; box-shadow:var(--sh); padding:6px 22px">
+                    <div style="font-weight:700; font-size:15px; padding:12px 0 10px">{{ HX.aiT }}</div>
+                    <sc-for list="{{ HX.ai }}" as="a" hint-placeholder-count="4">
+                      <div style="display:flex; align-items:center; gap:12px; padding:12px 0; border-top:1px solid var(--line)">
+                        <div style="flex:1; min-width:0"><div style="font-weight:600; font-size:14px">{{ a.name }}</div><div style="font-size:12.5px; color:var(--tx2)">{{ a.sub }}</div></div>
+                        <span style="flex:none; padding:3px 10px; border-radius:8px; font-size:12px; font-weight:600; white-space:nowrap; background:{{ a.bg }}; color:{{ a.fg }}">{{ a.st }}</span>
+                      </div>
+                    </sc-for>
+                  </div>
+                  <div style="background:var(--card); border-radius:14px; box-shadow:var(--sh); padding:6px 22px 18px">
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 0 4px"><span style="font-weight:700; font-size:15px">{{ HX.loadT }}</span><span style="padding:3px 10px; border-radius:8px; font-size:12px; font-weight:600; background:{{ HX.loadBg }}; color:{{ HX.loadFg }}">{{ HX.loadV }}</span></div>
+                    <sc-for list="{{ HX.load }}" as="b" hint-placeholder-count="3">
+                      <div style="margin-top:14px">
+                        <div style="display:flex; justify-content:space-between; gap:10px; font-size:13.5px"><span style="font-weight:600">{{ b.label }}</span><span style="color:var(--tx2); font-variant-numeric:tabular-nums">{{ b.pct }}</span></div>
+                        <div style="height:8px; border-radius:999px; margin-top:6px; background:var(--line); overflow:hidden"><div style="width:{{ b.w }}; height:100%; border-radius:999px; background:{{ b.c }}"></div></div>
+                        <div style="font-size:12px; color:var(--tx3); margin-top:4px">{{ b.sub }}</div>
+                      </div>
+                    </sc-for>
+                  </div>
+                </div>
+
+                <!-- this device, and a report for support -->
+                <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:0 4px; font-size:13px; color:var(--tx2)">
+                  <span style="flex:1; min-width:200px">{{ HX.about }}</span>
+                  <button onClick="{{ HX.copy }}" style="padding:8px 14px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--tx); font-weight:600; font-size:13px; cursor:pointer; font-family:inherit">{{ HX.copyL }}</button>
+                </div>
+              </div>
+            </div>
+          </sc-if>
+
+          <!-- ACCOUNTS — web/src/pages/Users.tsx -->
+          <sc-if value="{{ isAccounts }}" hint-placeholder-val="{{ false }}">
+            <div style="flex:1; overflow:auto">
+              <div style="padding:var(--pg); max-width:var(--maxw); margin:0 auto; display:flex; flex-direction:column; gap:16px">
+                <div><h1 style="margin:0; font-size:var(--h1); font-weight:700; letter-spacing:-0.02em">{{ t.accounts }}</h1><div style="color:var(--tx2); margin-top:2px">{{ t.accLead }}</div></div>
+                <div style="background:var(--card); border-radius:14px; padding:24px; box-shadow:var(--sh)">
+                  <div style="font-weight:700; font-size:15px">{{ AC.title }}</div>
+                  <div style="font-size:13px; color:var(--tx2); margin:2px 0 6px">{{ t.adminsOnly }}</div>
+                  <sc-for list="{{ AC.rows }}" as="a" hint-placeholder-count="4">
+                    <div style="display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,.8fr) minmax(0,1.6fr) minmax(0,1fr) minmax(0,.5fr); gap:12px; align-items:center; padding:11px 0; border-bottom:1px solid var(--line); font-size:14px">
+                      <span style="display:flex; align-items:center; gap:10px; min-width:0"><span style="width:28px; height:28px; border-radius:50%; background:var(--chip); color:var(--ac); font-size:11px; font-weight:700; display:grid; place-items:center; flex:none">{{ a.ini }}</span><span style="font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{ a.name }}</span></span>
+                      <span>
+                        <sc-if value="{{ a.notEditing }}" hint-placeholder-val="{{ true }}"><span style="font-size:12px; font-weight:600; padding:3px 9px; border-radius:7px; background:{{ a.rBg }}; color:{{ a.rFg }}">{{ a.role }}</span></sc-if>
+                        <sc-if value="{{ a.editing }}" hint-placeholder-val="{{ false }}"><select value="{{ a.roleVal }}" onChange="{{ a.setRole }}" aria-label="{{ t.role }}" style="height:32px; border:1.5px solid var(--ac); border-radius:8px; padding:0 8px; font-size:13px; background:var(--card); color:var(--tx); outline:none"><option value="admin">{{ t.roleAdmin }}</option><option value="it">{{ t.roleIt }}</option></select></sc-if>
+                      </span>
+                      <span dir="ltr" style="color:var(--tx2); font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:start">{{ a.email }}</span>
+                      <span style="color:var(--tx3); font-size:13px">{{ a.last }}</span>
+                      <button onClick="{{ a.edit }}" style="border:none; background:none; padding:0; color:var(--ac); font-weight:600; font-size:13px; cursor:pointer; text-align:end">{{ a.editL }}</button>
+                    </div>
+                  </sc-for>
+                  <div style="font-weight:700; font-size:15px; margin:22px 0 6px">{{ t.roleTable }}</div>
+                  <div style="display:grid; grid-template-columns:2fr .6fr .6fr; font-size:13.5px">
+                    <span style="padding:8px 0; font-size:11.5px; font-weight:700; letter-spacing:.06em; color:var(--tx3)">{{ t.capH }}</span>
+                    <span style="padding:8px 0; font-size:11.5px; font-weight:700; letter-spacing:.06em; color:var(--tx3)">{{ t.roleAdmin }}</span>
+                    <span style="padding:8px 0; font-size:11.5px; font-weight:700; letter-spacing:.06em; color:var(--tx3)">{{ t.roleIt }}</span>
+                    <sc-for list="{{ AC.caps }}" as="c" hint-placeholder-count="7">
+                      <span style="padding:9px 0; border-top:1px solid var(--line)">{{ c.label }}</span>
+                      <span style="padding:9px 0; border-top:1px solid var(--line); color:{{ c.aFg }}; font-weight:{{ c.aW }}">{{ c.a }}</span>
+                      <span style="padding:9px 0; border-top:1px solid var(--line); color:{{ c.iFg }}; font-weight:{{ c.iW }}">{{ c.i }}</span>
+                    </sc-for>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </sc-if>
+
+          <!-- SETTINGS -->
+          <!-- SETTINGS › WHAT WAS SENT: the full delivery history; filters, show more, select and delete (admin), undo -->
+          <sc-if value="{{ isSentLog }}" hint-placeholder-val="{{ false }}">
+            <div style="flex:1; overflow:auto">
+              <div style="padding:var(--pg); max-width:var(--maxw); margin:0 auto; display:flex; flex-direction:column; gap:16px">
+                <div>
+                  <button onClick="{{ S2.closeLog }}" aria-label="{{ t.coBack }} {{ t.settings }}" style="display:inline-flex; align-items:center; gap:8px; height:36px; padding:0 14px 0 10px; padding-inline:10px 14px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--tx); font-weight:600; font-size:14px; cursor:pointer; margin-bottom:14px; box-shadow:0 1px 2px rgba(0,0,0,.04)" style-hover="background:var(--bg)"><svg class="vg-chev" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg><span>{{ t.coBack }} {{ t.settings }}</span></button>
+                  <h1 style="margin:0; font-size:var(--h1); font-weight:700; letter-spacing:-0.02em">{{ t.logT }}</h1>
+                  <div style="color:var(--tx2); margin-top:2px">{{ S2.LOGV.lead }}</div>
+                </div>
+
+                <sc-if value="{{ S2.LOGV.undo }}" hint-placeholder-val="{{ false }}">
+                  <div role="status" style="display:flex; align-items:center; gap:14px; padding:11px 16px; border-radius:12px; background:var(--card); box-shadow:var(--sh); font-size:14px">
+                    <span style="flex:1">{{ S2.LOGV.undo }}</span>
+                    <button onClick="{{ S2.LOGV.doUndo }}" style="background:none; border:none; padding:0; color:var(--ac2); font-weight:700; font-size:14px; cursor:pointer">{{ t.undo }}</button>
+                    <button onClick="{{ S2.LOGV.dismissUndo }}" aria-label="{{ t.close }}" style="background:none; border:none; padding:2px; color:var(--tx3); cursor:pointer; display:grid; place-items:center"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+                  </div>
+                </sc-if>
+
+                <div style="background:var(--card); border-radius:14px; box-shadow:var(--sh); overflow:hidden">
+                  <!-- toolbar -->
+                  <div style="display:flex; align-items:center; gap:12px; padding:14px 20px; border-bottom:1px solid var(--line); flex-wrap:wrap; min-height:40px">
+                    <div role="group" aria-label="{{ t.logT }}" style="display:inline-flex; padding:3px; border-radius:10px; background:var(--bg); gap:2px">
+                      <sc-for list="{{ S2.LOGV.filters }}" as="f" hint-placeholder-count="3"><button onClick="{{ f.go }}" aria-pressed="{{ f.pressed }}" style="border:none; cursor:pointer; padding:6px 12px; border-radius:8px; font-size:13.5px; font-weight:{{ f.fw }}; background:{{ f.bg }}; box-shadow:{{ f.sh }}; color:{{ f.fg }}">{{ f.label }} <span style="color:var(--tx3); font-weight:500; font-variant-numeric:tabular-nums">{{ f.n }}</span></button></sc-for>
+                    </div>
+                    <select value="{{ S2.LOGV.who }}" onChange="{{ S2.LOGV.setWho }}" aria-label="{{ t.logWhoAll }}" style="height:36px; border:1px solid var(--line); border-radius:9px; padding:0 10px; font-size:13.5px; background:var(--card); color:var(--tx); outline:none"><option value="all">{{ t.logWhoAll }}</option><sc-for list="{{ S2.LOGV.whoOpts }}" as="o" hint-placeholder-count="2"><option value="{{ o.v }}">{{ o.label }}</option></sc-for></select>
+                    <span style="flex:1"></span>
+                    <sc-if value="{{ S2.LOGV.hasSel }}" hint-placeholder-val="{{ false }}">
+                      <span style="font-size:14px; font-weight:600">{{ S2.LOGV.selL }}</span>
+                      <button onClick="{{ S2.LOGV.clearSel }}" style="background:none; border:none; padding:0; color:var(--tx2); font-weight:600; font-size:13.5px; cursor:pointer">{{ t.logClearSel }}</button>
+                      <button onClick="{{ S2.LOGV.delSel }}" style="display:inline-flex; align-items:center; gap:6px; padding:7px 14px; border-radius:9px; border:none; background:var(--rd-bg); color:var(--rd); font-weight:700; font-size:13.5px; cursor:pointer"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"></path></svg>{{ t.logDelete }}</button>
+                    </sc-if>
+                    <sc-if value="{{ S2.LOGV.noSel }}" hint-placeholder-val="{{ true }}"><sc-if value="{{ S2.LOGV.canClear }}" hint-placeholder-val="{{ true }}"><button onClick="{{ S2.LOGV.askClear }}" style="background:none; border:none; padding:0; color:var(--rd); font-weight:600; font-size:13.5px; cursor:pointer">{{ t.logClearAll }}</button></sc-if></sc-if>
+                  </div>
+                  <sc-if value="{{ S2.LOGV.confirm }}" hint-placeholder-val="{{ false }}">
+                    <div style="display:flex; align-items:center; gap:14px; padding:12px 20px; background:var(--rd-bg); border-bottom:1px solid var(--line); flex-wrap:wrap">
+                      <span style="flex:1; font-size:14px; color:var(--tx)">{{ S2.LOGV.confirmL }}</span>
+                      <button onClick="{{ S2.LOGV.cancelClear }}" style="background:none; border:none; padding:0; color:var(--tx2); font-weight:600; font-size:13.5px; cursor:pointer">{{ t.cancel }}</button>
+                      <button onClick="{{ S2.LOGV.doClear }}" style="padding:7px 14px; border-radius:9px; border:none; background:var(--rd); color:#fff; font-weight:700; font-size:13.5px; cursor:pointer">{{ t.logClearYes }}</button>
+                    </div>
+                  </sc-if>
+
+                  <sc-if value="{{ S2.LOGV.any }}" hint-placeholder-val="{{ true }}">
+                    <sc-if value="{{ S2.LOGV.canDel }}" hint-placeholder-val="{{ true }}">
+                      <div style="padding:10px 20px; border-bottom:1px solid var(--line)"><button role="checkbox" aria-checked="{{ S2.LOGV.allShownSel }}" onClick="{{ S2.LOGV.pickAll }}" style="display:inline-flex; align-items:center; gap:12px; background:none; border:none; padding:0; cursor:pointer; font-size:13px; color:var(--tx2)"><span style="width:20px; height:20px; border-radius:6px; border:1.5px solid {{ S2.LOGV.allBd }}; background:{{ S2.LOGV.allBg }}; color:#fff; display:grid; place-items:center; padding:0; flex:none; box-sizing:border-box"><sc-if value="{{ S2.LOGV.allShownSel }}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if></span><span>{{ t.logSelShown }}</span></button></div>
+                    </sc-if>
+                    <sc-for list="{{ S2.LOGV.groups }}" as="g" hint-placeholder-count="2">
+                      <div style="display:flex; justify-content:space-between; align-items:baseline; padding:14px 20px 6px; font-size:13px"><span style="font-weight:700; color:var(--tx)">{{ g.label }}</span><span style="color:var(--tx3)">{{ g.count }}</span></div>
+                      <sc-for list="{{ g.rows }}" as="l" hint-placeholder-count="3">
+                        <div style="display:grid; grid-template-columns:auto 76px 1fr auto; gap:14px; padding:10px 20px; border-top:1px solid var(--line); align-items:start; font-size:14px; background:{{ l.rowBg }}">
+                          <sc-if value="{{ S2.LOGV.canDel }}" hint-placeholder-val="{{ true }}"><span style="padding-top:1px"><button role="checkbox" aria-checked="{{ l.sel }}" aria-label="{{ l.title }}" onClick="{{ l.pick }}" style="width:20px; height:20px; border-radius:6px; border:1.5px solid {{ l.cbBd }}; background:{{ l.cbBg }}; color:#fff; display:grid; place-items:center; cursor:pointer; padding:0; flex:none"><sc-if value="{{ l.sel }}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if></button></span></sc-if>
+                          <sc-if value="{{ notAdmin }}" hint-placeholder-val="{{ false }}"><span></span></sc-if>
+                          <span style="font-size:13px; color:var(--tx2); font-variant-numeric:tabular-nums; padding-top:1px">{{ l.time }}</span>
+                          <div>
+                            <div style="font-weight:600; font-size:14px">{{ l.title }}</div>
+                            <sc-if value="{{ l.reason }}" hint-placeholder-val="{{ false }}"><div style="font-size:13px; color:var(--tx2)">{{ l.reason }}</div></sc-if>
+                            <sc-if value="{{ l.attempts }}" hint-placeholder-val="{{ false }}"><div style="font-size:13px; color:var(--tx3)">{{ l.attempts }}</div></sc-if>
+                          </div>
+                          <span style="display:inline-block; padding:3px 10px; border-radius:8px; font-size:12.5px; font-weight:600; white-space:nowrap; background:{{ l.bg }}; color:{{ l.fg }}">{{ l.outcome }}</span>
+                        </div>
+                      </sc-for>
+                    </sc-for>
+                    <sc-if value="{{ S2.LOGV.more }}" hint-placeholder-val="{{ false }}">
+                      <div style="padding:14px 20px; border-top:1px solid var(--line); text-align:center"><button onClick="{{ S2.LOGV.showMore }}" style="background:none; border:none; padding:0; color:var(--ac2); font-weight:600; font-size:14px; cursor:pointer">{{ S2.LOGV.moreL }}</button></div>
+                    </sc-if>
+                  </sc-if>
+                  <sc-if value="{{ S2.LOGV.none }}" hint-placeholder-val="{{ false }}"><div style="padding:40px 20px; text-align:center; color:var(--tx2); font-size:14px">{{ S2.LOGV.noneTxt }}</div></sc-if>
+                </div>
+                <div style="font-size:13px; color:var(--tx3)">{{ t.logKeep }}</div>
+              </div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ isSettings }}" hint-placeholder-val="{{ false }}">
+            <div style="flex:1; overflow:auto">
+              <div style="padding:var(--pg); max-width:var(--maxw); margin:0 auto; display:flex; flex-direction:column; gap:16px">
+                <div><h1 style="margin:0; font-size:var(--h1); font-weight:700; letter-spacing:-0.02em">{{ t.settings }}</h1><div style="color:var(--tx2); margin-top:2px">{{ t.settingsLead }}</div></div>
+                <div ref="{{ ST.barRef }}" role="tablist" aria-label="{{ t.settings }}" style="display:flex; gap:4px; border-bottom:1px solid var(--line); overflow-x:auto; scrollbar-width:none">
+                  <sc-for list="{{ ST.tabs }}" as="b" hint-placeholder-count="4"><button role="tab" aria-selected="{{ b.on }}" onClick="{{ b.go }}" style="flex:none; display:flex; align-items:center; gap:7px; padding:10px 14px; margin-bottom:-1px; border:none; border-bottom:2.5px solid {{ b.bd }}; background:none; color:{{ b.fg }}; font-weight:{{ b.fw }}; font-size:14.5px; cursor:pointer; font-family:inherit; white-space:nowrap">{{ b.label }}<sc-if value="{{ b.hasN }}" hint-placeholder-val="{{ false }}"><span style="min-width:18px; height:18px; padding:0 5px; box-sizing:border-box; border-radius:9px; background:var(--rd); color:#fff; font-size:11px; font-weight:700; display:grid; place-items:center">{{ b.n }}</span></sc-if></button></sc-for>
+                </div>
+                <sc-if value="{{ ST.gen }}" hint-placeholder-val="{{ true }}">
+                <div style="background:var(--card); border-radius:14px; padding:24px; box-shadow:var(--sh)">
+                  <div style="font-weight:700; font-size:15px">{{ t.siteProfile }}</div>
+                  <div style="font-size:13px; color:var(--tx2); margin:2px 0 4px">{{ t.stSaved }}</div>
+                  <sc-for list="{{ S2.profile }}" as="r" hint-placeholder-count="3">
+                    <div style="display:grid; grid-template-columns:1fr 1.9fr .5fr; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--line); font-size:14px; min-height:46px">
+                      <span style="color:var(--tx2)">{{ r.label }}</span>
+                      <sc-if value="{{ r.editing }}" hint-placeholder-val="{{ false }}">
+                        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap">
+                          <sc-for list="{{ r.inputs }}" as="i" hint-placeholder-count="1">
+                            <sc-if value="{{ i.sep }}" hint-placeholder-val="{{ false }}"><span style="color:var(--tx3); font-size:13px">{{ t.to }}</span></sc-if>
+                            <input type="{{ i.type }}" value="{{ i.value }}" onChange="{{ i.set }}" style="height:38px; border:1.5px solid var(--ac); border-radius:9px; padding:0 10px; font-size:14px; background:var(--card); color:var(--tx); outline:none; flex:1; min-width:110px"></input>
                           </sc-for>
                         </div>
                       </sc-if>
+                      <sc-if value="{{ r.viewing }}" hint-placeholder-val="{{ true }}"><span onClick="{{ r.toggle }}" style="font-weight:600; cursor:pointer">{{ r.display }}</span></sc-if>
+                      <span onClick="{{ r.toggle }}" style="color:var(--ac); font-weight:600; font-size:13px; cursor:pointer; text-align:end">{{ r.action }}</span>
                     </div>
                   </sc-for>
                 </div>
-
                 <div style="background:var(--card); border-radius:14px; padding:24px; box-shadow:var(--sh)">
-                  <div style="font-weight:700; font-size:21px; letter-spacing:-0.01em">{{ t.capT }}</div>
-                  <div style="font-size:13.5px; color:var(--tx2); margin:2px 0 18px">{{ t.capacityNote }}</div>
-                  <sc-for list="{{ H.bars }}" as="b" hint-placeholder-count="2">
-                    <div style="margin-top:12px">
-                      <div style="display:flex; justify-content:space-between; align-items:baseline; gap:12px; font-size:13px"><span style="font-weight:600">{{ b.label }}</span><span style="color:var(--tx3); font-size:12.5px">{{ b.pct }}</span></div>
-                      <div style="height:8px; border-radius:999px; margin-top:6px; background:var(--line); overflow:hidden"><div style="width:{{ b.w }}; height:100%; background:{{ b.c }}"></div></div>
-                      <div style="color:var(--tx2); margin-top:4px; font-size:12.5px; line-height:1.5">{{ b.note }}</div>
-                    </div>
-                  </sc-for>
-                  <div style="font-weight:700; font-size:15px; margin-bottom:8px; margin-top:14px">{{ t.capacityRows }}</div>
-                  <sc-for list="{{ H.capRows }}" as="r" hint-placeholder-count="3">
-                    <div style="display:grid; align-items:center; gap:10px; padding:11px 0; border-bottom:1px solid var(--line); font-size:14px; grid-template-columns:1fr 1.7fr .8fr 1.4fr">
-                      <span style="font-weight:600">{{ r.name }}</span>
-                      <span style="color:var(--tx2)">{{ r.did }}</span>
-                      <span style="color:var(--tx2)">{{ r.busy }}</span>
-                      <span style="color:var(--tx2)">{{ r.asks }} <span style="display:inline-block; padding:3px 10px; border-radius:8px; font-size:12px; font-weight:600; white-space:nowrap; background:{{ r.bg }}; color:{{ r.fg }}">{{ r.badge }}</span></span>
-                    </div>
-                  </sc-for>
-                  <div style="color:var(--tx2); margin-top:10px; line-height:1.5; font-size:14px">{{ t.capacityEstimateNote }}</div>
+                  <div style="font-weight:700; font-size:15px">{{ SX.weekT }}</div><div style="font-size:13px; color:var(--tx2); margin:2px 0 8px">{{ SX.weekS }}</div>
+                  <div role="group" aria-label="{{ SX.weekT }}" style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px"><sc-for list="{{ SX.days }}" as="d" hint-placeholder-count="7"><button aria-pressed="{{ d.on }}" onClick="{{ d.go }}" style="min-width:56px; padding:8px 12px; border-radius:10px; border:none; cursor:pointer; font-family:inherit; font-size:13.5px; font-weight:600; background:{{ d.bg }}; color:{{ d.fg }}">{{ d.l }}</button></sc-for></div>
                 </div>
-
+                <div style="background:var(--card); border-radius:14px; padding:24px; box-shadow:var(--sh)">
+                  <div style="font-weight:700; font-size:15px">{{ SX.recT }}</div><div style="height:6px"></div>
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:14px; padding:13px 0; border-top:1px solid var(--line); flex-wrap:wrap"><div style="flex:1; min-width:220px"><div style="font-weight:600; font-size:14px">{{ SX.keepL }}</div></div><select value="{{ SX.keep }}" onChange="{{ SX.setKeep }}" disabled="{{ SX.ro }}" style="height:38px; border:1px solid var(--line); border-radius:9px; padding:0 10px; font-size:13.5px; background:var(--card); color:var(--tx); font-family:inherit; outline:none; min-width:170px"><sc-for list="{{ SX.keepOpts }}" as="o" hint-placeholder-count="4"><option value="{{ o.v }}">{{ o.l }}</option></sc-for></select></div>
+                  <div style="padding:0 0 12px"><div style="height:8px; border-radius:999px; background:var(--line); overflow:hidden"><div style="width:{{ SX.diskW }}; height:100%; background:var(--ac); border-radius:999px"></div></div><div style="font-size:12.5px; color:var(--tx2); margin-top:6px">{{ SX.disk }}</div>
+                    <sc-if value="{{ SX.keepWarn }}" hint-placeholder-val="{{ false }}"><div role="status" style="margin-top:8px; padding:8px 12px; border-radius:8px; background:var(--am-bg); color:var(--tx); font-size:13px">{{ SX.keepWarnT }}</div></sc-if></div>
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:14px; padding:13px 0; border-top:1px solid var(--line); flex-wrap:wrap"><div style="flex:1; min-width:220px"><div style="font-weight:600; font-size:14px">{{ SX.clipL }}</div><div style="font-size:12.5px; color:var(--tx2)">{{ SX.clipS }}</div></div><select value="{{ SX.clip }}" onChange="{{ SX.setClip }}" disabled="{{ SX.ro }}" style="height:38px; border:1px solid var(--line); border-radius:9px; padding:0 10px; font-size:13.5px; background:var(--card); color:var(--tx); font-family:inherit; outline:none; min-width:170px"><sc-for list="{{ SX.clipOpts }}" as="o" hint-placeholder-count="4"><option value="{{ o.v }}">{{ o.l }}</option></sc-for></select></div>
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:14px; padding:13px 0; border-top:1px solid var(--line); flex-wrap:wrap"><div style="flex:1; min-width:220px"><div style="font-weight:600; font-size:14px">{{ SX.tzL }}</div><div style="font-size:12.5px; color:var(--tx2)">{{ SX.tzS }}</div></div><select value="{{ SX.tz }}" onChange="{{ SX.setTz }}" disabled="{{ SX.ro }}" style="height:38px; border:1px solid var(--line); border-radius:9px; padding:0 10px; font-size:13.5px; background:var(--card); color:var(--tx); font-family:inherit; outline:none; min-width:170px"><sc-for list="{{ SX.tzOpts }}" as="o" hint-placeholder-count="4"><option value="{{ o.v }}">{{ o.l }}</option></sc-for></select></div>
+                </div>
+                </sc-if>
+                <sc-if value="{{ ST.cams }}" hint-placeholder-val="{{ false }}">
                 <div style="background:var(--card); border-radius:14px; padding:24px; box-shadow:var(--sh)">
                   <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap">
-                    <div><div style="font-weight:700; font-size:19px; letter-spacing:-.01em">{{ t.srcTitle }}</div><div style="font-size:13.5px; color:var(--tx2); margin-top:2px">{{ H.srcSub }}</div></div>
+                    <div><div style="font-weight:700; font-size:16px">{{ t.srcTitle }}</div><div style="font-size:13.5px; color:var(--tx2); margin-top:2px">{{ H.srcSub }}</div></div>
                   </div>
                   <sc-for list="{{ H.sources }}" as="s" hint-placeholder-count="6">
                     <div>
@@ -1903,11 +2081,23 @@ input,button,select{font-family:inherit;font-size:inherit}
                         <div style="flex:1; min-width:0"><div style="font-weight:600; font-size:14px">{{ s.name }}</div><div style="font-size:12.5px; color:var(--tx3)">{{ s.meta }}</div></div>
                         <span style="display:inline-block; padding:3px 10px; border-radius:8px; font-size:12px; font-weight:600; white-space:nowrap; background:{{ s.bg }}; color:{{ s.fg }}">{{ s.badge }}</span>
                         <sc-if value="{{ s.hint }}" hint-placeholder-val="{{ false }}"><span style="font-size:12.5px; color:var(--tx3); white-space:nowrap">{{ s.hint }}</span></sc-if>
-                        <button onClick="{{ s.edit }}" style="background:none; border:none; padding:0; color:var(--tx3); font-weight:400; font-size:13px; cursor:pointer">{{ t.edit }}</button>
-                        <button onClick="{{ s.remove }}" style="background:none; border:none; padding:0; color:var(--tx3); font-weight:400; font-size:13px; cursor:pointer">{{ t.remove }}</button>
+                        <button onClick="{{ s.edit }}" style="background:none; border:none; padding:0; color:var(--ac); font-weight:600; font-size:13px; cursor:pointer">{{ t.edit }}</button>
+                        <button onClick="{{ s.remove }}" style="background:none; border:none; padding:0; color:var(--tx2); font-weight:500; font-size:13px; cursor:pointer">{{ t.remove }}</button>
                       </div>
                       <sc-if value="{{ s.editing }}" hint-placeholder-val="{{ false }}">
                         <div style="background:var(--bg); border-radius:12px; padding:16px 18px; margin:10px 0">
+                          <sc-if value="{{ s.needFix }}" hint-placeholder-val="{{ false }}">
+                            <div style="display:flex; flex-direction:column; gap:10px; padding:14px 16px; border-radius:10px; background:{{ s.fixBg }}; margin-bottom:16px">
+                              <div><div style="font-weight:700; font-size:14px; color:var(--tx)">{{ s.fixT }}</div><div style="font-size:13px; color:var(--tx2); margin-top:2px">{{ s.fixS }}</div></div>
+                              <sc-if value="{{ s.needPw }}" hint-placeholder-val="{{ false }}">
+                                <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end">
+                                  <div style="display:flex; flex-direction:column; gap:5px"><label style="font-size:12px; font-weight:600; color:var(--tx2)">{{ t.username }}</label><input value="{{ s.d.user }}" onChange="{{ s.d.setUser }}" dir="ltr" autocomplete="off" style="height:42px; border:1px solid var(--line); border-radius:10px; padding:0 12px; font-size:14px; background:var(--card); color:var(--tx); width:170px; outline:none"></input></div>
+                                  <div style="display:flex; flex-direction:column; gap:5px"><label style="font-size:12px; font-weight:600; color:var(--tx2)">{{ t.pwL }}</label><input type="password" value="{{ s.d.pw }}" onChange="{{ s.d.setPw }}" autocomplete="new-password" style="height:42px; border:1px solid var(--line); border-radius:10px; padding:0 12px; font-size:14px; background:var(--card); color:var(--tx); width:190px; outline:none"></input></div>
+                                </div>
+                              </sc-if>
+                              <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap"><button onClick="{{ s.reconnect }}" style="height:40px; padding:0 20px; border:none; border-radius:10px; background:var(--ac); color:var(--on-ac); font-weight:700; font-size:14px; cursor:pointer; font-family:inherit">{{ s.recL }}</button><sc-if value="{{ s.hasRecMsg }}" hint-placeholder-val="{{ false }}"><span role="status" style="font-size:13px; color:var(--tx)">{{ s.recMsg }}</span></sc-if></div>
+                            </div>
+                          </sc-if>
                           <sc-if value="{{ s.live }}" hint-placeholder-val="{{ true }}">
                             <div style="max-width:360px; margin-bottom:14px; border-radius:12px; overflow:hidden; border:1px solid var(--line)"><div style="aspect-ratio:16/9; background:#242b27; display:flex; align-items:flex-end; padding:8px 10px; color:#c3cdc5; font-size:11px; font-family:ui-monospace, 'JetBrains Mono', Menlo, monospace">{{ s.name }} · 08:47:12</div></div>
                           </sc-if>
@@ -2108,166 +2298,28 @@ input,button,select{font-family:inherit;font-size:inherit}
                     </div>
                   </sc-if>
                 </div>
-
-                <div>
-                  <div style="font-weight:700; font-size:15px; margin-bottom:8px">{{ t.needAttention }}</div>
-                  <div style="font-size:13px; color:var(--tx2)">{{ t.needAttentionNote }}</div>
-                  <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(215px, 260px)); gap:12px; margin-top:14px">
-                    <sc-for list="{{ H.downCams }}" as="c" hint-placeholder-count="4">
-                      <div onClick="{{ c.go }}" style="border-radius:12px; overflow:hidden; background:#1d2420; cursor:pointer; border:1px solid var(--line)">
-                        <div style="position:relative; aspect-ratio:16/9; background:#242b27">
-                          <div style="position:absolute; inset:0; background:rgba(29,36,32,.74); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; color:#fff">
-                            <span style="font-size:12px; font-weight:700; letter-spacing:.06em">{{ t.noSignalShort }}</span>
-                            <span style="font-size:11px; color:#c3cdc5">{{ c.since }}</span>
-                          </div>
-                        </div>
-                        <div style="padding:9px 12px; background:var(--card)">
-                          <div style="font-weight:600; font-size:13px; color:var(--tx); white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{ c.name }}</div>
-                          <div style="font-size:12px; color:var(--rd); font-weight:600">{{ c.st }}</div>
-                        </div>
-                      </div>
-                    </sc-for>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </sc-if>
-
-          <!-- ACCOUNTS — web/src/pages/Users.tsx -->
-          <sc-if value="{{ isAccounts }}" hint-placeholder-val="{{ false }}">
-            <div style="flex:1; overflow:auto">
-              <div style="padding:var(--pg); max-width:var(--maxw); margin:0 auto; display:flex; flex-direction:column; gap:16px">
-                <div><h1 style="margin:0; font-size:var(--h1); font-weight:700; letter-spacing:-0.02em">{{ t.accounts }}</h1><div style="color:var(--tx2); margin-top:2px">{{ t.accLead }}</div></div>
-                <div style="background:var(--card); border-radius:14px; padding:24px; box-shadow:var(--sh)">
-                  <div style="font-weight:700; font-size:15px">{{ AC.title }}</div>
-                  <div style="font-size:13px; color:var(--tx2); margin:2px 0 6px">{{ t.adminsOnly }}</div>
-                  <sc-for list="{{ AC.rows }}" as="a" hint-placeholder-count="4">
-                    <div style="display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,.8fr) minmax(0,1.6fr) minmax(0,1fr) minmax(0,.5fr); gap:12px; align-items:center; padding:11px 0; border-bottom:1px solid var(--line); font-size:14px">
-                      <span style="display:flex; align-items:center; gap:10px; min-width:0"><span style="width:28px; height:28px; border-radius:50%; background:var(--chip); color:var(--ac); font-size:11px; font-weight:700; display:grid; place-items:center; flex:none">{{ a.ini }}</span><span style="font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{ a.name }}</span></span>
-                      <span>
-                        <sc-if value="{{ a.notEditing }}" hint-placeholder-val="{{ true }}"><span style="font-size:12px; font-weight:600; padding:3px 9px; border-radius:7px; background:{{ a.rBg }}; color:{{ a.rFg }}">{{ a.role }}</span></sc-if>
-                        <sc-if value="{{ a.editing }}" hint-placeholder-val="{{ false }}"><select value="{{ a.roleVal }}" onChange="{{ a.setRole }}" aria-label="{{ t.role }}" style="height:32px; border:1.5px solid var(--ac); border-radius:8px; padding:0 8px; font-size:13px; background:var(--card); color:var(--tx); outline:none"><option value="admin">{{ t.roleAdmin }}</option><option value="it">{{ t.roleIt }}</option></select></sc-if>
-                      </span>
-                      <span dir="ltr" style="color:var(--tx2); font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:start">{{ a.email }}</span>
-                      <span style="color:var(--tx3); font-size:13px">{{ a.last }}</span>
-                      <button onClick="{{ a.edit }}" style="border:none; background:none; padding:0; color:var(--ac); font-weight:600; font-size:13px; cursor:pointer; text-align:end">{{ a.editL }}</button>
-                    </div>
-                  </sc-for>
-                  <div style="font-weight:700; font-size:15px; margin:22px 0 6px">{{ t.roleTable }}</div>
-                  <div style="display:grid; grid-template-columns:2fr .6fr .6fr; font-size:13.5px">
-                    <span style="padding:8px 0; font-size:11.5px; font-weight:700; letter-spacing:.06em; color:var(--tx3)">{{ t.capH }}</span>
-                    <span style="padding:8px 0; font-size:11.5px; font-weight:700; letter-spacing:.06em; color:var(--tx3)">{{ t.roleAdmin }}</span>
-                    <span style="padding:8px 0; font-size:11.5px; font-weight:700; letter-spacing:.06em; color:var(--tx3)">{{ t.roleIt }}</span>
-                    <sc-for list="{{ AC.caps }}" as="c" hint-placeholder-count="7">
-                      <span style="padding:9px 0; border-top:1px solid var(--line)">{{ c.label }}</span>
-                      <span style="padding:9px 0; border-top:1px solid var(--line); color:{{ c.aFg }}; font-weight:{{ c.aW }}">{{ c.a }}</span>
-                      <span style="padding:9px 0; border-top:1px solid var(--line); color:{{ c.iFg }}; font-weight:{{ c.iW }}">{{ c.i }}</span>
-                    </sc-for>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </sc-if>
-
-          <!-- SETTINGS -->
-          <!-- SETTINGS › WHAT WAS SENT: the full delivery history; filters, show more, select and delete (admin), undo -->
-          <sc-if value="{{ isSentLog }}" hint-placeholder-val="{{ false }}">
-            <div style="flex:1; overflow:auto">
-              <div style="padding:var(--pg); max-width:var(--maxw); margin:0 auto; display:flex; flex-direction:column; gap:16px">
-                <div>
-                  <button onClick="{{ S2.closeLog }}" aria-label="{{ t.coBack }} {{ t.settings }}" style="display:inline-flex; align-items:center; gap:8px; height:36px; padding:0 14px 0 10px; padding-inline:10px 14px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--tx); font-weight:600; font-size:14px; cursor:pointer; margin-bottom:14px; box-shadow:0 1px 2px rgba(0,0,0,.04)" style-hover="background:var(--bg)"><svg class="vg-chev" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg><span>{{ t.coBack }} {{ t.settings }}</span></button>
-                  <h1 style="margin:0; font-size:var(--h1); font-weight:700; letter-spacing:-0.02em">{{ t.logT }}</h1>
-                  <div style="color:var(--tx2); margin-top:2px">{{ S2.LOGV.lead }}</div>
-                </div>
-
-                <sc-if value="{{ S2.LOGV.undo }}" hint-placeholder-val="{{ false }}">
-                  <div role="status" style="display:flex; align-items:center; gap:14px; padding:11px 16px; border-radius:12px; background:var(--card); box-shadow:var(--sh); font-size:14px">
-                    <span style="flex:1">{{ S2.LOGV.undo }}</span>
-                    <button onClick="{{ S2.LOGV.doUndo }}" style="background:none; border:none; padding:0; color:var(--ac2); font-weight:700; font-size:14px; cursor:pointer">{{ t.undo }}</button>
-                    <button onClick="{{ S2.LOGV.dismissUndo }}" aria-label="{{ t.close }}" style="background:none; border:none; padding:2px; color:var(--tx3); cursor:pointer; display:grid; place-items:center"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
-                  </div>
                 </sc-if>
-
-                <div style="background:var(--card); border-radius:14px; box-shadow:var(--sh); overflow:hidden">
-                  <!-- toolbar -->
-                  <div style="display:flex; align-items:center; gap:12px; padding:14px 20px; border-bottom:1px solid var(--line); flex-wrap:wrap; min-height:40px">
-                    <div role="group" aria-label="{{ t.logT }}" style="display:inline-flex; padding:3px; border-radius:10px; background:var(--bg); gap:2px">
-                      <sc-for list="{{ S2.LOGV.filters }}" as="f" hint-placeholder-count="3"><button onClick="{{ f.go }}" aria-pressed="{{ f.pressed }}" style="border:none; cursor:pointer; padding:6px 12px; border-radius:8px; font-size:13.5px; font-weight:{{ f.fw }}; background:{{ f.bg }}; box-shadow:{{ f.sh }}; color:{{ f.fg }}">{{ f.label }} <span style="color:var(--tx3); font-weight:500; font-variant-numeric:tabular-nums">{{ f.n }}</span></button></sc-for>
-                    </div>
-                    <select value="{{ S2.LOGV.who }}" onChange="{{ S2.LOGV.setWho }}" aria-label="{{ t.logWhoAll }}" style="height:36px; border:1px solid var(--line); border-radius:9px; padding:0 10px; font-size:13.5px; background:var(--card); color:var(--tx); outline:none"><option value="all">{{ t.logWhoAll }}</option><sc-for list="{{ S2.LOGV.whoOpts }}" as="o" hint-placeholder-count="2"><option value="{{ o.v }}">{{ o.label }}</option></sc-for></select>
-                    <span style="flex:1"></span>
-                    <sc-if value="{{ S2.LOGV.hasSel }}" hint-placeholder-val="{{ false }}">
-                      <span style="font-size:14px; font-weight:600">{{ S2.LOGV.selL }}</span>
-                      <button onClick="{{ S2.LOGV.clearSel }}" style="background:none; border:none; padding:0; color:var(--tx2); font-weight:600; font-size:13.5px; cursor:pointer">{{ t.logClearSel }}</button>
-                      <button onClick="{{ S2.LOGV.delSel }}" style="display:inline-flex; align-items:center; gap:6px; padding:7px 14px; border-radius:9px; border:none; background:var(--rd-bg); color:var(--rd); font-weight:700; font-size:13.5px; cursor:pointer"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"></path></svg>{{ t.logDelete }}</button>
-                    </sc-if>
-                    <sc-if value="{{ S2.LOGV.noSel }}" hint-placeholder-val="{{ true }}"><sc-if value="{{ S2.LOGV.canClear }}" hint-placeholder-val="{{ true }}"><button onClick="{{ S2.LOGV.askClear }}" style="background:none; border:none; padding:0; color:var(--rd); font-weight:600; font-size:13.5px; cursor:pointer">{{ t.logClearAll }}</button></sc-if></sc-if>
-                  </div>
-                  <sc-if value="{{ S2.LOGV.confirm }}" hint-placeholder-val="{{ false }}">
-                    <div style="display:flex; align-items:center; gap:14px; padding:12px 20px; background:var(--rd-bg); border-bottom:1px solid var(--line); flex-wrap:wrap">
-                      <span style="flex:1; font-size:14px; color:var(--tx)">{{ S2.LOGV.confirmL }}</span>
-                      <button onClick="{{ S2.LOGV.cancelClear }}" style="background:none; border:none; padding:0; color:var(--tx2); font-weight:600; font-size:13.5px; cursor:pointer">{{ t.cancel }}</button>
-                      <button onClick="{{ S2.LOGV.doClear }}" style="padding:7px 14px; border-radius:9px; border:none; background:var(--rd); color:#fff; font-weight:700; font-size:13.5px; cursor:pointer">{{ t.logClearYes }}</button>
-                    </div>
-                  </sc-if>
-
-                  <sc-if value="{{ S2.LOGV.any }}" hint-placeholder-val="{{ true }}">
-                    <sc-if value="{{ S2.LOGV.canDel }}" hint-placeholder-val="{{ true }}">
-                      <div style="padding:10px 20px; border-bottom:1px solid var(--line)"><button role="checkbox" aria-checked="{{ S2.LOGV.allShownSel }}" onClick="{{ S2.LOGV.pickAll }}" style="display:inline-flex; align-items:center; gap:12px; background:none; border:none; padding:0; cursor:pointer; font-size:13px; color:var(--tx2)"><span style="width:20px; height:20px; border-radius:6px; border:1.5px solid {{ S2.LOGV.allBd }}; background:{{ S2.LOGV.allBg }}; color:#fff; display:grid; place-items:center; padding:0; flex:none; box-sizing:border-box"><sc-if value="{{ S2.LOGV.allShownSel }}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if></span><span>{{ t.logSelShown }}</span></button></div>
-                    </sc-if>
-                    <sc-for list="{{ S2.LOGV.groups }}" as="g" hint-placeholder-count="2">
-                      <div style="display:flex; justify-content:space-between; align-items:baseline; padding:14px 20px 6px; font-size:13px"><span style="font-weight:700; color:var(--tx)">{{ g.label }}</span><span style="color:var(--tx3)">{{ g.count }}</span></div>
-                      <sc-for list="{{ g.rows }}" as="l" hint-placeholder-count="3">
-                        <div style="display:grid; grid-template-columns:auto 76px 1fr auto; gap:14px; padding:10px 20px; border-top:1px solid var(--line); align-items:start; font-size:14px; background:{{ l.rowBg }}">
-                          <sc-if value="{{ S2.LOGV.canDel }}" hint-placeholder-val="{{ true }}"><span style="padding-top:1px"><button role="checkbox" aria-checked="{{ l.sel }}" aria-label="{{ l.title }}" onClick="{{ l.pick }}" style="width:20px; height:20px; border-radius:6px; border:1.5px solid {{ l.cbBd }}; background:{{ l.cbBg }}; color:#fff; display:grid; place-items:center; cursor:pointer; padding:0; flex:none"><sc-if value="{{ l.sel }}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if></button></span></sc-if>
-                          <sc-if value="{{ notAdmin }}" hint-placeholder-val="{{ false }}"><span></span></sc-if>
-                          <span style="font-size:13px; color:var(--tx2); font-variant-numeric:tabular-nums; padding-top:1px">{{ l.time }}</span>
-                          <div>
-                            <div style="font-weight:600; font-size:14px">{{ l.title }}</div>
-                            <sc-if value="{{ l.reason }}" hint-placeholder-val="{{ false }}"><div style="font-size:13px; color:var(--tx2)">{{ l.reason }}</div></sc-if>
-                            <sc-if value="{{ l.attempts }}" hint-placeholder-val="{{ false }}"><div style="font-size:13px; color:var(--tx3)">{{ l.attempts }}</div></sc-if>
-                          </div>
-                          <span style="display:inline-block; padding:3px 10px; border-radius:8px; font-size:12.5px; font-weight:600; white-space:nowrap; background:{{ l.bg }}; color:{{ l.fg }}">{{ l.outcome }}</span>
-                        </div>
-                      </sc-for>
-                    </sc-for>
-                    <sc-if value="{{ S2.LOGV.more }}" hint-placeholder-val="{{ false }}">
-                      <div style="padding:14px 20px; border-top:1px solid var(--line); text-align:center"><button onClick="{{ S2.LOGV.showMore }}" style="background:none; border:none; padding:0; color:var(--ac2); font-weight:600; font-size:14px; cursor:pointer">{{ S2.LOGV.moreL }}</button></div>
-                    </sc-if>
-                  </sc-if>
-                  <sc-if value="{{ S2.LOGV.none }}" hint-placeholder-val="{{ false }}"><div style="padding:40px 20px; text-align:center; color:var(--tx2); font-size:14px">{{ S2.LOGV.noneTxt }}</div></sc-if>
-                </div>
-                <div style="font-size:13px; color:var(--tx3)">{{ t.logKeep }}</div>
-              </div>
-            </div>
-          </sc-if>
-
-          <sc-if value="{{ isSettings }}" hint-placeholder-val="{{ false }}">
-            <div style="flex:1; overflow:auto">
-              <div style="padding:var(--pg); max-width:var(--maxw); margin:0 auto; display:flex; flex-direction:column; gap:16px">
-                <div><h1 style="margin:0; font-size:var(--h1); font-weight:700; letter-spacing:-0.02em">{{ t.settings }}</h1><div style="color:var(--tx2); margin-top:2px">{{ t.settingsLead }}</div></div>
+                <sc-if value="{{ ST.ai }}" hint-placeholder-val="{{ false }}">
+                <sc-if value="{{ AX.on }}" hint-placeholder-val="{{ true }}">
                 <div style="background:var(--card); border-radius:14px; padding:24px; box-shadow:var(--sh)">
-                  <div style="font-weight:700; font-size:15px">{{ t.siteProfile }}</div>
-                  <div style="font-size:13px; color:var(--tx2); margin:2px 0 4px">{{ t.clickToEdit }}</div>
-                  <sc-for list="{{ S2.profile }}" as="r" hint-placeholder-count="3">
-                    <div style="display:grid; grid-template-columns:1fr 1.9fr .5fr; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--line); font-size:14px; min-height:46px">
-                      <span style="color:var(--tx2)">{{ r.label }}</span>
-                      <sc-if value="{{ r.editing }}" hint-placeholder-val="{{ false }}">
-                        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap">
-                          <sc-for list="{{ r.inputs }}" as="i" hint-placeholder-count="1">
-                            <sc-if value="{{ i.sep }}" hint-placeholder-val="{{ false }}"><span style="color:var(--tx3); font-size:13px">{{ t.to }}</span></sc-if>
-                            <input type="{{ i.type }}" value="{{ i.value }}" onChange="{{ i.set }}" style="height:38px; border:1.5px solid var(--ac); border-radius:9px; padding:0 10px; font-size:14px; background:var(--card); color:var(--tx); outline:none; flex:1; min-width:110px"></input>
-                          </sc-for>
-                        </div>
-                      </sc-if>
-                      <sc-if value="{{ r.viewing }}" hint-placeholder-val="{{ true }}"><span onClick="{{ r.toggle }}" style="font-weight:600; cursor:pointer">{{ r.display }}</span></sc-if>
-                      <span onClick="{{ r.toggle }}" style="color:var(--ac); font-weight:600; font-size:13px; cursor:pointer; text-align:end">{{ r.action }}</span>
-                    </div>
-                  </sc-for>
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:12px"><span style="font-weight:700; font-size:15px">{{ AX.ct }}</span><span style="padding:3px 10px; border-radius:8px; font-size:12px; font-weight:600; background:{{ AX.stBg }}; color:{{ AX.stFg }}">{{ AX.st }}</span></div>
+                  <div style="font-size:13px; color:var(--tx2); margin:2px 0 14px">{{ AX.lead }}</div>
+                  <div style="display:flex; justify-content:space-between; gap:10px; font-size:13.5px"><span style="font-weight:600">{{ AX.load }}</span><span style="color:var(--tx2); font-variant-numeric:tabular-nums">{{ AX.pctL }}</span></div>
+                  <div style="height:10px; border-radius:999px; margin:6px 0 14px; background:var(--line); overflow:hidden"><div style="width:{{ AX.w }}; height:100%; border-radius:999px; background:{{ AX.c }}"></div></div>
+                  <sc-if value="{{ AX.sug }}" hint-placeholder-val="{{ true }}"><div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap; padding:12px 14px; border-radius:10px; background:var(--chip); margin-bottom:6px"><div style="flex:1; min-width:220px"><div style="font-weight:700; font-size:14px">{{ AX.sugT }}</div><div style="font-size:13px; color:var(--tx2)">{{ AX.sugS }}</div></div><button onClick="{{ AX.apply }}" style="height:38px; padding:0 20px; border:none; border-radius:10px; background:var(--ac); color:var(--on-ac); font-weight:700; font-size:14px; cursor:pointer; font-family:inherit">{{ AX.sugL }}</button></div></sc-if>
+                  <sc-for list="{{ AX.rows }}" as="r" hint-placeholder-count="4"><div style="display:flex; align-items:center; justify-content:space-between; gap:14px; padding:13px 0; border-top:1px solid var(--line); flex-wrap:wrap"><div style="flex:1; min-width:200px"><div style="font-weight:600; font-size:14px">{{ r.name }}</div><div style="font-size:12.5px; color:var(--tx2)">{{ r.sub }}</div></div><div dir="ltr" style="display:inline-flex; gap:2px; padding:3px; border-radius:10px; background:var(--bg)"><sc-for list="{{ r.opts }}" as="o" hint-placeholder-count="4"><button aria-pressed="{{ o.on }}" onClick="{{ o.go }}" style="padding:6px 11px; border-radius:8px; border:none; cursor:pointer; font-family:inherit; font-size:13px; font-weight:{{ o.fw }}; background:{{ o.bg }}; color:{{ o.fg }}; box-shadow:{{ o.sh }}; white-space:nowrap">{{ o.label }}</button></sc-for></div><span style="min-width:96px; text-align:end; font-size:13px; color:var(--tx2); font-variant-numeric:tabular-nums">{{ r.frames }}</span></div></sc-for>
                 </div>
-
+                </sc-if>
+                <sc-if value="{{ AX.hasOther }}" hint-placeholder-val="{{ true }}">
                 <div style="background:var(--card); border-radius:14px; padding:24px; box-shadow:var(--sh)">
-                  <div style="font-weight:700; font-size:15px">{{ t.alertsT }}</div>
+                  <div style="font-weight:700; font-size:15px">{{ AX.ot }}</div><div style="font-size:13px; color:var(--tx2); margin:2px 0 8px">{{ AX.oLead }}</div>
+                  <sc-for list="{{ AX.other }}" as="r" hint-placeholder-count="4"><div style="display:flex; align-items:center; justify-content:space-between; gap:14px; padding:13px 0; border-top:1px solid var(--line); flex-wrap:wrap"><div style="flex:1; min-width:200px"><div style="font-weight:600; font-size:14px">{{ r.name }}</div><div style="font-size:12.5px; color:var(--tx2)">{{ r.sub }}</div></div><div dir="ltr" style="display:inline-flex; gap:2px; padding:3px; border-radius:10px; background:var(--bg)"><sc-for list="{{ r.opts }}" as="o" hint-placeholder-count="4"><button aria-pressed="{{ o.on }}" onClick="{{ o.go }}" style="padding:6px 11px; border-radius:8px; border:none; cursor:pointer; font-family:inherit; font-size:13px; font-weight:{{ o.fw }}; background:{{ o.bg }}; color:{{ o.fg }}; box-shadow:{{ o.sh }}; white-space:nowrap">{{ o.label }}</button></sc-for></div><span style="min-width:96px; text-align:end; font-size:13px; color:var(--tx2); font-variant-numeric:tabular-nums">{{ r.frames }}</span></div></sc-for>
+                </div>
+                </sc-if>
+                </sc-if>
+                <sc-if value="{{ ST.alerts }}" hint-placeholder-val="{{ false }}">
+                <div style="background:var(--card); border-radius:14px; padding:24px; box-shadow:var(--sh)">
+                  <div style="font-weight:700; font-size:15px">{{ t.stRules }}</div>
                   <div style="font-size:13px; color:var(--tx2); margin:2px 0 4px">{{ t.alertsLead }}</div>
                   <sc-if value="{{ notAdmin }}" hint-placeholder-val="{{ false }}"><div style="font-size:12.5px; padding:8px 12px; border-radius:8px; background:var(--bg); color:var(--tx2); margin-top:6px">{{ t.alertsReadOnly }}</div></sc-if>
                   <sc-if value="{{ alertsOffAdmin }}" hint-placeholder-val="{{ false }}"><div style="display:flex; gap:10px; align-items:center; font-size:13px; padding:10px 12px; border-radius:10px; background:var(--bg); color:var(--tx2); margin-top:8px"><span style="flex:1">{{ LIC.alertsPaused }}</span><sc-if value="{{ isAdmin }}" hint-placeholder-val="{{ true }}"><button onClick="{{ goLicence }}" style="border:none; background:none; padding:0; color:var(--ac); font-weight:600; font-size:12.5px; cursor:pointer; white-space:nowrap">{{ t.bnDetails }}</button></sc-if></div></sc-if>
@@ -2344,6 +2396,16 @@ input,button,select{font-family:inherit;font-size:inherit}
                 </div>
 
                 </sc-if>
+                <sc-if value="{{ alertsOn }}" hint-placeholder-val="{{ true }}">
+                <div style="background:var(--card); border-radius:14px; padding:24px; box-shadow:var(--sh)">
+                  <div style="font-weight:700; font-size:15px">{{ SX.delT }}</div><div style="height:6px"></div>
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:14px; padding:13px 0; border-top:1px solid var(--line); flex-wrap:wrap"><div style="flex:1; min-width:220px"><div style="font-weight:600; font-size:14px">{{ SX.quietL }}</div><div style="font-size:12.5px; color:var(--tx2)">{{ SX.quietS }}</div></div><button onClick="{{ SX.toggleQuiet }}" style="width:36px; height:20px; border-radius:12px; position:relative; cursor:pointer; flex-shrink:0; border:none; padding:0; background:{{ SX.qTrack }}"><span style="width:16px; height:16px; border-radius:50%; background:#fff; position:absolute; top:2px; inset-inline-start:{{ SX.qX }}"></span></button></div>
+                  <sc-if value="{{ SX.quietOn }}" hint-placeholder-val="{{ false }}"><div style="display:flex; gap:10px; align-items:center; padding:0 0 12px"><input type="time" value="{{ SX.qFrom }}" onChange="{{ SX.setQFrom }}" style="height:38px; border:1px solid var(--line); border-radius:9px; padding:0 10px; font-size:13.5px; background:var(--card); color:var(--tx); outline:none"></input><span style="color:var(--tx3); font-size:13px">{{ SX.toL }}</span><input type="time" value="{{ SX.qTo }}" onChange="{{ SX.setQTo }}" style="height:38px; border:1px solid var(--line); border-radius:9px; padding:0 10px; font-size:13.5px; background:var(--card); color:var(--tx); outline:none"></input></div></sc-if>
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:14px; padding:13px 0; border-top:1px solid var(--line); flex-wrap:wrap"><div style="flex:1; min-width:220px"><div style="font-weight:600; font-size:14px">{{ SX.repL }}</div><div style="font-size:12.5px; color:var(--tx2)">{{ SX.repS }}</div></div><select value="{{ SX.rep }}" onChange="{{ SX.setRep }}" disabled="{{ SX.ro }}" style="height:38px; border:1px solid var(--line); border-radius:9px; padding:0 10px; font-size:13.5px; background:var(--card); color:var(--tx); font-family:inherit; outline:none; min-width:170px"><sc-for list="{{ SX.repOpts }}" as="o" hint-placeholder-count="4"><option value="{{ o.v }}">{{ o.l }}</option></sc-for></select></div>
+                </div>
+                </sc-if>
+                </sc-if>
+                <sc-if value="{{ ST.look }}" hint-placeholder-val="{{ false }}">
                 <div style="background:var(--card); border-radius:14px; padding:24px; box-shadow:var(--sh)">
                   <div style="font-weight:700; font-size:15px; margin-bottom:4px">{{ t.appearance }}</div>
                   <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; padding:13px 0; border-bottom:1px solid var(--line)">
@@ -2358,6 +2420,11 @@ input,button,select{font-family:inherit;font-size:inherit}
                     </div>
                   </div>
                 </div>
+                <div style="background:var(--card); border-radius:14px; padding:24px; box-shadow:var(--sh)">
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:14px; padding:13px 0; border-top:1px solid var(--line); flex-wrap:wrap; border-top:none; padding-top:0"><div style="flex:1; min-width:220px"><div style="font-weight:600; font-size:14px">{{ SX.startL }}</div><div style="font-size:12.5px; color:var(--tx2)">{{ SX.startS }}</div></div><select value="{{ SX.start }}" onChange="{{ SX.setStart }}" style="height:38px; border:1px solid var(--line); border-radius:9px; padding:0 10px; font-size:13.5px; background:var(--card); color:var(--tx); font-family:inherit; outline:none; min-width:170px"><sc-for list="{{ SX.startOpts }}" as="o" hint-placeholder-count="4"><option value="{{ o.v }}">{{ o.l }}</option></sc-for></select></div>
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:14px; padding:13px 0; border-top:1px solid var(--line); flex-wrap:wrap"><div style="flex:1; min-width:220px"><div style="font-weight:600; font-size:14px">{{ SX.soundL }}</div><div style="font-size:12.5px; color:var(--tx2)">{{ SX.soundS }}</div></div><button onClick="{{ SX.toggleSound }}" style="width:36px; height:20px; border-radius:12px; position:relative; cursor:pointer; flex-shrink:0; border:none; padding:0; background:{{ SX.sTrack }}"><span style="width:16px; height:16px; border-radius:50%; background:#fff; position:absolute; top:2px; inset-inline-start:{{ SX.sX }}"></span></button></div>
+                </div>
+                </sc-if>
               </div>
             </div>
           </sc-if>
@@ -2547,23 +2614,23 @@ const DENS = {
   B: { '--fs':'13.5px', '--pg':'20px 24px 28px', '--h1':'21px', '--row':'7px 16px', '--maxw':'none', '--detailW':'380px', '--askPad':'12px 16px' }
 };
 const T = {
-  en: { appName:'VisionGuard', home:'Home', attendance:'Attendance', population:'Population', plates:'Car plates', health:'System health', settings:'Settings', system:'SYSTEM', signOut:'Sign out', menu:'Menu', date:'Sunday, 8 November 2026 · 8:47am', camsUp:'192 of 208 cameras up', engineOk:'Engine running · GPU 61%', user:'Mohamed Fouad', role:'Admin', calm:'Site is calm', calmSub:'Nothing urgent right now', greeting:'Good morning, Mohamed.', askLead:'Ask in plain words — I\'ll open the right screen.', askPh:'Ask anything about today…', ask:'Ask', open:'Open →', inToday:'in today', sAbsentL:'not arrived', sLateL:'late', onSite:'on site now', busiestLine:'Busiest: Cafeteria at 86%', carsToday:'cars in today', lastRead:'last read 8:41', unknownPlates:'unknown plates today', attention:'Needs your attention', attentionCount:'3 items', alerts:'Alerts', markRead:'Mark all read', close:'Close',
+  en: { pwL:'Password', stRules:'What sends an alert', stSaved:'Changes save automatically.', hxOpenSet:'Open in Settings', hxFixPw:'Fix the password', appName:'VisionGuard', home:'Home', attendance:'Attendance', population:'Population', plates:'Car plates', health:'System health', settings:'Settings', system:'SYSTEM', signOut:'Sign out', menu:'Menu', date:'Sunday, 8 November 2026 · 8:47am', camsUp:'192 of 208 cameras up', engineOk:'Engine running · GPU 61%', user:'Mohamed Fouad', role:'Admin', calm:'Site is calm', calmSub:'Nothing urgent right now', greeting:'Good morning, Mohamed.', askLead:'Ask in plain words — I\'ll open the right screen.', askPh:'Ask anything about today…', ask:'Ask', open:'Open →', inToday:'in today', sAbsentL:'not arrived', sLateL:'late', onSite:'on site now', busiestLine:'Busiest: Cafeteria at 86%', carsToday:'cars in today', lastRead:'last read 8:41', unknownPlates:'unknown plates today', attention:'Needs your attention', attentionCount:'3 items', alerts:'Alerts', markRead:'Mark all read', close:'Close',
     sugg:['Who was absent today?','How busy is the cafeteria right now?','Any unknown cars at the gate today?','Was plate KDA 4821 here this week?','Is Layla in today?'],
     attLead:'Everyone seen at the gates today. First sighting counts as arrival.', export:'Export CSV', search:'Search name or department', colName:'Name', colClass:'Department', colArrived:'Arrived', colCamera:'Camera', colStatus:'Status', noMatch:'No one matches.', all:'Everyone', ontime:'On time', late:'Late', absent:'Not arrived', excused:'Excused', firstSeen:'First seen', lastSeen:'Last seen', last7:'Last 7 working days', notify:'Notify manager', markExcused:'Mark excused', staff:'Staff', grade:'', showing:'Showing {n} of {m}',
     popLead:'Live headcount per area, refreshed every 10 seconds.', onSiteNow:'on site now', capacity:'capacity', near:'Near capacity', busy:'Busy', quiet:'Quiet', empty:'Empty', byTen:'Today, every 10 min', peak:'Peak', cams:'Cameras covering this area', camOk:'Live', camDown:'Offline', ofCap:'of {c} capacity',
     platesLead:'Every vehicle read at the gates today.', liveGate:'Main gate · live', feedNote:'Camera feed', kRegistered:'Registered', kUnknown:'Unknown', inLbl:'In', outLbl:'Out', carsIn:'Cars in', carsOut:'Cars out', stillOnSite:'Still on site', colPlate:'Plate', colTime:'Time', colGate:'Gate', colDir:'Dir.', colOwner:'Owner · vehicle', noOwner:'Not on file', vehicle:'Vehicle', owner:'Owner', visits:'Seen this week', register:'Add to registered', watch:'Add to watchlist', plateFoot:'{n} reads shown · 66 today',
     camsWord:'cameras', offline:'Offline cameras', andMore:'and 11 more', thisComputer:'This computer',
     language:'Language', theme:'Theme', light:'Light', dark:'Dark', notifyMe:'Notify me when', switchLang:'العربية', switchTheme:'Dark theme', switchThemeL:'Light theme',
-    healthNav:'System health & configuration', capT:'How full this machine is', needsAttention:'Needs attention', behind:'Behind', keepingUp:'Keeping up', pipeline:'AI pipeline', camsOnlineT:'{online} of {total} cameras online', camsDisabled:'{count} switched off on purpose — not counted as offline.', capacityNote:'The bars are readings from the graphics driver and the operating system — the whole card and the whole machine, every program, refreshed every 3 seconds. Under each: how much of that is this engine, measured over the last 10 seconds, and what the configuration asks for.', capGpu:'Graphics card', capacityRows:'By worker — measured now, and what is configured', measuredHere:'measured here', estimate:'estimate', capacityEstimateNote:'Rows marked “estimate” have not analysed a frame on this machine yet, so their cost is carried in from an earlier run. They become measured as soon as the camera delivers a frame.', srcTitle:'Camera sources', srcSub:'{cameras} cameras across {sources} sources · works with any DVR, NVR or IP camera that speaks ONVIF or RTSP.', connected:'✓ Connected', offlineB:'✕ Offline', wrongPw:'! Wrong password', retrying:'Retrying…', checkPw:'Check the password', mScan:'Scan network', mDvr:'Add DVR / NVR', mIp:'Add IP camera', mRtsp:'Paste RTSP URL', unassigned:'No area yet', switchedOn:'Switched on', saveChanges:'Save changes', fromConfig:'This camera comes from the configuration file. Saving here stores your change in the database, and the stored version is what runs from then on.', identityTier:'People are recognised here', identityTierHelp:'for doorways people pass close to, not wide corridor views', gate:'Gate', direction:'Direction', dirEntry:'Coming in', dirExit:'Going out', dirHelp:'one camera per direction', rateL:'Analytics rate (per second)', rateHelp:'How often the models look — not how smooth the picture is. 2 or 3 a second is plenty for counting people. Keep 5 where a moment matters, like a moving plate. Doubling this doubles what the camera costs.', rateLower:'These jobs do not need the moment — {rate} a second is enough, and costs less.', rateRaise:'One of these jobs needs the moment. {rate} a second is the rate it needs.', rateUse:'Use {rate}', fCounting:'People counting', fCountingCost:'person detector', fFaces:'Face recognition', fFacesCost:'needs faces ~80px wide', fPlates:'Read number plates', fPlatesCost:'2 models, needs a gate number', scanningNetwork:'Searching the network…', devicesFound:'{count} devices found', oneChannel:'1 channel', nChannels:'{count} channels', alreadyAdded:'Already added', addedOk:'✓ Added', template:'How channel addresses are written', channelsTry:'Channels to try', connectPull:'Connect & pull channels', startFrom:'Start from:', generic:'Generic', connecting:'Connecting to recorder…', chAnswered:'{answered} of {total} channels returned a picture', nameEach:'Name each camera and say where it is — this is what powers “cafeteria” and “Building B” in the tools.', chNoPicture:'No picture on this channel', chNotChecked:'Not checked — the time allowed ran out before this one', addN:'Add {count} cameras', addedCount:'Added {added} of {total}', testConnection:'Test connection', testStream:'Test stream', fetchingFrame:'Fetching a test frame…', openingStream:'Opening the stream…', mainEntrance:'Main entrance', noSignalShort:'NO SIGNAL', siteProfile:'Site profile', to:'to', alertsT:'Alerts', alertsLead:'Choose which alerts leave the building, and how. Every change is saved as you make it.', kVehicles:'Gate alert', kVehiclesSub:'When a car at the gate is one of the kinds switched on here.', kCamera:'Camera offline', kCameraSub:'After {minutes} minutes with no picture, and again when it is back.', kAttendance:'Daily attendance', kAttendanceSub:'Present, late and absent counts per group, and no names.', kTest:'Test message', reportScheduled:'Sent at {time} on working days, Sunday to Thursday.', chInApp:'In-app', chEmail:'Email', gBlacklist:'Blacklisted', gUnknown:'Not on the register', gExpired:'Permit expired', recipientsT:'Who receives alerts', recipientsLead:'Each person gets every alert whose row has Email switched on.', providerReady:'Email is ready to send.', arabicUnreviewed:'The Arabic wording has not been checked by a native speaker yet, so this person receives English for now.', testQueued:'Test queued. The courier’s answer appears under What was sent.', emailAddr:'Email address', logT:'What was sent', logLead:'The latest attempts, newest first. Sent means the courier accepted the message, not that anyone has read it.', oSent:'Sent', oFailed:'Failed', oSkipped:'Not sent', oQueued:'Waiting', rTimeout:'The courier did not answer in time.', attempts:'{count} tries', appearance:'Appearance & language', darkModeSub:'Easier on the eyes when the console is open all day.', languageSub:'The language this account reads the console in. It follows you to any computer.', settingsLead:'Your site, your alerts, and how the console looks.', clickToEdit:'Click a value to change it — edits save on their own.', scanLead:'Looks for ONVIF cameras and recorders on the network. Takes about a minute.', dvrLead:'Connect a recorder and every camera plugged into it comes along — including old analog ones.', rtspLead:'The escape hatch — works with anything that produces a video stream, whatever the brand.', needAttention:'Cameras needing attention', needAttentionNote:'Offline cameras show their last received frame, clearly marked — never a frozen image pretending to be live.', healthLead:'Cameras, recorders and the AI server.', edit:'Edit', remove:'Remove', save:'Save', cancel:'Cancel', done:'Done', add:'Add', camName:'Camera name', whereIsIt:'Where is it', changeAddress:'Change address (leave blank to keep)', rotation:'Rotation', camOn:'Camera switched on', watchFor:'Watch this camera for', rate:'Analysis rate (frames/s)', rateFast:'Recommended 5/s — plates are only readable while the car is in shot', rateSlow:'Recommended 2/s — people don’t cross a room between frames', rateNone:'Streams only — nothing is analysed', startScan:'Start scan', scanning:'Scanning the network…', ipAddr:'IP address', port:'Port', username:'Username', urlTemplate:'Channel URL template', channels:'Channels', templateHelp:'Fill in for:', streamPath:'Stream path', testConn:'Test connection', testOk:'Connected · 1920×1080 · 42 ms', addCamera:'Add camera', rtspUrl:'RTSP address', gateLead:'Which gate alerts count:', sendTest:'Send test', nameF:'Name', refresh:'Refresh', darkMode:'Dark mode', noSignal:'No signal — this is the last frame received, not a live view.', liveNote:'Live view. Boxes and counts update as the engine runs.', recNote:'Recording from the moment you pressed it. Nothing before that is kept.', record:'Record', stopRec:'Stop recording', prevCam:'Previous camera', nextCam:'Next camera', cameras:'Cameras', camsLead:'Live view of every camera behind the three tools.', all2:'All', arrivalsW:'arrivals', peopleW:'people', nowReading:'Reading now', resolution:'Resolution', address:'Stream', openIn:'Open in {s}', allCams:'All cameras →', featCamsTitle:'Live · {u} of {n} cameras up', camFoot:'Showing {n} of {m} cameras',
+    healthNav:'System health & configuration', capT:'How full this machine is', needsAttention:'Needs attention', behind:'Behind', keepingUp:'Keeping up', pipeline:'AI pipeline', camsOnlineT:'{online} of {total} cameras online', camsDisabled:'{count} switched off on purpose — not counted as offline.', capacityNote:'The bars are readings from the graphics driver and the operating system — the whole card and the whole machine, every program, refreshed every 3 seconds. Under each: how much of that is this engine, measured over the last 10 seconds, and what the configuration asks for.', capGpu:'Graphics card', capacityRows:'By worker — measured now, and what is configured', measuredHere:'measured here', estimate:'estimate', capacityEstimateNote:'Rows marked “estimate” have not analysed a frame on this machine yet, so their cost is carried in from an earlier run. They become measured as soon as the camera delivers a frame.', srcTitle:'Recorders and cameras', srcSub:'{cameras} cameras from {sources} recorders and cameras. Any DVR, NVR or IP camera with ONVIF or RTSP works.', connected:'✓ Connected', offlineB:'✕ Offline', wrongPw:'! Wrong password', retrying:'Retrying…', checkPw:'Check the password', mScan:'Scan network', mDvr:'Add DVR / NVR', mIp:'Add IP camera', mRtsp:'Paste RTSP URL', unassigned:'No area yet', switchedOn:'Switched on', saveChanges:'Save changes', fromConfig:'This camera comes from the configuration file. Saving here stores your change in the database, and the stored version is what runs from then on.', identityTier:'People are recognised here', identityTierHelp:'for doorways people pass close to, not wide corridor views', gate:'Gate', direction:'Direction', dirEntry:'Coming in', dirExit:'Going out', dirHelp:'one camera per direction', rateL:'Analytics rate (per second)', rateHelp:'How often the AI looks at the picture. 2 a second suits counting; 5 suits plates and doorways.', rateLower:'These jobs do not need the moment — {rate} a second is enough, and costs less.', rateRaise:'One of these jobs needs the moment. {rate} a second is the rate it needs.', rateUse:'Use {rate}', fCounting:'People counting', fCountingCost:'person detector', fFaces:'Face recognition', fFacesCost:'needs faces ~80px wide', fPlates:'Read number plates', fPlatesCost:'2 models, needs a gate number', scanningNetwork:'Searching the network…', devicesFound:'{count} devices found', oneChannel:'1 channel', nChannels:'{count} channels', alreadyAdded:'Already added', addedOk:'✓ Added', template:'How channel addresses are written', channelsTry:'Channels to try', connectPull:'Connect & pull channels', startFrom:'Start from:', generic:'Generic', connecting:'Connecting to recorder…', chAnswered:'{answered} of {total} channels returned a picture', nameEach:'Name each camera and say where it is — this is what powers “cafeteria” and “Building B” in the tools.', chNoPicture:'No picture on this channel', chNotChecked:'Not checked — the time allowed ran out before this one', addN:'Add {count} cameras', addedCount:'Added {added} of {total}', testConnection:'Test connection', testStream:'Test stream', fetchingFrame:'Fetching a test frame…', openingStream:'Opening the stream…', mainEntrance:'Main entrance', noSignalShort:'NO SIGNAL', siteProfile:'Site profile', to:'to', alertsT:'Alerts', alertsLead:'Choose what sends an alert and how it reaches you.', kVehicles:'Gate alert', kVehiclesSub:'When a car at the gate is one of the kinds switched on here.', kCamera:'Camera offline', kCameraSub:'After {minutes} minutes with no picture, and again when it is back.', kAttendance:'Daily attendance', kAttendanceSub:'Present, late and absent counts per group, and no names.', kTest:'Test message', reportScheduled:'Sent at {time} on working days, Sunday to Thursday.', chInApp:'In-app', chEmail:'Email', gBlacklist:'Blacklisted', gUnknown:'Not on the register', gExpired:'Permit expired', recipientsT:'Who receives alerts', recipientsLead:'They get every alert that has Email on.', providerReady:'Email is ready to send.', arabicUnreviewed:'The Arabic wording has not been checked by a native speaker yet, so this person receives English for now.', testQueued:'Test queued. The courier’s answer appears under What was sent.', emailAddr:'Email address', logT:'What was sent', logLead:'Newest first. Sent means the email server accepted it.', oSent:'Sent', oFailed:'Failed', oSkipped:'Not sent', oQueued:'Waiting', rTimeout:'The courier did not answer in time.', attempts:'{count} tries', appearance:'Appearance & language', darkModeSub:'Easier on the eyes in a dark room.', languageSub:'For this account, on any computer.', settingsLead:'How VisionGuard is set up for your site.', clickToEdit:'Click a value to change it — edits save on their own.', scanLead:'Looks for ONVIF cameras and recorders on the network. Takes about a minute.', dvrLead:'Connect a recorder and every camera plugged into it comes along — including old analog ones.', rtspLead:'The escape hatch — works with anything that produces a video stream, whatever the brand.', needAttention:'Cameras needing attention', needAttentionNote:'Offline cameras show their last received frame, clearly marked — never a frozen image pretending to be live.', healthLead:'Is everything running right now? Status of cameras, recorders and the AI server.', edit:'Edit', remove:'Remove', save:'Save', cancel:'Cancel', done:'Done', add:'Add', camName:'Camera name', whereIsIt:'Where is it', changeAddress:'Change address (leave blank to keep)', rotation:'Rotation', camOn:'Camera switched on', watchFor:'Watch this camera for', rate:'Analysis rate (frames/s)', rateFast:'Recommended 5/s — plates are only readable while the car is in shot', rateSlow:'Recommended 2/s — people don’t cross a room between frames', rateNone:'Streams only — nothing is analysed', startScan:'Start scan', scanning:'Scanning the network…', ipAddr:'IP address', port:'Port', username:'Username', urlTemplate:'Channel URL template', channels:'Channels', templateHelp:'Fill in for:', streamPath:'Stream path', testConn:'Test connection', testOk:'Connected · 1920×1080 · 42 ms', addCamera:'Add camera', rtspUrl:'RTSP address', gateLead:'Which gate alerts count:', sendTest:'Send test', nameF:'Name', refresh:'Refresh', darkMode:'Dark mode', noSignal:'No signal — this is the last frame received, not a live view.', liveNote:'Live view. Boxes and counts update as the engine runs.', recNote:'Recording from the moment you pressed it. Nothing before that is kept.', record:'Record', stopRec:'Stop recording', prevCam:'Previous camera', nextCam:'Next camera', cameras:'Cameras', camsLead:'Live view of every camera behind the three tools.', all2:'All', arrivalsW:'arrivals', peopleW:'people', nowReading:'Reading now', resolution:'Resolution', address:'Stream', openIn:'Open in {s}', allCams:'All cameras →', featCamsTitle:'Live · {u} of {n} cameras up', camFoot:'Showing {n} of {m} cameras',
     signInTitle:'Sign in', email:'Email', password:'Password', signIn:'Sign in', device:'This computer: guardroom-01 · Ubuntu 24.04 LTS', opened:'Opened {s}', askFail:'Try asking about attendance, population or car plates.' },
-  ar: { appName:'VisionGuard', home:'الرئيسية', attendance:'الحضور', population:'الكثافة', plates:'لوحات السيارات', health:'حالة النظام', settings:'الإعدادات', system:'النظام', signOut:'تسجيل الخروج', menu:'القائمة', date:'الأحد، 8 نوفمبر 2026 · 8:47 ص', camsUp:'192 من 208 كاميرا تعمل', engineOk:'المحرك يعمل · المعالج الرسومي 61%', user:'محمد فؤاد', role:'مدير', calm:'الموقع هادئ', calmSub:'لا شيء عاجل الآن', greeting:'صباح الخير يا محمد.', askLead:'اسأل بكلماتك — وسأفتح الشاشة المناسبة.', askPh:'اسأل أي شيء عن اليوم…', ask:'اسأل', open:'فتح ←', inToday:'حاضر اليوم', sAbsentL:'لم يصلوا', sLateL:'متأخرون', onSite:'في الموقع الآن', busiestLine:'الأكثر ازدحامًا: الكافتيريا 86%', carsToday:'سيارة دخلت اليوم', lastRead:'آخر قراءة 8:41', unknownPlates:'لوحات غير معروفة اليوم', attention:'يحتاج انتباهك', attentionCount:'3 عناصر', alerts:'التنبيهات', markRead:'تعليم الكل كمقروء', close:'إغلاق',
+  ar: { pwL:'كلمة المرور', stRules:'ما يرسل تنبيهًا', stSaved:'تُحفظ التغييرات تلقائيًا.', hxOpenSet:'افتح في الإعدادات', hxFixPw:'إصلاح كلمة المرور', appName:'VisionGuard', home:'الرئيسية', attendance:'الحضور', population:'الكثافة', plates:'لوحات السيارات', health:'حالة النظام', settings:'الإعدادات', system:'النظام', signOut:'تسجيل الخروج', menu:'القائمة', date:'الأحد، 8 نوفمبر 2026 · 8:47 ص', camsUp:'192 من 208 كاميرا تعمل', engineOk:'المحرك يعمل · المعالج الرسومي 61%', user:'محمد فؤاد', role:'مدير', calm:'الموقع هادئ', calmSub:'لا شيء عاجل الآن', greeting:'صباح الخير يا محمد.', askLead:'اسأل بكلماتك — وسأفتح الشاشة المناسبة.', askPh:'اسأل أي شيء عن اليوم…', ask:'اسأل', open:'فتح ←', inToday:'حاضر اليوم', sAbsentL:'لم يصلوا', sLateL:'متأخرون', onSite:'في الموقع الآن', busiestLine:'الأكثر ازدحامًا: الكافتيريا 86%', carsToday:'سيارة دخلت اليوم', lastRead:'آخر قراءة 8:41', unknownPlates:'لوحات غير معروفة اليوم', attention:'يحتاج انتباهك', attentionCount:'3 عناصر', alerts:'التنبيهات', markRead:'تعليم الكل كمقروء', close:'إغلاق',
     sugg:['من غاب اليوم؟','ما مدى ازدحام الكافتيريا الآن؟','هل دخلت سيارات مجهولة اليوم؟','هل كانت اللوحة ك د ا ٤٨٢١ هنا هذا الأسبوع؟','هل ليلى حاضرة اليوم؟'],
     attLead:'كل من رصدته كاميرات البوابات اليوم. أول رصد يُحتسب وقت وصول.', export:'تصدير CSV', search:'ابحث بالاسم أو القسم', colName:'الاسم', colClass:'القسم', colArrived:'الوصول', colCamera:'الكاميرا', colStatus:'الحالة', noMatch:'لا توجد نتائج.', all:'الجميع', ontime:'في الوقت', late:'متأخر', absent:'لم يصل', excused:'بعذر', firstSeen:'أول رصد', lastSeen:'آخر رصد', last7:'آخر 7 أيام عمل', notify:'إبلاغ المدير', markExcused:'تسجيل بعذر', staff:'موظف', grade:'', showing:'عرض {n} من {m}',
     popLead:'العدد المباشر في كل منطقة، يتحدّث كل 10 ثوانٍ.', onSiteNow:'في الموقع الآن', capacity:'السعة', near:'قرب السعة', busy:'مزدحم', quiet:'هادئ', empty:'فارغ', byTen:'اليوم، كل 10 دقائق', peak:'الذروة', cams:'الكاميرات التي تغطي المنطقة', camOk:'مباشر', camDown:'متوقفة', ofCap:'من سعة {c}',
     platesLead:'كل مركبة قُرئت لوحتها عند البوابات اليوم.', liveGate:'البوابة الرئيسية · مباشر', feedNote:'بث الكاميرا', kRegistered:'مسجلة', kUnknown:'غير معروفة', inLbl:'دخول', outLbl:'خروج', carsIn:'دخول', carsOut:'خروج', stillOnSite:'ما زالت بالداخل', colPlate:'اللوحة', colTime:'الوقت', colGate:'البوابة', colDir:'الاتجاه', colOwner:'المالك · المركبة', noOwner:'غير مسجل', vehicle:'المركبة', owner:'المالك', visits:'شوهدت هذا الأسبوع', register:'إضافة للمسجلة', watch:'إضافة لقائمة المراقبة', plateFoot:'{n} قراءات معروضة · 66 اليوم',
     camsWord:'كاميرا', offline:'كاميرات متوقفة', andMore:'و11 أخرى', thisComputer:'هذا الجهاز',
     language:'اللغة', theme:'المظهر', light:'فاتح', dark:'داكن', notifyMe:'نبّهني عندما', switchLang:'English', switchTheme:'المظهر الداكن', switchThemeL:'المظهر الفاتح',
-    healthNav:'حالة النظام والإعداد', capT:'مدى انشغال هذا الجهاز', needsAttention:'يحتاج انتباهًا', behind:'متأخر', keepingUp:'يواكب', pipeline:'خط المعالجة', camsOnlineT:'{online} من {total} كاميرا متصلة', camsDisabled:'{count} متوقفة عمدًا — لا تُحتسب غير متصلة.', capacityNote:'الأشرطة قراءات من تعريف الرسوميات ونظام التشغيل — البطاقة كاملة والجهاز كاملًا، كل البرامج، تتحدّث كل 3 ثوانٍ. تحت كل شريط: كم منها لهذا المحرك، مقاسًا خلال آخر 10 ثوانٍ، وما يطلبه الإعداد.', capGpu:'بطاقة الرسوميات', capacityRows:'حسب العامل — المقاس الآن، وما هو مُعد', measuredHere:'مقاس هنا', estimate:'تقديري', capacityEstimateNote:'الصفوف المعلَّمة «تقديري» لم تحلل إطارًا على هذا الجهاز بعد، فكلفتها منقولة من تشغيل سابق. تصبح مقاسة بمجرد أن تُرسل الكاميرا إطارًا.', srcTitle:'مصادر الكاميرات', srcSub:'{cameras} كاميرا عبر {sources} مصادر · يعمل مع أي DVR أو NVR أو كاميرا IP تدعم ONVIF أو RTSP.', connected:'✓ متصل', offlineB:'✕ غير متصل', wrongPw:'! كلمة مرور خاطئة', retrying:'يعيد المحاولة…', checkPw:'تحقق من كلمة المرور', mScan:'فحص الشبكة', mDvr:'إضافة DVR / NVR', mIp:'إضافة كاميرا IP', mRtsp:'لصق رابط RTSP', unassigned:'بلا منطقة بعد', switchedOn:'تعمل', saveChanges:'حفظ التغييرات', fromConfig:'هذه الكاميرا من ملف الإعداد. الحفظ هنا يخزن تغييرك في قاعدة البيانات، والنسخة المخزنة هي التي تعمل بعد ذلك.', identityTier:'يُتعرَّف على الأشخاص هنا', identityTierHelp:'للمداخل التي يمر بها الناس عن قرب، لا للممرات الواسعة', gate:'البوابة', direction:'الاتجاه', dirEntry:'دخول', dirExit:'خروج', dirHelp:'كاميرا لكل اتجاه', rateL:'معدل التحليل (في الثانية)', rateHelp:'كم مرة تنظر النماذج — لا مدى سلاسة الصورة. 2 أو 3 في الثانية تكفي لعد الأشخاص. أبقِ 5 حيث تهم اللحظة، كلوحة متحركة. مضاعفة هذا تضاعف كلفة الكاميرا.', rateLower:'هذه المهام لا تحتاج اللحظة — {rate} في الثانية تكفي، وكلفتها أقل.', rateRaise:'إحدى هذه المهام تحتاج اللحظة. {rate} في الثانية هو المعدل المطلوب.', rateUse:'استخدم {rate}', fCounting:'عد الأشخاص', fCountingCost:'كاشف الأشخاص', fFaces:'التعرف على الوجوه', fFacesCost:'يحتاج وجوهًا بعرض ~80 بكسل', fPlates:'قراءة لوحات الأرقام', fPlatesCost:'نموذجان، ويحتاج رقم بوابة', scanningNetwork:'جارٍ البحث في الشبكة…', devicesFound:'تم العثور على {count} أجهزة', oneChannel:'قناة واحدة', nChannels:'{count} قناة', alreadyAdded:'مضافة مسبقًا', addedOk:'✓ أضيفت', template:'كيف تُكتب عناوين القنوات', channelsTry:'القنوات المطلوب تجربتها', connectPull:'اتصال وسحب القنوات', startFrom:'ابدأ من:', generic:'عام', connecting:'جارٍ الاتصال بالمسجل…', chAnswered:'{answered} من {total} قنوات أعادت صورة', nameEach:'سمِّ كل كاميرا وحدد مكانها — هذا ما يجعل «الكافتيريا» و«المبنى ب» تعمل في الأدوات.', chNoPicture:'لا صورة على هذه القناة', chNotChecked:'لم تُفحص — انتهى الوقت المسموح قبلها', addN:'إضافة {count} كاميرات', addedCount:'أضيفت {added} من {total}', testConnection:'اختبار الاتصال', testStream:'اختبار البث', fetchingFrame:'جارٍ جلب إطار اختباري…', openingStream:'جارٍ فتح البث…', mainEntrance:'المدخل الرئيسي', noSignalShort:'لا إشارة', siteProfile:'ملف الموقع', to:'إلى', alertsT:'التنبيهات', alertsLead:'اختر أي التنبيهات تخرج من المبنى، وكيف. كل تغيير يُحفظ فور إجرائه.', kVehicles:'تنبيه البوابة', kVehiclesSub:'عندما تكون السيارة عند البوابة من الأنواع المفعّلة هنا.', kCamera:'كاميرا متوقفة', kCameraSub:'بعد {minutes} دقائق بلا صورة، ومرة أخرى عند عودتها.', kAttendance:'الحضور اليومي', kAttendanceSub:'أعداد الحاضرين والمتأخرين والغائبين لكل مجموعة، دون أسماء.', kTest:'رسالة اختبار', reportScheduled:'يُرسل الساعة {time} في أيام العمل، من الأحد إلى الخميس.', chInApp:'داخل التطبيق', chEmail:'البريد', gBlacklist:'محظورة', gUnknown:'غير مسجلة', gExpired:'تصريح منتهٍ', recipientsT:'من يستلم التنبيهات', recipientsLead:'يستلم كل شخص كل تنبيه مفعّل فيه البريد.', providerReady:'البريد جاهز للإرسال.', arabicUnreviewed:'لم يراجع متحدث أصلي الصياغة العربية بعد، لذا يستلم هذا الشخص الإنجليزية حاليًا.', testQueued:'أُرسل الاختبار. يظهر رد المرسِل تحت «ما تم إرساله».', emailAddr:'البريد الإلكتروني', logT:'ما تم إرساله', logLead:'آخر المحاولات، الأحدث أولًا. «أُرسل» يعني أن المرسِل قبل الرسالة، لا أن أحدًا قرأها.', oSent:'أُرسل', oFailed:'فشل', oSkipped:'لم يُرسل', oQueued:'في الانتظار', rTimeout:'لم يرد المرسِل في الوقت المحدد.', attempts:'{count} محاولات', appearance:'المظهر واللغة', darkModeSub:'أريح للعين عندما تبقى الواجهة مفتوحة طوال اليوم.', languageSub:'اللغة التي يقرأ بها هذا الحساب الواجهة. تتبعك إلى أي جهاز.', settingsLead:'موقعك وتنبيهاتك وشكل الواجهة.', clickToEdit:'اضغط على أي قيمة لتغييرها — تُحفظ التعديلات تلقائيًا.', scanLead:'يبحث عن كاميرات ومسجلات ONVIF على الشبكة. يستغرق نحو دقيقة.', dvrLead:'اربط مسجلًا وستأتي معه كل كاميرا موصولة به — حتى التناظرية القديمة.', rtspLead:'المخرج الأخير — يعمل مع أي شيء يُنتج بث فيديو، أيًا كانت العلامة.', needAttention:'كاميرات تحتاج انتباهًا', needAttentionNote:'تعرض الكاميرات المتوقفة آخر إطار وصل منها، معلَّمًا بوضوح — لا صورة مجمدة تتظاهر بأنها مباشرة.', healthLead:'الكاميرات والمسجلات وخادم الذكاء الاصطناعي.', edit:'تعديل', remove:'إزالة', save:'حفظ', cancel:'إلغاء', done:'تم', add:'إضافة', camName:'اسم الكاميرا', whereIsIt:'أين هي', changeAddress:'تغيير العنوان (اتركه فارغًا للإبقاء)', rotation:'التدوير', camOn:'الكاميرا تعمل', watchFor:'تُستخدم هذه الكاميرا في', rate:'معدل التحليل (إطار/ث)', rateFast:'الموصى به 5/ث — اللوحة تُقرأ فقط أثناء مرور السيارة', rateSlow:'الموصى به 2/ث — لا يعبر أحد الغرفة بين إطارين', rateNone:'بث فقط — لا يُحلَّل شيء', startScan:'بدء الفحص', scanning:'جارٍ فحص الشبكة…', ipAddr:'عنوان IP', port:'المنفذ', username:'اسم المستخدم', urlTemplate:'قالب رابط القناة', channels:'القنوات', templateHelp:'تعبئة لـ:', streamPath:'مسار البث', testConn:'اختبار الاتصال', testOk:'متصل · 1920×1080 · 42 مللي ث', addCamera:'إضافة كاميرا', rtspUrl:'عنوان RTSP', gateLead:'أي تنبيهات البوابة تُحتسب:', sendTest:'إرسال اختبار', nameF:'الاسم', refresh:'تحديث', darkMode:'الوضع الداكن', noSignal:'لا توجد إشارة — هذا آخر إطار وصل، وليس عرضًا مباشرًا.', liveNote:'عرض مباشر. تتحدث الإطارات والأعداد أثناء عمل المحرك.', recNote:'يتم التسجيل منذ لحظة الضغط. لا يُحفظ شيء قبل ذلك.', record:'تسجيل', stopRec:'إيقاف التسجيل', prevCam:'الكاميرا السابقة', nextCam:'الكاميرا التالية', cameras:'الكاميرات', camsLead:'عرض مباشر لكل الكاميرات التي تغذي الأدوات الثلاث.', all2:'الكل', arrivalsW:'وصول', peopleW:'شخص', nowReading:'القراءة الآن', resolution:'الدقة', address:'البث', openIn:'فتح في {s}', allCams:'كل الكاميرات ←', featCamsTitle:'مباشر · {u} من {n} كاميرا تعمل', camFoot:'عرض {n} من {m} كاميرا',
+    healthNav:'حالة النظام والإعداد', capT:'مدى انشغال هذا الجهاز', needsAttention:'يحتاج انتباهًا', behind:'متأخر', keepingUp:'يواكب', pipeline:'خط المعالجة', camsOnlineT:'{online} من {total} كاميرا متصلة', camsDisabled:'{count} متوقفة عمدًا — لا تُحتسب غير متصلة.', capacityNote:'الأشرطة قراءات من تعريف الرسوميات ونظام التشغيل — البطاقة كاملة والجهاز كاملًا، كل البرامج، تتحدّث كل 3 ثوانٍ. تحت كل شريط: كم منها لهذا المحرك، مقاسًا خلال آخر 10 ثوانٍ، وما يطلبه الإعداد.', capGpu:'بطاقة الرسوميات', capacityRows:'حسب العامل — المقاس الآن، وما هو مُعد', measuredHere:'مقاس هنا', estimate:'تقديري', capacityEstimateNote:'الصفوف المعلَّمة «تقديري» لم تحلل إطارًا على هذا الجهاز بعد، فكلفتها منقولة من تشغيل سابق. تصبح مقاسة بمجرد أن تُرسل الكاميرا إطارًا.', srcTitle:'المسجلات والكاميرات', srcSub:'{cameras} كاميرا من {sources} مسجلات وكاميرات. يعمل أي DVR أو NVR أو كاميرا IP تدعم ONVIF أو RTSP.', connected:'✓ متصل', offlineB:'✕ غير متصل', wrongPw:'! كلمة مرور خاطئة', retrying:'يعيد المحاولة…', checkPw:'تحقق من كلمة المرور', mScan:'فحص الشبكة', mDvr:'إضافة DVR / NVR', mIp:'إضافة كاميرا IP', mRtsp:'لصق رابط RTSP', unassigned:'بلا منطقة بعد', switchedOn:'تعمل', saveChanges:'حفظ التغييرات', fromConfig:'هذه الكاميرا من ملف الإعداد. الحفظ هنا يخزن تغييرك في قاعدة البيانات، والنسخة المخزنة هي التي تعمل بعد ذلك.', identityTier:'يُتعرَّف على الأشخاص هنا', identityTierHelp:'للمداخل التي يمر بها الناس عن قرب، لا للممرات الواسعة', gate:'البوابة', direction:'الاتجاه', dirEntry:'دخول', dirExit:'خروج', dirHelp:'كاميرا لكل اتجاه', rateL:'معدل التحليل (في الثانية)', rateHelp:'كم مرة ينظر الذكاء الاصطناعي إلى الصورة. 2 في الثانية تكفي للعد؛ و5 للوحات والمداخل.', rateLower:'هذه المهام لا تحتاج اللحظة — {rate} في الثانية تكفي، وكلفتها أقل.', rateRaise:'إحدى هذه المهام تحتاج اللحظة. {rate} في الثانية هو المعدل المطلوب.', rateUse:'استخدم {rate}', fCounting:'عد الأشخاص', fCountingCost:'كاشف الأشخاص', fFaces:'التعرف على الوجوه', fFacesCost:'يحتاج وجوهًا بعرض ~80 بكسل', fPlates:'قراءة لوحات الأرقام', fPlatesCost:'نموذجان، ويحتاج رقم بوابة', scanningNetwork:'جارٍ البحث في الشبكة…', devicesFound:'تم العثور على {count} أجهزة', oneChannel:'قناة واحدة', nChannels:'{count} قناة', alreadyAdded:'مضافة مسبقًا', addedOk:'✓ أضيفت', template:'كيف تُكتب عناوين القنوات', channelsTry:'القنوات المطلوب تجربتها', connectPull:'اتصال وسحب القنوات', startFrom:'ابدأ من:', generic:'عام', connecting:'جارٍ الاتصال بالمسجل…', chAnswered:'{answered} من {total} قنوات أعادت صورة', nameEach:'سمِّ كل كاميرا وحدد مكانها — هذا ما يجعل «الكافتيريا» و«المبنى ب» تعمل في الأدوات.', chNoPicture:'لا صورة على هذه القناة', chNotChecked:'لم تُفحص — انتهى الوقت المسموح قبلها', addN:'إضافة {count} كاميرات', addedCount:'أضيفت {added} من {total}', testConnection:'اختبار الاتصال', testStream:'اختبار البث', fetchingFrame:'جارٍ جلب إطار اختباري…', openingStream:'جارٍ فتح البث…', mainEntrance:'المدخل الرئيسي', noSignalShort:'لا إشارة', siteProfile:'ملف الموقع', to:'إلى', alertsT:'التنبيهات', alertsLead:'اختر ما يرسل تنبيهًا وكيف يصلك.', kVehicles:'تنبيه البوابة', kVehiclesSub:'عندما تكون السيارة عند البوابة من الأنواع المفعّلة هنا.', kCamera:'كاميرا متوقفة', kCameraSub:'بعد {minutes} دقائق بلا صورة، ومرة أخرى عند عودتها.', kAttendance:'الحضور اليومي', kAttendanceSub:'أعداد الحاضرين والمتأخرين والغائبين لكل مجموعة، دون أسماء.', kTest:'رسالة اختبار', reportScheduled:'يُرسل الساعة {time} في أيام العمل، من الأحد إلى الخميس.', chInApp:'داخل التطبيق', chEmail:'البريد', gBlacklist:'محظورة', gUnknown:'غير مسجلة', gExpired:'تصريح منتهٍ', recipientsT:'من يستلم التنبيهات', recipientsLead:'يستلمون كل تنبيه مفعّل فيه البريد.', providerReady:'البريد جاهز للإرسال.', arabicUnreviewed:'لم يراجع متحدث أصلي الصياغة العربية بعد، لذا يستلم هذا الشخص الإنجليزية حاليًا.', testQueued:'أُرسل الاختبار. يظهر رد المرسِل تحت «ما تم إرساله».', emailAddr:'البريد الإلكتروني', logT:'ما تم إرساله', logLead:'الأحدث أولًا. «أُرسل» يعني أن خادم البريد قبِلها.', oSent:'أُرسل', oFailed:'فشل', oSkipped:'لم يُرسل', oQueued:'في الانتظار', rTimeout:'لم يرد المرسِل في الوقت المحدد.', attempts:'{count} محاولات', appearance:'المظهر واللغة', darkModeSub:'أريح للعين في الغرفة المظلمة.', languageSub:'لهذا الحساب، على أي جهاز.', settingsLead:'كيف أُعدّ VisionGuard لموقعك.', clickToEdit:'اضغط على أي قيمة لتغييرها — تُحفظ التعديلات تلقائيًا.', scanLead:'يبحث عن كاميرات ومسجلات ONVIF على الشبكة. يستغرق نحو دقيقة.', dvrLead:'اربط مسجلًا وستأتي معه كل كاميرا موصولة به — حتى التناظرية القديمة.', rtspLead:'المخرج الأخير — يعمل مع أي شيء يُنتج بث فيديو، أيًا كانت العلامة.', needAttention:'كاميرات تحتاج انتباهًا', needAttentionNote:'تعرض الكاميرات المتوقفة آخر إطار وصل منها، معلَّمًا بوضوح — لا صورة مجمدة تتظاهر بأنها مباشرة.', healthLead:'هل يعمل كل شيء الآن؟ حالة الكاميرات والمسجلات وخادم الذكاء الاصطناعي.', edit:'تعديل', remove:'إزالة', save:'حفظ', cancel:'إلغاء', done:'تم', add:'إضافة', camName:'اسم الكاميرا', whereIsIt:'أين هي', changeAddress:'تغيير العنوان (اتركه فارغًا للإبقاء)', rotation:'التدوير', camOn:'الكاميرا تعمل', watchFor:'تُستخدم هذه الكاميرا في', rate:'معدل التحليل (إطار/ث)', rateFast:'الموصى به 5/ث — اللوحة تُقرأ فقط أثناء مرور السيارة', rateSlow:'الموصى به 2/ث — لا يعبر أحد الغرفة بين إطارين', rateNone:'بث فقط — لا يُحلَّل شيء', startScan:'بدء الفحص', scanning:'جارٍ فحص الشبكة…', ipAddr:'عنوان IP', port:'المنفذ', username:'اسم المستخدم', urlTemplate:'قالب رابط القناة', channels:'القنوات', templateHelp:'تعبئة لـ:', streamPath:'مسار البث', testConn:'اختبار الاتصال', testOk:'متصل · 1920×1080 · 42 مللي ث', addCamera:'إضافة كاميرا', rtspUrl:'عنوان RTSP', gateLead:'أي تنبيهات البوابة تُحتسب:', sendTest:'إرسال اختبار', nameF:'الاسم', refresh:'تحديث', darkMode:'الوضع الداكن', noSignal:'لا توجد إشارة — هذا آخر إطار وصل، وليس عرضًا مباشرًا.', liveNote:'عرض مباشر. تتحدث الإطارات والأعداد أثناء عمل المحرك.', recNote:'يتم التسجيل منذ لحظة الضغط. لا يُحفظ شيء قبل ذلك.', record:'تسجيل', stopRec:'إيقاف التسجيل', prevCam:'الكاميرا السابقة', nextCam:'الكاميرا التالية', cameras:'الكاميرات', camsLead:'عرض مباشر لكل الكاميرات التي تغذي الأدوات الثلاث.', all2:'الكل', arrivalsW:'وصول', peopleW:'شخص', nowReading:'القراءة الآن', resolution:'الدقة', address:'البث', openIn:'فتح في {s}', allCams:'كل الكاميرات ←', featCamsTitle:'مباشر · {u} من {n} كاميرا تعمل', camFoot:'عرض {n} من {m} كاميرا',
     signInTitle:'تسجيل الدخول', email:'البريد الإلكتروني', password:'كلمة المرور', signIn:'دخول', device:'هذا الجهاز: guardroom-01 · Ubuntu 24.04 LTS', opened:'تم فتح {s}', askFail:'جرّب السؤال عن الحضور أو الكثافة أو لوحات السيارات.' }
 };
 const DEP_AR = { Operations:'العمليات', Finance:'المالية', IT:'تقنية المعلومات', HR:'الموارد البشرية', Sales:'المبيعات', Security:'الأمن', Transport:'النقل', Management:'الإدارة', Facilities:'المرافق' };
@@ -3008,6 +3075,7 @@ class Component extends DCLogic {
       { id:'s6', name:'Parking lot', type:'RTSP', ip:'rtsp://10.0.4.71:554/stream1', features:['counting'], channels:36, status:'auth', area:'Parking lot', fps:2 }
     ],
     srcEdit: null, srcDraft: null, addMode: null, scan: 'idle', added: [], dvrStep: 'form', test: 'idle', addForm: { ...EMPTY_FORM }, dvrOn: {}, dvrNames: {}, dvrAreas: {},
+    workDays: [0, 1, 2, 3, 4], keepDays: 30, clipDays: 90, tz: 'cairo', quiet: { on: false, from: '22:00', to: '06:00' }, repeatMin: 15, startPg: 'home', sound: true, srcBusy: null, srcMsg: {},
     prof: { name: null, from: '08:00', to: '16:00', cutoff: '08:15', termFrom: '2026-09-01', termTo: '2027-06-30' }, profEdit: null,
     rules: { vehicles: { inApp: true, email: true, blacklist: true, unknown: true, expired: false }, zones: { inApp: true, email: true }, stations: { inApp: true, email: false }, camera: { inApp: true, email: true }, attendance: { inApp: null, email: true } },
     recips: [{ id:'u1', name:'Mohamed Fouad', dest:'m.fouad@visionguard.local', lang:'en', on:true }, { id:'u2', name:'Security desk', dest:'security@visionguard.local', lang:'ar', on:true }],
@@ -3221,7 +3289,10 @@ class Component extends DCLogic {
       navItem('zones', t.zones, S.zones.filter(z => z.on && z.inNow > 0).length || null), navItem('stations', t.stations, S.stations.filter(s => s.state === 'absent' && !s.acked).length || null)];
     if (!isAdmin) { const drop = [t.attendance, t.people]; for (let i = navMain.length - 1; i >= 0; i--) if (drop.includes(navMain[i].label)) navMain.splice(i, 1); }
     // System: every admin page lives here; the user menu keeps only language, theme and sign out
-    const navSys = [navItem('cameras', t.cameras), navItem('health', t.health), navItem('settings', t.settings),
+    const CAP = 240, cLoad = S.sources.filter(x => x.status === 'ok' && x.enabled !== false && x.features.includes('counting')).reduce((n, x) => n + x.channels * x.fps, 0);
+    const detOn0 = has('population') || has('zones') || has('stations'), detBehind = detOn0 && cLoad > CAP;
+    const hxN = S.sources.filter(x => x.status !== 'ok').length + (detBehind ? 1 : 0) + (CAMS.some(c => c.down) ? 1 : 0);
+    const navSys = [navItem('cameras', t.cameras), navItem('health', t.health, hxN || null), navItem('settings', t.settings),
       ...(isAdmin ? [navItem('accounts', t.accounts)] : [])];
     // licensed plans: a paused feature (paid for, licence ended) and one that was never bought are told apart everywhere
     const navPaused = [], navAdd = [];
@@ -3658,9 +3729,19 @@ class Component extends DCLogic {
         hint: s.status === 'down' ? t.retrying : s.status === 'auth' ? t.checkPw : '',
         meta: cn(s.type) + ' · ' + iso(s.ip) + (s.features.length ? ' · ' + (s.features.filter(f => has(FEAT_OF[f])).map(fLbl).join(L === 'ar' ? '، ' : ', ') || t.recOnly) + (s.features.some(f => isPausedF(FEAT_OF[f])) ? ' (' + t.tagPaused + ')' : '') : '') + (s.faces ? ' · ' + t.identityTier : ''),
         editing,
-        d: d ? { name: d.name, area: d.area, enabled: d.enabled, setName: e => patchDraft({ name: e.target.value }), setArea: e => patchDraft({ area: e.target.value }), toggleEnabled: () => patchDraft({ enabled: !d.enabled }) } : {},
+        needFix: s.status !== 'ok', needPw: s.status === 'auth', fixBg: s.status === 'auth' ? 'var(--am-bg)' : 'var(--rd-bg)',
+        fixT: s.status === 'auth' ? tr('The recorder refused the saved password', 'رفض المسجّل كلمة المرور المحفوظة') : tr('This recorder is not answering', 'هذا المسجّل لا يستجيب'),
+        fixS: s.status === 'auth' ? tr('Enter the user name and password set on the recorder, then reconnect.', 'أدخل اسم المستخدم وكلمة المرور المضبوطين على المسجّل، ثم أعد الاتصال.') : tr('Check that it is switched on and its network cable is in, or correct its address below. Then try again.', 'تأكد أنه يعمل وأن كابل الشبكة موصول، أو صحّح عنوانه أدناه. ثم حاول مجددًا.'),
+        recL: S.srcBusy === s.id ? tr('Connecting…', 'جارٍ الاتصال…') : s.status === 'auth' ? tr('Reconnect', 'أعد الاتصال') : tr('Try again', 'حاول مجددًا'),
+        recMsg: S.srcMsg[s.id] || '', hasRecMsg: !!S.srcMsg[s.id],
+        reconnect: () => { if (S.srcBusy) return; const pw = (S.srcDraft || {}).pw || '';
+          if (s.status === 'auth' && !pw) { this.setState(x => ({ srcMsg: { ...x.srcMsg, [s.id]: tr('Enter the password first.', 'أدخل كلمة المرور أولًا.') } })); return; }
+          this.setState(x => ({ srcBusy: s.id, srcMsg: { ...x.srcMsg, [s.id]: '' } })); clearTimeout(this._rc);
+          this._rc = setTimeout(() => { if (s.status === 'auth') { this.setState(x => ({ srcBusy: null, srcEdit: null, sources: x.sources.map(y => y.id === s.id ? { ...y, status: 'ok' } : y) })); this.flash(tr('{s} is connected again.', '{s} متصل مجددًا.').replace('{s}', cn(s.name))); }
+            else this.setState(x => ({ srcBusy: null, srcMsg: { ...x.srcMsg, [s.id]: tr('Still not answering. If it is on and connected, call VisionGuard support.', 'ما زال لا يستجيب. إن كان يعمل وموصولًا، اتصل بدعم VisionGuard.') } })); }, 1300); },
+        d: d ? { name: d.name, area: d.area, enabled: d.enabled, setName: e => patchDraft({ name: e.target.value }), user: d.user || '', pw: d.pw || '', setUser: e => patchDraft({ user: e.target.value }), setPw: e => patchDraft({ pw: e.target.value }), setArea: e => patchDraft({ area: e.target.value }), toggleEnabled: () => patchDraft({ enabled: !d.enabled }) } : {},
         pick: d ? makePicker(d, patchDraft) : {},
-        edit: () => this.setState({ srcEdit: s.id, addMode: null, srcDraft: { name: s.name, area: s.area, enabled: s.enabled !== false, features: [...s.features], faces: !!s.faces, gate: s.gate ? String(s.gate) : '', direction: s.direction || 'entry', fps: String(s.fps) } }),
+        edit: () => this.setState({ srcEdit: s.id, addMode: null, srcDraft: { user: 'admin', pw: '', name: s.name, area: s.area, enabled: s.enabled !== false, features: [...s.features], faces: !!s.faces, gate: s.gate ? String(s.gate) : '', direction: s.direction || 'entry', fps: String(s.fps) } }),
         save: () => this.setState(x => ({ sources: x.sources.map(y => y.id === s.id ? { ...y, name: x.srcDraft.name, area: x.srcDraft.area, enabled: x.srcDraft.enabled, features: x.srcDraft.features, faces: x.srcDraft.faces, gate: x.srcDraft.gate, direction: x.srcDraft.direction, fps: Number(x.srcDraft.fps) || y.fps } : y), srcEdit: null })),
         cancel: () => this.setState({ srcEdit: null }),
         remove: () => this.setState(x => ({ sources: x.sources.filter(y => y.id !== s.id) })) };
@@ -3669,7 +3750,7 @@ class Component extends DCLogic {
     // camera allowance (licensed plans): every camera added takes a place; when there is no room, say so and what to do
     const camMax = LP.cams == null ? null : LP.cams + S.camBoost, camLeft = camMax === null ? Infinity : Math.max(0, camMax - total);
     const fits = n => camLeft >= n, blockAdd = (n, what) => this.setState({ camBlock: { n, what } });
-    const modes = [['scan', t.mScan], ['dvr', t.mDvr], ['ip', t.mIp], ['rtsp', t.mRtsp]].map(([k, label]) => ({ label, bg: S.addMode === k ? 'var(--ac)' : 'var(--bg)', fg: S.addMode === k ? 'var(--on-ac)' : 'var(--tx3)',
+    const modes = [['scan', t.mScan], ['dvr', t.mDvr], ['ip', t.mIp], ['rtsp', t.mRtsp]].map(([k, label]) => ({ label, bg: S.addMode === k ? 'var(--ac)' : 'var(--chip)', fg: S.addMode === k ? 'var(--on-ac)' : 'var(--ac2)',
       go: () => this.setState(x => ({ camBlock: null, addMode: x.addMode === k ? null : k, srcEdit: null, scan: 'idle', dvrStep: 'form', test: 'idle', addForm: { ...EMPTY_FORM } })) }));
     const af = S.addForm;
     const PRESETS = [['Hikvision', 'rtsp://{host}:{port}/Streaming/Channels/{channel}', '101, 201, 301, 401'], ['Dahua', 'rtsp://{host}:{port}/cam/realmonitor?channel={channel}&subtype=0', '1, 2, 3, 4']];
@@ -3716,6 +3797,120 @@ class Component extends DCLogic {
       blockDo: (isAdmin ? t.camFullDo : [t.camFullDo[0], t.camFullDo[1], t.camFullDoIt]).map(x => ({ x })), blockAdmin: isAdmin, blockClose: () => this.setState({ camBlock: null }),
       downCams: CAMS.filter(c => c.down).map(c => ({ name: cn(c.name), since: L === 'ar' ? c.sinceAr : c.since, st: t.offlineB.replace('✕ ', ''), go: () => this.openCam(c.id, CAMS.filter(x => x.down).map(x => x.id)) }))
     };
+
+    // ---- System health, as a person reads it: is everything running, and if not, what to do
+    const HX = (() => {
+      const nDown = S.sources.filter(x => x.status === 'down').length, nAuth = S.sources.filter(x => x.status === 'auth').length, nOk = S.sources.length - nDown - nAuth;
+      const detOn = has('population') || has('zones') || has('stations');
+      const toSet = () => this.go('settings', { setTab: 'cameras' }), toAi = () => this.go('settings', { setTab: 'ai' });
+      const goEdit = x => () => { this.go('settings', { setTab: 'cameras' }); const src = sources[S.sources.indexOf(x)]; if (src) src.edit(); };
+      const G = { bad: '✕', warn: '!', good: '✓' };
+      const issue = (tone, title, sub, act, go, extra) => ({ tone, title, sub, glyph: G[tone], fg: TONE[tone][0], bg: TONE[tone][1], act: act || '', hasAct: !!act, go: go || (() => {}), open: false, ...(extra || {}) });
+      const down = CAMS.filter(c => c.down);
+      const issues = [
+        ...S.sources.filter(x => x.status === 'down').map(x => issue('bad', fill3(tr('{s} is offline', '{s} غير متصل'), { s: cn(x.name) }), tr('Its cameras have no picture. VisionGuard keeps retrying.', 'كاميراته بلا صورة. يواصل VisionGuard المحاولة.'), tr('Check the recorder', 'افحص المسجّل'), goEdit(x))),
+        ...S.sources.filter(x => x.status === 'auth').map(x => issue('warn', fill3(tr('{s}: wrong password', '{s}: كلمة مرور خاطئة'), { s: cn(x.name) }), tr('The recorder refused the saved password, so its cameras have no picture.', 'رفض المسجّل كلمة المرور المحفوظة، فكاميراته بلا صورة.'), t.hxFixPw, goEdit(x))),
+        ...(detBehind ? [issue('warn', tr('People counting is running behind', 'عدّ الأشخاص متأخر'), tr('The detector gets more frames than it can analyse, so counts lag by a few seconds.', 'يصل إلى الكاشف أكثر مما يستطيع تحليله، فتتأخر الأعداد بضع ثوانٍ.'), tr('Lower the analysis rate', 'خفّض معدل التحليل'), toAi)] : []),
+        ...(down.length ? [issue('bad', tr('16 cameras show no picture', '16 كاميرا بلا صورة'), tr('Most are on DVR · Main hall. Each shows its last frame, clearly marked as not live.', 'معظمها على مسجّل القاعة الرئيسية. تعرض كل منها آخر إطار، معلَّمًا بوضوح أنه ليس مباشرًا.'),
+            S.hxDown ? tr('Hide', 'إخفاء') : tr('See them', 'اعرضها'), () => this.setState(x => ({ hxDown: !x.hxDown })), { open: !!S.hxDown })] : [])
+      ];
+      const n = issues.length, worst = issues.some(i => i.tone === 'bad') ? 'bad' : n ? 'warn' : 'good';
+      const pct = { gpu: 61, vram: 64, cpu: 34 }, peak = Math.max(pct.gpu, pct.vram, pct.cpu);
+      const lt = peak >= 90 ? 'bad' : peak >= 75 ? 'warn' : 'good';
+      const barC = p => p >= 90 ? 'var(--rd)' : p >= 75 ? 'var(--am)' : 'var(--ac)';
+      const chip = (tone, label) => ({ st: label, fg: TONE[tone][0], bg: TONE[tone][1] });
+      const run = chip('good', tr('Running', 'يعمل'));
+      const ai = [
+        { name: tr('Video intake', 'استقبال الفيديو'), sub: fill3(tr('{n} cameras', '{n} كاميرا'), { n: 208 }), ...run },
+        ...(detOn ? [{ name: tr('People counting', 'عدّ الأشخاص'), sub: tr('Population, zones and work stations', 'الكثافة والمناطق ومحطات العمل'), ...(detBehind ? chip('warn', tr('Running behind', 'متأخر')) : run) }]
+          : ['population', 'zones', 'stations'].some(isPausedF) ? [{ name: tr('People counting', 'عدّ الأشخاص'), sub: t.pPausedSub || t.tagPaused, ...chip('neutral', t.tagPaused) }] : []),
+        { name: tr('Face recognition', 'التعرف على الوجوه'), sub: tr('Attendance · 22 doorway cameras', 'الحضور · 22 كاميرا مدخل'), ...run },
+        ...(has('plates') ? [{ name: tr('Plate reading', 'قراءة اللوحات'), sub: tr('Car plates · 4 gate cameras', 'لوحات السيارات · 4 كاميرات بوابة'), ...run }]
+          : isPausedF('plates') ? [{ name: tr('Plate reading', 'قراءة اللوحات'), sub: tr('Car plates', 'لوحات السيارات'), ...chip('neutral', t.tagPaused) }] : []),
+        { name: tr('Database', 'قاعدة البيانات'), sub: tr('2.1 GB stored', '2.1 جيجابايت مخزنة'), ...run }
+      ];
+      const aiBehind = ai.filter(a => a.fg === TONE.warn[0]).length;
+      const tile = (label, v, sub, tone, go) => ({ label, v, s: sub, c: TONE[tone][0], go: go || (() => {}) });
+      const recSub = [nDown ? fill3(tr('{n} offline', '{n} غير متصل'), { n: nDown }) : '', nAuth ? fill3(tr('{n} wrong password', '{n} كلمة مرور خاطئة'), { n: nAuth }) : ''].filter(Boolean).join(' · ') || tr('All connected', 'كلها متصلة');
+      return {
+        vT: n ? (n === 1 ? tr('One thing needs attention', 'أمر واحد يحتاج انتباهك') : fill3(tr('{n} things need attention', '{n} أمور تحتاج انتباهك'), { n })) : tr('Everything is running', 'كل شيء يعمل'),
+        vS: tr('Recording and attendance continue on every working camera.', 'التسجيل والحضور مستمران على كل كاميرا تعمل.'),
+        vGlyph: G[worst], vFg: TONE[worst][0], vBg: TONE[worst][1], checked: tr('Checked 8:47am', 'آخر فحص 8:47 ص'),
+        tiles: [
+          tile(t.cameras, '192 / 208', tr('16 offline', '16 غير متصلة'), 'warn', () => this.go('cameras')),
+          tile(tr('Recorders', 'المسجلات'), nOk + ' / ' + S.sources.length, recSub, nDown ? 'bad' : nAuth ? 'warn' : 'good', toSet),
+          tile(tr('AI analysis', 'التحليل الذكي'), (ai.length - aiBehind) + ' / ' + ai.length, aiBehind ? fill3(tr('{n} running behind', '{n} متأخر'), { n: aiBehind }) : tr('All running', 'كلها تعمل'), aiBehind ? 'warn' : 'good', toAi),
+          tile(tr('Server load', 'حِمل الخادم'), peak + '%', lt === 'good' ? tr('Room to spare', 'لديه سعة كافية') : lt === 'warn' ? tr('Getting busy', 'يزداد انشغالًا') : tr('At its limit', 'عند حده الأقصى'), lt)
+        ],
+        issues, anyIssue: n > 0,
+        aiT: tr('AI analysis', 'التحليل الذكي'), ai,
+        loadT: tr('Server', 'الخادم'), loadV: lt === 'good' ? tr('Room to spare', 'لديه سعة كافية') : lt === 'warn' ? tr('Getting busy', 'يزداد انشغالًا') : tr('At its limit', 'عند حده الأقصى'), loadFg: TONE[lt][0], loadBg: TONE[lt][1],
+        load: [[t.capGpu, pct.gpu, tr('Runs the AI and decodes the video', 'يشغّل الذكاء الاصطناعي ويفك ترميز الفيديو')], [tr('Graphics memory', 'ذاكرة الرسوميات'), pct.vram, tr('7.8 of 12.3 GB', '7.8 من 12.3 جيجابايت')], [tr('Processor', 'المعالج'), pct.cpu, tr('16 cores', '16 نواة')]]
+          .map(([label, p, sub]) => ({ label, pct: p + '%', w: p + '%', c: barC(p), sub })),
+        about: fill3(t.aboutLine, { s: iso(LP.serial) }) + ' · ' + tr('running for 12 days', 'يعمل منذ 12 يومًا'),
+        copyL: tr('Copy a report for support', 'نسخ تقرير للدعم'),
+        copy: () => { try { if (navigator.clipboard) navigator.clipboard.writeText('VisionGuard 2.0.3 · S/N ' + LP.serial + ' · ' + issues.map(i => i.title).join(' · ')); } catch (e) {} this.flash(tr('Report copied. Paste it in your message to VisionGuard support.', 'نُسخ التقرير. الصقه في رسالتك إلى دعم VisionGuard.')); }
+      };
+    })();
+    // ---- Settings, in tabs: general, cameras & recorders, alerts, appearance
+    const setTab = S.setTab || 'general', badSrc = S.sources.filter(x => x.status !== 'ok').length;
+    const ST = { tabs: [['general', tr('General', 'عام')], ['cameras', tr('Cameras & recorders', 'الكاميرات والمسجلات')], ['ai', tr('AI analysis', 'التحليل الذكي')], ['alerts', t.alertsT], ['look', tr('Appearance', 'المظهر')]].map(([k, label]) => {
+        const on = setTab === k, nB = k === 'cameras' ? badSrc : k === 'ai' ? (detBehind ? 1 : 0) : 0;
+        return { label, on: on ? 'true' : 'false', fg: on ? 'var(--tx)' : 'var(--tx2)', bd: on ? 'var(--ac)' : 'transparent', fw: on ? 700 : 600, n: nB, hasN: nB > 0,
+          go: () => this.setState({ setTab: k, srcEdit: null, addMode: null, profEdit: null }) }; }),
+      barRef: el => { if (el) requestAnimationFrame(() => { const b = el.querySelector('[aria-selected="true"]'); if (b) el.scrollLeft = Math.max(0, b.offsetLeft - (el.clientWidth - b.offsetWidth) / 2); }); },
+      gen: setTab === 'general', cams: setTab === 'cameras', ai: setTab === 'ai', alerts: setTab === 'alerts', look: setTab === 'look' };
+    // ---- Settings › AI analysis: how much the person detector is asked to do, and the rate per recorder
+    const AX = (() => {
+      const rateRow = x => ({ name: cn(x.name), sub: fill3(tr('{n} cameras', '{n} كاميرا'), { n: x.channels }) + (x.status !== 'ok' ? ' · ' + tr('not connected, not counted', 'غير متصل، لا يُحتسب') : ''),
+        frames: iso(String(x.channels * x.fps)) + ' ' + tr('frames/s', 'إطار/ث'),
+        opts: [1, 2, 3, 5].map(r => { const on = Number(x.fps) === r; return { label: r + ' ' + tr('/ s', '/ ث'), on: on ? 'true' : 'false', bg: on ? 'var(--card)' : 'transparent', sh: on ? 'var(--sh)' : 'none', fg: on ? 'var(--tx)' : 'var(--tx2)', fw: on ? 700 : 500,
+          go: () => this.setState(st => ({ sources: st.sources.map(y => y.id === x.id ? { ...y, fps: r } : y) })) }; }) });
+      const counting = S.sources.filter(x => x.features.includes('counting'));
+      const other = S.sources.filter(x => !x.features.includes('counting') && x.features.some(f => has(FEAT_OF[f])));
+      const pct = Math.round(cLoad / CAP * 100), k = pct > 100 ? 'bad' : pct > 85 ? 'warn' : 'good';
+      const cand = cLoad > CAP ? counting.filter(x => x.status === 'ok' && x.enabled !== false && x.fps > 1).sort((a, b) => b.channels - a.channels)[0] : null;
+      return { on: detOn0, ct: tr('People counting', 'عدّ الأشخاص'),
+        lead: fill3(tr('This server can analyse about {c} frames a second for people counting. Each recorder adds its cameras × its rate.', 'يستطيع هذا الخادم تحليل نحو {c} إطار في الثانية لعدّ الأشخاص. يضيف كل مسجّل عدد كاميراته × معدله.'), { c: CAP }),
+        load: fill3(tr('{l} of {c} frames a second', '{l} من {c} إطار في الثانية'), { l: cLoad, c: CAP }), pctL: pct + '%', w: Math.min(pct, 100) + '%', c: k === 'bad' ? 'var(--rd)' : k === 'warn' ? 'var(--am)' : 'var(--ac)',
+        st: k === 'bad' ? tr('Running behind', 'متأخر') : k === 'warn' ? tr('Near its limit', 'قريب من حده') : tr('Room to spare', 'لديه سعة كافية'), stFg: TONE[k][0], stBg: TONE[k][1],
+        sug: !!cand, sugT: cand ? fill3(tr('Set {s} to {r} a second', 'اضبط {s} على {r} في الثانية'), { s: cn(cand.name), r: cand.fps - 1 }) : '',
+        sugS: tr('People counting stays accurate at a lower rate, and the detector catches up.', 'يبقى عدّ الأشخاص دقيقًا بمعدل أقل، ويلحق الكاشف بالعمل.'), sugL: tr('Apply', 'تطبيق'),
+        apply: () => { if (!cand) return; this.setState(st => ({ sources: st.sources.map(y => y.id === cand.id ? { ...y, fps: cand.fps - 1 } : y) })); this.flash(tr('Analysis rate lowered. People counting is catching up.', 'خُفّض معدل التحليل. عدّ الأشخاص يلحق بالعمل.')); },
+        rows: counting.map(rateRow), ot: tr('Doorways and gates', 'المداخل والبوابات'),
+        oLead: tr('Faces and plates are read at 5 a second: people and cars pass these cameras quickly.', 'تُقرأ الوجوه واللوحات بمعدل 5 في الثانية: يمر الناس والسيارات أمام هذه الكاميرات بسرعة.'),
+        other: other.map(rateRow), hasOther: other.length > 0 };
+    })();
+    // ---- Settings: working week, recordings, time zone, delivery, start page, sound
+    const SX = (() => {
+      const DN = L === 'ar' ? ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      const flip = (k, v) => () => { if (isAdmin) this.setState(x => ({ [k]: v === undefined ? !x[k] : v })); };
+      const track = on => on ? 'var(--ac)' : 'var(--line)', knob = on => on ? '20px' : '3px';
+      const room = 47, keep = Number(S.keepDays), q = S.quiet;
+      const opt = (arr, cur) => arr.map(([v, l]) => ({ v: String(v), l, sel: String(cur) === String(v) }));
+      const daysL = n => fill3(tr('{n} days', '{n} يومًا'), { n });
+      return {
+        ro: !isAdmin,
+        weekT: tr('Working week', 'أيام العمل'), weekS: tr('Attendance, late counts and the daily report use these days.', 'يستخدمها الحضور والتأخير والتقرير اليومي.'),
+        days: DN.map((l, i) => { const on = S.workDays.includes(i); return { l, on: on ? 'true' : 'false', bg: on ? 'var(--ac)' : 'var(--bg)', fg: on ? 'var(--on-ac)' : 'var(--tx2)', go: () => { if (isAdmin) this.setState(x => ({ workDays: x.workDays.includes(i) ? x.workDays.filter(d => d !== i) : [...x.workDays, i].sort() })); } }; }),
+        recT: tr('Recording and storage', 'التسجيل والتخزين'),
+        keepL: tr('Keep recordings for', 'الاحتفاظ بالتسجيلات'), keep: String(keep), keepOpts: opt([7, 14, 30, 60, 90].map(n => [n, daysL(n)]), keep), setKeep: e => { if (isAdmin) this.setState({ keepDays: Number(e.target.value) }); },
+        disk: tr('6.2 of 8 TB used · the disk holds about 47 days at today’s rate', '6.2 من 8 تيرابايت مستخدمة · يتسع القرص لنحو 47 يومًا بمعدل اليوم'), diskW: '78%',
+        keepWarn: keep > room, keepWarnT: fill3(tr('The disk fills before {k} days. The oldest recordings will be replaced after about {r} days.', 'يمتلئ القرص قبل {k} يومًا. ستُستبدل أقدم التسجيلات بعد نحو {r} يومًا.'), { k: keep, r: room }),
+        clipL: tr('Keep event clips for', 'الاحتفاظ بمقاطع الأحداث'), clipS: tr('Clips of alerts, kept apart from recordings.', 'مقاطع التنبيهات، محفوظة بمعزل عن التسجيلات.'), clip: String(S.clipDays), clipOpts: opt([30, 90, 180, 365].map(n => [n, daysL(n)]), S.clipDays), setClip: e => { if (isAdmin) this.setState({ clipDays: Number(e.target.value) }); },
+        tzL: tr('Time zone', 'المنطقة الزمنية'), tzS: tr('Used for working hours, reports and every time shown.', 'تُستخدم لساعات العمل والتقارير وكل وقت معروض.'), tz: S.tz,
+        tzOpts: opt([['cairo', tr('Cairo (GMT+2)', 'القاهرة (غرينتش+2)')], ['riyadh', tr('Riyadh (GMT+3)', 'الرياض (غرينتش+3)')], ['dubai', tr('Dubai (GMT+4)', 'دبي (غرينتش+4)')], ['london', tr('London (GMT+0)', 'لندن (غرينتش+0)')]], S.tz), setTz: e => { if (isAdmin) this.setState({ tz: e.target.value }); },
+        delT: tr('Delivery', 'التوصيل'),
+        quietL: tr('Quiet hours', 'ساعات الهدوء'), quietS: tr('Emails wait until morning. Restricted-zone and blacklisted-car alerts still go out.', 'تنتظر الرسائل حتى الصباح. تنبيهات المناطق المحظورة والسيارات المحظورة تُرسل دائمًا.'),
+        quietOn: q.on, qTrack: track(q.on), qX: knob(q.on), toggleQuiet: () => { if (isAdmin) this.setState(x => ({ quiet: { ...x.quiet, on: !x.quiet.on } })); },
+        qFrom: q.from, qTo: q.to, setQFrom: e => { const v = e.target.value; if (isAdmin) this.setState(x => ({ quiet: { ...x.quiet, from: v } })); }, setQTo: e => { const v = e.target.value; if (isAdmin) this.setState(x => ({ quiet: { ...x.quiet, to: v } })); }, toL: t.to,
+        repL: tr('Repeat the same alert', 'تكرار التنبيه نفسه'), repS: tr('A camera that keeps triggering sends one alert, then waits.', 'الكاميرا التي تتكرر منها الإثارة ترسل تنبيهًا واحدًا ثم تنتظر.'), rep: String(S.repeatMin),
+        repOpts: opt([5, 15, 30, 60].map(n => [n, fill3(tr('At most every {n} min', 'مرة كل {n} دقيقة على الأكثر'), { n })]), S.repeatMin), setRep: e => { if (isAdmin) this.setState({ repeatMin: Number(e.target.value) }); },
+        startL: tr('Start page', 'صفحة البداية'), startS: tr('What opens after you sign in.', 'ما يُفتح بعد تسجيل الدخول.'), start: S.startPg,
+        startOpts: opt([['home', t.home], ['cameras', t.cameras], ...(isAdmin ? [['attendance', t.attendance]] : []), ['health', t.health]], S.startPg), setStart: e => this.setState({ startPg: e.target.value }),
+        soundL: tr('Sound for new alerts', 'صوت للتنبيهات الجديدة'), soundS: tr('A short chime when something needs attention.', 'نغمة قصيرة عندما يحتاج أمر إلى انتباهك.'), sTrack: track(S.sound), sX: knob(S.sound), toggleSound: () => this.setState(x => ({ sound: !x.sound }))
+      };
+    })();
 
     // ---- Settings — mirrors web/src/pages/Settings.tsx + AlertSettings.tsx (school wording → site; intrusion/knife rows dropped)
     const fmt12 = v => { if (!v) return ''; const [h, m] = v.split(':'); const n = Number(h); return (n % 12 || 12) + ':' + m + (L === 'ar' ? (n >= 12 ? ' م' : ' ص') : (n >= 12 ? 'pm' : 'am')); };
@@ -4308,7 +4503,7 @@ class Component extends DCLogic {
       areas, popDetail, totalSpark, closePop: () => this.setState({ popSel: null }),
       plateStats, plateRows, plateDetail, plateFoot: t.plateFoot.replace('{n}', plateRows.length), closePlate: () => this.setState({ plateSel: null }),
       camGroups, offline, engine, toggles,
-      full, closeFull: () => this.setState({ camFull: null, recording: false }), H, S2,
+      full, closeFull: () => this.setState({ camFull: null, recording: false }), H, HX, ST, AX, SX, S2,
       darkTrack: S.theme === 'dark' ? 'var(--ac)' : 'var(--line)', darkX: S.theme === 'dark' ? '20px' : '3px',
       enChipBg: L === 'en' ? 'var(--ac)' : 'var(--chip)', enChipFg: L === 'en' ? 'var(--on-ac)' : 'var(--ac2)', arChipBg: L === 'ar' ? 'var(--ac)' : 'var(--chip)', arChipFg: L === 'ar' ? 'var(--on-ac)' : 'var(--ac2)',
       featCams, featCamsTitle, featCamCols, featCamsAll: () => this.go('cameras', { camFilter: featKey || 'all', camSel: null }),

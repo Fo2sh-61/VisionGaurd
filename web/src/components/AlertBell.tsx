@@ -1,3 +1,4 @@
+import { alertSound, chime } from '@/app/devicePrefs';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useT } from '@/app/LanguageContext';
@@ -37,6 +38,15 @@ export function AlertBell() {
   } = useAlertFeed(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+
+  // A chime when the number of unread alerts goes UP, if this device has
+  // sound on (Settings › Appearance). Not on the first reading, which is
+  // what was already waiting when the page opened.
+  const lastUnread = useRef<number | null>(null);
+  useEffect(() => {
+    if (lastUnread.current !== null && unread.length > lastUnread.current && alertSound()) chime();
+    lastUnread.current = unread.length;
+  }, [unread.length]);
 
   // Leaving the page closes the list: it opened over the page it was on.
   useEffect(() => setOpen(false), [visit]);

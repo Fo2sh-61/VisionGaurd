@@ -1,3 +1,5 @@
+import { alertSound, chime } from '@/app/devicePrefs';
+import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAccount } from '@/app/AuthContext';
 import { useLanguage } from '@/app/LanguageContext';
@@ -31,7 +33,14 @@ export function TopBar() {
   const navigate = useNavigate();
   const { site, error } = useSite();
   const { licence } = useLicence();
-  const { marker, label, rings, line } = useAlertFeed(false);
+  const { marker, label, rings, line, unread } = useAlertFeed(false);
+  // A chime when the number of unread alerts goes UP, if this phone has
+  // sound on (Settings › Appearance). Not on the first reading.
+  const lastUnread = useRef<number | null>(null);
+  useEffect(() => {
+    if (lastUnread.current !== null && unread.length > lastUnread.current && alertSound()) chime();
+    lastUnread.current = unread.length;
+  }, [unread.length]);
 
   const isAdmin = account.role === 'admin';
   const pro = isProLive(licence);

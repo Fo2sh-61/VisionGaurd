@@ -16,7 +16,7 @@ import dataclasses
 import json
 import logging
 import threading
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from vg import db
@@ -24,9 +24,90 @@ from vg.config import HoursConfig, _parse_time
 
 log = logging.getLogger(__name__)
 
-#: What may be saved. `name` is the school's name; the rest are `HoursConfig`.
+#: What may be saved. `name` is the school's name; the next six are
+#: `HoursConfig`; then the site's time zone, how long event clips are kept,
+#: and how alert emails are paced (quiet hours, one message per repeat window).
 KEYS = ("name", "hours_from", "hours_to", "late_cutoff",
-        "term_from", "term_to", "working_days")
+        "term_from", "term_to", "working_days",
+        "timezone", "clip_retention_days",
+        "quiet_on", "quiet_from", "quiet_to", "repeat_minutes")
+
+#: What Settings offers. A list, not free text: a typo in a time zone would
+#: put every time in the console hours out, and a retention nobody chose from
+#: a list is a number nobody checked against the disk.
+TIMEZONES = ("Africa/Cairo", "Asia/Riyadh", "Asia/Dubai", "Asia/Kuwait",
+             "Asia/Qatar", "Asia/Amman", "Europe/Istanbul", "Europe/London", "UTC")
+CLIP_DAYS = (7, 14, 30, 60, 90, 180, 365)
+REPEAT_MINUTES = (5, 15, 30, 60)
+#: Until somebody chooses: no quiet hours, and the same alert from the same
+#: camera at most once every 15 minutes.
+DEFAULT_REPEAT_MINUTES = 15
+
+
+@dataclasses.dataclass(frozen=True)
+class Delivery:
+    """How alert emails are paced. Read by the sender on every event."""
+
+    quiet_on: bool = False
+    quiet_from: str = "22:00"
+    quiet_to: str = "06:00"
+    repeat_minutes: int = DEFAULT_REPEAT_MINUTES
+
+    def quiet_at(self, local: datetime) -> bool:
+        """Is this local wall-clock time inside the quiet hours?"""
+        if not self.quiet_on or self.quiet_from == self.quiet_to:
+            return False
+        now = local.time()
+        start = _parse_time(self.quiet_from, "quiet_from")
+        end = _parse_time(self.quiet_to, "quiet_to")
+        if start < end:
+            return start <= now < end
+        return now >= start or now < end      # across midnight: 22:00 to 06:00
+
+    def quiet_ends(self, local: datetime) -> datetime:
+        """The next local instant the quiet hours end, after `local`."""
+        end = _parse_time(self.quiet_to, "quiet_to")
+        at = local.replace(hour=end.hour, minute=end.minute, second=0, microsecond=0)
+        return at if at > local else at + timedelta(days=1)
+
+
+def delivery(saved: dict) -> Delivery:
+    """The pacing in force, from the saved rows. Bad rows fall back, never raise."""
+    try:
+        return Delivery(
+            quiet_on=str(saved.get("quiet_on", "0")) == "1",
+            quiet_from=str(saved.get("quiet_from", "22:00")),
+            quiet_to=str(saved.get("quiet_to", "06:00")),
+            repeat_minutes=int(saved.get("repeat_minutes", DEFAULT_REPEAT_MINUTES)))
+    except (TypeError, ValueError):
+        log.exception("saved alert pacing could not be read; using the defaults")
+        return Delivery()
+
+
+def timezone_name(default: str, saved: dict) -> str:
+    return str(saved.get("timezone") or default)
+
+
+def clip_retention_days(default: int, saved: dict) -> int:
+    try:
+        return int(saved.get("clip_retention_days", default))
+    except (TypeError, ValueError):
+        return default
+
+
+#: The clip retention in force, for the sweeps that run outside a request.
+#: Set at start-up from what was saved and again by every save, so a change in
+#: Settings reaches the next sweep without a restart. None means engine.yaml's.
+_clip_days: int | None = None
+
+
+def clip_days(default: int) -> int:
+    return _clip_days if _clip_days is not None else default
+
+
+def set_clip_days(days: int | None) -> None:
+    global _clip_days
+    _clip_days = days
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS site_setting (
@@ -119,5 +200,33 @@ def checked_changes(base: HoursConfig, saved: dict, changes: dict) -> dict:
         changes["name"] = str(changes["name"]).strip()
         if not changes["name"]:
             raise ValueError("the site name cannot be blank")
+    if "timezone" in changes and changes["timezone"] not in TIMEZONES:
+        raise ValueError(f"{changes['timezone']!r} is not one of the time zones offered")
+    if "timezone" in changes:
+        try:
+            from zoneinfo import ZoneInfo
+
+            ZoneInfo(changes["timezone"])
+        except Exception as exc:
+            raise ValueError(f"this machine cannot read the time zone "
+                             f"{changes['timezone']!r} ({exc}); install tzdata") from None
+    if "clip_retention_days" in changes:
+        changes["clip_retention_days"] = int(changes["clip_retention_days"])
+        if changes["clip_retention_days"] not in CLIP_DAYS:
+            raise ValueError("event clips can be kept for "
+                             + ", ".join(str(d) for d in CLIP_DAYS) + " days")
+    if "repeat_minutes" in changes:
+        changes["repeat_minutes"] = int(changes["repeat_minutes"])
+        if changes["repeat_minutes"] not in REPEAT_MINUTES:
+            raise ValueError("the same alert can repeat every "
+                             + ", ".join(str(m) for m in REPEAT_MINUTES) + " minutes")
+    if "quiet_on" in changes:
+        changes["quiet_on"] = "1" if changes["quiet_on"] in (True, "1", 1) else "0"
+    for key in ("quiet_from", "quiet_to"):
+        if key in changes:
+            changes[key] = _parse_time(str(changes[key]), key).strftime("%H:%M")
+    pacing = delivery({**saved, **changes})
+    if pacing.quiet_on and pacing.quiet_from == pacing.quiet_to:
+        raise ValueError("quiet hours must start and end at different times")
     overlay(base, {**saved, **changes})
     return changes

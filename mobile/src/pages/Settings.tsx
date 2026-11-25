@@ -1,12 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useAccount } from '@/app/AuthContext';
 import { useLanguage } from '@/app/LanguageContext';
 import { useTheme } from '@/app/ThemeContext';
 import { useToast } from '@/app/ToastContext';
 import { AlertSettingsCards } from '@/components/AlertSettings';
+import { AiAnalysis } from '@/components/AiAnalysis';
+import { CameraSources } from '@/components/CameraSources';
 import { LoadError, Toggle } from '@/components/ui';
 import { LANGUAGES } from '@/i18n';
-import { getSchoolProfile, updateSiteSettings } from '@/services/api';
+import { getCameraSources, getSchoolProfile, getSystemHealth, updateSiteSettings } from '@/services/api';
+import { analysisView, type SettingsTab } from '@/app/healthView';
+import { useAsync } from '@/app/useAsync';
+import {
+  alertSound, setAlertSound, setStartPage, startPage, type StartPage,
+} from '@/app/devicePrefs';
+import type { MessageKey } from '@/i18n/keys';
+import '@/styles/health.css';
 import { formatDayMonthYear } from '@/services/format';
 import type { SchoolProfile, SiteSettingsUpdate } from '@/services/wire';
 import '@/styles/settings.css';
@@ -27,12 +37,34 @@ import '@/styles/settings.css';
 
 type ProfileKey = 'name' | 'hours' | 'calendar' | 'cutoff';
 
+const TABS: { key: SettingsTab; label: MessageKey }[] = [
+  { key: 'general', label: 'v2.health.tabGeneral' },
+  { key: 'cameras', label: 'v2.health.tabCameras' },
+  { key: 'ai', label: 'v2.health.tabAi' },
+  { key: 'alerts', label: 'v2.health.tabAlerts' },
+  { key: 'look', label: 'v2.health.tabLook' },
+];
+
+/** Python weekday numbers in the order a week is read here: Sunday first. */
+const WEEK = [6, 0, 1, 2, 3, 4, 5];
+
 export function Settings() {
   const { dark, toggle } = useTheme();
   const { language, setLanguage, t } = useLanguage();
   const toast = useToast();
   // A hint for what to draw. The engine refuses a non-administrator's write.
   const admin = useAccount().role === 'admin';
+  const [params, setParams] = useSearchParams();
+  const tab: SettingsTab = (TABS.find((x) => x.key === params.get('tab'))?.key) ?? 'general';
+  const openSource = params.get('source');
+  const goTab = (key: SettingsTab) => setParams(key === 'general' ? {} : { tab: key }, { replace: true });
+  // The numbers on the tabs, read from the engine, never guessed.
+  const sourcesNow = useAsync(() => (admin ? getCameraSources() : Promise.resolve([])), [admin], [], 15_000);
+  const healthNow = useAsync(() => getSystemHealth(language), [language], null, 15_000);
+  const badCams = sourcesNow.data.filter((s) => s.enabled && s.status !== 'ok').length;
+  const behind = analysisView(t, healthNow.data, sourcesNow.data).tone === 'bad' ? 1 : 0;
+  const [start, setStart] = useState<StartPage>(startPage);
+  const [sound, setSound] = useState(alertSound);
 
   const [profile, setProfile] = useState<SchoolProfile | null>(null);
   const [editKey, setEditKey] = useState<ProfileKey | null>(null);
@@ -168,106 +200,348 @@ export function Settings() {
     />
   );
 
+  const n = (v: number) => v.toLocaleString(language === 'ar' ? 'ar-EG' : 'en-GB');
+  const dayName = (py: number) =>
+    // 2024-01-01 was a Monday, Python's day 0.
+    new Date(Date.UTC(2024, 0, 1 + py)).toLocaleDateString(language === 'ar' ? 'ar-EG' : 'en-GB',
+      { weekday: 'short', timeZone: 'UTC' });
+  const tzLabel = (zone: string) => {
+    let offset = '';
+    try {
+      offset = new Intl.DateTimeFormat('en-GB', { timeZone: zone, timeZoneName: 'shortOffset' })
+        .formatToParts(new Date()).find((p) => p.type === 'timeZoneName')?.value ?? '';
+    } catch {
+      offset = '';
+    }
+    const key = `v2.health.tz.${zone}` as MessageKey;
+    const name = t(key) === key ? zone : t(key);
+    return offset ? `${name} (${offset})` : name;
+  };
+  const bytes = (b: number) => {
+    const tb = b / 1e12;
+    if (tb >= 1) return `${tb.toLocaleString(language === 'ar' ? 'ar-EG' : 'en-GB', { maximumFractionDigits: 1 })} TB`;
+    return `${(b / 1e9).toLocaleString(language === 'ar' ? 'ar-EG' : 'en-GB', { maximumFractionDigits: 0 })} GB`;
+  };
+  const toggleDay = (py: number) => {
+    if (!profile || !admin) return;
+    const on = profile.workingDays.includes(py);
+    if (on && profile.workingDays.length === 1) return;   // a week of no days cannot be saved
+    void save({ workingDays: on ? profile.workingDays.filter((d) => d !== py) : [...profile.workingDays, py] });
+  };
+  const startOptions: { value: StartPage; label: string }[] = [
+    { value: '/', label: t('nav.home') },
+    { value: '/cameras', label: t('nav.cameras.label') },
+    ...(admin ? [{ value: '/attendance' as StartPage, label: t('nav.attendance.label') }] : []),
+    { value: '/system', label: t('health.title') },
+  ];
+
   return (
     <div className="set-page">
-      <LoadError error={loadError} onRetry={() => setTick((n) => n + 1)} />
+      <LoadError error={loadError} onRetry={() => setTick((k) => k + 1)} />
       <p className="plead">{t('settings.lead')}</p>
 
-      {profile && (
-        <section className="pcard set-card">
-          <div className="set-title">{t('settings.profile.title')}</div>
-          <div className="set-lead">{t(admin ? 'v2.phone.tapEdit' : 'settings.profile.adminOnly')}</div>
-          {saveError && <div className="set-err" role="alert">{saveError}</div>}
+      <div className="st-tabs" role="tablist" aria-label={t('settings.title')}>
+        {TABS.map((x) => {
+          const count = x.key === 'cameras' ? badCams : x.key === 'ai' ? behind : 0;
+          return (
+            <button
+              key={x.key}
+              type="button"
+              role="tab"
+              className="st-tab"
+              aria-selected={tab === x.key}
+              onClick={() => goTab(x.key)}
+            >
+              {t(x.label)}
+              {count > 0 && <span className="st-tab__n">{n(count)}</span>}
+            </button>
+          );
+        })}
+      </div>
 
-          {rows.map((row) => {
-            const editing = editKey === row.key;
-            return (
-              <div key={row.key} className="set-prow">
-                <span className="set-prow__label">{row.label}</span>
-                {admin && (
-                  <button
-                    type="button"
-                    className="linkbtn set-prow__act"
-                    onClick={() => (editing ? void done() : open(row.key))}
-                  >
-                    {t(editing ? 'settings.done' : 'settings.edit')}
-                  </button>
-                )}
-                {editing ? (
-                  <div
-                    className="set-prow__edit"
-                    onBlur={(e) => {
-                      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) void commit();
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') void done();
-                      if (e.key === 'Escape') cancel();
-                    }}
-                  >
-                    {row.key === 'name' && (
-                      <input
-                        className="input set-input"
-                        autoFocus
-                        defaultValue={profile.name}
-                        onChange={(e) => edit({ name: e.target.value })}
-                      />
-                    )}
-                    {row.key === 'hours' && (
-                      <>
-                        {timeInput(profile.hoursFrom, 'hoursFrom', true)}
-                        <span className="set-to">{t('settings.to')}</span>
-                        {timeInput(profile.hoursTo, 'hoursTo')}
-                      </>
-                    )}
-                    {row.key === 'calendar' && (
-                      <>
-                        {dateInput(profile.termFrom, 'termFrom', true)}
-                        <span className="set-to">{t('settings.to')}</span>
-                        {dateInput(profile.termTo, 'termTo')}
-                      </>
-                    )}
-                    {row.key === 'cutoff' && timeInput(profile.lateCutoff, 'lateCutoff', true)}
-                  </div>
-                ) : (
-                  <span className="set-prow__value">{row.display}</span>
-                )}
+      {saveError && tab !== 'general' && <div className="set-err" role="alert">{saveError}</div>}
+
+      {tab === 'general' && profile && (
+        <>
+          <section className="pcard set-card">
+            <div className="set-title">{t('settings.profile.title')}</div>
+            <div className="set-lead">{t(admin ? 'v2.health.stSaved' : 'settings.profile.adminOnly')}</div>
+            {saveError && <div className="set-err" role="alert">{saveError}</div>}
+
+            {rows.map((row) => {
+              const editing = editKey === row.key;
+              return (
+                <div key={row.key} className="set-prow">
+                  <span className="set-prow__label">{row.label}</span>
+                  {admin && (
+                    <button
+                      type="button"
+                      className="linkbtn set-prow__act"
+                      onClick={() => (editing ? void done() : open(row.key))}
+                    >
+                      {t(editing ? 'settings.done' : 'settings.edit')}
+                    </button>
+                  )}
+                  {editing ? (
+                    <div
+                      className="set-prow__edit"
+                      onBlur={(e) => {
+                        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) void commit();
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') void done();
+                        if (e.key === 'Escape') cancel();
+                      }}
+                    >
+                      {row.key === 'name' && (
+                        <input
+                          className="input set-input"
+                          autoFocus
+                          defaultValue={profile.name}
+                          onChange={(e) => edit({ name: e.target.value })}
+                        />
+                      )}
+                      {row.key === 'hours' && (
+                        <>
+                          {timeInput(profile.hoursFrom, 'hoursFrom', true)}
+                          <span className="set-to">{t('settings.to')}</span>
+                          {timeInput(profile.hoursTo, 'hoursTo')}
+                        </>
+                      )}
+                      {row.key === 'calendar' && (
+                        <>
+                          {dateInput(profile.termFrom, 'termFrom', true)}
+                          <span className="set-to">{t('settings.to')}</span>
+                          {dateInput(profile.termTo, 'termTo')}
+                        </>
+                      )}
+                      {row.key === 'cutoff' && timeInput(profile.lateCutoff, 'lateCutoff', true)}
+                    </div>
+                  ) : (
+                    <span className="set-prow__value">{row.display}</span>
+                  )}
+                </div>
+              );
+            })}
+          </section>
+
+          <section className="pcard set-card">
+            <div className="set-title">{t('v2.health.weekTitle')}</div>
+            <div className="set-lead">{t('v2.health.weekSub')}</div>
+            <div className="st-days" role="group" aria-label={t('v2.health.weekTitle')}>
+              {WEEK.map((py) => (
+                <button
+                  key={py}
+                  type="button"
+                  className="st-day"
+                  aria-pressed={profile.workingDays.includes(py)}
+                  disabled={!admin}
+                  onClick={() => toggleDay(py)}
+                >
+                  {dayName(py)}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="pcard set-card">
+            <div className="set-title">{t('v2.health.recTitle')}</div>
+            <div className="set-line set-line--stack">
+              <div className="set-line__text">
+                <div className="set-name">{t('v2.health.clipL')}</div>
+                <div className="set-sub">{t('v2.health.clipS')}</div>
               </div>
-            );
-          })}
-        </section>
+              <select
+                className="st-select"
+                value={profile.clipRetentionDays}
+                disabled={!admin}
+                onChange={(e) => void save({ clipRetentionDays: Number(e.target.value) })}
+                aria-label={t('v2.health.clipL')}
+              >
+                {profile.clipRetentionChoices.map((d) => (
+                  <option key={d} value={d}>{t('v2.health.daysN', { n: n(d) })}</option>
+                ))}
+              </select>
+            </div>
+            <div className="st-disk">
+              {profile.diskTotalBytes ? (
+                <>
+                  <div className="st-disk__track">
+                    <div
+                      className="st-disk__fill"
+                      style={{ width: `${Math.min(100, Math.round(((profile.diskUsedBytes ?? 0) / profile.diskTotalBytes) * 100))}%` }}
+                    />
+                  </div>
+                  <div className="st-disk__s">
+                    {t('v2.health.disk', { used: bytes(profile.diskUsedBytes ?? 0), total: bytes(profile.diskTotalBytes) })}
+                  </div>
+                </>
+              ) : (
+                <div className="st-disk__s">{t('v2.health.diskUnread')}</div>
+              )}
+            </div>
+            <div className="set-line set-line--stack">
+              <div className="set-line__text">
+                <div className="set-name">{t('v2.health.tzL')}</div>
+                <div className="set-sub">{t('v2.health.tzS')}</div>
+              </div>
+              <select
+                className="st-select"
+                value={profile.timezone}
+                disabled={!admin}
+                onChange={(e) => void save({ timezone: e.target.value })}
+                aria-label={t('v2.health.tzL')}
+              >
+                {profile.timezoneChoices.map((z) => (
+                  <option key={z} value={z}>{tzLabel(z)}</option>
+                ))}
+              </select>
+            </div>
+          </section>
+        </>
       )}
 
-      <AlertSettingsCards />
+      {tab === 'cameras' && (
+        <div className="legacy">
+          <CameraSources openId={openSource} />
+        </div>
+      )}
 
-      <section className="pcard set-card">
-        <div className="set-title">{t('settings.appearance.title')}</div>
-        <div className="set-line">
-          <div className="set-line__text">
-            <div className="set-name">{t('settings.dark')}</div>
-            <div className="set-sub">{t('settings.dark.lead')}</div>
-          </div>
-          <Toggle on={dark} onToggle={toggle} label={t('settings.dark')} />
+      {tab === 'ai' && (
+        <div className="legacy">
+          <AiAnalysis />
         </div>
-        <div className="set-line set-line--stack">
-          <div className="set-line__text">
-            <div className="set-name">{t('settings.language')}</div>
-            <div className="set-sub">{t('v2.health.languageSub')}</div>
-          </div>
-          <div className="set-lang" role="group" aria-label={t('settings.language')}>
-            {LANGUAGES.map((k) => (
-              <button
-                key={k}
-                type="button"
-                className={`chip-btn ${language === k ? 'chip-btn--on' : 'chip-btn--off'}`}
-                aria-pressed={language === k}
-                onClick={() => setLanguage(k)}
+      )}
+
+      {tab === 'alerts' && (
+        <>
+          <AlertSettingsCards />
+          {profile && (
+            <section className="pcard set-card">
+              <div className="set-title">{t('v2.health.delTitle')}</div>
+              <div className="set-line">
+                <div className="set-line__text">
+                  <div className="set-name">{t('v2.health.quietL')}</div>
+                  <div className="set-sub">{t('v2.health.quietS')}</div>
+                </div>
+                <Toggle
+                  on={profile.quietOn}
+                  onToggle={() => { if (admin) void save({ quietOn: !profile.quietOn }); }}
+                  label={t('v2.health.quietL')}
+                />
+              </div>
+              {profile.quietOn && (
+                <div className="st-quiet">
+                  <input
+                    className="st-time"
+                    type="time"
+                    dir="ltr"
+                    defaultValue={profile.quietFrom}
+                    key={`from-${profile.quietFrom}`}
+                    disabled={!admin}
+                    aria-label={t('v2.health.quietL')}
+                    onBlur={(e) => { if (e.target.value && e.target.value !== profile.quietFrom) void save({ quietFrom: e.target.value }); }}
+                  />
+                  <span className="set-to">{t('settings.to')}</span>
+                  <input
+                    className="st-time"
+                    type="time"
+                    dir="ltr"
+                    defaultValue={profile.quietTo}
+                    key={`to-${profile.quietTo}`}
+                    disabled={!admin}
+                    aria-label={t('settings.to')}
+                    onBlur={(e) => { if (e.target.value && e.target.value !== profile.quietTo) void save({ quietTo: e.target.value }); }}
+                  />
+                </div>
+              )}
+              <div className="set-line set-line--stack">
+                <div className="set-line__text">
+                  <div className="set-name">{t('v2.health.repL')}</div>
+                  <div className="set-sub">{t('v2.health.repS')}</div>
+                </div>
+                <select
+                  className="st-select"
+                  value={profile.repeatMinutes}
+                  disabled={!admin}
+                  onChange={(e) => void save({ repeatMinutes: Number(e.target.value) })}
+                  aria-label={t('v2.health.repL')}
+                >
+                  {profile.repeatChoices.map((m) => (
+                    <option key={m} value={m}>{t('v2.health.repOpt', { n: n(m) })}</option>
+                  ))}
+                </select>
+              </div>
+              {!admin && <div className="set-note">{t('v2.health.adminOnlyChange')}</div>}
+            </section>
+          )}
+        </>
+      )}
+
+      {tab === 'look' && (
+        <>
+          <section className="pcard set-card">
+            <div className="set-title">{t('settings.appearance.title')}</div>
+            <div className="set-line">
+              <div className="set-line__text">
+                <div className="set-name">{t('settings.dark')}</div>
+                <div className="set-sub">{t('settings.dark.lead')}</div>
+              </div>
+              <Toggle on={dark} onToggle={toggle} label={t('settings.dark')} />
+            </div>
+            <div className="set-line set-line--stack">
+              <div className="set-line__text">
+                <div className="set-name">{t('settings.language')}</div>
+                <div className="set-sub">{t('v2.health.languageSub')}</div>
+              </div>
+              <div className="set-lang" role="group" aria-label={t('settings.language')}>
+                {LANGUAGES.map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    className={`chip-btn ${language === k ? 'chip-btn--on' : 'chip-btn--off'}`}
+                    aria-pressed={language === k}
+                    onClick={() => setLanguage(k)}
+                  >
+                    {t(`settings.language.${k}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+          <section className="pcard set-card">
+            <div className="set-line set-line--stack">
+              <div className="set-line__text">
+                <div className="set-name">{t('v2.health.startL')}</div>
+                <div className="set-sub">{t('v2.health.startS')}</div>
+              </div>
+              <select
+                className="st-select"
+                value={start}
+                aria-label={t('v2.health.startL')}
+                onChange={(e) => {
+                  const page = e.target.value as StartPage;
+                  setStart(page);
+                  setStartPage(page);
+                }}
               >
-                {t(`settings.language.${k}`)}
-              </button>
-            ))}
-          </div>
-        </div>
-      </section>
+                {startOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            </div>
+            <div className="set-line">
+              <div className="set-line__text">
+                <div className="set-name">{t('v2.health.soundL')}</div>
+                <div className="set-sub">{t('v2.health.soundS')}</div>
+              </div>
+              <Toggle
+                on={sound}
+                onToggle={() => { setSound(!sound); setAlertSound(!sound); }}
+                label={t('v2.health.soundL')}
+              />
+            </div>
+          </section>
+        </>
+      )}
     </div>
   );
 }

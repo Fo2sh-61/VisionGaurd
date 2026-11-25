@@ -1619,6 +1619,22 @@ class SchoolProfile(Wire):
     timezone: str
     #: Python weekday numbers (Monday = 0), ascending. Saturday to Thursday by default.
     working_days: list[int]
+    #: The time zones Settings offers, IANA names. `timezone` is always among them.
+    timezone_choices: list[str] = Field(default_factory=list)
+    #: How long alert clips and gate pictures are kept, and the choices.
+    clip_retention_days: int = 30
+    clip_retention_choices: list[int] = Field(default_factory=list)
+    #: The disk the clips are written to. Absent when it could not be read -
+    #: never 0, which would read as an empty disk.
+    disk_used_bytes: int | None = None
+    disk_total_bytes: int | None = None
+    #: Alert emails: quiet hours (not for restricted zones or blacklisted
+    #: cars), and the same alert from one camera at most once per window.
+    quiet_on: bool = False
+    quiet_from: str = "22:00"
+    quiet_to: str = "06:00"
+    repeat_minutes: int = 15
+    repeat_choices: list[int] = Field(default_factory=list)
 
 
 class SiteSettingsUpdate(Wire):
@@ -1636,6 +1652,12 @@ class SiteSettingsUpdate(Wire):
     term_from: str | None = None
     term_to: str | None = None
     working_days: list[int] | None = None
+    timezone: str | None = None
+    clip_retention_days: int | None = None
+    quiet_on: bool | None = None
+    quiet_from: str | None = None
+    quiet_to: str | None = None
+    repeat_minutes: int | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -1654,7 +1676,7 @@ DeliveryOutcome = Literal["queued", "sent", "failed", "skipped"]
 DeliveryReason = Literal[
     "no_recipients", "provider_missing", "recipient_off", "engine_down_at_noon",
     "attendance_unavailable", "queue_full", "engine_stopped", "provider_refused",
-    "timeout", "unreachable",
+    "timeout", "unreachable", "repeat",
 ]
 
 

@@ -1,4 +1,5 @@
-import { useEffect, useState, type ChangeEvent, type ReactNode } from 'react';
+import { SourceFix } from '@/components/SourceFix';
+import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { useCameras } from '@/app/CameraContext';
 import {
   addCamera,
@@ -189,7 +190,11 @@ function parseChannels(raw: string): string[] {
   return raw.split(',').map((c) => c.trim()).filter(Boolean);
 }
 
-export function CameraSources() {
+export function CameraSources({ openId }: {
+  /** A camera to open for editing once the list has loaded: System health's
+   *  "Fix the password" lands here with it (`/settings?tab=cameras&source=`). */
+  openId?: string | null;
+} = {}) {
   const t = useT();
   const { language } = useLanguage();
   const [sources, setSources] = useState<CameraSource[]>([]);
@@ -261,6 +266,18 @@ export function CameraSources() {
         setLoadState('failed');
       });
   }
+
+  // Open the camera a link asked for, once, when the list has it.
+  const [opened, setOpened] = useState<string | null>(null);
+  const scrolled = useRef<string | null>(null);
+  useEffect(() => {
+    if (!openId || opened === openId) return;
+    const target = sources.find((s) => s.id === openId);
+    if (!target) return;
+    setOpened(openId);
+    openEdit(target);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openId, sources, opened]);
 
   useEffect(() => {
     // Only an administrator may read the camera list; for anyone else the
@@ -703,7 +720,25 @@ export function CameraSources() {
             </div>
 
             {editing === src.id && (
-              <div style={{ background: 'var(--bg)', borderRadius: 12, padding: '16px 18px', margin: '10px 0' }}>
+              <div
+                style={{ background: 'var(--bg)', borderRadius: 12, padding: '16px 18px', margin: '10px 0' }}
+                ref={(el) => {
+                  // Once, when a link opened it - not on every refresh.
+                  if (el && opened === src.id && scrolled.current !== src.id) {
+                    scrolled.current = src.id;
+                    el.scrollIntoView({ block: 'nearest' });
+                  }
+                }}
+              >
+                {src.status !== 'ok' && src.enabled && (
+                  <SourceFix
+                    source={src}
+                    onChanged={(updated) => {
+                      setSources((current) => current.map((s) => (s.id === updated.id ? updated : s)));
+                      if (updated.status === 'ok') refreshRoster();
+                    }}
+                  />
+                )}
                 {/* The raw stream, no features applied. CamGrid without
                     tileOverlay polls only the snapshot, so there are no
                     boxes, no names and no counting line - just the picture

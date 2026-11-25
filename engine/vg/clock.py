@@ -30,6 +30,7 @@ is the thing this module prevents.
 from __future__ import annotations
 
 import logging
+import weakref
 from datetime import date, datetime, time, timedelta, timezone
 
 log = logging.getLogger(__name__)
@@ -94,9 +95,27 @@ class SiteClock(Clock):
     and shown on System Health, not only logged.
     """
 
+    #: Every site clock this process made. The stores each build their own
+    #: from the same name, so a time zone saved in Settings must reach all of
+    #: them at once (`retarget_all`) or the register and the top bar would
+    #: disagree about what day it is.
+    _all: "weakref.WeakSet[SiteClock]"
+
     def __init__(self, timezone_name: str) -> None:
+        self._resolve(timezone_name)
+        SiteClock._all.add(self)
+
+    @classmethod
+    def retarget_all(cls, timezone_name: str) -> None:
+        """Move every site clock to another zone. Takes effect on the next read."""
+        for clock in list(cls._all):
+            clock._resolve(timezone_name)
+
+    def _resolve(self, timezone_name: str) -> None:
         self.name = timezone_name
         self._zone = None
+        self.ok = True
+        self.error = None
         try:
             from zoneinfo import ZoneInfo
 
@@ -113,11 +132,15 @@ class SiteClock(Clock):
             log.error("%s", self.error)
 
     def offset_minutes(self, when: datetime | None = None) -> int:
-        if self._zone is None:
+        zone = self._zone
+        if zone is None:
             return 0
         moment = _as_utc(when or datetime.now(timezone.utc))
-        offset = moment.replace(tzinfo=timezone.utc).astimezone(self._zone).utcoffset()
+        offset = moment.replace(tzinfo=timezone.utc).astimezone(zone).utcoffset()
         return 0 if offset is None else int(offset.total_seconds() // 60)
+
+
+SiteClock._all = weakref.WeakSet()
 
 
 def clock_for(value: Clock | int | str | None) -> Clock:

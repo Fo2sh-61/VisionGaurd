@@ -10,7 +10,7 @@ export const en = {
   // Sidebar and menus
   'nav.cameras.label': 'Cameras',
   'nav.cameras.blurb': 'Every camera, one camera, the wall',
-  'v2.shell.healthNav': 'System health & configuration',
+  'v2.shell.healthNav': 'System health',
   'v2.shell.roleAdmin': 'Admin',
   'v2.shell.switchLang': 'العربية',
 
@@ -33,7 +33,7 @@ export type Key = keyof typeof en;
 export const ar: Partial<Record<Key, string>> = {
   'nav.cameras.label': 'الكاميرات',
   'nav.cameras.blurb': 'كل الكاميرات، كاميرا واحدة، الجدار',
-  'v2.shell.healthNav': 'حالة النظام والإعداد',
+  'v2.shell.healthNav': 'حالة النظام',
   'v2.shell.roleAdmin': 'مدير',
   'v2.shell.switchLang': 'English',
 
