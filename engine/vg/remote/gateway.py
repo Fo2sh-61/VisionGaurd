@@ -23,6 +23,7 @@ impostor; the reason goes to the log.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 from collections.abc import Callable
@@ -59,8 +60,20 @@ def _refused(reason: str) -> Response:
     return PlainTextResponse("", status_code=400)
 
 
+def app_id(app_point: bytes) -> str:
+    """A short name for one app start's key: what "this caller" means here.
+
+    Through the relay there is no device address - every call arrives from
+    the listener. The app's key is the nearest thing: one per app start. A
+    determined attacker can make new ones, as one can change addresses; what
+    matters is that one caller's failures never lock out everyone else.
+    """
+    return hashlib.sha256(app_point).hexdigest()[:16]
+
+
 async def dispatch(target: ASGIApp, method: str, path: str,
-                   headers: dict[str, str], body: bytes) -> tuple[int, dict[str, str], bytes]:
+                   headers: dict[str, str], body: bytes,
+                   caller: str = "") -> tuple[int, dict[str, str], bytes]:
     """Run one inner request against the engine, marked remote, and collect it."""
     path_only, _, query = path.partition("?")
     if not path_only.startswith("/"):
@@ -80,7 +93,7 @@ async def dispatch(target: ASGIApp, method: str, path: str,
         "client": ("relay", 0),
         "server": ("127.0.0.1", 0),
         # The mark. Set here and nowhere else (module docstring).
-        "state": {"vg_remote": True},
+        "state": {"vg_remote": True, "vg_caller": caller},
     }
     sent = False
 
@@ -140,7 +153,8 @@ def create_app(target: ASGIApp, channel: ch.Channel, remote: vgconfig.RemoteConf
             status, out, body = 404, {"content-type": "application/json"}, \
                 b'{"detail":"A live view is a stream: use /stream."}'
         else:
-            status, out, body = await dispatch(target, method, path, headers, opened.body)
+            status, out, body = await dispatch(target, method, path, headers, opened.body,
+                                               caller=app_id(opened.app_point))
         sealed = channel.seal_response(opened, {"s": status, "h": out}, body)
         return Response(count(sealed), media_type="application/octet-stream",
                         headers={"Cache-Control": "no-store"})
@@ -167,10 +181,14 @@ def create_app(target: ASGIApp, channel: ch.Channel, remote: vgconfig.RemoteConf
 
 
 def build(remote: vgconfig.RemoteConfig, target: ASGIApp | None = None,
-          key_path=SITE_KEY_PATH, on_sent: Callable[[int], None] | None = None) -> Starlette:
-    """The listener as `serve.py` runs it: the real API, the site's own key."""
+          key_path=None, on_sent: Callable[[int], None] | None = None) -> Starlette:
+    """The listener as `serve.py` runs it: the real API, the site's own key.
+
+    `SITE_KEY_PATH` is read when called, not when this module loads, so the
+    listener and `/remote/link` always name the same key file.
+    """
     if target is None:
         from vg.api.app import app as target  # the same object the API server runs
-    key = ch.SiteKey.load_or_create(key_path)
+    key = ch.SiteKey.load_or_create(key_path or SITE_KEY_PATH)
     log.info("relay listener: site key %s", key.fingerprint)
     return create_app(target, ch.Channel(key), remote, on_sent)

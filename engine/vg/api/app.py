@@ -2286,11 +2286,13 @@ def _signin_address(request: Request) -> str:
     """The key sign-in failures are counted under.
 
     Through the relay every call reaches the engine from the relay listener,
-    so there is no per-device address to count: all relay sign-ins share one
-    count, "relay". A direct request is counted by its own address.
+    so there is no device address to count. Each app start's key stands in
+    for it (`gateway.app_id`). One shared "relay" count would let anybody on
+    the internet lock every remote user out with twenty wrong passwords.
+    A direct request is counted by its own address.
     """
     if remote.is_remote(request):
-        return "relay"
+        return "relay:" + str(getattr(request.state, "vg_caller", "") or "?")
     return request.client.host if request.client else "?"
 
 

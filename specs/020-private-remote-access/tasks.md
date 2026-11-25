@@ -86,10 +86,10 @@ ported rules, all decided by the engine.
 
 **Independent test**: quickstart step 9.
 
-- [ ] T023 [P] [US2] Port the `signin_lock` table and lockout methods into `engine/vg/auth/store.py`, the `auth:` lockout block into `engine/vg/config.py` and `engine/engine.yaml`, and `engine/tools/unlock_account.py`, from `302fd6e`
-- [ ] T024 [US2] Apply the lockout in `login` in `engine/vg/api/app.py` (5 tries in 15 min → 15 min, "locked until …", audited with the origin "through the relay" when `is_remote`, else the address); refuse `register` with "Sign up on the site network" when `is_remote`
-- [ ] T025 [P] [US2] Port `engine/tests/test_signin_lock.py` from `302fd6e`, adjusted so "outside" means a relay call, plus a test that sign-up through the relay is refused and on the LAN still works
-- [ ] T026 [P] [US2] Port `engine/tests/test_media_auth.py` from `302fd6e` and extend it to `GET /cameras/tiles`: every picture, stream, snapshot, clip and tiles route refuses a request without a session, LAN and relay
+- [X] T023 [P] [US2] Port the `signin_lock` table and lockout methods into `engine/vg/auth/store.py`, the `auth:` lockout block into `engine/vg/config.py` and `engine/engine.yaml`, and `engine/tools/unlock_account.py`, from `302fd6e`
+- [X] T024 [US2] Apply the lockout in `login` in `engine/vg/api/app.py` (5 tries in 15 min → 15 min, "locked until …", audited with the origin "through the relay" when `is_remote`, else the address); refuse `register` with "Sign up on the site network" when `is_remote`
+- [X] T025 [P] [US2] Port `engine/tests/test_signin_lock.py` from `302fd6e`, adjusted so "outside" means a relay call, plus a test that sign-up through the relay is refused and on the LAN still works
+- [X] T026 [P] [US2] Port `engine/tests/test_media_auth.py` from `302fd6e` and extend it to `GET /cameras/tiles`: every picture, stream, snapshot, clip and tiles route refuses a request without a session, LAN and relay
 
 **Checkpoint**: US1 + US2 = safe to expose.
 

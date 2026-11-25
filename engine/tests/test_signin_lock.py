@@ -321,12 +321,24 @@ class TestSignInThroughTheRelay:
         assert locked.actor == "admin@x.com"
         assert locked.detail.startswith("through the relay, until ")
 
-    def test_failures_through_the_relay_are_counted_together(self, outside):
+    def test_one_callers_failures_slow_that_caller_down(self, outside):
         for i in range(20):
             assert outside.post("/auth/login", {"email": f"guess{i}@x.com",
                                                 "password": WRONG}).status_code == 401
         assert outside.post("/auth/login", {"email": "another@x.com",
                                             "password": WRONG}).status_code == 429
+
+    def test_one_callers_failures_never_lock_everybody_else_out(
+            self, outside, app, site, users):
+        """Regression (review, 25 Nov): one shared "relay" count let anybody on
+        the internet block every remote sign-in with twenty wrong passwords."""
+        make_admin(users)
+        for i in range(21):
+            outside.post("/auth/login", {"email": f"guess{i}@x.com", "password": WRONG})
+        somebody_else = Outside(app, site)
+        answer = somebody_else.post("/auth/login",
+                                    {"email": "admin@x.com", "password": PASSWORD})
+        assert answer.status_code == 200 and answer.json()["token"]
 
 
 # --- sign-up -----------------------------------------------------------------------
