@@ -94,3 +94,21 @@ All from branch `claude/remote-access-020-eb54ac` at `302fd6e` (`git show 302fd6
 - Baseline failures (recorded 25 Nov, T002): `test_ask_usage.py::test_a_broken_database_counts_in_memory_and_says_so`
   and `test_zones_areas.py::TestStandingDown::test_hours_ending_closes_as_hours`. Both fail
   before any spec 020 change.
+
+## 6. Progress log (resume here if a session is cut off)
+
+**25 Nov 2026, after commit 405160b** — Phases 1–4 done (T001–T026), full suite 3001
+passed, 16 skipped, 2 failed + 37 errors = baseline. Reviewed fixes: per-caller relay
+sign-in count (`gateway.app_id`, `vg_caller` in scope state), `gateway.build()` reads
+`SITE_KEY_PATH` at call time, `/remote` in both vite proxies.
+
+Owner decisions since the plan:
+- **Stay signed in** through the relay: keep the session token in `localStorage` (paired
+  apps only) and clear it on any 401; the engine already ends a session after
+  `SESSION_HOURS = 12` without use, which is the "ask again after a while".
+- An app opened from the website before pairing should say "open your site link"
+  instead of the sign-in screen (do with US4).
+
+Next: Phase 5 (US3, T027–T034). Engine T027–T033 by the main session; T034
+(CameraFrame relay mode) + token persistence by a Sonnet front-end agent in this
+worktree. Commit after every task group.
