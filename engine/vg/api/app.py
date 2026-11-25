@@ -13,6 +13,7 @@ the frozen contract, and it is what the front end is written against.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import threading
@@ -24,6 +25,7 @@ from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 
 from vg import config as vgconfig
@@ -2843,6 +2845,97 @@ def _mount(app: FastAPI) -> None:
                     for b in result.boxes]})
             return result
         return S.CameraDetections(camera_id=camera_id)
+
+    @app.get(
+        "/cameras/tiles",
+        tags=["cameras"],
+        summary="Pictures and overlays for many tiles in one call",
+        response_class=Response,
+    )
+    async def camera_tiles(
+        request: Request,
+        store: StoreDep,
+        ids: Annotated[str, Query(min_length=1)],
+        feature: Annotated[str | None, Query(pattern=S.OVERLAY_FEATURE_PATTERN)] = None,
+        width: Annotated[int, Query(gt=0)] = 320,
+        fps: Annotated[float | None, Query(gt=0, le=60)] = None,
+    ) -> Response:
+        """Every visible tile's latest picture and overlay, in one answer.
+
+        Spec 020, contracts/tiles.md. Through the relay a phone may make about
+        6.66 requests a second; a screen of tiles polling two routes each would
+        use that up in seconds. So the apps' relay mode asks once per refresh
+        for all of them. The body is a JSON head line, then the JPEGs back to
+        back in the head's order, each `bytes` long.
+
+        Same rules as the routes it replaces: the picture is the snapshot
+        route's (`snapshot_jpeg`, `note_tile`), and the overlay is the
+        detections route's own answer with `boost=False` - face overlays only
+        for administrators (rule 1), and a tile asks for boxes, never a faster
+        camera. A camera with no picture is listed with `bytes: 0` and the
+        reason, never left out and never given a stand-in picture.
+
+        Through the relay the width is capped at `remote.tile_width`, and one
+        account gets at most one answer per `remote.tile_interval_s`: an early
+        call waits its turn (`SnapshotPacer`), so a slowed tile never looks
+        broken.
+        """
+        wanted = [i for i in (part.strip() for part in ids.split(",")) if i]
+        if not wanted or len(wanted) > 24 or len(set(wanted)) != len(wanted):
+            raise HTTPException(422, "ids: 1 to 24 different camera ids, comma-separated")
+        registry = getattr(request.app.state, "registry", None)
+        if registry is None:
+            raise HTTPException(404, "no camera capture running")
+
+        if remote.is_remote(request):
+            cfg = getattr(request.app.state, "config", None)
+            rcfg = cfg.remote if cfg is not None else vgconfig.RemoteConfig()
+            width = min(width, rcfg.tile_width)
+            pacer = getattr(request.app.state, "tile_pacer", None)
+            if pacer is None:
+                pacer = request.app.state.tile_pacer = remote.SnapshotPacer()
+            caller = getattr(request.state, "user", None)
+            session = str(getattr(caller, "id", "") or "?")
+            if not await run_in_threadpool(
+                    pacer.wait_turn, session, "tiles", width, rcfg.tile_interval_s):
+                raise HTTPException(429, "Too many tile requests are waiting.")
+
+        def pictures() -> list[tuple[str, bytes | None, bool, str | None]]:
+            out = []
+            for camera_id in wanted:
+                worker = registry.worker(camera_id)
+                if worker is None:
+                    out.append((camera_id, None, False, "no such camera"))
+                    continue
+                if fps is not None:
+                    worker.source.note_tile(fps)
+                jpeg = worker.snapshot_jpeg(quality=TILE_QUALITY,
+                                            max_width=_tile_width(width))
+                if jpeg is None:
+                    out.append((camera_id, None, False, "no frames yet"))
+                else:
+                    out.append((camera_id, jpeg, worker.status != "ok", None))
+            return out
+
+        head: list[dict] = []
+        blobs: list[bytes] = []
+        for camera_id, jpeg, stale, error in await run_in_threadpool(pictures):
+            entry: dict = {"id": camera_id, "bytes": len(jpeg) if jpeg else 0}
+            if error:
+                entry["error"] = error
+            else:
+                entry["stale"] = stale
+                overlay = await detections(request, camera_id, store, feature=feature,
+                                           colour=None, boost=False)
+                dumped = overlay.model_dump(by_alias=True, mode="json")
+                entry["boxes"] = dumped.get("boxes", [])
+                entry["people"] = dumped.get("peopleCount")
+                blobs.append(jpeg)
+            head.append(entry)
+        body = json.dumps({"cameras": head}, separators=(",", ":")).encode("utf-8")
+        return Response(content=body + b"\n" + b"".join(blobs),
+                        media_type="application/x-vg-tiles",
+                        headers={"Cache-Control": "no-store"})
 
     @app.get(
         "/cameras/counts",

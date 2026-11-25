@@ -113,7 +113,6 @@ def test_every_route_with_a_parameter_refuses_one_too(app, anon):
     assert not answered, answered
 
 
-@pytest.mark.skip(reason="T028 adds /cameras/tiles")
 def test_the_tiles_route_refuses_a_caller_with_no_session(app, anon):
     assert anon("/cameras/tiles?ids=cam-1") == 401
 

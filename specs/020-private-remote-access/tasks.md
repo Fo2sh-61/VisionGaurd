@@ -101,9 +101,9 @@ ported rules, all decided by the engine.
 
 **Independent test**: quickstart steps 6–7.
 
-- [ ] T027 [US3] Factor the body of `detections` in `engine/vg/api/app.py` into a helper used by both `detections` and the new tiles route (same `OVERLAY_FEATURE_PATTERN`, same admin-only face overlays, `boost=false` for tiles)
-- [ ] T028 [US3] Add `GET /cameras/tiles` (plain `def`, contracts/tiles.md) to `engine/vg/api/app.py`: up to 24 ids, `snapshot_jpeg(quality=TILE_QUALITY, max_width=…)` per camera, width capped at `remote.tile_width` and one answer per `remote.tile_interval_s` per account when `is_remote` (`SnapshotPacer`), `bytes: 0` + `error` for a camera without a picture
-- [ ] T029 [P] [US3] Test the tiles route in `engine/tests/test_tiles.py`: format, order, missing camera, 25 ids → 422, face overlay empty for a non-admin, remote width cap, remote pacing waits instead of failing
+- [X] T027 [US3] Factor the body of `detections` in `engine/vg/api/app.py` into a helper used by both `detections` and the new tiles route (same `OVERLAY_FEATURE_PATTERN`, same admin-only face overlays, `boost=false` for tiles)
+- [X] T028 [US3] Add `GET /cameras/tiles` (plain `def`, contracts/tiles.md) to `engine/vg/api/app.py`: up to 24 ids, `snapshot_jpeg(quality=TILE_QUALITY, max_width=…)` per camera, width capped at `remote.tile_width` and one answer per `remote.tile_interval_s` per account when `is_remote` (`SnapshotPacer`), `bytes: 0` + `error` for a camera without a picture
+- [X] T029 [P] [US3] Test the tiles route in `engine/tests/test_tiles.py`: format, order, missing camera, 25 ids → 422, face overlay empty for a non-admin, remote width cap, remote pacing waits instead of failing
 - [ ] T030 [US3] Create `engine/vg/remote/budget.py`: hourly byte buckets over 24 h at `<data>/remote/traffic.json`, `add(bytes)`, `today()`, `over()`, `resets_at()`, saved on the hour and on shutdown; count every byte the gateway sends
 - [ ] T031 [P] [US3] Test `budget.py` in `engine/tests/test_remote_budget.py`: rolling window, file survives a restart, a corrupt file starts empty and says so in the log
 - [ ] T032 [US3] Implement `/stream` in `engine/vg/remote/gateway.py`: only `/cameras/{id}/stream`, with remote `live_width`/`live_fps`; sealed frames kind 1/2/3; end `paused` after `remote.live_view_seconds`; refuse with `budget` + reset time when over budget; refuse with `slots` beyond `remote.live_views` per account (`StreamSlots`, 15 s vanish)

@@ -112,3 +112,5 @@ Owner decisions since the plan:
 Next: Phase 5 (US3, T027–T034). Engine T027–T033 by the main session; T034
 (CameraFrame relay mode) + token persistence by a Sonnet front-end agent in this
 worktree. Commit after every task group.
+
+**Later, 25 Nov (usage limit hit)** - T027-T029 done: `GET /cameras/tiles` in app.py (calls `detections(..., boost=False)` directly instead of a factored helper), tests in `engine/tests/test_camera_tiles.py`. Next: T030-T033 (budget.py, gateway /stream) by the main session; T034 + stay-signed-in were given to a Sonnet front-end agent that commits its own work on this branch - check `git log` for its 020 T034 commits before redoing them.
