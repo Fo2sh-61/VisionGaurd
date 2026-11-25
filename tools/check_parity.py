@@ -64,6 +64,10 @@ PARITY_FILES = [
     "services/content.ts",
     "services/notes.ts",
     "services/ask.ts",
+    # The sealed channel to the site through the relay (spec 020). Held to one
+    # frozen test vector by `npm run check:relay` - which only means anything
+    # while the phone runs the same bytes.
+    "services/relay.ts",
     # Home's figures and the Tools badges: the same calls and the same
     # "unknown is not zero" rules on both apps (spec 030).
     "services/homeSummary.ts",
@@ -93,6 +97,7 @@ PARITY_FILES = [
     "i18n/v2/menu.ts",
     "i18n/v2/sent.ts",
     "i18n/v2/phone.ts",
+    "i18n/v2/remote.ts",
 
     # Which tools exist, where each one lives, and which section it belongs
     # to. A data table, not a sidebar: the console renders it down the left,

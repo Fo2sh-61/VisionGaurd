@@ -41,7 +41,14 @@ const API_PATHS = [
   '/weapons', '/zones',
 ];
 
+/** Where the built app is served from (spec 020): `/app/` for the phone app and
+ *  `/console/` for the PC console when they live on the website, `/` (the
+ *  default) when the engine serves them on the site's own computer. Set with
+ *  `VITE_BASE=/app/ npm run build`. Always starts and ends with a slash. */
+const BASE = `/${(process.env.VITE_BASE ?? '/').replace(/^\/+|\/+$/g, '')}/`.replace(/^\/\/$/, '/');
+
 export default defineConfig({
+  base: BASE,
   plugins: [react()],
   resolve: {
     alias: {

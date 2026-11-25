@@ -85,10 +85,27 @@ function Root() {
  *  one. A single catch-all route keeps `AppRoutes` exactly as it was: it still
  *  owns every path. The providers moved inside the route's element, which is
  *  still above every page; none of them read the router. */
-const router = createBrowserRouter([{ path: '*', element: <Root /> }]);
+// `basename` is the Vite base (`/app/`, `/console/`, or `/` on the site's own
+// computer), so the same build routes correctly wherever it is served from.
+const router = createBrowserRouter([{ path: '*', element: <Root /> }], {
+  basename: import.meta.env.BASE_URL.replace(/\/$/, '') || '/',
+});
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <RouterProvider router={router} />
   </StrictMode>,
 );
+
+// Spec 020: the service worker that makes the app installable and shows a plain
+// "cannot be reached" page when a page cannot load at all. It caches nothing
+// (public/sw.js). Built apps only: the dev server never registers it, so a
+// developer never debugs a page a worker answered.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {
+      /* No worker means no install prompt and the browser's own error page
+         when offline; the app itself works the same. */
+    });
+  });
+}

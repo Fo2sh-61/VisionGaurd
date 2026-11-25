@@ -9,6 +9,8 @@
  *
  *  and start the engine with `python engine/tools/serve.py`. */
 
+import { IdentityMismatch, RelayError, call as relayCall, isPaired } from './relay';
+
 /** Where the engine is, from the browser's point of view.
  *
  *  **Empty by default, and that is deliberate.** An empty base means every
@@ -26,6 +28,13 @@
  *  Set `VITE_API_BASE` only if you deliberately want to talk to an engine on
  *  another origin, and expect the live views to be blank if you do. */
 const BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/$/, '');
+
+/** Spec 020: an app paired with a site (`vg.site`) sends every call through
+ *  the relay, sealed, whatever page it was loaded from. Not paired: nothing
+ *  below changes, calls go to the page's own origin as always. */
+
+/** What an `ApiError.detail` says when the site could not be confirmed. */
+const IDENTITY_DETAIL = 'identity-mismatch';
 
 /** How long before we give up. Everything should be quick or is broken:
  *  the lost-bag search that once needed ninety seconds now starts a job and
@@ -73,7 +82,13 @@ export class ApiError extends Error {
   /** True when the engine could not be reached at all, as opposed to reached
    *  and refused. The UI shows a different message for each. */
   get offline(): boolean {
-    return this.status === 0;
+    return this.status === 0 && this.detail !== IDENTITY_DETAIL;
+  }
+
+  /** The relay answered, but not as the paired site. Never "offline": it may
+   *  be somebody else answering at that address. */
+  get identityMismatch(): boolean {
+    return this.detail === IDENTITY_DETAIL;
   }
 }
 
@@ -110,6 +125,72 @@ function buildUrl(path: string, query?: RequestOptions['query']): string {
   return url.toString();
 }
 
+/** Turn the page's FormData into the bytes and content type fetch would send. */
+async function formBytes(form: FormData): Promise<{ bytes: Uint8Array; type: string }> {
+  const packed = new Response(form);
+  return {
+    type: packed.headers.get('content-type') ?? 'multipart/form-data',
+    bytes: new Uint8Array(await packed.arrayBuffer()),
+  };
+}
+
+/** One call to the engine: a plain fetch, or a sealed call through the relay.
+ *  Either way the answer is an ordinary `Response`, so everything after this
+ *  point is the same code. */
+async function send(
+  path: string,
+  query: RequestOptions['query'],
+  init: { method: string; headers: Record<string, string>; body?: BodyInit | null; signal: AbortSignal },
+): Promise<Response> {
+  if (!isPaired()) {
+    return fetch(buildUrl(path, query), {
+      method: init.method,
+      headers: Object.keys(init.headers).length ? init.headers : undefined,
+      body: init.body,
+      signal: init.signal,
+      // Send the session cookie. The engine is on another origin in
+      // development, so without this the cookie never leaves the browser and
+      // a page refresh would look like being signed out.
+      credentials: 'include',
+    });
+  }
+
+  // Through the relay there is no cookie: the token travels inside the sealed
+  // envelope, as `Authorization`, and the page's origin is not the engine's.
+  const url = new URL(path, 'http://site.invalid');
+  for (const [key, value] of Object.entries(query ?? {})) {
+    if (value !== undefined && value !== null) url.searchParams.set(key, String(value));
+  }
+  const headers = { ...init.headers };
+  const language = typeof document !== 'undefined' ? document.documentElement.lang : '';
+  if (language) headers['Accept-Language'] = language;
+
+  let body: Uint8Array | string | null = null;
+  if (typeof init.body === 'string') body = init.body;
+  else if (init.body instanceof FormData) {
+    const form = await formBytes(init.body);
+    body = form.bytes;
+    headers['Content-Type'] = form.type;
+  }
+
+  try {
+    const answer = await relayCall(init.method, url.pathname + url.search, headers, body, init.signal);
+    // A body is not allowed on these statuses.
+    const empty = answer.status === 204 || answer.status === 205 || answer.status === 304;
+    return new Response(empty ? null : answer.body, { status: answer.status, headers: answer.headers });
+  } catch (error) {
+    if (error instanceof IdentityMismatch) {
+      throw new ApiError("This site's identity could not be confirmed", 0, false, IDENTITY_DETAIL);
+    }
+    // The relay answered, but refused (a 502 when the site is off, a 400 when
+    // this device's clock is wrong): say what it said, not "cannot reach".
+    if (error instanceof RelayError && error.status) {
+      throw new ApiError(error.message, error.status, error.status >= 500);
+    }
+    throw error;
+  }
+}
+
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', body, query, timeoutMs = DEFAULT_TIMEOUT_MS, signal } = options;
 
@@ -129,15 +210,11 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     if (body && !isForm) headers['Content-Type'] = 'application/json';
     if (sessionToken) headers.Authorization = `Bearer ${sessionToken}`;
 
-    const response = await fetch(buildUrl(path, query), {
+    const response = await send(path, query, {
       method,
-      headers: Object.keys(headers).length ? headers : undefined,
+      headers,
       body: isForm ? (body as FormData) : body ? JSON.stringify(body) : undefined,
       signal: controller.signal,
-      // Send the session cookie. The engine is on another origin in
-      // development, so without this the cookie never leaves the browser and
-      // a page refresh would look like being signed out.
-      credentials: 'include',
     });
 
     if (!response.ok) {
@@ -239,10 +316,10 @@ export async function download(
   const headers: Record<string, string> = {};
   if (sessionToken) headers.Authorization = `Bearer ${sessionToken}`;
 
-  const response = await fetch(buildUrl(path, options.query), {
+  const response = await send(path, options.query, {
     method: options.method ?? 'GET',
-    headers: Object.keys(headers).length ? headers : undefined,
-    credentials: 'include',
+    headers,
+    signal: new AbortController().signal,
   });
 
   if (!response.ok) {

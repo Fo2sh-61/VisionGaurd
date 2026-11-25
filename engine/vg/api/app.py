@@ -20,6 +20,7 @@ from pathlib import Path
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from typing import Annotated, Literal
+from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -30,6 +31,7 @@ from vg.areas import AreaError
 from vg.auth import deps as auth_deps
 from vg.auth import dev_signin  # DEV-SIGNIN: temporary, development only
 from vg.api import remote  # spec 020: is_remote()
+from vg.remote import channel as remote_channel  # spec 020: the site key
 from vg.api import schemas as S
 from vg.clock import clock_for
 from vg.settings_store import clip_days
@@ -2428,6 +2430,42 @@ def _mount(app: FastAPI) -> None:
                          role=user.role, initials=user.initials,
                          language=body.language,
                          dev_sign_in=dev_signin.is_dev(user))  # DEV-SIGNIN
+
+    @app.get("/remote/link", response_model=S.RemoteLink, tags=["remote"])
+    async def remote_link(request: Request) -> S.RemoteLink:
+        """The site link that pairs an app with this site (spec 020, P10-FR-135).
+
+        Built from `remote.public_url`, the apps' home `remote.app_origin` and
+        the site key's fingerprint. The key is only read here, never made:
+        the relay listener makes it when it first starts, so a missing key
+        means the listener has never run, and the answer says so.
+        """
+        cfg = getattr(request.app.state, "config", None)
+        if cfg is None:
+            return S.RemoteLink(configured=False,
+                                reason="The engine's settings could not be read.")
+        r = cfg.remote
+        if not r.enabled:
+            return S.RemoteLink(configured=False, reason=(
+                "Remote access is switched off (remote.enabled in engine.yaml)."))
+        if not r.public_url:
+            return S.RemoteLink(configured=False, reason=(
+                "No relay address yet (remote.public_url in engine.yaml)."))
+        from vg.remote import gateway
+        if not gateway.SITE_KEY_PATH.exists():
+            return S.RemoteLink(configured=False, reason=(
+                "The relay listener has not started yet, so the site has no key."))
+        try:
+            fp = remote_channel.SiteKey.load_or_create(gateway.SITE_KEY_PATH).fingerprint
+        except (OSError, ValueError) as exc:
+            return S.RemoteLink(configured=False,
+                                reason=f"The site key cannot be read ({type(exc).__name__}).")
+        site = quote(r.public_url, safe="")
+        return S.RemoteLink(
+            configured=True, fingerprint=fp,
+            phone=f"{r.app_origin}/app/#site={site}&fp={fp}",
+            console=f"{r.app_origin}/console/#site={site}&fp={fp}",
+        )
 
     @app.get("/site", response_model=S.SiteInfo, tags=["meta"])
     async def get_site(store: StoreDep) -> S.SiteInfo:

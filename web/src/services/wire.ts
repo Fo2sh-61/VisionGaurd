@@ -1862,3 +1862,14 @@ export interface CameraWall {
   total: number;
   at?: Instant | null;
 }
+
+/** `GET /remote/link` (administrators): the links that open this site from
+ *  outside, through the relay (spec 020). `configured: false` carries the
+ *  plain `reason`; the links and fingerprint are then null. */
+export interface RemoteLink {
+  phone: string | null;
+  console: string | null;
+  fingerprint: string | null;
+  configured: boolean;
+  reason: string | null;
+}

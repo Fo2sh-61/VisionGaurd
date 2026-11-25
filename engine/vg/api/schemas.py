@@ -1847,6 +1847,21 @@ class AuditEntry(Wire):
     detail: str | None = None
 
 
+class RemoteLink(Wire):
+    """The site link an administrator shares to pair an app (spec 020).
+
+    `configured` false means there is nothing to share yet; `reason` says why
+    in plain words. The links are not secret: without an account they open
+    only the sign-in page.
+    """
+
+    configured: bool
+    phone: str | None = None
+    console: str | None = None
+    fingerprint: str | None = None
+    reason: str | None = None
+
+
 class SiteInfo(Wire):
     """Everything the app chrome needs before any page loads.
 

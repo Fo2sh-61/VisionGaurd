@@ -36,7 +36,7 @@ traps, baseline (2911 passed, 14 skipped, 2 failed, 37 errors at `c8cf6ae`).
 ## Phase 1: Setup
 
 - [X] T001 In the worktree `.claude/worktrees/020-remote-relay`, junction the main checkout's `web/node_modules` and `mobile/node_modules` (memory note "worktrees lack node_modules"); confirm `npx.cmd tsc -b --force` runs clean in `web/` and `mobile/` before any change
-- [ ] T002 Run `python -m pytest engine` and record the names of the 2 failing tests in `specs/020-private-remote-access/context.md` §4 (baseline)
+- [X] T002 Run `python -m pytest engine` and record the names of the 2 failing tests in `specs/020-private-remote-access/context.md` §4 (baseline)
 - [X] T003 [P] Add `pywebpush` (version pinned as on the 020 branch, `git show 302fd6e:engine/requirements.txt`) to `engine/requirements.txt`
 
 ---
@@ -52,9 +52,9 @@ traps, baseline (2911 passed, 14 skipped, 2 failed, 37 errors at `c8cf6ae`).
 - [X] T010 [P] Test the gateway in `engine/tests/test_remote_gateway.py` with a `TestClient` on the gateway app and a fake app key: `/hello` shape; a sealed `GET /auth/me` returns the sealed inner 401/200; `/system/health` on the gateway → 404; wrong origin gets no CORS headers; a header other than the three is not passed on; the inner request sees `vg_remote`
 - [X] T011 Port `is_remote(request)` (now `getattr(request.state, "vg_remote", False)`) and `StreamSlots`, `SnapshotPacer` into `engine/vg/api/remote.py` from `302fd6e:engine/vg/api/remote.py`, dropping `is_local_address`, `network_label`, `client_address` and `lan_networks`
 - [X] T012 In `engine/vg/api/app.py` middleware `authenticate`: do not call `dev_signin.user_for` when `is_remote(request)`; test in `engine/tests/test_remote_gateway.py` that a relay call with dev sign-in switched on is still 401
-- [ ] T013 Edit `engine/tools/serve.py`: when `cfg.remote.enabled`, run the API and `vg.remote.gateway:app` (host 127.0.0.1, `remote.port`) as two `uvicorn.Server`s in one asyncio loop, both with `timeout_graceful_shutdown=5`; refuse `--reload` together with remote, with a plain message; print the relay line in the start-up banner
-- [ ] T014 Create `web/src/services/relay.ts`: read/save the pairing (`vg.site`), `hello()` with fingerprint check, one app key pair per app start (WebCrypto P-256), `call(method, path, headers, body) -> {status, headers, body}`, `stream(path, onChunk, onEnd)` parsing length-prefixed sealed frames, header `skip_zrok_interstitial: 1` on every request, and a gate of at most 5 relay requests a second (queue, never drop); copy it unchanged to `mobile/src/services/relay.ts`
-- [ ] T015 [P] Add `web/scripts/check-relay.ts` and the `check:relay` script in `web/package.json` (same esbuild + node shape as `check:api`) checking `relay.ts` against `engine/tests/data/relay_vector.json`; add `services/relay.ts` to the files `tools/check_parity.py` compares
+- [X] T013 Edit `engine/tools/serve.py`: when `cfg.remote.enabled`, run the API and `vg.remote.gateway:app` (host 127.0.0.1, `remote.port`) as two `uvicorn.Server`s in one asyncio loop, both with `timeout_graceful_shutdown=5`; refuse `--reload` together with remote, with a plain message; print the relay line in the start-up banner
+- [X] T014 Create `web/src/services/relay.ts`: read/save the pairing (`vg.site`), `hello()` with fingerprint check, one app key pair per app start (WebCrypto P-256), `call(method, path, headers, body) -> {status, headers, body}`, `stream(path, onChunk, onEnd)` parsing length-prefixed sealed frames, header `skip_zrok_interstitial: 1` on every request, and a gate of at most 5 relay requests a second (queue, never drop); copy it unchanged to `mobile/src/services/relay.ts`
+- [X] T015 [P] Add `web/scripts/check-relay.ts` and the `check:relay` script in `web/package.json` (same esbuild + node shape as `check:api`) checking `relay.ts` against `engine/tests/data/relay_vector.json`; add `services/relay.ts` to the files `tools/check_parity.py` compares
 
 **Checkpoint**: sealed calls work end to end in tests; nothing user-visible yet.
 
@@ -67,13 +67,13 @@ site link, signs in and uses every page through the relay; the relay sees only s
 
 **Independent test**: quickstart steps 2–5 on the dev PC.
 
-- [ ] T016 [US1] Add `GET /remote/link` to `engine/vg/api/app.py` (admin, under an admin prefix in `engine/vg/auth/deps.py`): returns `{phone, console, fingerprint, configured}` built from `remote.public_url` and `channel.fingerprint()`; `configured: false` with a reason when remote is off or `public_url` is unset; wire type `RemoteLink` in `engine/vg/api/schemas.py`
-- [ ] T017 [US1] Route every API call through `relay.ts` when the app is paired, in `web/src/services/http.ts` and `mobile/src/services/http.ts` (keep same-origin behaviour when not paired; the session token goes as `Authorization: Bearer` inside the envelope, never a cookie)
-- [ ] T018 [P] [US1] Add `web/src/pages/Pair.tsx` and `mobile/src/pages/Pair.tsx`: read `#site=…&fp=…`, call `hello()`, save the pairing on a match, show "This site's identity could not be confirmed" on a mismatch (never "offline"), and "Forget this site"; register the route in both apps' routes
-- [ ] T019 [US1] Add a Remote access card to the console's Settings page in `web/src/pages/Settings.tsx` (admin only): the phone and console links with copy buttons, the fingerprint, and the plain reason when not configured; strings in `web/src/i18n/en.ts`, `keys.ts`, `ar.draft.ts`
-- [ ] T020 [US1] Make the Vite base path come from an env value (`/app/`, `/console/`, default `/`) in `web/vite.config.ts` and `mobile/vite.config.ts`, so the same build runs from the website and from the engine on the LAN
-- [ ] T021 [P] [US1] Port the install files: `web/public/manifest.webmanifest`, `web/public/sw.js` (app shell only, never caching API data — P10-FR-112), `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` from `302fd6e`, and the same for `mobile/public/`; register the service worker in both `src/main.tsx`
-- [ ] T022 [US1] Test in `engine/tests/test_remote_gateway.py` that a full sign-in through the relay (`/auth/login` sealed) returns a token only inside the sealed response, and that the gateway's own logs never contain the plaintext body
+- [X] T016 [US1] Add `GET /remote/link` to `engine/vg/api/app.py` (admin, under an admin prefix in `engine/vg/auth/deps.py`): returns `{phone, console, fingerprint, configured}` built from `remote.public_url` and `channel.fingerprint()`; `configured: false` with a reason when remote is off or `public_url` is unset; wire type `RemoteLink` in `engine/vg/api/schemas.py`
+- [X] T017 [US1] Route every API call through `relay.ts` when the app is paired, in `web/src/services/http.ts` and `mobile/src/services/http.ts` (keep same-origin behaviour when not paired; the session token goes as `Authorization: Bearer` inside the envelope, never a cookie)
+- [X] T018 [P] [US1] Add `web/src/pages/Pair.tsx` and `mobile/src/pages/Pair.tsx`: read `#site=…&fp=…`, call `hello()`, save the pairing on a match, show "This site's identity could not be confirmed" on a mismatch (never "offline"), and "Forget this site"; register the route in both apps' routes
+- [X] T019 [US1] Add a Remote access card to the console's Settings page in `web/src/pages/Settings.tsx` (admin only): the phone and console links with copy buttons, the fingerprint, and the plain reason when not configured; strings in `web/src/i18n/en.ts`, `keys.ts`, `ar.draft.ts`
+- [X] T020 [US1] Make the Vite base path come from an env value (`/app/`, `/console/`, default `/`) in `web/vite.config.ts` and `mobile/vite.config.ts`, so the same build runs from the website and from the engine on the LAN
+- [X] T021 [P] [US1] Port the install files: `web/public/manifest.webmanifest`, `web/public/sw.js` (app shell only, never caching API data — P10-FR-112), `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` from `302fd6e`, and the same for `mobile/public/`; register the service worker in both `src/main.tsx`
+- [X] T022 [US1] Test in `engine/tests/test_remote_gateway.py` that a full sign-in through the relay (`/auth/login` sealed) returns a token only inside the sealed response, and that the gateway's own logs never contain the plaintext body
 
 **Checkpoint**: MVP — a paired app works through the relay with every page; LAN unchanged.
 

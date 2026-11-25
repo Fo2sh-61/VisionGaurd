@@ -1,7 +1,8 @@
-import { Navigate, Route, Routes, useParams } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { AppShell } from './AppShell';
 import { useAuth } from './AuthContext';
 import { Login } from '@/pages/Login';
+import { Pair } from '@/pages/Pair';
 import { Home } from '@/pages/Home';
 import { Attendance } from '@/pages/Attendance';
 import { Counting } from '@/pages/Counting';
@@ -90,9 +91,18 @@ function SigningIn() {
 
 export function AppRoutes() {
   const { account, checking } = useAuth();
+  const { pathname, hash } = useLocation();
+
+  // A site link (`#site=...&fp=...`, spec 020) opens the pairing page wherever
+  // it was opened, signed in or not.
+  if (hash.includes('site=') && pathname !== '/pair') {
+    return <Navigate to={`/pair${hash}`} replace />;
+  }
 
   return (
     <Routes>
+      {/* Pairing needs no session: it is what makes a session reachable. */}
+      <Route path="/pair" element={<Pair />} />
       <Route
         path="/login"
         element={checking ? <SigningIn /> : account ? <Navigate to="/" replace /> : <Login />}

@@ -91,4 +91,6 @@ All from branch `claude/remote-access-020-eb54ac` at `302fd6e` (`git show 302fd6
 - Whether `zrok-share` has an arm64 package (quickstart Q1).
 - Whether UptimeRobot free allows the custom header (Q6); Healthchecks.io is the fallback.
 - The exact zrok CLI name on the build used (`zrok` vs `zrok2` in newer docs).
-- Which two tests fail at baseline — record their names before starting.
+- Baseline failures (recorded 25 Nov, T002): `test_ask_usage.py::test_a_broken_database_counts_in_memory_and_says_so`
+  and `test_zones_areas.py::TestStandingDown::test_hours_ending_closes_as_hours`. Both fail
+  before any spec 020 change.

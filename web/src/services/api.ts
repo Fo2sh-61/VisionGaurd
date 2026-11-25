@@ -1761,3 +1761,6 @@ export const startAskClip = (req: W.AskClipRequest) =>
 
 export const getAskClip = (jobId: string) =>
   get<W.LegJob>(`/ask/clips/${encodeURIComponent(jobId)}`);
+
+/** Administrators only: the links that open this site from outside (spec 020). */
+export const getRemoteLink = () => get<W.RemoteLink>('/remote/link');
