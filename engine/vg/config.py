@@ -1537,6 +1537,46 @@ class RemoteConfig:
         )
 
 
+def _positive(raw: dict[str, Any], key: str, default: float, where: str,
+              kind: type = float) -> Any:
+    """A number above zero, or a ConfigError naming the key."""
+    value = raw.get(key, default)
+    try:
+        number = kind(value)
+    except (TypeError, ValueError):
+        raise ConfigError(f"{where}.{key}: expected a number, got {value!r}") from None
+    if number <= 0:
+        raise ConfigError(f"{where}.{key}: must be above zero, got {number}")
+    return number
+
+
+@dataclass(frozen=True)
+class AuthConfig:
+    """Sign-in lockout (spec 020 P10-FR-118). The numbers, never the policy."""
+
+    #: Wrong passwords for one account within the window that lock it.
+    lockout_attempts: int = 5
+    lockout_window_min: float = 15.0
+    #: How long the lock lasts. More attempts do not extend it.
+    lockout_min: float = 15.0
+    #: Failures from one address, across any accounts, that make it wait.
+    address_attempts: int = 20
+
+    @classmethod
+    def parse(cls, raw: dict[str, Any] | None, where: str) -> "AuthConfig":
+        raw = raw or {}
+        unknown = sorted(set(raw) - {
+            "lockout_attempts", "lockout_window_min", "lockout_min", "address_attempts"})
+        if unknown:
+            raise ConfigError(f"{where}: unknown key(s) {unknown}")
+        return cls(
+            lockout_attempts=_positive(raw, "lockout_attempts", 5, where, int),
+            lockout_window_min=_positive(raw, "lockout_window_min", 15.0, where),
+            lockout_min=_positive(raw, "lockout_min", 15.0, where),
+            address_attempts=_positive(raw, "address_attempts", 20, where, int),
+        )
+
+
 @dataclass(frozen=True)
 class EngineConfig:
     site_name: str
@@ -1566,6 +1606,8 @@ class EngineConfig:
     stations: StationsConfig = field(default_factory=StationsConfig)
     # Remote access through a relay (spec 020). Off unless set up.
     remote: RemoteConfig = field(default_factory=RemoteConfig)
+    # Sign-in lockout numbers (spec 020).
+    auth: AuthConfig = field(default_factory=AuthConfig)
 
     def camera(self, camera_id: str) -> CameraConfig | None:
         return next((c for c in self.cameras if c.id == camera_id), None)
@@ -1713,6 +1755,7 @@ def load(path: Path | str | None = None) -> EngineConfig:
         alerts=AlertsConfig.parse(raw.get("alerts"), "alerts"),
         stations=StationsConfig.parse(raw.get("stations"), "stations"),
         remote=RemoteConfig.parse(raw.get("remote"), "remote"),
+        auth=AuthConfig.parse(raw.get("auth"), "auth"),
     )
 
 

@@ -43,7 +43,7 @@ from vg.api.store import (
     SubsystemUnavailable,
 )
 from vg.auth.passwords import WeakPassword
-from vg.auth.store import SELF_SIGNUP_ROLE, EmailTaken, LastAdmin
+from vg.auth.store import SELF_SIGNUP_ROLE, EmailTaken, LastAdmin, email_key
 
 log = logging.getLogger(__name__)
 
@@ -2178,6 +2178,8 @@ def create_app() -> FastAPI:
                               retryable=True).model_dump(by_alias=True),
         )
 
+    app.state.signin_failures = _AddressFailures()
+
     _mount(app)
     return app
 
@@ -2227,6 +2229,67 @@ class _SignupThrottle:
 
 
 _signups = _SignupThrottle()
+
+
+class _AddressFailures:
+    """Failed sign-ins per address, across every account (spec 020).
+
+    The per-account lock stops guessing one password. This stops one address
+    guessing many: spraying a common password over every staff address, or
+    locking out every administrator in turn. In memory, reset on restart, like
+    `_SignupThrottle`, because what it slows down is a script, not a person.
+    """
+
+    def __init__(self) -> None:
+        self._failures: dict[str, list[datetime]] = {}
+        self._until: dict[str, datetime] = {}
+        self._lock = threading.Lock()
+
+    def blocked(self, address: str) -> bool:
+        with self._lock:
+            until = self._until.get(address)
+            if until is not None and until <= datetime.now(timezone.utc):
+                del self._until[address]
+                until = None
+            return until is not None
+
+    def fail(self, address: str, limit: int, window: timedelta, wait: timedelta) -> None:
+        now = datetime.now(timezone.utc)
+        with self._lock:
+            recent = [t for t in self._failures.get(address, []) if t > now - window]
+            recent.append(now)
+            self._failures[address] = recent
+            if len(recent) >= limit:
+                self._until[address] = now + wait
+                self._failures[address] = []
+            for other in [a for a, ts in self._failures.items() if not ts]:
+                del self._failures[other]
+
+
+def _auth_config(request: Request) -> vgconfig.AuthConfig:
+    cfg = getattr(request.app.state, "config", None)
+    return cfg.auth if cfg is not None else vgconfig.AuthConfig()
+
+
+def _site_instant(when: datetime) -> S.Instant:
+    """A moment in the site's own time, as the rest of the wire sends it."""
+    store = get_store()
+    clock = getattr(store, "clock", None)
+    offset = (clock.offset_minutes(when) if clock is not None
+              else getattr(store, "_offset", 0))
+    return S.Instant(utc=when, tz_offset_minutes=offset)
+
+
+def _signin_address(request: Request) -> str:
+    """The key sign-in failures are counted under.
+
+    Through the relay every call reaches the engine from the relay listener,
+    so there is no per-device address to count: all relay sign-ins share one
+    count, "relay". A direct request is counted by its own address.
+    """
+    if remote.is_remote(request):
+        return "relay"
+    return request.client.host if request.client else "?"
 
 
 def _looks_like_an_email(value: str) -> bool:
@@ -2284,7 +2347,8 @@ def _mount(app: FastAPI) -> None:
 
     # ----------------------------------------------------------------- auth
     @app.post("/auth/login", tags=["auth"], summary="Sign in")
-    async def login(request: Request, body: S.LoginRequest, response: Response):
+    async def login(request: Request, body: S.LoginRequest, response: Response,
+                    audit: StoreDep):
         """Exchange an email and password for a session.
 
         One failure message for every way this can fail - unknown account,
@@ -2295,6 +2359,14 @@ def _mount(app: FastAPI) -> None:
         is for the API client; the cookie exists because the MJPEG camera
         streams are loaded by `<img src=...>`, which cannot send an
         Authorization header.
+
+        **Lockout (spec 020).** Five wrong passwords for one typed email within
+        fifteen minutes lock it for fifteen: 423, even with the right password,
+        and more attempts do not extend it. Kept whether or not the account
+        exists, so the 423 says nothing about which addresses are real. One
+        address failing twenty times, across any emails, waits too (429);
+        through the relay every call shares one address, so that wait is shared.
+        Every attempt is audited before the answer, with where it came from.
         """
         store = getattr(request.app.state, "users", None)
         if store is None:
@@ -2303,17 +2375,50 @@ def _mount(app: FastAPI) -> None:
                 detail="Sign-in is unavailable. See System Health.",
             )
 
-        user = store.authenticate(body.email, body.password)
-        if user is None:
-            log.warning("failed sign-in for %r from %s", body.email,
-                        request.client.host if request.client else "?")
-            raise HTTPException(status_code=401, detail="Email or password is wrong.")
+        limits = _auth_config(request)
+        address = _signin_address(request)
+        where = remote.where_from(request)
+        key = email_key(body.email)
+        window = timedelta(minutes=limits.lockout_window_min)
+        lock_for = timedelta(minutes=limits.lockout_min)
+        failures = request.app.state.signin_failures
+        if failures.blocked(address):
+            log.warning("sign-in %s refused: too many failures", where)
+            raise HTTPException(
+                status_code=429,
+                detail="Too many failed sign-ins from this device. "
+                       f"Wait {limits.lockout_min:g} minutes, then try again.")
 
-        log.info("%s signed in", user.email)
-        return _issue_session(store, user, response)
+        until = store.locked_until(body.email)
+        if until is None:
+            user = store.authenticate(body.email, body.password)
+            if user is not None:
+                store.clear_failures(body.email)
+                audit.log_access(user.name, "signin", user.email, where)
+                log.info("%s signed in", user.email)
+                return _issue_session(store, user, response)
+
+            log.warning("failed sign-in for %r %s", body.email, where)
+            failures.fail(address, limits.address_attempts, window, lock_for)
+            audit.log_access(key, "signin.failed", key, where)
+            until = store.record_failure(
+                body.email, address, attempts=limits.lockout_attempts,
+                window=window, lock_for=lock_for)
+            if until is None:
+                raise HTTPException(status_code=401, detail="Email or password is wrong.")
+            audit.log_access(key, "signin.locked", key,
+                             f"{where}, until {until.isoformat(timespec='minutes')}")
+
+        # `detail` is the fallback a screen shows as it is; both apps build
+        # "locked until 14:20" from `lockedUntil`, in the site's time.
+        return JSONResponse(status_code=423, content={
+            "detail": "This account is locked for now.",
+            "lockedUntil": _site_instant(until).model_dump(mode="json", by_alias=True),
+        })
 
     @app.post("/auth/register", tags=["auth"], summary="Create an account")
-    async def register(request: Request, body: S.RegisterRequest, response: Response):
+    async def register(request: Request, body: S.RegisterRequest, response: Response,
+                       audit: StoreDep):
         """Open sign-up. Creates a working account and signs it in.
 
         **This endpoint is reachable without a session, by anyone who can
@@ -2342,6 +2447,14 @@ def _mount(app: FastAPI) -> None:
                 status_code=503,
                 detail="Sign-up is unavailable. See System Health.",
             )
+
+        # Spec 020: only on the site network. Through the relay a stranger
+        # who found the address must still need a real account's password; an
+        # open form would hand them one. Audited before the refusal.
+        if remote.is_remote(request):
+            key = email_key(body.email)
+            audit.log_access(key, "signup.refused", key, remote.where_from(request))
+            raise HTTPException(status_code=403, detail="Sign up on the site network.")
 
         caller = request.client.host if request.client else "?"
         if not _signups.allow(caller):
