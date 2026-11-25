@@ -250,3 +250,73 @@ owner decides about a paid plan.
 - MDN HTTP/1.x connections: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Connection_management_in_HTTP_1.x
 - Microsoft New-NetFirewallRule: https://learn.microsoft.com/en-us/powershell/module/netsecurity/new-netfirewallrule
 - Microsoft services: https://learn.microsoft.com/en-us/windows/win32/services/services
+
+---
+
+## R8 (25 Nov 2026): A relay instead of a VPN
+
+**Why revisited.** The owner wants customers to use only a browser (no VPN app, no
+enrolment), one site now and more later, free with no card, and the least site upload. All
+facts below were read on the providers' own pages on 25 Nov 2026 (most with Firecrawl; the
+Tailscale and Cloudflare setup pages in a browser while Firecrawl's free limit was used up).
+
+### Decision
+
+**zrok.io, free plan**, as the relay: the site computer runs the zrok client, which keeps an
+outgoing link and publishes the console at a reserved public HTTPS name. Same pattern as Home
+Assistant Cloud (browser → cloud proxy → home device). **UptimeRobot, free plan**, watches the
+site's health address from outside for "site offline". Phone alerts stay on standard Web Push
+(R7) — no relay or Google account involved in delivery.
+
+### Decision table
+
+| Option | Card? | Free traffic | Fit |
+|---|---|---|---|
+| **zrok.io free** | No ("No credit card required") | 5 GB per rolling 24 h | **Chosen.** Reserved fixed name; open source (Apache 2.0) so it can be self-hosted later |
+| Tailscale Funnel | No | "non-configurable bandwidth limits" | Rejected: Personal plan "only suitable for non-commercial use"; Funnel is beta |
+| ngrok free | No | 1 GB and 20,000 requests a month | Rejected: too small, warning page |
+| Cloudflare Tunnel (named) | **Yes**, payment details at Zero Trust setup even on Free | — | Rejected: card |
+| Cloudflare Quick Tunnel | No account | — | Rejected: random temporary address, "for testing and development" |
+| Render free + own relay | No | 5 GB a month | Rejected: tiny, sleeps after 15 min, files lost on sleep |
+| Koyeb | **Yes** ($29 hold) | — | Rejected: card |
+| NetBird free (the 17 Oct choice) | Not stated | — | Replaced: needs a VPN app and enrolment on every phone |
+
+### zrok free plan limits (what the design must respect)
+
+- 5 GB per rolling 24 hours; past it, "running shares will be disabled" until usage falls.
+- Request limits for public shares: 2,000 per 300 s per visitor address (6.66 a second on
+  average) and 7,500 per 300 s per share (25 a second on average).
+- An "interstitial" warning page for free accounts, only for browsers (`User-Agent` starting
+  `Mozilla/5.0`), shown the first time a visitor opens the share, timer resetting weekly.
+  Paid tiers and self-hosted instances can turn it off.
+- 25 environments and 50 share backends — enough for many sites on one account.
+- **Not found on its pages**: whether zrok can read traffic on a public share, and terms for
+  commercial use on the free plan. Both to be answered before the pilot (spec P10-FR-129).
+
+### Outside watcher
+
+UptimeRobot free: 50 monitors, 5-minute interval, "Good for personal and commercial projects.
+No credit card required!" Alerts by email and its own mobile app; webhooks are a paid feature,
+so the offline alert cannot be pushed into the VisionGuard app for free.
+
+### Fallback
+
+The same zrok software self-hosted on a small rented server (OVH VPS-1: 2 cores, 4 GB, from
+$4.54 a month ≈ 246 EGP at 54.22 EGP per USD) removes the warning page and the daily limit,
+with no change on the site except the address.
+
+### Sources (read 25 Nov 2026)
+
+- zrok pricing: https://zrok.io/pricing/
+- zrok limits: https://netfoundry.io/docs/zrok/1.0/myzrok/limits/
+- zrok interstitial: https://blog.openziti.io/zrok-is-growing-up
+- Tailscale Funnel: https://tailscale.com/kb/1223/funnel · pricing: https://tailscale.com/pricing
+- ngrok free plan limits: https://ngrok.com/docs/pricing-limits/free-plan-limits
+- Cloudflare One setup: https://developers.cloudflare.com/cloudflare-one/setup/
+- Cloudflare Quick Tunnels: https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/
+- Render free: https://render.com/docs/free · pricing: https://render.com/pricing
+- Koyeb pricing FAQ: https://www.koyeb.com/docs/faqs/pricing
+- Home Assistant remote access: https://support.nabucasa.com/hc/en-us/articles/26469707849629-About-Home-Assistant-remote-access
+- Apple web push: https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers
+- UptimeRobot pricing: https://uptimerobot.com/pricing/
+- OVH VPS: https://www.ovhcloud.com/en/vps/
