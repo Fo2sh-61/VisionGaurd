@@ -71,8 +71,32 @@ answers() {  # answers URL -> 0 when something replies
     >/dev/null 2>&1
 }
 
+browser_bin() {  # the first Chromium-family browser on PATH, or nothing
+  local name
+  for name in chromium-browser chromium google-chrome; do
+    command -v "$name" >/dev/null 2>&1 && { echo "$name"; return 0; }
+  done
+  return 1
+}
+
+# Already running - on a deployed box that is the systemd service, started at
+# power-on. Then the icon's job is only to show the console: open the window
+# and leave the engine alone, closing the window stops nothing. A --clip or
+# --mock asked of an engine that is already running cannot be honoured, so
+# that still says so instead of quietly showing something else.
 if answers "$URL/healthz"; then
-  fail "Something is already answering on port $PORT - VisionGuard may already be running."
+  if [[ $MOCK -eq 1 || $CLIP -eq 1 ]]; then
+    fail "VisionGuard is already running on port $PORT, so it cannot be started with --clip or --mock. Stop it first (on a deployed box: sudo systemctl stop visionguard)."
+  fi
+  [[ $BROWSER -eq 1 ]] || { echo "VisionGuard: already running at $URL"; exit 0; }
+  if BROWSER_BIN="$(browser_bin)"; then
+    exec "$BROWSER_BIN" --app="$URL" --user-data-dir="$HOME/.config/visionguard-window" \
+      --no-first-run >/dev/null 2>&1
+  fi
+  if command -v xdg-open >/dev/null 2>&1; then
+    exec xdg-open "$URL"
+  fi
+  fail "VisionGuard is running at $URL, but no browser was found to open it."
 fi
 
 mkdir -p "$STATE"
@@ -124,10 +148,7 @@ done
 echo "VisionGuard: ready at $URL"
 
 if [[ $BROWSER -eq 1 ]]; then
-  BROWSER_BIN=""
-  for name in chromium-browser chromium google-chrome; do
-    command -v "$name" >/dev/null 2>&1 && { BROWSER_BIN="$name"; break; }
-  done
+  BROWSER_BIN="$(browser_bin || true)"
   if [[ -n "$BROWSER_BIN" ]]; then
     # A dedicated profile makes this a window of its own that this command
     # waits for. Chromium here is a snap, which refuses a profile outside

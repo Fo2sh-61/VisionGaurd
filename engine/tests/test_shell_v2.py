@@ -790,5 +790,18 @@ class TestLinuxScripts:
         assert "VG_CONSOLE_DIR" in text and "pdeathsig" in text
         assert "--mock" in text and "--clip" in text and "--no-browser" in text
 
+    def test_an_engine_already_running_gets_a_window_not_an_error(self):
+        """Regression, first production Jetson 25 Nov 2026: the engine runs as
+        a systemd service from power-on, so the Desktop icon always found port
+        8000 taken and refused with "already running". With an engine already
+        answering, the launcher must open the console and leave it running."""
+        text = (vgconfig.REPO_DIR / "launch.sh").read_text()
+        already = text.split('if answers "$URL/healthz"; then', 1)[1].split("\nfi\n", 1)[0]
+        assert "--app=" in already, "it opens the console window"
+        assert "serve.py" not in already, "it starts no second engine"
+        assert "stop_engine" not in already, "closing the window stops nothing"
+        assert "fail" in already and "--clip" in already, \
+            "a --clip/--mock it cannot honour still says so"
+
     def test_the_icon_is_in_assets(self):
         assert (vgconfig.REPO_DIR / "assets" / "visionguard.png").is_file()
