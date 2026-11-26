@@ -138,9 +138,9 @@ ported rules, all decided by the engine.
 
 **Independent test**: quickstart Q7 on the new Jetson (not the SSH test bench).
 
-- [ ] T040 [P] [US5] Create `deploy/linux/visionguard.service` (runs `engine/tools/serve.py` as the install user, `VG_CONSOLE_DIR` set, `Restart=always`, after network-online) and `tools/install-service.sh` (install, enable, start; `--remove` undoes it)
-- [ ] T041 [P] [US5] Create `deploy/linux/zrok-share.env.example` (`ZROK_ENABLE_TOKEN`, `ZROK_TARGET=http://127.0.0.1:8002`, `ZROK_UNIQUE_NAME`, `ZROK_BACKEND_MODE=proxy`) with a comment on the arm64 fallback (quickstart Q1)
-- [ ] T042 [US5] Edit `launch.sh`: when `/healthz` already answers (the service is running), open the console window instead of failing; keep the old behaviour when it does not
+- [X] T040 [P] [US5] Create `deploy/linux/visionguard.service` (runs `engine/tools/serve.py` as the install user, `VG_CONSOLE_DIR` set, `Restart=always`, after network-online) and `tools/install-service.sh` (install, enable, start; `--remove` undoes it)
+- [X] T041 [P] [US5] Create `deploy/linux/zrok-share.env.example` (`ZROK_ENABLE_TOKEN`, `ZROK_TARGET=http://127.0.0.1:8002`, `ZROK_UNIQUE_NAME`, `ZROK_BACKEND_MODE=proxy`) with a comment on the arm64 fallback (quickstart Q1)
+- [X] T042 [US5] Edit `launch.sh`: when `/healthz` already answers (the service is running), open the console window instead of failing; keep the old behaviour when it does not
 
 ---
 
