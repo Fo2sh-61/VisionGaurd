@@ -5,6 +5,7 @@ import { useLanguage } from '@/app/LanguageContext';
 import { useTheme } from '@/app/ThemeContext';
 import { useToast } from '@/app/ToastContext';
 import { AlertSettingsCards } from '@/components/AlertSettings';
+import { PhoneNotifications } from '@/components/PhoneNotifications';
 import { AiAnalysis } from '@/components/AiAnalysis';
 import { CameraSources } from '@/components/CameraSources';
 import { LoadError, Toggle } from '@/components/ui';
@@ -415,6 +416,9 @@ export function Settings() {
 
       {tab === 'alerts' && (
         <>
+          {/* This person's own phone first: anyone may ask for notifications;
+              an administrator switches the phone on, in the list below. */}
+          <PhoneNotifications />
           <AlertSettingsCards />
           {profile && (
             <section className="pcard set-card">
