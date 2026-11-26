@@ -124,3 +124,10 @@ test). console-v2-jetson merged in (launch.sh 2802a8f = T042). Running when writ
   similar): T043–T045 phone notifications. Merge its branch, then review.
 Left for the main session: T047 STATUS.md (CRLF), T048 full checks, T049 quickstart on
 the dev PC (needs Mohamed's zrok account token — hand over once), T050 publish (his go-ahead).
+
+**26 Nov 2026, after 8566d91** — T001–T048 done (T034b added). All agents' work merged and
+reviewed. Full suite 3099 passed, 14 skipped, baseline 2 failed + 37 errors; tsc clean,
+check:relay 28/28, parity 80. Review fixes after agents: decimal GB/MB on the health row;
+two tests updated for intended changes (paired-only token, relayLive). Left: T049 (real
+zrok run on the dev PC — Mohamed installs zrok and runs `zrok enable <his token>` himself;
+then the session can `zrok reserve`/`share`), T050 (publish, his go-ahead).
