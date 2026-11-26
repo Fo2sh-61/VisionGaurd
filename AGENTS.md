@@ -56,6 +56,7 @@ Then add a `models:` entry in `engine.yaml` and the feature name to the camera's
 | `engine/vg/api/app.py` | Every endpoint |
 | `engine/vg/api/store.py` | `MockStore` — the fixtures |
 | `engine/vg/api/live.py` | `LiveStore` — **what it doesn't override is the to-do list** |
+| `engine/vg/developer/` | Developer access (spec 032): signed commands, box list, panel sections. The console itself is `engine/tools/dev_console.py` + `web/src/devconsole/`, owner's PC only |
 | `web/src/services/api.ts` | The only place the UI talks to the engine |
 | `models/README.md` | What each model actually is. **Read before touching weapons** |
 | `engine/data/footage/` | Recorded clips + 21 labelled ground-truth marks — the regression suite |

@@ -23,7 +23,7 @@ from __future__ import annotations
 import logging
 import sqlite3
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable
@@ -182,16 +182,29 @@ class Snapshot:
     days_left: int | None
     problem: str | None
     today: date
+    #: Spec 032: features switched on or off for this box in the developer
+    #: console, as (feature, "on"|"off") pairs. Empty = as the plan says.
+    modes: tuple[tuple[str, str], ...] = ()
+    #: Spec 032: a camera limit set in the developer console, or None.
+    limit: int | None = None
 
     @property
     def pro_running(self) -> bool:
         return self.plan == "pro" and self.state != "expired"
 
+    def mode(self, feature: str) -> str | None:
+        return dict(self.modes).get(feature)
+
     def included(self, feature: str) -> bool:
+        mode = self.mode(feature)
+        if mode is not None:
+            return mode == "on"
         return feature in FREE_FEATURES or self.pro_running
 
     def paused(self, feature: str) -> bool:
         """Was running under a Pro licence that has now ended."""
+        if self.mode(feature) is not None:
+            return False
         return feature not in FREE_FEATURES and self.plan == "pro" and self.state == "expired"
 
     def status(self, feature: str) -> str:
@@ -201,6 +214,8 @@ class Snapshot:
 
     @property
     def places_allowed(self) -> int | None:
+        if self.limit is not None:
+            return self.limit
         return None if self.pro_running else FREE_PLACES
 
     @property
@@ -234,6 +249,9 @@ class Licence:
         self._ignored: str | None = None
         self._last: tuple | None = None
         self._clock_behind: date | None = None
+        #: Spec 032: returns what the developer console applied to this box
+        #: (`DeveloperStore.all_settings`), or None. Set by the lifespan.
+        self.overrides: Callable[[], dict] | None = None
         self._load()
 
     # -- reading ---------------------------------------------------------
@@ -283,7 +301,46 @@ class Licence:
             self.store.set_mark(now.isoformat())
         return now
 
+    def _developer(self) -> dict:
+        """What the developer console applied, or {} (never raises)."""
+        if self.overrides is None:
+            return {}
+        try:
+            return self.overrides() or {}
+        except Exception:  # noqa: BLE001 - a broken read leaves the licence as it is
+            log.exception("licence: the developer settings could not be read")
+            return {}
+
     def snapshot(self) -> Snapshot:
+        dev = self._developer()
+        modes = tuple(sorted(
+            (feature, mode) for feature, mode in (dev.get("feature_modes") or {}).items()
+            if mode in ("on", "off")))
+        limit = dev.get("camera_limit")
+        limit = int(limit) if isinstance(limit, int) and limit >= 1 else None
+        snap = self._snapshot()
+        plan = dev.get("plan")
+        if isinstance(plan, dict) and plan.get("plan") in ("free", "pro"):
+            # Set in the developer console, without a key. The site sees the
+            # plan it is on, not how it was set (spec 032, P32-FR-010).
+            if plan["plan"] == "free":
+                snap = Snapshot("free", None, snap.serial, None, None, None, snap.problem, snap.today)
+            else:
+                try:
+                    until = date.fromisoformat(str(plan.get("until")))
+                except ValueError:
+                    until = snap.today + timedelta(days=36500)
+                state = state_on(snap.today, until)
+                grace = until + timedelta(days=GRACE_DAYS)
+                days_left = ((until - snap.today).days if state == "expiring"
+                             else (grace - snap.today).days if state == "grace" else None)
+                snap = Snapshot("pro", state, snap.serial, until, grace, days_left,
+                                snap.problem, snap.today)
+        if modes or limit is not None:
+            snap = replace(snap, modes=modes, limit=limit)
+        return snap
+
+    def _snapshot(self) -> Snapshot:
         with self._lock:
             today = self.today()
             until = self._until

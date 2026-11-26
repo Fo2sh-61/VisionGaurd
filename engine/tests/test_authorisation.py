@@ -93,6 +93,10 @@ class TestAnonymousIsRefused:
         for path in routes(app):
             if auth_deps.is_public(path):
                 continue
+            # Spec 032: the box's serial and clock, which the developer console
+            # needs before it can sign anything. Its own test says it is open.
+            if path in auth_deps.DEVELOPER_OPEN:
+                continue
             response = anon.get(path)
             if response.status_code not in (401, 503):
                 allowed.append(f"{path} -> {response.status_code}")

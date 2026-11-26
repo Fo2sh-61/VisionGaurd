@@ -1,0 +1,159 @@
+/* The developer console (spec 032), to the "Developer access" board of the
+   design canvas: green on pale green, Albert Sans, mono for serials. */
+
+:root {
+  --dc-bg: #f2f5f2;
+  --dc-side: #e9efe9;
+  --dc-card: #ffffff;
+  --dc-ink: #1f2b26;
+  --dc-muted: #57655d;
+  --dc-faint: #8a968e;
+  --dc-line: #e0e7e1;
+  --dc-line-strong: #d2dad4;
+  --dc-green: #33705b;
+  --dc-green-dark: #285948;
+  --dc-green-soft: #dfe9e0;
+  --dc-amber-bg: #f3ecd9;
+  --dc-amber: #8a6a14;
+  --dc-red: #a5372c;
+  --dc-red-bg: #f7e3e0;
+  --dc-shadow: 0 1px 3px rgba(30, 42, 36, 0.07);
+  --dc-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--dc-bg);
+  color: var(--dc-ink);
+  font-family: 'Albert Sans', system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+}
+input, button, select, textarea { font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+a { color: var(--dc-green); }
+:focus-visible { outline: 2px solid var(--dc-green); outline-offset: 2px; }
+
+.dc-mono { font-family: var(--dc-mono); font-weight: 700; }
+.dc-muted { color: var(--dc-muted); }
+.dc-faint { color: var(--dc-faint); font-size: 12.5px; }
+
+.dc-card {
+  background: var(--dc-card);
+  border-radius: 14px;
+  box-shadow: var(--dc-shadow);
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dc-card h2 { margin: 0; font-size: 15px; font-weight: 700; }
+.dc-card .dc-lead { font-size: 13px; color: var(--dc-muted); margin-top: -8px; }
+
+.dc-btn {
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 14px;
+  border: 1px solid var(--dc-line);
+  background: var(--dc-card);
+  color: var(--dc-ink);
+}
+.dc-btn--primary { border: none; background: var(--dc-green); color: #fff; font-weight: 700; }
+.dc-btn--danger { border: none; background: var(--dc-red-bg); color: var(--dc-red); font-weight: 700; }
+.dc-btn--small { height: 36px; padding: 0 14px; font-size: 13px; border-radius: 9px; }
+.dc-btn:disabled { background: var(--dc-line); color: var(--dc-faint); border-color: var(--dc-line); }
+
+.dc-field { display: flex; flex-direction: column; gap: 6px; }
+.dc-field > span { font-size: 13px; font-weight: 600; color: var(--dc-muted); }
+.dc-field input {
+  height: 44px;
+  border: 1px solid var(--dc-line);
+  border-radius: 10px;
+  padding: 0 12px;
+  background: #fff;
+  color: var(--dc-ink);
+}
+
+.dc-alert { font-size: 13px; color: var(--dc-red); background: var(--dc-red-bg); padding: 9px 12px; border-radius: 9px; }
+.dc-note { font-size: 13px; color: var(--dc-amber); background: var(--dc-amber-bg); padding: 9px 12px; border-radius: 9px; }
+.dc-chip { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px; letter-spacing: 0.04em; }
+.dc-chip--dark { background: var(--dc-ink); color: #fff; }
+.dc-chip--soft { background: var(--dc-green-soft); color: var(--dc-green-dark); }
+.dc-chip--amber { background: var(--dc-amber-bg); color: var(--dc-amber); }
+
+/* ---- the box list ---- */
+.dc-home { max-width: 980px; margin: 0 auto; padding: 48px 24px 80px; display: flex; flex-direction: column; gap: 18px; }
+.dc-home h1 { margin: 0; font-size: 28px; letter-spacing: -0.02em; }
+.dc-boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 12px; }
+.dc-box {
+  text-align: start;
+  border: none;
+  border-radius: 14px;
+  background: var(--dc-card);
+  box-shadow: var(--dc-shadow);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--dc-ink);
+}
+.dc-box:hover { box-shadow: 0 2px 8px rgba(30, 42, 36, 0.12); }
+.dc-box strong { font-size: 16px; }
+.dc-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 16px; }
+
+/* ---- the panel ---- */
+.dc-shell { display: flex; flex-wrap: wrap; align-items: flex-start; min-height: 100vh; }
+.dc-nav {
+  flex: 1 1 230px;
+  max-width: 260px;
+  padding: 28px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--dc-side);
+  align-self: stretch;
+}
+.dc-nav-head { display: flex; align-items: center; gap: 8px; padding: 0 10px 16px; }
+.dc-nav-head span:first-child { font-weight: 700; font-size: 17px; }
+.dc-nav button.dc-nav-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 42px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 10px;
+  text-align: start;
+  font-size: 14.5px;
+  background: transparent;
+  color: var(--dc-muted);
+}
+.dc-nav button.dc-nav-item[aria-current='page'] { background: #fff; color: var(--dc-green); font-weight: 600; box-shadow: var(--dc-shadow); }
+.dc-nav button.dc-nav-item:disabled { color: var(--dc-faint); background: transparent; }
+.dc-nav-later { font-size: 11px; font-weight: 600; color: var(--dc-faint); }
+.dc-nav-box { margin-top: 18px; padding: 12px; border-radius: 10px; background: #fff; font-size: 12.5px; color: var(--dc-muted); line-height: 1.6; }
+.dc-main { flex: 999 1 560px; min-width: 0; padding: 34px 40px 60px; }
+.dc-main-inner { max-width: 1000px; display: flex; flex-direction: column; gap: 16px; }
+.dc-main h1 { margin: 0; font-size: 28px; letter-spacing: -0.02em; }
+
+/* ---- tables ---- */
+.dc-table { display: grid; font-size: 14px; }
+.dc-table .dc-th { padding: 8px 0; font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; color: var(--dc-faint); }
+.dc-table .dc-td { padding: 9px 0; border-top: 1px solid var(--dc-line); }
+.dc-yes { color: var(--dc-green-dark); font-weight: 600; }
+.dc-no { color: var(--dc-faint); }
+.dc-devcol { background: #eef2ef; padding-inline: 8px !important; }
+.dc-devhead { background: var(--dc-ink); color: #fff !important; border-radius: 6px 6px 0 0; padding-inline: 8px !important; }
+.dc-log-row { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 16px; padding: 11px 0; border-top: 1px solid var(--dc-line); font-size: 14px; }
+.dc-log-row:first-child { border-top: none; }
+
+@media (max-width: 720px) {
+  .dc-nav { max-width: none; }
+  .dc-main { padding: 24px 16px 48px; }
+  .dc-log-row { grid-template-columns: 1fr; gap: 2px; }
+}

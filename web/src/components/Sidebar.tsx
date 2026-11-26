@@ -103,7 +103,7 @@ export function Sidebar() {
   const chipText = licence ? (isPro ? t('v2.licence.pro') : t('v2.licence.free')) : null;
 
   const featureState = (item: NavEntry) => (item.feature ? status(item.feature) : 'included');
-  const all = navSectionsFor(account.role);
+  const all = navSectionsFor(account.role, account.hiddenPages ?? []);
   const mainItems = all.find((g) => g.section === 'main')?.items ?? [];
   const paused = mainItems.filter((i) => featureState(i) === 'paused');
   const notPlan = isAdmin ? mainItems.filter((i) => featureState(i) === 'not_in_plan') : [];

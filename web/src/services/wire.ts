@@ -1381,6 +1381,8 @@ export interface Account {
   language: 'en' | 'ar';
   /** DEV-SIGNIN: temporary. True only for the built-in developer account. */
   devSignIn?: boolean;
+  /** Spec 032: pages turned off for this role on this site. */
+  hiddenPages?: string[];
 }
 
 export interface LoginResult {

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>VisionGuard developer console</title>
+    <meta name="theme-color" content="#33705b" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <!-- The developer console (spec 032). Built into web/dist-dev by
+         `npm run build:dev-console` and served only by
+         engine/tools/dev_console.py on the owner's PC. Never part of web/dist. -->
+    <div id="root"></div>
+    <script type="module" src="/src/devconsole/main.tsx"></script>
+  </body>
+</html>

@@ -1705,6 +1705,25 @@ class MockStore:
     def audit(self, limit: int) -> list[S.AuditEntry]:
         return list(reversed(self._audit))[:limit]
 
+    #: Spec 032: the box's `DeveloperStore`, attached by the lifespan, or None.
+    #: What the developer console applied (feature switches, Ask allowance).
+    developer = None
+
+    def _developer_setting(self, key: str, default=None):
+        developer = self.developer
+        if developer is None:
+            return default
+        try:
+            return developer.get(key, default)
+        except Exception:  # noqa: BLE001 - a broken read never changes a feature
+            log.exception("developer settings could not be read")
+            return default
+
+    def _developer_mode(self, feature: str) -> str:
+        """"plan", "on" or "off" for one of the developer console's features."""
+        modes = self._developer_setting("feature_modes") or {}
+        return str(modes.get(feature, "plan"))
+
     def log_access(self, actor: str, action: str, subject: str | None,
                    detail: str) -> S.AuditEntry:
         """Sign-in, lockout and sign-up entries, written by the API layer
@@ -1891,6 +1910,12 @@ class MockStore:
             percent, forgetting = memory_of(nxt[-HISTORY_EXCHANGES:])
             return result.model_copy(update={"memory": S.AskMemory(
                 percent=percent, forgetting=forgetting or len(nxt) > HISTORY_EXCHANGES)})
+
+        if self._developer_mode("ask") == "off":
+            # Switched off for this box in the developer console (spec 032).
+            return answer(S.AskOutcome.UNAVAILABLE, write=False,
+                          note=notes.note("ask.cloud_unavailable",
+                                          reason="Ask is switched off on this box"))
 
         if spent:
             return answer(S.AskOutcome.UNAVAILABLE, write=False,

@@ -1730,6 +1730,7 @@ function toAccount(wire: W.Account): Account {
     initials: wire.initials,
     language: wire.language,
     devSignIn: wire.devSignIn === true, // DEV-SIGNIN
+    hiddenPages: wire.hiddenPages ?? [],
   };
 }
 

@@ -135,6 +135,83 @@ def sign_in(user_store):
 
 
 @pytest.fixture
+def dev_client(tmp_path, monkeypatch):
+    """`dev_client(app)` -> a TestClient whose every request is a signed
+    developer command (spec 032) for the test box `VG-0000-0001`.
+
+    A throwaway developer key stands in for the real one, a real
+    `DeveloperStore` on a temporary file is attached as the lifespan would,
+    and a stub licence names the box serial. The store is closed before the
+    temporary folder goes, or Windows fails the teardown.
+    """
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from fastapi.testclient import TestClient
+
+    from vg.developer import signing
+    from vg.developer.store import DeveloperStore
+
+    private = Ed25519PrivateKey.generate()
+    monkeypatch.setattr(signing, "DEV_PUBLIC_KEY_HEX", private.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex())
+    stores: list[DeveloperStore] = []
+
+    class _Licence:
+        serial = "VG-0000-0001"
+        serial_problem = None
+
+    class _Signed(TestClient):
+        key = private
+
+        def request(self, method, url, unsigned=False, **kwargs):
+            import time
+            from urllib.parse import urlsplit
+
+            headers = dict(kwargs.pop("headers", None) or {})
+            body = kwargs.get("content") or b""
+            if kwargs.get("json") is not None:
+                import json as _json
+
+                body = _json.dumps(kwargs.pop("json")).encode()
+                kwargs["content"] = body
+                headers["content-type"] = "application/json"
+            if isinstance(body, str):
+                body = body.encode()
+            parts = urlsplit(str(url))
+            path = parts.path + (f"?{parts.query}" if parts.query else "")
+            if not unsigned and path.startswith("/developer"):
+                token = signing.sign_command(private, _Licence.serial, method, path, body,
+                                             time.time())
+                headers["Authorization"] = f"Bearer {token}"
+            return super().request(method, url, headers=headers, **kwargs)
+
+        def get(self, url, unsigned=False, **kwargs):
+            return self.request("GET", url, unsigned=unsigned, **kwargs)
+
+        def post(self, url, unsigned=False, **kwargs):
+            return self.request("POST", url, unsigned=unsigned, **kwargs)
+
+        def put(self, url, unsigned=False, **kwargs):
+            return self.request("PUT", url, unsigned=unsigned, **kwargs)
+
+        def delete(self, url, unsigned=False, **kwargs):
+            return self.request("DELETE", url, unsigned=unsigned, **kwargs)
+
+    def _client(app):
+        store = DeveloperStore(tmp_path / "developer.db")
+        stores.append(store)
+        app.state.developer = store
+        app.state.developer_error = None
+        if getattr(app.state, "licence", None) is None:
+            app.state.licence = _Licence()
+        return _Signed(app)
+
+    yield _client
+    for store in stores:
+        store.close_db()
+
+
+@pytest.fixture
 def authed(sign_in):
     """`client(app)` -> a TestClient already carrying an admin session."""
     from fastapi.testclient import TestClient

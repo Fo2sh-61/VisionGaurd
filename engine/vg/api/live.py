@@ -4555,10 +4555,14 @@ class LiveStore(MockStore):
         runs, `daily_tokens` on Free or once Pro has ended. `ask.plan` in
         engine.yaml is not read on a real box."""
         snap = self._licence_now()
+        ask = self.config.ask
+        # Spec 032: a Free allowance set in the developer console, at once.
+        tokens = (self._developer_setting("ask") or {}).get("daily_tokens")
+        if isinstance(tokens, int) and tokens > 0:
+            ask = _replace(ask, daily_tokens=tokens)
         if snap is None:
-            return self.config.ask
-        return _replace(self.config.ask,
-                        plan="unlimited" if snap.ask_unlimited else "limited")
+            return ask
+        return _replace(ask, plan="unlimited" if snap.ask_unlimited else "limited")
 
     # -- Ask: who was where, and the video behind it ------------------------
 

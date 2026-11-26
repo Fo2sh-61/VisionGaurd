@@ -45,6 +45,10 @@ export interface Account {
   /** DEV-SIGNIN: temporary. The built-in account `VG_DEV_SIGNIN` signs in -
    *  no password, this computer only. Every page says so while it is true. */
   devSignIn: boolean;
+  /** Pages the developer console turned off for this role on this site
+   *  (spec 032): cameras, zones, stations, plates, health. The server refuses
+   *  their data; this only keeps them out of the navigation. */
+  hiddenPages?: string[];
 }
 
 interface AuthValue {

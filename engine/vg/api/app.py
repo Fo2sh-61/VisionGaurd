@@ -34,6 +34,7 @@ from vg.areas import AreaError
 from vg.auth import deps as auth_deps
 from vg.auth import dev_signin  # DEV-SIGNIN: temporary, development only
 from vg.api import remote  # spec 020: is_remote()
+from vg.api import developer as developer_api  # spec 032: developer commands
 from vg.remote import channel as remote_channel  # spec 020: the site key
 from vg.api import schemas as S
 from vg.clock import clock_for
@@ -346,6 +347,8 @@ async def lifespan(app: FastAPI):
     app.state.alerts = None
     app.state.licence = None
     app.state.licence_stop = None
+    app.state.developer = None
+    app.state.developer_error = "the engine runs without its database (demo mode)"
 
     if cfg is not None and os.getenv("VG_MOCK") != "1":
         from pathlib import Path
@@ -376,6 +379,22 @@ async def lifespan(app: FastAPI):
         # Free or Pro (spec 028). Always built: a box with no key, an unread
         # serial or a broken file is Free, and says why — never ungated.
         app.state.licence = _open_licence(cfg, database)
+        # Developer commands (spec 032): their log, nonces and settings.
+        try:
+            from vg.developer.store import DeveloperStore
+
+            app.state.developer = DeveloperStore(database)
+            app.state.developer_error = None
+            # Before any worker is trimmed to the plan, so the plan the
+            # developer set is the one the first start already follows.
+            app.state.licence.overrides = app.state.developer.all_settings
+            # And before any worker is built: the person and plate thresholds
+            # and the Ask settings the developer chose (spec 032, US7).
+            cfg = _developer_tuned(cfg, app.state.developer)
+            app.state.config = cfg
+        except Exception as exc:  # noqa: BLE001 - the site must still start
+            log.exception("developer access: its tables could not be opened")
+            app.state.developer_error = f"its tables could not be opened ({exc})"
         log.info(
             "%d camera(s): %d from engine.yaml, %d added since",
             len(roster), len(cfg.cameras), len(cameras.all()),
@@ -568,6 +587,11 @@ async def lifespan(app: FastAPI):
 
         app.state.people = people
         app.state.gallery = gallery
+        # Spec 032: the face match threshold the developer set, if any.
+        face_match = ((app.state.developer.get("tuning") or {}).get("face")
+                      if app.state.developer is not None else None)
+        if gallery is not None and isinstance(face_match, (int, float)) and 0 < face_match < 1:
+            gallery.threshold = float(face_match)
         app.state.recogniser = recogniser
 
         # The archive runner. Its threads exist from here, but they do nothing
@@ -660,6 +684,17 @@ async def lifespan(app: FastAPI):
                 store.alerts_error = f"the alert sender failed to start: {exc}"
                 app.state.alerts = store.alerts = None
         set_store(store)
+        # Spec 032: what the developer console applied to this box reaches the
+        # licence (plan, camera limit, feature switches), Ask and the alerts.
+        developer = app.state.developer
+        if developer is not None:
+            store.developer = developer
+            if app.state.users is not None:
+                app.state.users.default_language = (
+                    lambda: developer.get("default_language", "en"))
+            if app.state.alerts is not None:
+                app.state.alerts.switched_off = (
+                    lambda: (developer.get("feature_modes") or {}).get("alerts") == "off")
         # Every worker was built from the whole roster, so a later Pro key can
         # start it; the licence now takes away what it does not allow, before
         # the first request is served.
@@ -779,6 +814,9 @@ async def lifespan(app: FastAPI):
         licence = getattr(app.state, "licence", None)
         if licence is not None:
             licence.store.close_db()
+        developer = getattr(app.state, "developer", None)
+        if developer is not None:
+            developer.close_db()
         # Ask's local model server, if one was started. Last: nothing else
         # depends on it, and it holds no data.
         from vg.ask.local import stop_all as stop_ask_model
@@ -1018,6 +1056,28 @@ def _start_recognition(cfg, registry, roster=None, face=None, tracking=None,
 #: How often the licence looks at the calendar with nobody asking (spec 028,
 #: P14-FR-705: a state change shows within the hour).
 LICENCE_CHECK_SECONDS = 3600
+
+
+def _developer_tuned(cfg, developer):
+    """`cfg` with what the developer console set for this box (spec 032):
+    person and plate thresholds, Ask's device and Free allowance. Never raises."""
+    import dataclasses
+
+    try:
+        from vg.developer.models import tuned_config
+
+        cfg = tuned_config(cfg, developer.get("tuning"))
+        ask = developer.get("ask") or {}
+        local = cfg.ask.local
+        if ask.get("device") in ("gpu", "cpu"):
+            local = dataclasses.replace(local, device=ask["device"])
+        tokens = ask.get("daily_tokens")
+        tokens = tokens if isinstance(tokens, int) and tokens > 0 else cfg.ask.daily_tokens
+        return dataclasses.replace(cfg, ask=dataclasses.replace(
+            cfg.ask, local=local, daily_tokens=tokens))
+    except Exception:  # noqa: BLE001 - a bad setting must not stop the box
+        log.exception("developer tuning could not be applied; using engine.yaml as shipped")
+        return cfg
 
 
 def _open_licence(cfg, database):
@@ -2143,6 +2203,18 @@ def create_app() -> FastAPI:
         Roles are still checked per endpoint, because "signed in" and
         "allowed to do this" are different questions. This answers the first.
         """
+        # Developer commands (spec 032) are not a user's: a signature made on
+        # the owner's PC decides, never a session, and never the dev sign-in.
+        if auth_deps.is_developer_path(request.url.path):
+            request.state.user = None
+            if request.method == "OPTIONS" or \
+                    (request.url.path.rstrip("/") or "/") in auth_deps.DEVELOPER_OPEN:
+                return await call_next(request)
+            refused = await _developer_gate(request)
+            if refused is not None:
+                return refused
+            return await call_next(request)
+
         request.state.user = auth_deps.user_from(request)
         # The password-free developer sign-in is a LAN shortcut only: never
         # through the relay, where anyone on the internet could reach it.
@@ -2184,6 +2256,14 @@ def create_app() -> FastAPI:
                     status_code=403,
                     content={"detail": "This needs an administrator account."},
                 )
+        # Pages the developer console turned off for IT on this site (spec 032,
+        # P32-FR-013): decided here, by path, like every other permission.
+        if user is not None and not user.is_admin and \
+                developer_api.it_refused(request.app, request.url.path):
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "This page is turned off for IT on this site."},
+            )
 
         return await call_next(request)
 
@@ -2204,8 +2284,53 @@ def create_app() -> FastAPI:
 
     app.state.signin_failures = _AddressFailures()
 
+    # Added route by route rather than with include_router, which (FastAPI
+    # 0.141) leaves a path-less placeholder in app.routes that code walking
+    # the routes does not expect. The router's prefix is already in each path.
+    for route in developer_api.router.routes:
+        app.router.routes.append(route)
     _mount(app)
     return app
+
+
+async def _developer_gate(request: Request) -> JSONResponse | None:
+    """Check one signed developer command (spec 032, research R2).
+
+    Returns the refusal, or None when the command may run. Every refusal is
+    written to the developer log before it is answered. The body is read here
+    to check the signature's content hash; Starlette keeps it for the handler.
+    """
+    store = getattr(request.app.state, "developer", None)
+    if auth_deps.developer_token_from(request) is None:
+        # No signature at all: a refusal like any unsigned caller gets, before
+        # anything about this box's state is said. Logged when the log runs.
+        if store is not None:
+            path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+            await run_in_threadpool(store.log, developer_api.via_of(request), "refused",
+                                    f"{request.method} {path}: this is not a signed developer command")
+        return JSONResponse(status_code=401,
+                            content={"detail": "Refused: this is not a signed developer command."})
+    if store is None:
+        return JSONResponse(status_code=503,
+                            content={"detail": developer_api.developer_unavailable(request)})
+    from vg.developer import signing
+
+    path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+    body = await request.body()
+    serial, _problem = developer_api.box_serial(request)
+    now = time.time()
+    via = developer_api.via_of(request)
+    try:
+        checked = signing.check_command(
+            auth_deps.developer_token_from(request) or "", serial, request.method, path,
+            body, now, signing.built_in_public_key())
+        if not await run_in_threadpool(store.use_nonce, checked.nonce, now):
+            raise signing.Refused("the command was already used once")
+    except signing.Refused as exc:
+        await run_in_threadpool(store.log, via, "refused", f"{request.method} {path}: {exc}")
+        return JSONResponse(status_code=401, content={"detail": f"Refused: {exc}."})
+    request.state.developer = {"via": via}
+    return None
 
 
 # --------------------------------------------------------------------- sign-up
@@ -2556,7 +2681,7 @@ def _mount(app: FastAPI) -> None:
         return {"ok": True}
 
     @app.get("/auth/me", tags=["auth"], summary="Who am I")
-    async def me(user: auth_deps.CurrentUser) -> S.Account:
+    async def me(request: Request, user: auth_deps.CurrentUser) -> S.Account:
         """The signed-in account, as the server sees it.
 
         The console asks this on load instead of trusting its own storage.
@@ -2566,6 +2691,7 @@ def _mount(app: FastAPI) -> None:
         return S.Account(id=user.id, name=user.name, email=user.email,
                          role=user.role, initials=user.initials,
                          language=user.language,
+                         hidden_pages=[] if user.is_admin else developer_api.it_hidden(request),
                          dev_sign_in=dev_signin.is_dev(user))  # DEV-SIGNIN
 
     @app.post("/auth/language", tags=["auth"], summary="Set your language")

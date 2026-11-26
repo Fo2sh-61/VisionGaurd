@@ -83,12 +83,20 @@ export function iconFor(tool: ToolId): string {
   return NAV.find((n) => n.id === tool)?.icon ?? UNLISTED[tool]?.icon ?? '';
 }
 
-export function navFor(role: Role): NavEntry[] {
-  return NAV.filter((n) => !n.role || n.role === role);
+/** The page id the developer console uses for a navigation entry (spec 032). */
+const PAGE_OF: Partial<Record<string, string>> = {
+  cameras: 'cameras', intrusion: 'zones', stations: 'stations', vehicles: 'plates', system: 'health',
+};
+
+export function navFor(role: Role, hidden: readonly string[] = []): NavEntry[] {
+  return NAV.filter((n) => (!n.role || n.role === role) && !hidden.includes(PAGE_OF[n.id] ?? ''));
 }
 
-export function navSectionsFor(role: Role): { section: NavSection; items: NavEntry[] }[] {
-  const items = navFor(role);
+export function navSectionsFor(
+  role: Role,
+  hidden: readonly string[] = [],
+): { section: NavSection; items: NavEntry[] }[] {
+  const items = navFor(role, hidden);
   return (['main', 'system'] as NavSection[])
     .map((section) => ({ section, items: items.filter((n) => n.section === section) }))
     .filter((group) => group.items.length > 0);

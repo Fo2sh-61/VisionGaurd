@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:dev-console": "tsc -b && vite build --config vite.devconsole.config.ts",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
     "check:format": "esbuild scripts/check-format.ts --bundle --alias:@=./src --platform=node --format=esm --outfile=node_modules/.cache/check-format.mjs --define:import.meta.env={} --log-level=error && node node_modules/.cache/check-format.mjs",

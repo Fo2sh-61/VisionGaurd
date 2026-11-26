@@ -101,6 +101,9 @@ class AlertService:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._announced_down: set[str] = set()
+        #: True when alerts are switched off for this box (spec 032, set by
+        #: the developer console's "Off"). None = never switched off.
+        self.switched_off: Callable[[], bool] | None = None
         self._report_day: str | None = None
         self._retention_day: str | None = None
         self.started_at: datetime = self._now()
@@ -233,6 +236,19 @@ class AlertService:
         thread ever makes here, and only once a courier has been stuck a long
         while.
         """
+        switched_off = self.switched_off
+        if switched_off is not None:
+            try:
+                off = bool(switched_off())
+            except Exception:  # noqa: BLE001 - a broken check never silences alerts
+                off = False
+            if off:
+                # Turned off for this box in the developer console (spec 032),
+                # where the switch itself is logged. Written to the engine log;
+                # the delivery log has no "switched off" reason to show.
+                log.info("alerts: %s not sent: alerts are switched off for this box",
+                         event.event_key)
+                return
         try:
             self._queue.put_nowait(event)
             return

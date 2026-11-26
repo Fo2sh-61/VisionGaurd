@@ -200,11 +200,40 @@ def requires_admin(method: str, path: str) -> bool:
                for p in ADMIN_WRITE_PREFIXES)
 
 
+#: Developer commands (spec 032). Not a user's path at all: the developer
+#: console on the owner's PC signs each command (`vg/developer/signing.py`),
+#: and the middleware checks that signature here instead of a session. A user
+#: token never opens one; a developer signature never opens anything else.
+DEVELOPER_PREFIX = "/developer"
+
+#: The one developer path that needs no signature: it answers only the box's
+#: serial and clock, which the console needs before it can sign anything.
+DEVELOPER_OPEN: frozenset[str] = frozenset({"/developer/whoami"})
+
+
+def is_developer_path(path: str) -> bool:
+    normalised = path.rstrip("/") or "/"
+    return normalised == DEVELOPER_PREFIX or normalised.startswith(DEVELOPER_PREFIX + "/")
+
+
+def developer_token_from(request: Request) -> str | None:
+    """The signed command, from `Authorization` only: the one header that
+    crosses the relay. Never from a cookie."""
+    header = request.headers.get("authorization") or ""
+    if header.lower().startswith("bearer "):
+        token = header[7:].strip()
+        if token.startswith("vgd_"):
+            return token
+    return None
+
+
 def token_from(request: Request) -> str | None:
     """The bearer token, from the header or the stream cookie."""
     header = request.headers.get("authorization") or ""
     if header.lower().startswith("bearer "):
         token = header[7:].strip()
+        if token.startswith("vgd_"):
+            return None             # a developer command is never a user session
         if token:
             return token
     return request.cookies.get(COOKIE_NAME)

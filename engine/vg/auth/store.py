@@ -174,6 +174,9 @@ class UserStore:
         self.database = Path(database)
         self._conn: sqlite3.Connection = connect(self.database)
         self._lock = threading.Lock()
+        #: The language a new account starts in (spec 032: set per site in the
+        #: developer console). A callable so a change reaches the next sign-up.
+        self.default_language = None
         with self._lock:
             self._conn.executescript(SCHEMA)
             self._ensure_columns()
@@ -213,8 +216,11 @@ class UserStore:
         if role not in ROLES:
             raise ValueError(f"unknown role: {role!r}; expected one of {ROLES}")
 
+        language = self.default_language() if callable(self.default_language) else "en"
+        if language not in ("en", "ar"):
+            language = "en"
         user = User(id=secrets.token_hex(8), email=email.strip(), name=name.strip(),
-                    role=role)
+                    role=role, language=language)
         # Hash first. It is the slow, throwing step, and doing it outside the
         # lock keeps a sign-up storm from queueing behind ~50 ms of argon2
         # each while holding the only connection.
@@ -223,9 +229,9 @@ class UserStore:
             with self._lock:
                 self._conn.execute(
                     "INSERT INTO app_user (id, email, name, role, password_hash,"
-                    " created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                    " created_at, language) VALUES (?, ?, ?, ?, ?, ?, ?)",
                     (user.id, user.email, user.name, user.role,
-                     password_hash, _now().isoformat()),
+                     password_hash, _now().isoformat(), user.language),
                 )
                 self._conn.commit()
         except sqlite3.IntegrityError as exc:
@@ -235,6 +241,25 @@ class UserStore:
             raise EmailTaken("That email already has an account.") from exc
         log.info("created %s account for %s", role, user.email)
         return user
+
+    def set_one_time_password(self, user_id: str) -> str:
+        """Spec 032: give `user_id` a new random password, end every session
+        it has, and return the password once. It is never stored in clear."""
+        import secrets as _secrets
+
+        alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
+        password = "-".join("".join(_secrets.choice(alphabet) for _ in range(4)) for _ in range(3))
+        password_hash = hash_password(password)
+        with self._lock:
+            found = self._conn.execute("UPDATE app_user SET password_hash = ? WHERE id = ?",
+                                       (password_hash, user_id)).rowcount
+            if not found:
+                self._conn.rollback()
+                raise KeyError(user_id)
+            self._conn.execute("DELETE FROM session WHERE user_id = ?", (user_id,))
+            self._conn.commit()
+        log.info("one-time password set for account %s", user_id)
+        return password
 
     def users(self) -> list[User]:
         with self._lock:

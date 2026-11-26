@@ -2405,6 +2405,10 @@ class Account(Wire):
     #: DEV-SIGNIN: temporary. True only for the built-in account that
     #: `VG_DEV_SIGNIN` signs in, so the console can say so on every page.
     dev_sign_in: bool = False
+    #: Pages turned off for this account's role on this site (spec 032), by
+    #: id: cameras, zones, stations, plates, health. The server refuses their
+    #: data; this only lets the navigation leave them out.
+    hidden_pages: list[str] = Field(default_factory=list)
 
 
 class LoginResult(Wire):

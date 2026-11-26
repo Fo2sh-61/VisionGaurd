@@ -792,7 +792,9 @@ class TestOtherFeaturesSendNothing:
         import ast
 
         root = Path(__file__).resolve().parents[1] / "vg"
-        allowed = {"vg/api/live.py", "vg/api/app.py", "vg/api/store.py"}
+        # vg/api/developer.py: the developer console's "Send a test email"
+        # (spec 032) - one message to the sender's own address, on request.
+        allowed = {"vg/api/live.py", "vg/api/app.py", "vg/api/store.py", "vg/api/developer.py"}
         offenders = []
         for path in sorted(root.rglob("*.py")):
             rel = path.relative_to(root.parent).as_posix()
