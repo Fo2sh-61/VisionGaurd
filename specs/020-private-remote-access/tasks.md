@@ -110,7 +110,7 @@ ported rules, all decided by the engine.
 - [X] T033 [P] [US3] Test `/stream` in `engine/tests/test_remote_gateway.py`: frames open with the vector key, pause after a short configured time, budget refusal with the time, third stream refused
 - [X] T034 [US3] Relay mode in `web/src/components/CameraFrame.tsx` and `mobile/src/components/CameraFrame.tsx`: tiles get their picture and boxes from one shared `GET /cameras/tiles` call per refresh (page-level, `remote.tile_interval_s`), drawn from decrypted bytes via `URL.createObjectURL` (revoke the previous one); the label shows the real pace, never LIVE; the live view uses `relay.stream`, shows "Live, reduced", "Tap to keep watching" on `paused`, the reset time on `budget`, the plain reason on `slots`; strings in both apps' i18n
 
-- [ ] T034b [US3] Pages that draw their own LIVE wording (`v2/CameraTile`, `CameraModal`, `cameras/CameraView`, `ZoneScene`, the Stations pages, mobile `cameras/PictureStage`) must show the relay pace instead when paired, never LIVE (rule 4; found by the T034 agent)
+- [X] T034b [US3] Pages that draw their own LIVE wording (`v2/CameraTile`, `CameraModal`, `cameras/CameraView`, `ZoneScene`, the Stations pages, mobile `cameras/PictureStage`) must show the relay pace instead when paired, never LIVE (rule 4; found by the T034 agent)
 
 **Checkpoint**: camera pages usable from outside; ≤ 5 relay calls a second.
 
@@ -125,8 +125,8 @@ ported rules, all decided by the engine.
 - [X] T035 [US4] Create `engine/vg/remote/probe.py`: once a minute fetch `remote.public_url + "/hello"` with `skip_zrok_interstitial: 1` and compare the fingerprint; state `not_set_up` / `connected` / `not_connected` + reason + checked time; never raises
 - [X] T036 [US4] Add `RemoteHealth` to `engine/vg/api/schemas.py` and `SystemHealth.remote`, filled in the store's `health()` (`engine/vg/api/live.py`) from the probe and the budget; health stays 200 with the probe broken
 - [X] T037 [P] [US4] Test the probe and the health row in `engine/tests/test_remote_status.py` (fake fetch: up, wrong fingerprint, timeout, remote off → `not_set_up`)
-- [ ] T038 [US4] Show the relay row (state, reason, checked time, traffic today / budget with units) on System Health in `web/src/pages/SystemHealth.tsx` and the phone's System Health page; strings in both apps' i18n
-- [ ] T039 [P] [US4] Port `useConnection.ts` (5 s of silence → "Site offline since HH:MM", never stale pages as current; mismatch keeps its own message) into `web/src/app/` and `mobile/src/app/`, wired in both `AppShell.tsx`
+- [X] T038 [US4] Show the relay row (state, reason, checked time, traffic today / budget with units) on System Health in `web/src/pages/SystemHealth.tsx` and the phone's System Health page; strings in both apps' i18n
+- [X] T039 [P] [US4] Port `useConnection.ts` (5 s of silence → "Site offline since HH:MM", never stale pages as current; mismatch keeps its own message) into `web/src/app/` and `mobile/src/app/`, wired in both `AppShell.tsx`
 
 **Checkpoint**: status is honest everywhere.
 

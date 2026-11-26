@@ -17,8 +17,10 @@ export interface RelayRow {
   traffic: string | null;
 }
 
-const GB = 1024 ** 3;
-const MB = 1024 ** 2;
+// Decimal units: the budget is set in MB of 1,000,000 bytes (engine.yaml),
+// and zrok counts its 5 GB the same way.
+const GB = 1_000_000_000;
+const MB = 1_000_000;
 
 /** "120 MB" under a gigabyte, "1.2 GB" from there. */
 function size(t: Translate, language: Language, bytes: number): string {
