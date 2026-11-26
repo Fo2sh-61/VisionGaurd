@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import threading
+import time
 from pathlib import Path
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
@@ -2700,6 +2701,15 @@ def _mount(app: FastAPI) -> None:
             # A context manager because the usual ending here is the client
             # vanishing mid-frame; a leaked watcher would pin the camera at
             # full decode for the life of the process, invisibly.
+            # Through the relay (spec 020, P10-FR-114): smaller, and no more
+            # than `live_fps` pictures a second. Frames in between are skipped,
+            # never queued, so the picture never falls behind the camera.
+            max_width, gap = 960, 0.0
+            if remote.is_remote(request):
+                cfg = getattr(request.app.state, "config", None)
+                rcfg = cfg.remote if cfg is not None else vgconfig.RemoteConfig()
+                max_width, gap = rcfg.live_width, 1.0 / rcfg.live_fps
+            last_sent = 0.0
             with worker.source.watched():
                 while not SHUTTING_DOWN.is_set():
                     if await request.is_disconnected():
@@ -2712,14 +2722,17 @@ def _mount(app: FastAPI) -> None:
                         # No new frame within the timeout — the stream is down.
                         # Send the last one so the viewer sees NO SIGNAL over a
                         # still image rather than a dead connection.
-                        jpeg = worker.snapshot_jpeg(quality=70, max_width=960)
+                        jpeg = worker.snapshot_jpeg(quality=70, max_width=max_width)
                         if jpeg is None:
                             break
                     else:
                         last_sequence = frame.sequence
-                        jpeg = worker.encode_jpeg(frame, quality=70, max_width=960)
+                        if gap and time.monotonic() - last_sent < gap:
+                            continue
+                        jpeg = worker.encode_jpeg(frame, quality=70, max_width=max_width)
 
                     if jpeg:
+                        last_sent = time.monotonic()
                         yield (
                             f"--{boundary}\r\nContent-Type: image/jpeg\r\n"
                             f"Content-Length: {len(jpeg)}\r\n\r\n"

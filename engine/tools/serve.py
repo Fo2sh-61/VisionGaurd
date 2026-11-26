@@ -156,12 +156,13 @@ def _serve_with_relay(args, remote_cfg) -> None:
     from vg.api.app import app as api
     from vg.remote import gateway
 
+    relay = gateway.build(remote_cfg, target=api)
     servers = [
         uvicorn.Server(uvicorn.Config(
             api, host=args.host, port=args.port, log_level=args.log_level,
             timeout_graceful_shutdown=5)),
         uvicorn.Server(uvicorn.Config(
-            gateway.build(remote_cfg, target=api), host="127.0.0.1",
+            relay, host="127.0.0.1",
             port=remote_cfg.port, log_level=args.log_level, lifespan="off",
             timeout_graceful_shutdown=5)),
     ]
@@ -173,7 +174,11 @@ def _serve_with_relay(args, remote_cfg) -> None:
             server.should_exit = True
         await asyncio.gather(*tasks, return_exceptions=True)
 
-    asyncio.run(run_both())
+    try:
+        asyncio.run(run_both())
+    finally:
+        # The day's relay traffic survives a restart (spec 020, P10-FR-132).
+        relay.state.budget.save()
 
 
 def _release_children() -> None:
