@@ -588,3 +588,21 @@ class TestRemoteConfig:
     def test_bad_values_are_refused_by_name(self, raw, words):
         with pytest.raises(cfg.ConfigError, match=words):
             cfg.RemoteConfig.parse(raw, "remote")
+
+
+@pytest.mark.parametrize("origin, ok", [
+    ("http://localhost:4173", True),
+    ("http://127.0.0.1:4173", True),
+    ("http://[::1]:4173", True),
+    ("http://localhost", True),
+    ("http://192.168.1.10:4173", False),
+    ("http://localhost.evil.example", False),
+    ("http://vision-guard.org", False),
+])
+def test_plain_http_app_origin_only_for_this_machine(origin, ok):
+    """A local stand-in for the website while testing; nothing reachable from elsewhere."""
+    if ok:
+        assert cfg.RemoteConfig.parse({"app_origin": origin}, "remote").app_origin == origin
+    else:
+        with pytest.raises(cfg.ConfigError, match="remote.app_origin"):
+            cfg.RemoteConfig.parse({"app_origin": origin}, "remote")

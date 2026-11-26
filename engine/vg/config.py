@@ -1517,7 +1517,11 @@ class RemoteConfig:
             value = str(raw.get(name, getattr(cls, name)) or "").strip().rstrip("/")
             if not value and not required:
                 return ""
-            if not value.startswith("https://") or len(value) <= len("https://"):
+            # Plain http only for this machine itself: a stand-in for the
+            # website while testing (quickstart). Anything reachable from
+            # elsewhere must be https.
+            local = re.match(r"^http://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$", value)
+            if not local and (not value.startswith("https://") or len(value) <= len("https://")):
                 raise ConfigError(
                     f"{where}.{name}: expected an https:// address, got {value!r}")
             return value
