@@ -668,3 +668,12 @@ auth:
   lockout_window_min: 15
   lockout_min: 15
   address_attempts: 20
+
+# Where phone notifications may be sent (spec 020): the browsers' own push
+# services only. Never an address, never anything on the factory network.
+push:
+  allowed_hosts:
+    - fcm.googleapis.com
+    - "*.push.services.mozilla.com"
+    - "*.notify.windows.com"
+    - web.push.apple.com
