@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { AppShell } from './AppShell';
 import { useAuth } from './AuthContext';
+import { needsSiteLink } from './useConnection';
 import { Login } from '@/pages/Login';
 import { Pair } from '@/pages/Pair';
 import { Home } from '@/pages/Home';
@@ -89,6 +90,23 @@ function SigningIn() {
   );
 }
 
+/** An app served from the website and not paired: one plain instruction, no
+ *  sign-in form (spec 020, T039). The site link is what makes everything else
+ *  reachable. */
+function OpenSiteLink() {
+  const t = useT();
+  return (
+    <div style={{
+      minHeight: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center',
+      justifyContent: 'center', gap: 12, padding: 24, textAlign: 'center',
+      color: 'var(--tx2)', fontSize: 14,
+    }}>
+      <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--tx)' }}>{t('v2.remote.openSiteLink')}</div>
+      <div style={{ maxWidth: 420 }}>{t('v2.remote.openSiteLinkBody')}</div>
+    </div>
+  );
+}
+
 export function AppRoutes() {
   const { account, checking } = useAuth();
   const { pathname, hash } = useLocation();
@@ -98,6 +116,8 @@ export function AppRoutes() {
   if (hash.includes('site=') && pathname !== '/pair') {
     return <Navigate to={`/pair${hash}`} replace />;
   }
+
+  if (needsSiteLink() && pathname !== '/pair') return <OpenSiteLink />;
 
   return (
     <Routes>

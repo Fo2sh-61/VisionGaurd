@@ -36,6 +36,70 @@ const BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/$/, '');
 /** What an `ApiError.detail` says when the site could not be confirmed. */
 const IDENTITY_DETAIL = 'identity-mismatch';
 
+/** Whether this device is getting answers from the site (spec 020, T039).
+ *
+ *  An answer is anything the site (or the page's own origin) sent back. Nothing
+ *  coming back, or the relay saying it cannot reach the site, is "no answer".
+ *  The page says "Site offline" only after `OFFLINE_AFTER_MS` of that, and any
+ *  answer in the meantime cancels it: one lost request is not the site being
+ *  away, and the live view asks several times a second. The identity check is
+ *  separate and immediate: an address answering as somebody else is never
+ *  reported as "offline" (it says nothing about the site being away). */
+export const OFFLINE_AFTER_MS = 5_000;
+
+export interface SiteLinkState {
+  state: 'ok' | 'offline' | 'mismatch';
+  /** When the last answer came (ISO, UTC), for "offline since"; null if none
+   *  ever did on this page. Set when the state turns to `offline`. */
+  lastAnswerAt: string | null;
+}
+
+let linkState: SiteLinkState = { state: 'ok', lastAnswerAt: null };
+let lastAnswer: string | null = null;
+let offlineTimer: ReturnType<typeof setTimeout> | null = null;
+const linkListeners = new Set<() => void>();
+
+function setLinkState(next: SiteLinkState): void {
+  if (linkState.state === next.state && linkState.lastAnswerAt === next.lastAnswerAt) return;
+  linkState = next;
+  linkListeners.forEach((listener) => listener());
+}
+
+function clearOfflineTimer(): void {
+  if (offlineTimer !== null) {
+    clearTimeout(offlineTimer);
+    offlineTimer = null;
+  }
+}
+
+function gotAnswer(): void {
+  clearOfflineTimer();
+  lastAnswer = new Date().toISOString();
+  setLinkState({ state: 'ok', lastAnswerAt: null });
+}
+
+function gotNoAnswer(): void {
+  if (offlineTimer !== null || linkState.state !== 'ok') return;
+  offlineTimer = setTimeout(() => {
+    offlineTimer = null;
+    setLinkState({ state: 'offline', lastAnswerAt: lastAnswer });
+  }, OFFLINE_AFTER_MS);
+}
+
+function gotMismatch(): void {
+  clearOfflineTimer();
+  setLinkState({ state: 'mismatch', lastAnswerAt: null });
+}
+
+export const getSiteLinkState = (): SiteLinkState => linkState;
+
+export function subscribeSiteLink(listener: () => void): () => void {
+  linkListeners.add(listener);
+  return () => {
+    linkListeners.delete(listener);
+  };
+}
+
 /** How long before we give up. Everything should be quick or is broken:
  *  the lost-bag search that once needed ninety seconds now starts a job and
  *  returns at once, so nothing is left that waits on a long answer. */
@@ -168,6 +232,29 @@ async function formBytes(form: FormData): Promise<{ bytes: Uint8Array; type: str
 async function send(
   path: string,
   query: RequestOptions['query'],
+  init: {
+    method: string;
+    headers: Record<string, string>;
+    body?: BodyInit | null;
+    signal: AbortSignal;
+    /** The caller's own signal: a call the page cancelled says nothing about the site. */
+    callerSignal?: AbortSignal;
+  },
+): Promise<Response> {
+  try {
+    const answer = await sendOnce(path, query, init);
+    gotAnswer();
+    return answer;
+  } catch (error) {
+    if (error instanceof ApiError && error.identityMismatch) gotMismatch();
+    else if (!init.callerSignal?.aborted) gotNoAnswer();
+    throw error;
+  }
+}
+
+async function sendOnce(
+  path: string,
+  query: RequestOptions['query'],
   init: { method: string; headers: Record<string, string>; body?: BodyInit | null; signal: AbortSignal },
 ): Promise<Response> {
   if (!isPaired()) {
@@ -244,6 +331,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
       headers,
       body: isForm ? (body as FormData) : body ? JSON.stringify(body) : undefined,
       signal: controller.signal,
+      callerSignal: signal,
     });
 
     if (!response.ok) {

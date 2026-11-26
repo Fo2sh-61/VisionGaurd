@@ -40,6 +40,11 @@ export const en = {
   'v2.remote.fingerprintNote': 'The app checks this before it sends anything. If it ever changes, every app must be paired again with a new link.',
   'v2.remote.notSetUp': 'Remote access is not set up',
   'v2.remote.noReason': 'No reason was given.',
+  'v2.remote.openSiteLink': 'Open the site link your administrator sent you',
+  'v2.remote.openSiteLinkBody': 'This page is not connected to a site yet. Nothing can be signed in to from here until you open that link on this device.',
+  'v2.remote.offlineSince': 'Site offline since {time}',
+  'v2.remote.offlineNoTime': 'Site offline',
+  'v2.remote.offlineNote': 'What is on screen may be out of date.',
   'v2.remote.loading': 'Loading…',
 
   // Camera pictures through the relay (T034).
@@ -88,6 +93,11 @@ export const ar: Partial<Record<Key, string>> = {
   'v2.remote.fingerprintNote': 'التطبيق بيراجع البصمة دي قبل ما يبعت أي حاجة. لو اتغيرت، لازم كل تطبيق يتربط تاني برابط جديد.',
   'v2.remote.notSetUp': 'الوصول عن بُعد مش متظبط',
   'v2.remote.noReason': 'ما اتذكرش سبب.',
+  'v2.remote.openSiteLink': 'افتح رابط الموقع اللي بعتهولك المسؤول',
+  'v2.remote.openSiteLinkBody': 'الصفحة دي لسه مش متصلة بموقع. مش هتقدر تسجّل دخول من هنا قبل ما تفتح الرابط ده على الجهاز ده.',
+  'v2.remote.offlineSince': 'الموقع مش متصل من {time}',
+  'v2.remote.offlineNoTime': 'الموقع مش متصل',
+  'v2.remote.offlineNote': 'اللي على الشاشة ممكن يكون قديم.',
   'v2.remote.loading': 'بيحمّل…',
 
   'v2.remote.tileEvery': 'كل {s} ث',
