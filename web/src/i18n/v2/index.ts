@@ -18,6 +18,7 @@ import * as licence from './licence';
 import * as menu from './menu';
 import * as sent from './sent';
 import * as phone from './phone';
+import * as remote from './remote';
 
 export type V2Key =
   | shell.Key
@@ -35,7 +36,8 @@ export type V2Key =
   | licence.Key
   | menu.Key
   | sent.Key
-  | phone.Key;
+  | phone.Key
+  | remote.Key;
 
 export const v2En: Record<V2Key, string> = {
   ...shell.en,
@@ -54,6 +56,7 @@ export const v2En: Record<V2Key, string> = {
   ...menu.en,
   ...sent.en,
   ...phone.en,
+  ...remote.en,
 };
 
 export const v2Ar: Partial<Record<V2Key, string>> = {
@@ -73,4 +76,5 @@ export const v2Ar: Partial<Record<V2Key, string>> = {
   ...menu.ar,
   ...sent.ar,
   ...phone.ar,
+  ...remote.ar,
 };

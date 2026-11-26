@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useLanguage } from '@/app/LanguageContext';
 import { CameraFrame } from '@/components/CameraFrame';
 import type { PictureState } from '@/components/CameraFrame';
+import { liveBadge } from '@/services/liveWords';
 import type { CameraWallEntry } from '@/services/wire';
 import { READ_COLOUR, ageText, cameraOf } from './board';
 import type { PictureKind, Read } from './board';
@@ -53,7 +54,7 @@ export function PictureStage({ entry, kind, sub, overlay, read, full, onFull, on
           <div className="cx-top__sub">{sub}</div>
         </div>
         {kind === 'live' && (
-          <span className="cx-live"><i aria-hidden="true" />{t('v2.scene.liveBadge')}</span>
+          <span className="cx-live"><i aria-hidden="true" />{liveBadge(t)}</span>
         )}
         {kind === 'stale' && (
           <span className="cx-live cx-live--stale">

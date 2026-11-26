@@ -25,6 +25,7 @@ import { useAccount } from '@/app/AuthContext';
 import { useLanguage } from '@/app/LanguageContext';
 import { CameraFrame } from '../CameraFrame';
 import type { PictureState } from '../CameraFrame';
+import { liveStatus } from '@/services/liveWords';
 import { ZoneScene } from '../ZoneScene';
 import type { CameraWallEntry } from '@/services/wire';
 import {
@@ -61,7 +62,7 @@ export function BoardTile({
   const ringWords = ring ? ringText(t, entry) : null;
 
   const statusText =
-    kind === 'live' ? t('v2.scene.live')
+    kind === 'live' ? liveStatus(t)
       : kind === 'stale'
         ? t('v2.cameras.stale', { age: ageText(t, entry.ageSeconds ?? 0, language) })
         : kind === 'noSignal' ? t('v2.scene.offline')

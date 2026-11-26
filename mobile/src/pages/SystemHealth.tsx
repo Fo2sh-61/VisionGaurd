@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import '@/styles/health.css';
-import { Card, Empty, LoadError } from '@/components/ui';
+import { Badge, Card, Empty, LoadError } from '@/components/ui';
+import { relayRow } from '@/app/relayHealth';
 import { getCameraSources, getCameraWall, getSystemHealth } from '@/services/api';
 import type { SystemHealth as SystemHealthData } from '@/types';
 import { useAccount } from '@/app/AuthContext';
@@ -83,6 +84,7 @@ export function SystemHealth() {
         { hour: 'numeric', minute: '2-digit' }),
     })
     : '';
+  const relay = relayRow(t, language, health.remote);
   const about = [
     licence?.serial ? t('v2.health.aboutSerial', { serial: licence.serial }) : t('v2.health.aboutDevice'),
     uptimeText(t, language, health.uptimeSeconds),
@@ -209,6 +211,20 @@ export function SystemHealth() {
           </div>
         ))}
       </div>
+
+      {/* Remote access through the relay: nothing at all when the engine did
+          not say (an older engine), never a row of zeros. */}
+      {relay && (
+        <div className="hx-card hx-card--pad" id="remote">
+          <div className="hx-card__head" data-tone={relay.tone}>
+            <span>{t('v2.remote.healthTitle')}</span>
+            <Badge tone={relay.tone}>{relay.state}</Badge>
+          </div>
+          {relay.reason && <div className="hx-bar__s">{relay.reason}</div>}
+          {relay.checked && <div className="hx-bar__s">{relay.checked}</div>}
+          {relay.traffic && <div className="hx-bar__s">{relay.traffic}</div>}
+        </div>
+      )}
 
       <div className="hx-about">
         <span>{about}</span>

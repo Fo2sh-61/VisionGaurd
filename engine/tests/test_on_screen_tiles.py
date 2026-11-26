@@ -131,8 +131,10 @@ class TestATileNobodyCanSeeAsksForNothing:
         change caught exactly that - so a view with `onCount`/`onBoxes`
         keeps asking while the tab is in front, once a second."""
         source = read(app, "components/CameraFrame.tsx")
-        assert ("(useStream || tileOverlay) && detections && pageVisible && !paused "
-                "&& (onScreen || reported);") in source
+        # `relayLive` (spec 020): a live view through the relay polls its boxes
+        # too - still only while the page is visible and the tile on screen.
+        assert ("(useStream || relayLive || tileOverlay) && detections && pageVisible "
+                "&& !paused && (onScreen || reported);") in source
         assert "const reported = !!(onCount || onBoxes);" in source
         assert "(onScreen ? DETECTION_REFRESH_MS : OFF_SCREEN_REPORT_MS)" in source
         assert "onCount?.(null)" not in source, (

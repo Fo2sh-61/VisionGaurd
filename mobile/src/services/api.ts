@@ -930,6 +930,21 @@ export async function getSystemHealth(lang: Language): Promise<SystemHealth> {
     gpuMemoryTotalMb: health.gpuMemoryTotalMb ?? undefined,
     cpuMachinePercent: health.cpuMachinePercent ?? undefined,
     uptimeSeconds: health.uptimeSeconds ?? undefined,
+    // Only a state this app knows how to say. Anything else is left out, not
+    // guessed at; so is a missing block (an older engine).
+    remote:
+      health.remote
+      && (health.remote.state === 'connected'
+        || health.remote.state === 'not_connected'
+        || health.remote.state === 'not_set_up')
+        ? {
+            state: health.remote.state,
+            reason: health.remote.reason ?? undefined,
+            checkedAt: health.remote.checkedAt ?? undefined,
+            bytesToday: health.remote.bytesToday,
+            budgetBytes: health.remote.budgetBytes,
+          }
+        : undefined,
     summary: parts.length
       ? `${parts.join('; ')}.`
       : 'Everything is recording and being analysed.',
@@ -1619,6 +1634,21 @@ export const removeRecipient = (id: string) =>
 export const sendTestAlert = (id: string) =>
   post<W.DeliveryRow>(`/settings/alerts/recipients/${encodeURIComponent(id)}/test`);
 
+/* ---------- this phone's notifications (spec 020) ---------- */
+
+/** Any signed-in person, for their own phones only. A new phone is listed for
+ *  an administrator switched off, and gets nothing until switched on. Through
+ *  the relay when the app is paired, like every call. */
+export const getPushKey = () => get<W.PushKey>('/push/key');
+
+export const registerPushDevice = (body: W.PushSubscriptionBody) =>
+  post<W.PushDevice>('/push/devices', body);
+
+export const getPushDevices = () => get<W.PushDevice[]>('/push/devices');
+
+export const removePushDevice = (id: string) =>
+  del<void>(`/push/devices/${encodeURIComponent(id)}`);
+
 export interface DeliveryFilter {
   outcome?: W.DeliveryOutcome | '';
   /** A recipient id, or `-` for rows that name nobody. */
@@ -1761,3 +1791,6 @@ export const startAskClip = (req: W.AskClipRequest) =>
 
 export const getAskClip = (jobId: string) =>
   get<W.LegJob>(`/ask/clips/${encodeURIComponent(jobId)}`);
+
+/** Administrators only: the links that open this site from outside (spec 020). */
+export const getRemoteLink = () => get<W.RemoteLink>('/remote/link');

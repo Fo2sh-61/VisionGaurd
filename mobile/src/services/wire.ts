@@ -602,6 +602,17 @@ export interface Capacity {
   rows: CapacityRow[];
 }
 
+/** The relay link, from `/system/health` (spec 020). Absent or null on an
+ *  engine that does not send it: that is "unknown", never "not set up". */
+export interface RemoteHealth {
+  state: 'not_set_up' | 'connected' | 'not_connected';
+  reason: string | null;
+  checkedAt: Instant | null;
+  /** Bytes through the relay since the site's midnight, and today's allowance. */
+  bytesToday: number;
+  budgetBytes: number;
+}
+
 export interface SystemHealth {
   camerasOnline: number;
   /** Cameras that are switched on. A disabled camera is neither here nor
@@ -627,6 +638,7 @@ export interface SystemHealth {
   memoryUsedMb?: number | null;
   memoryTotalMb?: number | null;
   uptimeSeconds?: number | null;
+  remote?: RemoteHealth | null;
   metrics: Metric[];
   /** Absent rather than empty when nothing is running — "no workers" and
    *  "workers costing nothing" are different answers. */
@@ -887,7 +899,7 @@ export interface SiteSettingsUpdate {
 
 export type AlertKind =
   | 'weapon' | 'intrusion' | 'vehicles' | 'camera' | 'attendance' | 'station';
-export type AlertChannel = 'email';
+export type AlertChannel = 'email' | 'push';
 export type AlertLanguage = 'en' | 'ar';
 export type DeliveryOutcome = 'queued' | 'sent' | 'failed' | 'skipped';
 export type DeliveryReason =
@@ -902,7 +914,11 @@ export type DeliveryReason =
   | 'timeout'
   | 'unreachable'
   /** The same alert from the same camera, inside the repeat window. */
-  | 'repeat';
+  | 'repeat'
+  // Spec 020, phone notifications: the push service forgot the phone, or the
+  // phone's account is disabled.
+  | 'device_gone'
+  | 'account_disabled';
 
 /** One kind of alert and its channels. `inApp` is null where Home has no item
  *  for the kind (the noon report). The `vehicle*` switches exist only on the
@@ -911,6 +927,8 @@ export interface AlertRule {
   kind: AlertKind;
   inApp: boolean | null;
   email: boolean;
+  /** A notification on every registered phone that is switched on (spec 020). */
+  push: boolean;
   vehicleBlacklist: boolean | null;
   vehicleUnknown: boolean | null;
   vehicleExpired: boolean | null;
@@ -920,9 +938,34 @@ export interface AlertRule {
 export interface AlertRuleUpdate {
   inApp?: boolean;
   email?: boolean;
+  push?: boolean;
   vehicleBlacklist?: boolean;
   vehicleUnknown?: boolean;
   vehicleExpired?: boolean;
+}
+
+/** What a phone subscribes with, or why notifications are not set up (spec 020). */
+export interface PushKey {
+  available: boolean;
+  publicKey?: string | null;
+  reason?: string | null;
+}
+
+/** This phone's subscription, as the browser gave it. */
+export interface PushSubscriptionBody {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  label: string;
+}
+
+/** One of my phones. `enabled` is the administrator's switch for it. */
+export interface PushDevice {
+  id: string;
+  label: string;
+  enabled: boolean;
+  createdAt: Instant;
+  lastSentAt?: Instant | null;
+  lastError?: string | null;
 }
 
 export interface Recipient {
@@ -1861,4 +1904,15 @@ export interface CameraWall {
   up: number;
   total: number;
   at?: Instant | null;
+}
+
+/** `GET /remote/link` (administrators): the links that open this site from
+ *  outside, through the relay (spec 020). `configured: false` carries the
+ *  plain `reason`; the links and fingerprint are then null. */
+export interface RemoteLink {
+  phone: string | null;
+  console: string | null;
+  fingerprint: string | null;
+  configured: boolean;
+  reason: string | null;
 }

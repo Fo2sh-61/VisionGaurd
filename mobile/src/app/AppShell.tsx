@@ -4,6 +4,7 @@ import { DevSignInBanner } from '@/components/DevSignInBanner'; // DEV-SIGNIN
 import { ActivationSheet } from '@/components/ActivationSheet';
 import { Icon } from '@/components/Icon';
 import { LicenceBanner } from '@/components/LicenceBanner';
+import { SiteLinkBanner } from '@/components/SiteLinkBanner';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { TopBar } from '@/components/TopBar';
 import { useAskChat } from './askChat';
@@ -78,6 +79,8 @@ function Frame() {
           action={isAsk ? <AskHeaderActions /> : chrome.action}
         />
       )}
+
+      <SiteLinkBanner />
 
       {/* The banner draws Renew and Details for administrators only. */}
       <LicenceBanner

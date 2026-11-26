@@ -1462,6 +1462,176 @@ class StationsConfig:
 
 
 @dataclass(frozen=True)
+class RemoteConfig:
+    """Remote access through a relay (spec 020).
+
+    The engine runs a second, tiny listener on 127.0.0.1 that answers only
+    sealed calls; the relay (zrok) forwards the public address to it. Off by
+    default: a site that never set it up runs exactly as before.
+    """
+
+    enabled: bool = False
+    #: The relay listener. Always on 127.0.0.1 - never on a LAN address.
+    port: int = 8002
+    #: The relay's public address, e.g. https://<name>.shares.zrok.io. Empty
+    #: means "not set up": nothing to build a site link from.
+    public_url: str = ""
+    #: The only origin the listener answers CORS for: where the apps live.
+    app_origin: str = "https://vision-guard.org"
+    #: A remote camera tile: at most one picture this often, this wide.
+    tile_interval_s: float = 0.5
+    tile_width: int = 320
+    #: A remote live view: this wide, this many pictures a second.
+    live_width: int = 720
+    live_fps: float = 10.0
+    #: Live views one account may hold open through the relay at once.
+    live_views: int = 2
+    #: A remote live view pauses after this long, until the viewer taps on.
+    live_view_seconds: float = 120.0
+    #: Live views are refused once the relay has carried this much in 24 h.
+    #: zrok's free plan switches the address off at 5,000.
+    daily_budget_mb: float = 3500.0
+
+    @classmethod
+    def parse(cls, raw: dict[str, Any] | None, where: str) -> "RemoteConfig":
+        raw = raw or {}
+        enabled = raw.get("enabled", cls.enabled)
+        if not isinstance(enabled, bool):
+            raise ConfigError(f"{where}.enabled: expected true or false, got {enabled!r}")
+
+        def number(name: str, kind: type) -> Any:
+            try:
+                value = kind(raw.get(name, getattr(cls, name)))
+            except (TypeError, ValueError):
+                raise ConfigError(
+                    f"{where}.{name}: expected a number, got {raw.get(name)!r}") from None
+            if not value > 0:
+                raise ConfigError(f"{where}.{name}: must be above zero, got {value}")
+            return value
+
+        port = number("port", int)
+        if port > 65535:
+            raise ConfigError(f"{where}.port: must be a port number, got {port}")
+
+        def url(name: str, required: bool) -> str:
+            value = str(raw.get(name, getattr(cls, name)) or "").strip().rstrip("/")
+            if not value and not required:
+                return ""
+            # Plain http only for this machine itself: a stand-in for the
+            # website while testing (quickstart). Anything reachable from
+            # elsewhere must be https.
+            local = re.match(r"^http://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$", value)
+            if not local and (not value.startswith("https://") or len(value) <= len("https://")):
+                raise ConfigError(
+                    f"{where}.{name}: expected an https:// address, got {value!r}")
+            return value
+
+        return cls(
+            enabled=enabled,
+            port=port,
+            public_url=url("public_url", required=False),
+            app_origin=url("app_origin", required=True),
+            tile_interval_s=number("tile_interval_s", float),
+            tile_width=number("tile_width", int),
+            live_width=number("live_width", int),
+            live_fps=number("live_fps", float),
+            live_views=number("live_views", int),
+            live_view_seconds=number("live_view_seconds", float),
+            daily_budget_mb=number("daily_budget_mb", float),
+        )
+
+
+def _positive(raw: dict[str, Any], key: str, default: float, where: str,
+              kind: type = float) -> Any:
+    """A number above zero, or a ConfigError naming the key."""
+    value = raw.get(key, default)
+    try:
+        number = kind(value)
+    except (TypeError, ValueError):
+        raise ConfigError(f"{where}.{key}: expected a number, got {value!r}") from None
+    if number <= 0:
+        raise ConfigError(f"{where}.{key}: must be above zero, got {number}")
+    return number
+
+
+@dataclass(frozen=True)
+class AuthConfig:
+    """Sign-in lockout (spec 020 P10-FR-118). The numbers, never the policy."""
+
+    #: Wrong passwords for one account within the window that lock it.
+    lockout_attempts: int = 5
+    lockout_window_min: float = 15.0
+    #: How long the lock lasts. More attempts do not extend it.
+    lockout_min: float = 15.0
+    #: Failures from one address, across any accounts, that make it wait.
+    address_attempts: int = 20
+
+    @classmethod
+    def parse(cls, raw: dict[str, Any] | None, where: str) -> "AuthConfig":
+        raw = raw or {}
+        unknown = sorted(set(raw) - {
+            "lockout_attempts", "lockout_window_min", "lockout_min", "address_attempts"})
+        if unknown:
+            raise ConfigError(f"{where}: unknown key(s) {unknown}")
+        return cls(
+            lockout_attempts=_positive(raw, "lockout_attempts", 5, where, int),
+            lockout_window_min=_positive(raw, "lockout_window_min", 15.0, where),
+            lockout_min=_positive(raw, "lockout_min", 15.0, where),
+            address_attempts=_positive(raw, "address_attempts", 20, where, int),
+        )
+
+
+#: The browsers' own push services. A phone's subscription address must be on
+#: one of these, or the workstation could be made to call into the factory.
+DEFAULT_PUSH_HOSTS = ("fcm.googleapis.com", "*.push.services.mozilla.com",
+                      "*.notify.windows.com", "web.push.apple.com")
+
+_HOST_LABEL = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
+
+
+@dataclass(frozen=True)
+class PushConfig:
+    """Where phone notifications may be sent (spec 020 P9-FR-108).
+
+    Host names, or `*.` and a name with at least two parts after it. Never an
+    address, never `localhost`, never a scheme or a port: the check this feeds
+    is what stops a signed-in user pointing the workstation at the factory
+    network.
+    """
+
+    allowed_hosts: tuple[str, ...] = DEFAULT_PUSH_HOSTS
+
+    @classmethod
+    def parse(cls, raw: dict[str, Any] | None, where: str) -> "PushConfig":
+        raw = raw or {}
+        unknown = sorted(set(raw) - {"allowed_hosts"})
+        if unknown:
+            raise ConfigError(f"{where}: unknown key(s) {unknown}")
+        hosts = raw.get("allowed_hosts", list(DEFAULT_PUSH_HOSTS))
+        if not isinstance(hosts, list) or not hosts:
+            raise ConfigError(
+                f"{where}.allowed_hosts: list at least one push service, such "
+                f"as fcm.googleapis.com. Phone notifications are switched off "
+                f"in the alert rules, not here")
+        out = []
+        for i, host in enumerate(hosts):
+            text = str(host).strip().lower()
+            name = text[2:] if text.startswith("*.") else text
+            labels = name.split(".")
+            if (len(labels) < 2
+                    or not all(_HOST_LABEL.match(l) for l in labels)
+                    or labels[-1].isdigit() or name == "localhost"):
+                raise ConfigError(
+                    f"{where}.allowed_hosts[{i}]: {host!r} is not a push "
+                    f"service's host name, such as fcm.googleapis.com or "
+                    f"*.notify.windows.com")
+            out.append(text)
+        return cls(allowed_hosts=tuple(out))
+
+
+
+
+@dataclass(frozen=True)
 class EngineConfig:
     site_name: str
     timezone: str
@@ -1488,6 +1658,12 @@ class EngineConfig:
     alerts: AlertsConfig = field(default_factory=AlertsConfig)
     # Work stations: how long before somebody is "away" (spec 025).
     stations: StationsConfig = field(default_factory=StationsConfig)
+    # Remote access through a relay (spec 020). Off unless set up.
+    remote: RemoteConfig = field(default_factory=RemoteConfig)
+    # Sign-in lockout numbers (spec 020).
+    auth: AuthConfig = field(default_factory=AuthConfig)
+    # Where phone notifications may be sent (spec 020).
+    push: PushConfig = field(default_factory=PushConfig)
 
     def camera(self, camera_id: str) -> CameraConfig | None:
         return next((c for c in self.cameras if c.id == camera_id), None)
@@ -1634,6 +1810,9 @@ def load(path: Path | str | None = None) -> EngineConfig:
         ask=AskConfig.parse(raw.get("ask"), "ask"),
         alerts=AlertsConfig.parse(raw.get("alerts"), "alerts"),
         stations=StationsConfig.parse(raw.get("stations"), "stations"),
+        remote=RemoteConfig.parse(raw.get("remote"), "remote"),
+        auth=AuthConfig.parse(raw.get("auth"), "auth"),
+        push=PushConfig.parse(raw.get("push"), "push"),
     )
 
 

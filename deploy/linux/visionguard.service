@@ -1,0 +1,33 @@
+# VisionGuard engine as a system service (spec 020, P10-FR-127).
+#
+# Starts at boot with nobody signed in, restarts itself if it stops, and - when
+# remote.enabled is true in engine.yaml - runs the relay listener beside the
+# API in the same process (engine/tools/serve.py). zrok runs as its own
+# service (zrok-share.service) and forwards the site's public address to it.
+#
+# Installed by tools/install-service.sh, which fills in @USER@ and @HOME@.
+# Matches the production Jetson set up on 25 Nov 2026: user `visionguard`,
+# checkout in ~/visionguard, venv in ~/visionguard/.venv.
+
+[Unit]
+Description=VisionGuard engine
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=@USER@
+WorkingDirectory=@HOME@/visionguard
+Environment=PYTHONUNBUFFERED=1
+Environment=VG_CONSOLE_DIR=@HOME@/visionguard/web/dist
+ExecStart=@HOME@/visionguard/.venv/bin/python @HOME@/visionguard/engine/tools/serve.py --host 0.0.0.0
+# serve.py stops cleanly on SIGINT (Ctrl-C), releasing cameras and ports.
+KillSignal=SIGINT
+TimeoutStopSec=20
+Restart=always
+RestartSec=5
+StandardOutput=append:@HOME@/.local/state/visionguard/engine.log
+StandardError=append:@HOME@/.local/state/visionguard/engine.log
+
+[Install]
+WantedBy=multi-user.target

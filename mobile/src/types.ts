@@ -614,6 +614,16 @@ export interface CapacityItem {
   rows: CapacityRowItem[];
 }
 
+/** The relay link as System Health shows it. Absent when the engine did not
+ *  say - which is not the same as "not set up". */
+export interface RemoteHealth {
+  state: 'not_set_up' | 'connected' | 'not_connected';
+  reason?: string;
+  checkedAt?: { utc: string; tzOffsetMinutes: number };
+  bytesToday: number;
+  budgetBytes: number;
+}
+
 export interface SystemHealth {
   camerasOnline: number;
   /** Switched-on cameras only. */
@@ -635,6 +645,8 @@ export interface SystemHealth {
   cpuMachinePercent?: number;
   /** How long this engine has been running. Absent when unknown. */
   uptimeSeconds?: number;
+  /** The relay link. Absent on an engine that does not report it. */
+  remote?: RemoteHealth;
   summary: string;
   stats: Stat[];
   /** Absent when no worker is running. Not zero — that would read as a

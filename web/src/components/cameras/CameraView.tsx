@@ -26,6 +26,7 @@ import { getCameraSources } from '@/services/api';
 import type { CameraWallEntry } from '@/services/wire';
 import { CameraFrame } from '../CameraFrame';
 import type { PictureState } from '../CameraFrame';
+import { liveBadge, liveStatus, liveViewNote } from '@/services/liveWords';
 import { ZoneScene } from '../ZoneScene';
 import {
   READ_COLOUR, STATUS_COLOUR, ageText, cameraOf, featureLabelKey, overlayFor, pictureKind,
@@ -178,9 +179,9 @@ export function CameraView({
         ? t('v2.cameras.stalePicture', { age: ageText(t, entry.ageSeconds ?? 0, language) })
         : feature === 'attendance'
           ? admin
-            ? `${t('v2.scene.liveView')} ${t('v2.cameras.entranceNote')}`
-            : `${t('v2.scene.liveView')} ${t('v2.cameras.itNoNames')}`
-          : t('v2.scene.liveView');
+            ? `${liveViewNote(t)} ${t('v2.cameras.entranceNote')}`
+            : `${liveViewNote(t)} ${t('v2.cameras.itNoNames')}`
+          : liveViewNote(t);
 
   return (
     <div className="cb-view" role="dialog" aria-modal="true" aria-label={entry.name}>
@@ -190,7 +191,7 @@ export function CameraView({
           <div className="cb-view__sub">{sub}</div>
         </div>
         {kind === 'live' && (
-          <span className="cb-view__live"><i />{t('v2.scene.liveBadge')}</span>
+          <span className="cb-view__live"><i />{liveBadge(t)}</span>
         )}
         {kind === 'stale' && (
           <span className="cb-view__live cb-view__live--stale">
@@ -277,7 +278,7 @@ export function CameraView({
               <span className="cb-strip__name">{s.name}</span>
               <span className="cb-strip__st" style={{ color: STATUS_COLOUR[k] }}>
                 <i style={{ background: STATUS_COLOUR[k] }} />
-                {k === 'live' ? t('v2.scene.live')
+                {k === 'live' ? liveStatus(t)
                   : k === 'stale' ? t('v2.cameras.stale', { age: ageText(t, s.ageSeconds ?? 0, language) })
                     : k === 'noSignal' ? t('v2.scene.offline')
                       : t('v2.cameras.switchedOff')}

@@ -9,6 +9,8 @@
  *
  *  and start the engine with `python engine/tools/serve.py`. */
 
+import { IdentityMismatch, RelayError, call as relayCall, isPaired } from './relay';
+
 /** Where the engine is, from the browser's point of view.
  *
  *  **Empty by default, and that is deliberate.** An empty base means every
@@ -26,6 +28,77 @@
  *  Set `VITE_API_BASE` only if you deliberately want to talk to an engine on
  *  another origin, and expect the live views to be blank if you do. */
 const BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/$/, '');
+
+/** Spec 020: an app paired with a site (`vg.site`) sends every call through
+ *  the relay, sealed, whatever page it was loaded from. Not paired: nothing
+ *  below changes, calls go to the page's own origin as always. */
+
+/** What an `ApiError.detail` says when the site could not be confirmed. */
+const IDENTITY_DETAIL = 'identity-mismatch';
+
+/** Whether this device is getting answers from the site (spec 020, T039).
+ *
+ *  An answer is anything the site (or the page's own origin) sent back. Nothing
+ *  coming back, or the relay saying it cannot reach the site, is "no answer".
+ *  The page says "Site offline" only after `OFFLINE_AFTER_MS` of that, and any
+ *  answer in the meantime cancels it: one lost request is not the site being
+ *  away, and the live view asks several times a second. The identity check is
+ *  separate and immediate: an address answering as somebody else is never
+ *  reported as "offline" (it says nothing about the site being away). */
+export const OFFLINE_AFTER_MS = 5_000;
+
+export interface SiteLinkState {
+  state: 'ok' | 'offline' | 'mismatch';
+  /** When the last answer came (ISO, UTC), for "offline since"; null if none
+   *  ever did on this page. Set when the state turns to `offline`. */
+  lastAnswerAt: string | null;
+}
+
+let linkState: SiteLinkState = { state: 'ok', lastAnswerAt: null };
+let lastAnswer: string | null = null;
+let offlineTimer: ReturnType<typeof setTimeout> | null = null;
+const linkListeners = new Set<() => void>();
+
+function setLinkState(next: SiteLinkState): void {
+  if (linkState.state === next.state && linkState.lastAnswerAt === next.lastAnswerAt) return;
+  linkState = next;
+  linkListeners.forEach((listener) => listener());
+}
+
+function clearOfflineTimer(): void {
+  if (offlineTimer !== null) {
+    clearTimeout(offlineTimer);
+    offlineTimer = null;
+  }
+}
+
+function gotAnswer(): void {
+  clearOfflineTimer();
+  lastAnswer = new Date().toISOString();
+  setLinkState({ state: 'ok', lastAnswerAt: null });
+}
+
+function gotNoAnswer(): void {
+  if (offlineTimer !== null || linkState.state !== 'ok') return;
+  offlineTimer = setTimeout(() => {
+    offlineTimer = null;
+    setLinkState({ state: 'offline', lastAnswerAt: lastAnswer });
+  }, OFFLINE_AFTER_MS);
+}
+
+function gotMismatch(): void {
+  clearOfflineTimer();
+  setLinkState({ state: 'mismatch', lastAnswerAt: null });
+}
+
+export const getSiteLinkState = (): SiteLinkState => linkState;
+
+export function subscribeSiteLink(listener: () => void): () => void {
+  linkListeners.add(listener);
+  return () => {
+    linkListeners.delete(listener);
+  };
+}
 
 /** How long before we give up. Everything should be quick or is broken:
  *  the lost-bag search that once needed ninety seconds now starts a job and
@@ -45,8 +118,36 @@ const DEFAULT_TIMEOUT_MS = 15_000;
  *  session from the cookie. */
 let sessionToken: string | null = null;
 
+/** Spec 020: the one exception to the rule above. An app paired with a site
+ *  keeps the token in localStorage so a reopened app stays signed in (there is
+ *  no cookie through the relay). The engine ends a session unused for 12 hours,
+ *  which is the "sign in again after a while". Not paired: memory only, as
+ *  always, and any copy left behind is removed. */
+const TOKEN_KEY = 'vg.token';
+
+function readStoredToken(): string | null {
+  try {
+    if (isPaired()) return window.localStorage.getItem(TOKEN_KEY);
+    window.localStorage.removeItem(TOKEN_KEY); // forgotten site: nothing stays behind
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function currentToken(): string | null {
+  if (!sessionToken) sessionToken = readStoredToken();
+  return sessionToken;
+}
+
 export function setSessionToken(token: string | null): void {
   sessionToken = token;
+  try {
+    if (token && isPaired()) window.localStorage.setItem(TOKEN_KEY, token);
+    else window.localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    /* storage blocked: the token stays in memory, which is today's behaviour */
+  }
 }
 
 /** Called when the engine says 401 on a request we thought was authenticated.
@@ -73,7 +174,13 @@ export class ApiError extends Error {
   /** True when the engine could not be reached at all, as opposed to reached
    *  and refused. The UI shows a different message for each. */
   get offline(): boolean {
-    return this.status === 0;
+    return this.status === 0 && this.detail !== IDENTITY_DETAIL;
+  }
+
+  /** The relay answered, but not as the paired site. Never "offline": it may
+   *  be somebody else answering at that address. */
+  get identityMismatch(): boolean {
+    return this.detail === IDENTITY_DETAIL;
   }
 }
 
@@ -110,6 +217,95 @@ function buildUrl(path: string, query?: RequestOptions['query']): string {
   return url.toString();
 }
 
+/** Turn the page's FormData into the bytes and content type fetch would send. */
+async function formBytes(form: FormData): Promise<{ bytes: Uint8Array; type: string }> {
+  const packed = new Response(form);
+  return {
+    type: packed.headers.get('content-type') ?? 'multipart/form-data',
+    bytes: new Uint8Array(await packed.arrayBuffer()),
+  };
+}
+
+/** One call to the engine: a plain fetch, or a sealed call through the relay.
+ *  Either way the answer is an ordinary `Response`, so everything after this
+ *  point is the same code. */
+async function send(
+  path: string,
+  query: RequestOptions['query'],
+  init: {
+    method: string;
+    headers: Record<string, string>;
+    body?: BodyInit | null;
+    signal: AbortSignal;
+    /** The caller's own signal: a call the page cancelled says nothing about the site. */
+    callerSignal?: AbortSignal;
+  },
+): Promise<Response> {
+  try {
+    const answer = await sendOnce(path, query, init);
+    gotAnswer();
+    return answer;
+  } catch (error) {
+    if (error instanceof ApiError && error.identityMismatch) gotMismatch();
+    else if (!init.callerSignal?.aborted) gotNoAnswer();
+    throw error;
+  }
+}
+
+async function sendOnce(
+  path: string,
+  query: RequestOptions['query'],
+  init: { method: string; headers: Record<string, string>; body?: BodyInit | null; signal: AbortSignal },
+): Promise<Response> {
+  if (!isPaired()) {
+    return fetch(buildUrl(path, query), {
+      method: init.method,
+      headers: Object.keys(init.headers).length ? init.headers : undefined,
+      body: init.body,
+      signal: init.signal,
+      // Send the session cookie. The engine is on another origin in
+      // development, so without this the cookie never leaves the browser and
+      // a page refresh would look like being signed out.
+      credentials: 'include',
+    });
+  }
+
+  // Through the relay there is no cookie: the token travels inside the sealed
+  // envelope, as `Authorization`, and the page's origin is not the engine's.
+  const url = new URL(path, 'http://site.invalid');
+  for (const [key, value] of Object.entries(query ?? {})) {
+    if (value !== undefined && value !== null) url.searchParams.set(key, String(value));
+  }
+  const headers = { ...init.headers };
+  const language = typeof document !== 'undefined' ? document.documentElement.lang : '';
+  if (language) headers['Accept-Language'] = language;
+
+  let body: Uint8Array | string | null = null;
+  if (typeof init.body === 'string') body = init.body;
+  else if (init.body instanceof FormData) {
+    const form = await formBytes(init.body);
+    body = form.bytes;
+    headers['Content-Type'] = form.type;
+  }
+
+  try {
+    const answer = await relayCall(init.method, url.pathname + url.search, headers, body, init.signal);
+    // A body is not allowed on these statuses.
+    const empty = answer.status === 204 || answer.status === 205 || answer.status === 304;
+    return new Response(empty ? null : answer.body, { status: answer.status, headers: answer.headers });
+  } catch (error) {
+    if (error instanceof IdentityMismatch) {
+      throw new ApiError("This site's identity could not be confirmed", 0, false, IDENTITY_DETAIL);
+    }
+    // The relay answered, but refused (a 502 when the site is off, a 400 when
+    // this device's clock is wrong): say what it said, not "cannot reach".
+    if (error instanceof RelayError && error.status) {
+      throw new ApiError(error.message, error.status, error.status >= 500);
+    }
+    throw error;
+  }
+}
+
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', body, query, timeoutMs = DEFAULT_TIMEOUT_MS, signal } = options;
 
@@ -127,17 +323,15 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 
     const headers: Record<string, string> = {};
     if (body && !isForm) headers['Content-Type'] = 'application/json';
-    if (sessionToken) headers.Authorization = `Bearer ${sessionToken}`;
+    const token = currentToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
 
-    const response = await fetch(buildUrl(path, query), {
+    const response = await send(path, query, {
       method,
-      headers: Object.keys(headers).length ? headers : undefined,
+      headers,
       body: isForm ? (body as FormData) : body ? JSON.stringify(body) : undefined,
       signal: controller.signal,
-      // Send the session cookie. The engine is on another origin in
-      // development, so without this the cookie never leaves the browser and
-      // a page refresh would look like being signed out.
-      credentials: 'include',
+      callerSignal: signal,
     });
 
     if (!response.ok) {
@@ -154,7 +348,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
       // account was disabled. Handled in one place so every page does not
       // need its own "am I still signed in" branch.
       if (response.status === 401 && !path.startsWith('/auth/login')) {
-        sessionToken = null;
+        setSessionToken(null);
         onUnauthorised?.();
       }
 
@@ -237,12 +431,13 @@ export async function download(
   options: { method?: 'GET' | 'POST'; query?: RequestOptions['query']; fallbackName: string },
 ): Promise<void> {
   const headers: Record<string, string> = {};
-  if (sessionToken) headers.Authorization = `Bearer ${sessionToken}`;
+  const token = currentToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
 
-  const response = await fetch(buildUrl(path, options.query), {
+  const response = await send(path, options.query, {
     method: options.method ?? 'GET',
-    headers: Object.keys(headers).length ? headers : undefined,
-    credentials: 'include',
+    headers,
+    signal: new AbortController().signal,
   });
 
   if (!response.ok) {
@@ -254,7 +449,7 @@ export async function download(
       /* a non-JSON error body is not worth failing over */
     }
     if (response.status === 401) {
-      sessionToken = null;
+      setSessionToken(null);
       onUnauthorised?.();
     }
     throw new ApiError(message, response.status, response.status >= 500);
@@ -274,6 +469,49 @@ export async function download(
   link.remove();
   // Revoking immediately can cancel the download in some browsers.
   setTimeout(() => URL.revokeObjectURL(href), 10_000);
+}
+
+/** The headers every sealed call carries: the session and the language. For
+ *  the relay's live stream, which `request()` cannot carry. */
+export function authHeaders(): Record<string, string> {
+  const headers: Record<string, string> = {};
+  const token = currentToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const language = typeof document !== 'undefined' ? document.documentElement.lang : '';
+  if (language) headers['Accept-Language'] = language;
+  return headers;
+}
+
+/** One GET whose answer is bytes, not JSON (the tile picture bundle). Same
+ *  session, same relay routing and same 401 handling as `request()`. */
+export async function getBytes(
+  path: string,
+  query?: RequestOptions['query'],
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+): Promise<ArrayBuffer> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const headers: Record<string, string> = {};
+    const token = currentToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const response = await send(path, query, { method: 'GET', headers, signal: controller.signal });
+    if (!response.ok) {
+      if (response.status === 401) {
+        setSessionToken(null);
+        onUnauthorised?.();
+      }
+      throw new ApiError(`GET ${path} failed (${response.status})`, response.status,
+        response.status >= 500 || response.status === 429);
+    }
+    return await response.arrayBuffer();
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw new ApiError('Cannot reach the engine. Is it running?', 0, true,
+      error instanceof Error ? error.message : undefined);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Absolute URL for a snapshot, clip or stream path the engine handed back. */

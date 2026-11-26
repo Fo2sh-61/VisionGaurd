@@ -884,6 +884,9 @@ class TestTheEngineWiresTheSender:
             "zone_channels": "store.zone_channels",
             # Quiet hours and the repeat window Settings saved, per event.
             "delivery": "store.delivery_settings",
+            # Spec 020: where phone notifications may go, and whose phones
+            # still count (a disabled account's do not).
+            "push": "{'allowed_hosts': cfg.push.allowed_hosts, 'user_active': user_active}",
         }
         assert "app.state.alerts.start" in names
         assert names.index("alerts.stop") < names.index("alerts_store.close_db")

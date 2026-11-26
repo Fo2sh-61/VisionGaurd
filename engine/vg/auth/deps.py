@@ -96,6 +96,10 @@ ADMIN_PREFIXES: tuple[str, ...] = (
     # navigation. Left open, an IT account could read names here.
     "/track",
     "/tracking",
+    # The site link (spec 020) is how an app is paired with this site. Not a
+    # secret - without an account it opens only the sign-in page - but handing
+    # it out is an administrator's decision.
+    "/remote",
 )
 
 #: Prefixes where reading is fine but changing anything is administrator-only.

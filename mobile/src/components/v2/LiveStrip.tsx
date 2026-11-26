@@ -7,6 +7,7 @@ import {
   tileFeature,
 } from '@/components/cameras/board';
 import { CameraFrame } from '@/components/CameraFrame';
+import { liveStatus } from '@/services/liveWords';
 import type { CameraWallEntry, WallFeature } from '@/services/wire';
 
 /** The phone's strip of live camera tiles: a header, an optional note, and
@@ -116,7 +117,7 @@ function StripTile({ entry, feature: only, stale, onOpen }: {
   const read = stale ? null : readOf(t, language, entry, feature);
 
   const statusText =
-    kind === 'live' ? t('v2.scene.live')
+    kind === 'live' ? liveStatus(t)
       : kind === 'stale' ? t('v2.cameras.stale', { age: ageText(t, entry.ageSeconds ?? 0, language) })
         : kind === 'noSignal' ? t('v2.scene.offline')
           : t('v2.cameras.switchedOff');

@@ -554,3 +554,55 @@ def test_stations_min_face_px_default_is_the_recognition_floor():
     from vg.infer.faces import MIN_FACE_PIXELS
 
     assert StationsConfig().min_face_px == MIN_FACE_PIXELS
+
+
+class TestRemoteConfig:
+    """Remote access through a relay (spec 020)."""
+
+    def test_off_by_default_and_when_the_block_is_absent(self):
+        c = cfg.RemoteConfig.parse(None, "remote")
+        assert c.enabled is False
+        assert (c.port, c.public_url, c.app_origin) == (8002, "", "https://vision-guard.org")
+        assert (c.tile_interval_s, c.tile_width, c.live_width, c.live_fps) == (0.5, 320, 720, 10.0)
+        assert (c.live_views, c.live_view_seconds, c.daily_budget_mb) == (2, 120.0, 3500.0)
+
+    def test_the_shipped_config_carries_the_block_switched_off(self, loaded):
+        assert loaded.remote.enabled is False
+        assert loaded.remote.app_origin == "https://vision-guard.org"
+
+    def test_a_trailing_slash_is_dropped(self):
+        c = cfg.RemoteConfig.parse(
+            {"public_url": "https://site.shares.zrok.io/"}, "remote")
+        assert c.public_url == "https://site.shares.zrok.io"
+
+    @pytest.mark.parametrize("raw, words", [
+        ({"port": 0}, "remote.port"),
+        ({"port": 70000}, "remote.port"),
+        ({"app_origin": "http://vision-guard.org"}, "remote.app_origin"),
+        ({"app_origin": ""}, "remote.app_origin"),
+        ({"public_url": "site.shares.zrok.io"}, "remote.public_url"),
+        ({"daily_budget_mb": 0}, "remote.daily_budget_mb"),
+        ({"live_views": "two"}, "remote.live_views"),
+        ({"enabled": "yes"}, "remote.enabled"),
+    ])
+    def test_bad_values_are_refused_by_name(self, raw, words):
+        with pytest.raises(cfg.ConfigError, match=words):
+            cfg.RemoteConfig.parse(raw, "remote")
+
+
+@pytest.mark.parametrize("origin, ok", [
+    ("http://localhost:4173", True),
+    ("http://127.0.0.1:4173", True),
+    ("http://[::1]:4173", True),
+    ("http://localhost", True),
+    ("http://192.168.1.10:4173", False),
+    ("http://localhost.evil.example", False),
+    ("http://vision-guard.org", False),
+])
+def test_plain_http_app_origin_only_for_this_machine(origin, ok):
+    """A local stand-in for the website while testing; nothing reachable from elsewhere."""
+    if ok:
+        assert cfg.RemoteConfig.parse({"app_origin": origin}, "remote").app_origin == origin
+    else:
+        with pytest.raises(cfg.ConfigError, match="remote.app_origin"):
+            cfg.RemoteConfig.parse({"app_origin": origin}, "remote")

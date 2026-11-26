@@ -59,9 +59,11 @@ def main(argv: list[str] | None = None) -> int:
         cfg = vgconfig.load()
         host_default, port_default = cfg.api.host, cfg.api.port
         site = cfg.site_name
+        remote_cfg = cfg.remote
     except vgconfig.ConfigError as exc:
         print(f"warning: {exc}", file=sys.stderr)
         host_default, port_default, site = "127.0.0.1", 8000, "VisionGuard"
+        remote_cfg = None
 
     p = argparse.ArgumentParser(description="Run the VisionGuard API.")
     p.add_argument("--host", default=host_default)
@@ -83,6 +85,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"\n  {site}")
     print(f"  api   http://{args.host}:{args.port}")
     print(f"  docs  http://{args.host}:{args.port}/docs")
+    relay = remote_cfg is not None and remote_cfg.enabled
+    if relay:
+        print(f"  relay http://127.0.0.1:{remote_cfg.port}  (sealed calls only, spec 020)")
     # Don't claim a data mode here — cameras and recognition come up during
     # app startup, seconds after this prints. Saying "mock fixtures" before
     # that happens was simply untrue. The startup log reports what actually
@@ -93,25 +98,35 @@ def main(argv: list[str] | None = None) -> int:
     import uvicorn
 
     reload = args.reload and not args.no_reload
+    if reload and relay:
+        # The relay listener runs in this process beside the API; a reloader
+        # would restart the API in a child and leave the listener pointing
+        # at an app that no longer serves anything.
+        print("  error --reload cannot run with remote access switched on "
+              "(remote.enabled in engine.yaml). Drop --reload.", file=sys.stderr)
+        return 2
     if reload:
         print("  note  --reload runs a child process; if Ctrl-C leaves it")
         print("        behind, see the cleanup command in engine/README.md\n")
 
     try:
-        uvicorn.run(
-            "vg.api.app:app",
-            host=args.host,
-            port=args.port,
-            reload=reload,
-            reload_dirs=[str(ENGINE_DIR / "vg")] if reload else None,
-            log_level=args.log_level,
-            app_dir=str(ENGINE_DIR),
-            # Belt and braces with the SHUTTING_DOWN event in app.py. That
-            # releases open MJPEG streams cooperatively; this force-closes
-            # anything still holding on after 5s. Ctrl-C must always mean
-            # "stopped", never "stopped unless a tab is open".
-            timeout_graceful_shutdown=5,
-        )
+        if relay:
+            _serve_with_relay(args, remote_cfg)
+        else:
+            uvicorn.run(
+                "vg.api.app:app",
+                host=args.host,
+                port=args.port,
+                reload=reload,
+                reload_dirs=[str(ENGINE_DIR / "vg")] if reload else None,
+                log_level=args.log_level,
+                app_dir=str(ENGINE_DIR),
+                # Belt and braces with the SHUTTING_DOWN event in app.py. That
+                # releases open MJPEG streams cooperatively; this force-closes
+                # anything still holding on after 5s. Ctrl-C must always mean
+                # "stopped", never "stopped unless a tab is open".
+                timeout_graceful_shutdown=5,
+            )
     except KeyboardInterrupt:
         # uvicorn normally handles this, but a Ctrl-C arriving during startup
         # (while models load) escapes it and would print a bare traceback.
@@ -121,6 +136,49 @@ def main(argv: list[str] | None = None) -> int:
 
     print("\n  stopped")
     return 0
+
+
+def _serve_with_relay(args, remote_cfg) -> None:
+    """The API and the relay listener, two servers in one process (spec 020).
+
+    One process so the listener can hand each opened call to the very same
+    app object the API serves - its stores, cameras and sessions - with no
+    second copy and no network hop. The listener binds 127.0.0.1 only: zrok
+    on this machine is the only thing that ever talks to it.
+
+    When either server stops (Ctrl-C reaches whichever installed its signal
+    handler last), the other is told to stop too, so "stopped" means both.
+    """
+    import asyncio
+
+    import uvicorn
+
+    from vg.api.app import app as api
+    from vg.remote import gateway
+
+    relay = gateway.build(remote_cfg, target=api)
+    servers = [
+        uvicorn.Server(uvicorn.Config(
+            api, host=args.host, port=args.port, log_level=args.log_level,
+            timeout_graceful_shutdown=5)),
+        uvicorn.Server(uvicorn.Config(
+            relay, host="127.0.0.1",
+            port=remote_cfg.port, log_level=args.log_level, lifespan="off",
+            timeout_graceful_shutdown=5)),
+    ]
+
+    async def run_both() -> None:
+        tasks = [asyncio.create_task(s.serve()) for s in servers]
+        await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for server in servers:
+            server.should_exit = True
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    try:
+        asyncio.run(run_both())
+    finally:
+        # The day's relay traffic survives a restart (spec 020, P10-FR-132).
+        relay.state.budget.save()
 
 
 def _release_children() -> None:

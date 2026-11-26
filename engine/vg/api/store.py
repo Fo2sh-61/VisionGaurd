@@ -219,6 +219,10 @@ class Store(Protocol):
     def group(self, name: str) -> S.GroupDetail | None: ...
     def history(self, person: str) -> S.PersonHistory | None: ...
     def users(self) -> list[S.User]: ...
+    def push_key(self) -> S.PushKey: ...
+    def register_push_device(self, user, body: S.PushSubscription) -> S.PushDevice: ...
+    def push_devices(self, user) -> list[S.PushDevice]: ...
+    def remove_push_device(self, user, device_id: str) -> None: ...
 
     # -- vehicle gate --
     def vehicle_summary(self) -> S.GateSummary: ...
@@ -278,6 +282,8 @@ class Store(Protocol):
     def restore_deliveries(self, ids: list[str], actor: str) -> S.DeliveriesRestored: ...
 
     def audit(self, limit: int) -> list[S.AuditEntry]: ...
+    def log_access(self, actor: str, action: str, subject: str | None,
+                   detail: str) -> S.AuditEntry: ...
     def capabilities(self) -> list[S.Capability]: ...
 
     # -- ask (P12) --
@@ -1401,6 +1407,19 @@ class MockStore:
                                     kind="absence", severity=S.Severity.WARN)],
         )
 
+    def push_key(self) -> S.PushKey:
+        return S.PushKey(available=False,
+                         reason="Phone notifications need the live engine, not this demo store.")
+
+    def register_push_device(self, user, body):
+        raise SubsystemUnavailable("Phones cannot be registered in this demo store.")
+
+    def push_devices(self, user) -> list[S.PushDevice]:
+        return []
+
+    def remove_push_device(self, user, device_id: str) -> None:
+        raise SubsystemUnavailable("Phones cannot be removed in this demo store.")
+
     def users(self) -> list[S.User]:
         return [
             S.User(id="u1", name="Mohamed Fouad", email="mohamed61fouad@gmail.com",
@@ -1685,6 +1704,13 @@ class MockStore:
 
     def audit(self, limit: int) -> list[S.AuditEntry]:
         return list(reversed(self._audit))[:limit]
+
+    def log_access(self, actor: str, action: str, subject: str | None,
+                   detail: str) -> S.AuditEntry:
+        """Sign-in, lockout and sign-up entries, written by the API layer
+        (spec 020). `detail` says where the attempt came from. Written
+        before the answer, like every audit entry."""
+        return self._log(actor, action, subject, detail)
 
     def _log(self, actor: str, action: str, subject: str | None,
              detail: str | None) -> S.AuditEntry:

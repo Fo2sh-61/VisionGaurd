@@ -1155,6 +1155,21 @@ class Capacity(Wire):
     rows: list[CapacityRow] = Field(default_factory=list)
 
 
+class RemoteHealth(Wire):
+    """Remote access through the relay, as System Health shows it (spec 020).
+
+    `not_connected` always carries its reason; `checked_at` is when the
+    engine last tried its own public address. Traffic is the relay's rolling
+    24 hours against the site's budget, in bytes.
+    """
+
+    state: Literal["not_set_up", "connected", "not_connected"]
+    reason: str | None = None
+    checked_at: Instant | None = None
+    bytes_today: int = 0
+    budget_bytes: int = 0
+
+
 class SystemHealth(Wire):
     cameras_online: int
     #: Cameras that are switched ON. A camera an operator has disabled is
@@ -1194,6 +1209,9 @@ class SystemHealth(Wire):
     recorders: list[Recorder] = Field(default_factory=list)
     pipeline: list[PipelineStage] = Field(default_factory=list)
     cameras: list[CameraView] = Field(default_factory=list)
+    #: Remote access through the relay (spec 020). None on an engine whose
+    #: store does not fill it; the route adds it.
+    remote: RemoteHealth | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -1670,13 +1688,16 @@ class SiteSettingsUpdate(Wire):
 
 AlertKind = Literal["weapon", "intrusion", "vehicles", "camera", "attendance",
                     "station"]
-AlertChannel = Literal["email"]
+AlertChannel = Literal["email", "push"]
 AlertLanguage = Literal["en", "ar"]
 DeliveryOutcome = Literal["queued", "sent", "failed", "skipped"]
 DeliveryReason = Literal[
     "no_recipients", "provider_missing", "recipient_off", "engine_down_at_noon",
     "attendance_unavailable", "queue_full", "engine_stopped", "provider_refused",
     "timeout", "unreachable", "repeat",
+    # Spec 020, phone notifications: the push service forgot the phone (it
+    # was removed), or the phone's account is disabled.
+    "device_gone", "account_disabled",
 ]
 
 
@@ -1692,6 +1713,8 @@ class AlertRule(Wire):
     kind: AlertKind
     in_app: bool | None = None
     email: bool = False
+    #: A notification on every registered phone that is switched on (spec 020).
+    push: bool = False
     vehicle_blacklist: bool | None = None
     vehicle_unknown: bool | None = None
     vehicle_expired: bool | None = None
@@ -1702,9 +1725,44 @@ class AlertRuleUpdate(Wire):
 
     in_app: bool | None = None
     email: bool | None = None
+    push: bool | None = None
     vehicle_blacklist: bool | None = None
     vehicle_unknown: bool | None = None
     vehicle_expired: bool | None = None
+
+
+class PushKey(Wire):
+    """`GET /push/key`: what a phone subscribes with, or why it cannot (spec 020)."""
+
+    available: bool
+    #: The site's VAPID public key (base64url): the browser's applicationServerKey.
+    public_key: str | None = None
+    reason: str | None = None
+
+
+class PushSubscriptionKeys(Wire):
+    p256dh: str = Field(min_length=1, max_length=200)
+    auth: str = Field(min_length=1, max_length=100)
+
+
+class PushSubscription(Wire):
+    """`POST /push/devices`: this phone's subscription, as the browser gave it."""
+
+    endpoint: str = Field(min_length=1, max_length=2048)
+    keys: PushSubscriptionKeys
+    #: What the phone is called in the list, by its owner: "Pixel 8".
+    label: str = Field(default="Phone", max_length=40)
+
+
+class PushDevice(Wire):
+    """One of my phones. `enabled` is the administrator's switch for it."""
+
+    id: str
+    label: str
+    enabled: bool
+    created_at: Instant
+    last_sent_at: Instant | None = None
+    last_error: str | None = None
 
 
 class Recipient(Wire):
@@ -1845,6 +1903,21 @@ class AuditEntry(Wire):
     action: str
     subject: str | None = None
     detail: str | None = None
+
+
+class RemoteLink(Wire):
+    """The site link an administrator shares to pair an app (spec 020).
+
+    `configured` false means there is nothing to share yet; `reason` says why
+    in plain words. The links are not secret: without an account they open
+    only the sign-in page.
+    """
+
+    configured: bool
+    phone: str | None = None
+    console: str | None = None
+    fingerprint: str | None = None
+    reason: str | None = None
 
 
 class SiteInfo(Wire):

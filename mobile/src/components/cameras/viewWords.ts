@@ -13,6 +13,7 @@
 import type { Translate } from '@/app/LanguageContext';
 import type { Language } from '@/i18n';
 import { formatCount } from '@/services/format';
+import { liveStatus, liveViewNote } from '@/services/liveWords';
 import type { CameraWallEntry, WallFeature } from '@/services/wire';
 import { ageText, featureLabelKey } from './board';
 import type { PictureKind, Read } from './board';
@@ -25,7 +26,7 @@ export function statusText(
   t: Translate, language: Language, entry: CameraWallEntry, kind: PictureKind,
 ): string {
   switch (kind) {
-    case 'live': return t('v2.scene.live');
+    case 'live': return liveStatus(t);
     case 'stale': return t('v2.cameras.stale', { age: ageText(t, entry.ageSeconds ?? 0, language) });
     case 'noSignal': return t('v2.scene.offline');
     default: return t('v2.cameras.switchedOff');
@@ -74,9 +75,9 @@ export function viewNote(
     return t('v2.cameras.stalePicture', { age: ageText(t, entry.ageSeconds ?? 0, language) });
   }
   if (feature === 'attendance') {
-    return `${t('v2.scene.liveView')} ${t(admin ? 'v2.cameras.entranceNote' : 'v2.cameras.itNoNames')}`;
+    return `${liveViewNote(t)} ${t(admin ? 'v2.cameras.entranceNote' : 'v2.cameras.itNoNames')}`;
   }
-  return t('v2.scene.liveView');
+  return liveViewNote(t);
 }
 
 /** What the licence lets this camera do, read from the board and nothing else

@@ -13,22 +13,28 @@ the frozen contract, and it is what the front end is written against.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import threading
+import time
 from pathlib import Path
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from typing import Annotated, Literal
+from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 
 from vg import config as vgconfig
 from vg.areas import AreaError
 from vg.auth import deps as auth_deps
 from vg.auth import dev_signin  # DEV-SIGNIN: temporary, development only
+from vg.api import remote  # spec 020: is_remote()
+from vg.remote import channel as remote_channel  # spec 020: the site key
 from vg.api import schemas as S
 from vg.clock import clock_for
 from vg.settings_store import clip_days
@@ -42,7 +48,7 @@ from vg.api.store import (
     SubsystemUnavailable,
 )
 from vg.auth.passwords import WeakPassword
-from vg.auth.store import SELF_SIGNUP_ROLE, EmailTaken, LastAdmin
+from vg.auth.store import SELF_SIGNUP_ROLE, EmailTaken, LastAdmin, email_key
 
 log = logging.getLogger(__name__)
 
@@ -622,11 +628,20 @@ async def lifespan(app: FastAPI):
             # included - so a message names a camera the way the console does.
             # And the noon report's counts, from the same register the
             # Attendance page reads.
+            users_store = app.state.users
+
+            def user_active(user_id: str) -> bool:
+                # A disabled account's phones are not sent to.
+                return users_store is not None and any(
+                    u.id == user_id and not u.disabled for u in users_store.users())
+
             app.state.alerts.bind(camera_name=store._roster_name,
                                   attendance_counts=store._attendance_counts,
                                   hours=store.hours,
                                   zone_channels=store.zone_channels,
-                                  delivery=store.delivery_settings)
+                                  delivery=store.delivery_settings,
+                                  push={"allowed_hosts": cfg.push.allowed_hosts,
+                                        "user_active": user_active})
             try:
                 app.state.alerts.start()
             except Exception as exc:
@@ -2119,7 +2134,10 @@ def create_app() -> FastAPI:
         "allowed to do this" are different questions. This answers the first.
         """
         request.state.user = auth_deps.user_from(request)
-        request.state.user = request.state.user or dev_signin.user_for(request)  # DEV-SIGNIN
+        # The password-free developer sign-in is a LAN shortcut only: never
+        # through the relay, where anyone on the internet could reach it.
+        if not remote.is_remote(request):
+            request.state.user = request.state.user or dev_signin.user_for(request)  # DEV-SIGNIN
 
         # CORS preflight carries no credentials by design; blocking it would
         # break the browser before it ever gets to send the real request.
@@ -2174,6 +2192,8 @@ def create_app() -> FastAPI:
                               retryable=True).model_dump(by_alias=True),
         )
 
+    app.state.signin_failures = _AddressFailures()
+
     _mount(app)
     return app
 
@@ -2223,6 +2243,98 @@ class _SignupThrottle:
 
 
 _signups = _SignupThrottle()
+
+
+class _AddressFailures:
+    """Failed sign-ins per address, across every account (spec 020).
+
+    The per-account lock stops guessing one password. This stops one address
+    guessing many: spraying a common password over every staff address, or
+    locking out every administrator in turn. In memory, reset on restart, like
+    `_SignupThrottle`, because what it slows down is a script, not a person.
+    """
+
+    def __init__(self) -> None:
+        self._failures: dict[str, list[datetime]] = {}
+        self._until: dict[str, datetime] = {}
+        self._lock = threading.Lock()
+
+    def blocked(self, address: str) -> bool:
+        with self._lock:
+            until = self._until.get(address)
+            if until is not None and until <= datetime.now(timezone.utc):
+                del self._until[address]
+                until = None
+            return until is not None
+
+    def fail(self, address: str, limit: int, window: timedelta, wait: timedelta) -> None:
+        now = datetime.now(timezone.utc)
+        with self._lock:
+            recent = [t for t in self._failures.get(address, []) if t > now - window]
+            recent.append(now)
+            self._failures[address] = recent
+            if len(recent) >= limit:
+                self._until[address] = now + wait
+                self._failures[address] = []
+            for other in [a for a, ts in self._failures.items() if not ts]:
+                del self._failures[other]
+
+
+def _auth_config(request: Request) -> vgconfig.AuthConfig:
+    cfg = getattr(request.app.state, "config", None)
+    return cfg.auth if cfg is not None else vgconfig.AuthConfig()
+
+
+def _site_instant(when: datetime) -> S.Instant:
+    """A moment in the site's own time, as the rest of the wire sends it."""
+    store = get_store()
+    clock = getattr(store, "clock", None)
+    offset = (clock.offset_minutes(when) if clock is not None
+              else getattr(store, "_offset", 0))
+    return S.Instant(utc=when, tz_offset_minutes=offset)
+
+
+def _remote_health(request: Request) -> S.RemoteHealth:
+    """The relay row for System Health (spec 020, P10-FR-122)."""
+    from vg.remote import gateway, probe
+    from vg.remote.budget import TrafficBudget
+
+    cfg = getattr(request.app.state, "config", None)
+    rcfg = cfg.remote if cfg is not None else vgconfig.RemoteConfig()
+    checker = getattr(request.app.state, "relay_probe", None)
+    if checker is None:
+        checker = request.app.state.relay_probe = probe.RelayProbe()
+
+    def fingerprint() -> str | None:
+        if not gateway.SITE_KEY_PATH.exists():
+            return None
+        return remote_channel.SiteKey.load_or_create(gateway.SITE_KEY_PATH).fingerprint
+
+    found = checker.status(rcfg.enabled, rcfg.public_url, fingerprint)
+    budget_bytes = int(rcfg.daily_budget_mb * 1_000_000)
+    budget = gateway.LIVE_BUDGET
+    if budget is None and rcfg.enabled and gateway.TRAFFIC_PATH.exists():
+        budget = TrafficBudget(gateway.TRAFFIC_PATH, budget_bytes)
+    return S.RemoteHealth(
+        state=found.state, reason=found.reason,
+        checked_at=_site_instant(found.checked_at) if found.checked_at else None,
+        bytes_today=budget.today() if budget is not None else 0,
+        budget_bytes=budget_bytes,
+    )
+
+
+def _signin_address(request: Request) -> str:
+    """The key sign-in failures are counted under.
+
+    Through the relay every call reaches the engine from the relay listener,
+    so there is no device address to count. Each app start's key stands in
+    for it (`gateway.app_id`). One shared "relay" count would let anybody on
+    the internet lock every remote user out with twenty wrong passwords.
+    A direct request is counted by its own address.
+    """
+    if remote.is_remote(request):
+        return "relay:" + str(getattr(request.state, "vg_caller", "") or "?")
+    return request.client.host if request.client else "?"
 
 
 def _looks_like_an_email(value: str) -> bool:
@@ -2280,7 +2392,8 @@ def _mount(app: FastAPI) -> None:
 
     # ----------------------------------------------------------------- auth
     @app.post("/auth/login", tags=["auth"], summary="Sign in")
-    async def login(request: Request, body: S.LoginRequest, response: Response):
+    async def login(request: Request, body: S.LoginRequest, response: Response,
+                    audit: StoreDep):
         """Exchange an email and password for a session.
 
         One failure message for every way this can fail - unknown account,
@@ -2291,6 +2404,14 @@ def _mount(app: FastAPI) -> None:
         is for the API client; the cookie exists because the MJPEG camera
         streams are loaded by `<img src=...>`, which cannot send an
         Authorization header.
+
+        **Lockout (spec 020).** Five wrong passwords for one typed email within
+        fifteen minutes lock it for fifteen: 423, even with the right password,
+        and more attempts do not extend it. Kept whether or not the account
+        exists, so the 423 says nothing about which addresses are real. One
+        address failing twenty times, across any emails, waits too (429);
+        through the relay every call shares one address, so that wait is shared.
+        Every attempt is audited before the answer, with where it came from.
         """
         store = getattr(request.app.state, "users", None)
         if store is None:
@@ -2299,17 +2420,50 @@ def _mount(app: FastAPI) -> None:
                 detail="Sign-in is unavailable. See System Health.",
             )
 
-        user = store.authenticate(body.email, body.password)
-        if user is None:
-            log.warning("failed sign-in for %r from %s", body.email,
-                        request.client.host if request.client else "?")
-            raise HTTPException(status_code=401, detail="Email or password is wrong.")
+        limits = _auth_config(request)
+        address = _signin_address(request)
+        where = remote.where_from(request)
+        key = email_key(body.email)
+        window = timedelta(minutes=limits.lockout_window_min)
+        lock_for = timedelta(minutes=limits.lockout_min)
+        failures = request.app.state.signin_failures
+        if failures.blocked(address):
+            log.warning("sign-in %s refused: too many failures", where)
+            raise HTTPException(
+                status_code=429,
+                detail="Too many failed sign-ins from this device. "
+                       f"Wait {limits.lockout_min:g} minutes, then try again.")
 
-        log.info("%s signed in", user.email)
-        return _issue_session(store, user, response)
+        until = store.locked_until(body.email)
+        if until is None:
+            user = store.authenticate(body.email, body.password)
+            if user is not None:
+                store.clear_failures(body.email)
+                audit.log_access(user.name, "signin", user.email, where)
+                log.info("%s signed in", user.email)
+                return _issue_session(store, user, response)
+
+            log.warning("failed sign-in for %r %s", body.email, where)
+            failures.fail(address, limits.address_attempts, window, lock_for)
+            audit.log_access(key, "signin.failed", key, where)
+            until = store.record_failure(
+                body.email, address, attempts=limits.lockout_attempts,
+                window=window, lock_for=lock_for)
+            if until is None:
+                raise HTTPException(status_code=401, detail="Email or password is wrong.")
+            audit.log_access(key, "signin.locked", key,
+                             f"{where}, until {until.isoformat(timespec='minutes')}")
+
+        # `detail` is the fallback a screen shows as it is; both apps build
+        # "locked until 14:20" from `lockedUntil`, in the site's time.
+        return JSONResponse(status_code=423, content={
+            "detail": "This account is locked for now.",
+            "lockedUntil": _site_instant(until).model_dump(mode="json", by_alias=True),
+        })
 
     @app.post("/auth/register", tags=["auth"], summary="Create an account")
-    async def register(request: Request, body: S.RegisterRequest, response: Response):
+    async def register(request: Request, body: S.RegisterRequest, response: Response,
+                       audit: StoreDep):
         """Open sign-up. Creates a working account and signs it in.
 
         **This endpoint is reachable without a session, by anyone who can
@@ -2338,6 +2492,14 @@ def _mount(app: FastAPI) -> None:
                 status_code=503,
                 detail="Sign-up is unavailable. See System Health.",
             )
+
+        # Spec 020: only on the site network. Through the relay a stranger
+        # who found the address must still need a real account's password; an
+        # open form would hand them one. Audited before the refusal.
+        if remote.is_remote(request):
+            key = email_key(body.email)
+            audit.log_access(key, "signup.refused", key, remote.where_from(request))
+            raise HTTPException(status_code=403, detail="Sign up on the site network.")
 
         caller = request.client.host if request.client else "?"
         if not _signups.allow(caller):
@@ -2424,6 +2586,42 @@ def _mount(app: FastAPI) -> None:
                          role=user.role, initials=user.initials,
                          language=body.language,
                          dev_sign_in=dev_signin.is_dev(user))  # DEV-SIGNIN
+
+    @app.get("/remote/link", response_model=S.RemoteLink, tags=["remote"])
+    async def remote_link(request: Request) -> S.RemoteLink:
+        """The site link that pairs an app with this site (spec 020, P10-FR-135).
+
+        Built from `remote.public_url`, the apps' home `remote.app_origin` and
+        the site key's fingerprint. The key is only read here, never made:
+        the relay listener makes it when it first starts, so a missing key
+        means the listener has never run, and the answer says so.
+        """
+        cfg = getattr(request.app.state, "config", None)
+        if cfg is None:
+            return S.RemoteLink(configured=False,
+                                reason="The engine's settings could not be read.")
+        r = cfg.remote
+        if not r.enabled:
+            return S.RemoteLink(configured=False, reason=(
+                "Remote access is switched off (remote.enabled in engine.yaml)."))
+        if not r.public_url:
+            return S.RemoteLink(configured=False, reason=(
+                "No relay address yet (remote.public_url in engine.yaml)."))
+        from vg.remote import gateway
+        if not gateway.SITE_KEY_PATH.exists():
+            return S.RemoteLink(configured=False, reason=(
+                "The relay listener has not started yet, so the site has no key."))
+        try:
+            fp = remote_channel.SiteKey.load_or_create(gateway.SITE_KEY_PATH).fingerprint
+        except (OSError, ValueError) as exc:
+            return S.RemoteLink(configured=False,
+                                reason=f"The site key cannot be read ({type(exc).__name__}).")
+        site = quote(r.public_url, safe="")
+        return S.RemoteLink(
+            configured=True, fingerprint=fp,
+            phone=f"{r.app_origin}/app/#site={site}&fp={fp}",
+            console=f"{r.app_origin}/console/#site={site}&fp={fp}",
+        )
 
     @app.get("/site", response_model=S.SiteInfo, tags=["meta"])
     async def get_site(store: StoreDep) -> S.SiteInfo:
@@ -2541,6 +2739,15 @@ def _mount(app: FastAPI) -> None:
             # A context manager because the usual ending here is the client
             # vanishing mid-frame; a leaked watcher would pin the camera at
             # full decode for the life of the process, invisibly.
+            # Through the relay (spec 020, P10-FR-114): smaller, and no more
+            # than `live_fps` pictures a second. Frames in between are skipped,
+            # never queued, so the picture never falls behind the camera.
+            max_width, gap = 960, 0.0
+            if remote.is_remote(request):
+                cfg = getattr(request.app.state, "config", None)
+                rcfg = cfg.remote if cfg is not None else vgconfig.RemoteConfig()
+                max_width, gap = rcfg.live_width, 1.0 / rcfg.live_fps
+            last_sent = 0.0
             with worker.source.watched():
                 while not SHUTTING_DOWN.is_set():
                     if await request.is_disconnected():
@@ -2553,14 +2760,17 @@ def _mount(app: FastAPI) -> None:
                         # No new frame within the timeout — the stream is down.
                         # Send the last one so the viewer sees NO SIGNAL over a
                         # still image rather than a dead connection.
-                        jpeg = worker.snapshot_jpeg(quality=70, max_width=960)
+                        jpeg = worker.snapshot_jpeg(quality=70, max_width=max_width)
                         if jpeg is None:
                             break
                     else:
                         last_sequence = frame.sequence
-                        jpeg = worker.encode_jpeg(frame, quality=70, max_width=960)
+                        if gap and time.monotonic() - last_sent < gap:
+                            continue
+                        jpeg = worker.encode_jpeg(frame, quality=70, max_width=max_width)
 
                     if jpeg:
+                        last_sent = time.monotonic()
                         yield (
                             f"--{boundary}\r\nContent-Type: image/jpeg\r\n"
                             f"Content-Length: {len(jpeg)}\r\n\r\n"
@@ -2686,6 +2896,97 @@ def _mount(app: FastAPI) -> None:
                     for b in result.boxes]})
             return result
         return S.CameraDetections(camera_id=camera_id)
+
+    @app.get(
+        "/cameras/tiles",
+        tags=["cameras"],
+        summary="Pictures and overlays for many tiles in one call",
+        response_class=Response,
+    )
+    async def camera_tiles(
+        request: Request,
+        store: StoreDep,
+        ids: Annotated[str, Query(min_length=1)],
+        feature: Annotated[str | None, Query(pattern=S.OVERLAY_FEATURE_PATTERN)] = None,
+        width: Annotated[int, Query(gt=0)] = 320,
+        fps: Annotated[float | None, Query(gt=0, le=60)] = None,
+    ) -> Response:
+        """Every visible tile's latest picture and overlay, in one answer.
+
+        Spec 020, contracts/tiles.md. Through the relay a phone may make about
+        6.66 requests a second; a screen of tiles polling two routes each would
+        use that up in seconds. So the apps' relay mode asks once per refresh
+        for all of them. The body is a JSON head line, then the JPEGs back to
+        back in the head's order, each `bytes` long.
+
+        Same rules as the routes it replaces: the picture is the snapshot
+        route's (`snapshot_jpeg`, `note_tile`), and the overlay is the
+        detections route's own answer with `boost=False` - face overlays only
+        for administrators (rule 1), and a tile asks for boxes, never a faster
+        camera. A camera with no picture is listed with `bytes: 0` and the
+        reason, never left out and never given a stand-in picture.
+
+        Through the relay the width is capped at `remote.tile_width`, and one
+        account gets at most one answer per `remote.tile_interval_s`: an early
+        call waits its turn (`SnapshotPacer`), so a slowed tile never looks
+        broken.
+        """
+        wanted = [i for i in (part.strip() for part in ids.split(",")) if i]
+        if not wanted or len(wanted) > 24 or len(set(wanted)) != len(wanted):
+            raise HTTPException(422, "ids: 1 to 24 different camera ids, comma-separated")
+        registry = getattr(request.app.state, "registry", None)
+        if registry is None:
+            raise HTTPException(404, "no camera capture running")
+
+        if remote.is_remote(request):
+            cfg = getattr(request.app.state, "config", None)
+            rcfg = cfg.remote if cfg is not None else vgconfig.RemoteConfig()
+            width = min(width, rcfg.tile_width)
+            pacer = getattr(request.app.state, "tile_pacer", None)
+            if pacer is None:
+                pacer = request.app.state.tile_pacer = remote.SnapshotPacer()
+            caller = getattr(request.state, "user", None)
+            session = str(getattr(caller, "id", "") or "?")
+            if not await run_in_threadpool(
+                    pacer.wait_turn, session, "tiles", width, rcfg.tile_interval_s):
+                raise HTTPException(429, "Too many tile requests are waiting.")
+
+        def pictures() -> list[tuple[str, bytes | None, bool, str | None]]:
+            out = []
+            for camera_id in wanted:
+                worker = registry.worker(camera_id)
+                if worker is None:
+                    out.append((camera_id, None, False, "no such camera"))
+                    continue
+                if fps is not None:
+                    worker.source.note_tile(fps)
+                jpeg = worker.snapshot_jpeg(quality=TILE_QUALITY,
+                                            max_width=_tile_width(width))
+                if jpeg is None:
+                    out.append((camera_id, None, False, "no frames yet"))
+                else:
+                    out.append((camera_id, jpeg, worker.status != "ok", None))
+            return out
+
+        head: list[dict] = []
+        blobs: list[bytes] = []
+        for camera_id, jpeg, stale, error in await run_in_threadpool(pictures):
+            entry: dict = {"id": camera_id, "bytes": len(jpeg) if jpeg else 0}
+            if error:
+                entry["error"] = error
+            else:
+                entry["stale"] = stale
+                overlay = await detections(request, camera_id, store, feature=feature,
+                                           colour=None, boost=False)
+                dumped = overlay.model_dump(by_alias=True, mode="json")
+                entry["boxes"] = dumped.get("boxes", [])
+                entry["people"] = dumped.get("peopleCount")
+                blobs.append(jpeg)
+            head.append(entry)
+        body = json.dumps({"cameras": head}, separators=(",", ":")).encode("utf-8")
+        return Response(content=body + b"\n" + b"".join(blobs),
+                        media_type="application/x-vg-tiles",
+                        headers={"Cache-Control": "no-store"})
 
     @app.get(
         "/cameras/counts",
@@ -3345,13 +3646,20 @@ def _mount(app: FastAPI) -> None:
         return store.capabilities()
 
     @app.get("/system/health", response_model=S.SystemHealth, tags=["system"])
-    async def get_health(store: StoreDep) -> S.SystemHealth:
+    async def get_health(request: Request, store: StoreDep) -> S.SystemHealth:
         """Degradation arrives as payload, never as a 5xx.
 
         A camera down or a model unloaded are states the UI renders. This
         endpoint stays 200 even when everything it describes is broken.
         """
-        return store.health()
+        health = store.health()
+        try:
+            remote_row = _remote_health(request)
+        except Exception as exc:  # rule 7: a broken row, never a 5xx
+            log.warning("remote health row failed: %s", type(exc).__name__)
+            remote_row = S.RemoteHealth(state="not_connected",
+                                        reason=f"The status could not be read ({type(exc).__name__}).")
+        return health.model_copy(update={"remote": remote_row})
 
     @app.get("/sources", response_model=list[S.CameraSource], tags=["system"])
     async def get_sources(store: StoreDep) -> list[S.CameraSource]:
@@ -4658,6 +4966,45 @@ def _mount(app: FastAPI) -> None:
         """Really sends, and lands in the log. 202: accepted for sending, and
         the log is where the courier's answer appears."""
         return _alerts_call(store.test_send, recipient_id, user.name)
+
+    # ------------------------------------------------------------ phones
+    #
+    # Spec 020. Not under /settings, so any signed-in person may register
+    # their own phone; each route acts on the caller's own phones only.
+    # Switching a phone on is the administrator's, in the recipient list.
+
+    @app.get("/push/key", response_model=S.PushKey, tags=["alerts"])
+    async def push_key(store: StoreDep, user: auth_deps.CurrentUser) -> S.PushKey:
+        """The key a phone subscribes with, or why notifications are not set up."""
+        return store.push_key()
+
+    @app.post("/push/devices", response_model=S.PushDevice, status_code=201,
+              tags=["alerts"])
+    async def register_push_device(body: S.PushSubscription, store: StoreDep,
+                                   user: auth_deps.CurrentUser) -> S.PushDevice:
+        """Register this phone, switched off until an administrator says so.
+
+        400 for a subscription that is not on a known push service: the
+        workstation must never be made to call anything else.
+        """
+        try:
+            return _alerts_call(store.register_push_device, user, body)
+        except HTTPException as exc:
+            if exc.status_code == 422:
+                raise HTTPException(
+                    400, "That is not a push service this site sends to.") from exc
+            raise
+
+    @app.get("/push/devices", response_model=list[S.PushDevice], tags=["alerts"])
+    async def my_push_devices(store: StoreDep,
+                              user: auth_deps.CurrentUser) -> list[S.PushDevice]:
+        return _alerts_call(store.push_devices, user)
+
+    @app.delete("/push/devices/{device_id}", status_code=204, tags=["alerts"])
+    async def remove_my_push_device(device_id: str, store: StoreDep,
+                                    user: auth_deps.CurrentUser) -> Response:
+        _alerts_call(store.remove_push_device, user, device_id)
+        return Response(status_code=204)
 
     @app.get("/settings/alerts/deliveries", response_model=S.DeliveryLog,
              tags=["settings"])

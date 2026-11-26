@@ -43,6 +43,7 @@ import type { Camera, DetectionBox, ZoneCard } from '@/types';
 import { CameraFrame } from './CameraFrame';
 import type { SmoothBox } from './smoothBoxes';
 import type { PictureState } from './CameraFrame';
+import { liveBadge } from '@/services/liveWords';
 
 export type ZoneSceneVariant = 'card' | 'tile' | 'detail' | 'wall';
 
@@ -446,7 +447,7 @@ export function ZoneScene({
       {full && picture === 'shown' && !camera.offline && (
         <span className="zscene__live">
           <i />
-          {t('v2.scene.liveBadge')}
+          {liveBadge(t)}
         </span>
       )}
       {failed && cards === null && (

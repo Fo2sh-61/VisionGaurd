@@ -44,8 +44,9 @@ import type {
 } from '@/services/wire';
 import '@/styles/settings.css';
 
-/** Email is the only channel that leaves the building. */
-const CHANNELS: readonly AlertChannel[] = ['email'];
+/** The channels that leave the building: email, and since spec 020 a
+ *  notification on a registered phone. */
+const CHANNELS: readonly AlertChannel[] = ['email', 'push'];
 const LANGS: readonly AlertLanguage[] = ['en', 'ar'];
 const GATE_REASONS = ['blacklist', 'unknown', 'expired'] as const;
 const GATE_FLAG = {
@@ -379,7 +380,12 @@ export function AlertSettingsCards() {
             <div className="set-rcpt__text">
               <div className="set-name">{person.name}</div>
               <div className="set-sub">
-                {channelName(person.channel)} · <bdi>{person.destination}</bdi> ·{' '}
+                {channelName(person.channel)} ·{' '}
+                {/* A phone's destination is its registration id: noise to a
+                    reader. The name already says whose phone it is. */}
+                {person.channel === 'push'
+                  ? t('settings.alerts.phoneRecipient')
+                  : <bdi>{person.destination}</bdi>} ·{' '}
                 {t(`settings.language.${person.language}` as const)}
               </div>
               {person.language === 'ar' && !s.arabicReviewed && (
