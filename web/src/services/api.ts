@@ -1634,6 +1634,21 @@ export const removeRecipient = (id: string) =>
 export const sendTestAlert = (id: string) =>
   post<W.DeliveryRow>(`/settings/alerts/recipients/${encodeURIComponent(id)}/test`);
 
+/* ---------- this phone's notifications (spec 020) ---------- */
+
+/** Any signed-in person, for their own phones only. A new phone is listed for
+ *  an administrator switched off, and gets nothing until switched on. Through
+ *  the relay when the app is paired, like every call. */
+export const getPushKey = () => get<W.PushKey>('/push/key');
+
+export const registerPushDevice = (body: W.PushSubscriptionBody) =>
+  post<W.PushDevice>('/push/devices', body);
+
+export const getPushDevices = () => get<W.PushDevice[]>('/push/devices');
+
+export const removePushDevice = (id: string) =>
+  del<void>(`/push/devices/${encodeURIComponent(id)}`);
+
 export interface DeliveryFilter {
   outcome?: W.DeliveryOutcome | '';
   /** A recipient id, or `-` for rows that name nobody. */

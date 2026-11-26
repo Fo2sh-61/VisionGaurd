@@ -74,7 +74,7 @@ class TestKind:
 
     def test_the_default_rule_is_in_app_on_email_off(self):
         row = [r for r in DEFAULT_RULES if r[0] == "station"]
-        assert row == [("station", 1, 0, None, None, None)]
+        assert row == [("station", 1, 0, 0, None, None, None)]
 
     def test_an_existing_database_gets_the_rule(self, tmp_path):
         path = tmp_path / "old.db"

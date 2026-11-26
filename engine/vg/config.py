@@ -1577,6 +1577,56 @@ class AuthConfig:
         )
 
 
+#: The browsers' own push services. A phone's subscription address must be on
+#: one of these, or the workstation could be made to call into the factory.
+DEFAULT_PUSH_HOSTS = ("fcm.googleapis.com", "*.push.services.mozilla.com",
+                      "*.notify.windows.com", "web.push.apple.com")
+
+_HOST_LABEL = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
+
+
+@dataclass(frozen=True)
+class PushConfig:
+    """Where phone notifications may be sent (spec 020 P9-FR-108).
+
+    Host names, or `*.` and a name with at least two parts after it. Never an
+    address, never `localhost`, never a scheme or a port: the check this feeds
+    is what stops a signed-in user pointing the workstation at the factory
+    network.
+    """
+
+    allowed_hosts: tuple[str, ...] = DEFAULT_PUSH_HOSTS
+
+    @classmethod
+    def parse(cls, raw: dict[str, Any] | None, where: str) -> "PushConfig":
+        raw = raw or {}
+        unknown = sorted(set(raw) - {"allowed_hosts"})
+        if unknown:
+            raise ConfigError(f"{where}: unknown key(s) {unknown}")
+        hosts = raw.get("allowed_hosts", list(DEFAULT_PUSH_HOSTS))
+        if not isinstance(hosts, list) or not hosts:
+            raise ConfigError(
+                f"{where}.allowed_hosts: list at least one push service, such "
+                f"as fcm.googleapis.com. Phone notifications are switched off "
+                f"in the alert rules, not here")
+        out = []
+        for i, host in enumerate(hosts):
+            text = str(host).strip().lower()
+            name = text[2:] if text.startswith("*.") else text
+            labels = name.split(".")
+            if (len(labels) < 2
+                    or not all(_HOST_LABEL.match(l) for l in labels)
+                    or labels[-1].isdigit() or name == "localhost"):
+                raise ConfigError(
+                    f"{where}.allowed_hosts[{i}]: {host!r} is not a push "
+                    f"service's host name, such as fcm.googleapis.com or "
+                    f"*.notify.windows.com")
+            out.append(text)
+        return cls(allowed_hosts=tuple(out))
+
+
+
+
 @dataclass(frozen=True)
 class EngineConfig:
     site_name: str
@@ -1608,6 +1658,8 @@ class EngineConfig:
     remote: RemoteConfig = field(default_factory=RemoteConfig)
     # Sign-in lockout numbers (spec 020).
     auth: AuthConfig = field(default_factory=AuthConfig)
+    # Where phone notifications may be sent (spec 020).
+    push: PushConfig = field(default_factory=PushConfig)
 
     def camera(self, camera_id: str) -> CameraConfig | None:
         return next((c for c in self.cameras if c.id == camera_id), None)
@@ -1756,6 +1808,7 @@ def load(path: Path | str | None = None) -> EngineConfig:
         stations=StationsConfig.parse(raw.get("stations"), "stations"),
         remote=RemoteConfig.parse(raw.get("remote"), "remote"),
         auth=AuthConfig.parse(raw.get("auth"), "auth"),
+        push=PushConfig.parse(raw.get("push"), "push"),
     )
 
 

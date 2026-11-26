@@ -30,8 +30,9 @@ KINDS: tuple[str, ...] = ("weapon", "intrusion", "vehicles", "camera",
                           "attendance", "station")
 
 #: The channels that leave the building. In-app is not one: it is Home's list.
-#: WhatsApp and SMS were removed on 11 Sep 2026; email is the only courier.
-CHANNELS: tuple[str, ...] = ("email",)
+#: WhatsApp and SMS were removed on 11 Sep 2026. Push - a notification on a
+#: registered phone - joined email with spec 020.
+CHANNELS: tuple[str, ...] = ("email", "push")
 
 #: Why a gate pass is an alert, as `VehicleStore` decides it.
 GATE_REASONS: tuple[str, ...] = ("blacklist", "unknown", "expired")
@@ -52,6 +53,12 @@ ALLOWED_FACTS: frozenset[str] = frozenset({
                     # a recognition; absent when the station has none
     "limit",        # minutes a station may be left empty
 })
+
+#: What a phone notification may say (spec 020, P9-FR-102), narrower than
+#: `ALLOWED_FACTS`: which kind of thing, on which camera, at what site time.
+#: Never a name, a face, a picture, a plate, a confidence or a reviewer - it
+#: is shown on a lock screen. `catalogue.build_push` uses these and no other.
+PUSH_FACTS: tuple[str, ...] = ("kind", "camera", "time")
 
 
 @dataclass(frozen=True)

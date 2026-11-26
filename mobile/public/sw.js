@@ -1,10 +1,18 @@
-// VisionGuard's service worker (spec 020, P10-FR-112). Two jobs, nothing else:
+// VisionGuard's service worker (spec 020, P10-FR-112 and P9-FR-101). Three jobs,
+// nothing else - the third is the phone app's alone:
 //
 // 1. It makes the app installable ("Install app" / "Add to Home screen"):
 //    Chrome's own install prompt wants a page with a fetch handler.
 // 2. When a PAGE cannot load at all, it shows one plain page saying so,
 //    instead of the browser's error. It does not guess why: the site may be
 //    switched off, or this device may have no internet.
+// 3. It shows an alert notification while the phone is locked and the app is
+//    closed, and a tap opens the app on that kind of alert's page. The
+//    notification says only what kind, which camera and when (the engine
+//    builds it that way); the details load in the app, through the site, when
+//    it is opened. Every address here is relative to this worker's own scope
+//    (the app may live under /app/), so a tap opens the app on the website
+//    it was installed from - never the relay's address.
 //
 // It caches NOTHING - not the app shell, and never an engine answer. Every
 // request goes through as if there were no service worker, and the page below
@@ -56,4 +64,50 @@ self.addEventListener('fetch', (event) => {
       headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
     })),
   );
+});
+
+self.addEventListener('push', (event) => {
+  let note = {};
+  try {
+    note = event.data ? event.data.json() : {};
+  } catch (error) {
+    note = {};
+  }
+  const icon = new URL('icon-192.png', self.registration.scope).href;
+  event.waitUntil(self.registration.showNotification(note.title || 'VisionGuard', {
+    body: note.body || '',
+    icon,
+    badge: icon,
+    data: { path: note.path || '' },
+  }));
+});
+
+// The page a tap opens: the app's own page for that kind of alert, resolved
+// against this worker's scope. Anything that is not a plain path inside the
+// scope opens the app's start instead - a notification can never send the
+// phone to another address.
+function targetUrl(path) {
+  const scope = self.registration.scope;
+  if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) return scope;
+  try {
+    const url = new URL(path.slice(1), scope);
+    return url.href.startsWith(scope) ? url.href : scope;
+  } catch (error) {
+    return scope;
+  }
+}
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = targetUrl(event.notification.data && event.notification.data.path);
+  event.waitUntil((async () => {
+    const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of open) {
+      if ('focus' in client && client.url.startsWith(self.registration.scope)) {
+        if ('navigate' in client) await client.navigate(url).catch(() => undefined);
+        return client.focus();
+      }
+    }
+    return self.clients.openWindow(url);
+  })());
 });

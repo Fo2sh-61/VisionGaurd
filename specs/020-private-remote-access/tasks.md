@@ -150,9 +150,9 @@ ported rules, all decided by the engine.
 
 **Independent test**: quickstart step 10.
 
-- [ ] T043 [P] [US6] Port `engine/vg/alerts/push.py`, the push channel edits in `catalogue.py`, `service.py`, `store.py`, `providers.py`, the `push:` config block, `engine/tools/make_vapid_keys.py` and the push routes in `engine/vg/api/app.py` from `302fd6e`; the notification's click URL is the website app with the site's pairing, never the relay
-- [ ] T044 [P] [US6] Port `engine/tests/test_push.py` and `engine/tests/test_vapid_keys.py` from `302fd6e`, adjusted to the current alerts code
-- [ ] T045 [US6] Port `mobile/src/components/PhoneNotifications.tsx`, the push handler in `mobile/public/sw.js`, and the Phone switch in both apps' `AlertSettings.tsx`; subscription calls go through `relay.ts` when paired
+- [x] T043 [P] [US6] Port `engine/vg/alerts/push.py`, the push channel edits in `catalogue.py`, `service.py`, `store.py`, `providers.py`, the `push:` config block, `engine/tools/make_vapid_keys.py` and the push routes in `engine/vg/api/app.py` from `302fd6e`; the notification's click URL is the website app with the site's pairing, never the relay
+- [x] T044 [P] [US6] Port `engine/tests/test_push.py` and `engine/tests/test_vapid_keys.py` from `302fd6e`, adjusted to the current alerts code
+- [x] T045 [US6] Port `mobile/src/components/PhoneNotifications.tsx`, the push handler in `mobile/public/sw.js`, and the Phone switch in both apps' `AlertSettings.tsx`; subscription calls go through `relay.ts` when paired
 
 ---
 
