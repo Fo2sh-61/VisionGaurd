@@ -57,6 +57,13 @@ CREATE TABLE IF NOT EXISTS camera_restricted (
     restricted  INTEGER NOT NULL DEFAULT 0,
     changed_at  TEXT NOT NULL
 );
+-- A camera from engine.yaml that the console removed. Without this, the
+-- next start read the yaml again and the camera came back: the yaml
+-- cameras have no row in `camera` for `removed_at` to be written to.
+CREATE TABLE IF NOT EXISTS camera_removed (
+    camera_id   TEXT PRIMARY KEY,
+    removed_at  TEXT NOT NULL
+);
 """
 
 
@@ -151,6 +158,10 @@ class CameraStore:
         )
 
         with self._lock:
+            # Adding back a camera that was removed from engine.yaml's list
+            # means it is wanted again.
+            self._conn.execute("DELETE FROM camera_removed WHERE camera_id = ?",
+                               (camera_id,))
             self._conn.execute(
                 "INSERT INTO camera "
                 "(id, name, source, kind, area, fps, rotate, features, enabled, "
@@ -198,6 +209,29 @@ class CameraStore:
             )
             self._conn.commit()
         return cursor.rowcount > 0
+
+    def forget_configured(self, camera_id: str) -> None:
+        """Remember that a camera from engine.yaml was removed in the console.
+
+        The database is the source of truth and engine.yaml only the seed, so a
+        removal has to survive a restart like any other change. Events already
+        recorded against the camera are kept.
+        """
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO camera_removed (camera_id, removed_at) VALUES (?, ?) "
+                "ON CONFLICT(camera_id) DO UPDATE SET removed_at = excluded.removed_at",
+                (camera_id, datetime.now(timezone.utc).isoformat()),
+            )
+            self._conn.execute(
+                "DELETE FROM camera_restricted WHERE camera_id = ?", (camera_id,))
+            self._conn.commit()
+
+    def removed_configured(self) -> set[str]:
+        """engine.yaml cameras the console removed: left out at every start."""
+        with self._lock:
+            rows = self._conn.execute("SELECT camera_id FROM camera_removed").fetchall()
+        return {row["camera_id"] for row in rows}
 
     def set_enabled(self, camera_id: str, enabled: bool) -> bool:
         with self._lock:

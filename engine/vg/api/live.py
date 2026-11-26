@@ -1038,6 +1038,11 @@ class LiveStore(MockStore):
         self._unwatch_everywhere(camera_id)
         stopped = self.registry.remove(camera_id)
         recorded = self.cameras.remove(camera_id) if self.cameras else False
+        # A camera from engine.yaml has no stored row to mark; remember the
+        # removal separately, or the next start brings it back.
+        if self.cameras and any(c.id == camera_id for c in self.config.cameras):
+            self.cameras.forget_configured(camera_id)
+            recorded = True
         # A freed place lets the next camera over the Free limit run again.
         self._reconcile_roster()
         return stopped or recorded

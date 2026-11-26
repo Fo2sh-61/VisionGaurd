@@ -362,6 +362,16 @@ async def lifespan(app: FastAPI):
         # Stored cameras win a clash so an edit made in the UI is not silently
         # reverted by the config file on the next restart.
         cameras = CameraStore(database)
+        # engine.yaml cameras removed in the console stay removed (the
+        # database is the source of truth, the yaml only the seed). Applied
+        # to the config itself, so nothing that reads the yaml list sees them.
+        removed = cameras.removed_configured()
+        if removed & {c.id for c in cfg.cameras}:
+            import dataclasses as _dc
+            cfg = _dc.replace(cfg, cameras=tuple(c for c in cfg.cameras if c.id not in removed))
+            app.state.config = cfg
+            log.info("left out %d camera(s) removed in the console: %s",
+                     len(removed), ", ".join(sorted(removed)))
         roster = merge_cameras(cfg.cameras, cameras.all())
         # Free or Pro (spec 028). Always built: a box with no key, an unread
         # serial or a broken file is Free, and says why — never ungated.
