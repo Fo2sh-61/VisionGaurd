@@ -650,7 +650,7 @@ stations:
 remote:
   enabled: false
   port: 8002                    # the relay listener, 127.0.0.1 only
-  public_url: ""                # https://<name>.share.zrok.io once reserved
+  public_url: ""                # https://<name>.shares.zrok.io once reserved
   app_origin: https://vision-guard.org   # where the apps are installed from
   tile_interval_s: 0.5          # a remote tile: one picture this often...
   tile_width: 320               # ...at most this wide

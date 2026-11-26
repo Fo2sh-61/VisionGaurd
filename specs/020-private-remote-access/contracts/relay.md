@@ -1,6 +1,6 @@
 # Contract: the relay listener
 
-Served on `127.0.0.1:<remote.port>` only; zrok forwards `https://<name>.share.zrok.io` to it.
+Served on `127.0.0.1:<remote.port>` only; zrok forwards `https://<name>.shares.zrok.io` to it.
 Nothing else of the engine is reachable through it. CORS: only `remote.app_origin`; allowed
 request headers `content-type`, `skip_zrok_interstitial`; methods `GET, POST, OPTIONS`.
 

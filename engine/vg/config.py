@@ -1473,7 +1473,7 @@ class RemoteConfig:
     enabled: bool = False
     #: The relay listener. Always on 127.0.0.1 - never on a LAN address.
     port: int = 8002
-    #: The relay's public address, e.g. https://<name>.share.zrok.io. Empty
+    #: The relay's public address, e.g. https://<name>.shares.zrok.io. Empty
     #: means "not set up": nothing to build a site link from.
     public_url: str = ""
     #: The only origin the listener answers CORS for: where the apps live.

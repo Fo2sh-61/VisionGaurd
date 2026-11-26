@@ -45,7 +45,7 @@ shutdown; read on start. Today's figure = sum of the 24 entries.
 |---|---|---|
 | `enabled` | `false` | run the relay listener |
 | `port` | `8002` | listener port, always on 127.0.0.1 |
-| `public_url` | — | the zrok address, `https://<name>.share.zrok.io` |
+| `public_url` | — | the zrok address, `https://<name>.shares.zrok.io` |
 | `app_origin` | `https://vision-guard.org` | the only origin the listener answers CORS for |
 | `tile_interval_s` | `0.5` | (ported) fastest a remote tile refreshes |
 | `tile_width` | `320` | (ported) widest remote tile picture |

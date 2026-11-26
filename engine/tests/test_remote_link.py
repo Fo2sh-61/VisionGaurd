@@ -44,7 +44,7 @@ def test_no_relay_address_says_so(app, authed):
 def test_no_key_yet_says_so_and_makes_none(app, authed, tmp_path, monkeypatch):
     key = tmp_path / "site_key.pem"
     monkeypatch.setattr(gateway, "SITE_KEY_PATH", key)
-    _with_remote(app, enabled=True, public_url="https://site.share.zrok.io")
+    _with_remote(app, enabled=True, public_url="https://site.shares.zrok.io")
     body = authed(app).get("/remote/link").json()
     assert body["configured"] is False and "not started" in body["reason"]
     assert not key.exists()
@@ -54,10 +54,10 @@ def test_the_links_carry_the_relay_and_the_fingerprint(app, authed, tmp_path, mo
     key = tmp_path / "site_key.pem"
     fp = ch.SiteKey.load_or_create(key).fingerprint
     monkeypatch.setattr(gateway, "SITE_KEY_PATH", key)
-    _with_remote(app, enabled=True, public_url="https://site.share.zrok.io",
+    _with_remote(app, enabled=True, public_url="https://site.shares.zrok.io",
                  app_origin="https://vision-guard.org")
     body = authed(app).get("/remote/link").json()
     assert body["configured"] is True and body["fingerprint"] == fp
-    site = "https%3A%2F%2Fsite.share.zrok.io"
+    site = "https%3A%2F%2Fsite.shares.zrok.io"
     assert body["phone"] == f"https://vision-guard.org/app/#site={site}&fp={fp}"
     assert body["console"] == f"https://vision-guard.org/console/#site={site}&fp={fp}"

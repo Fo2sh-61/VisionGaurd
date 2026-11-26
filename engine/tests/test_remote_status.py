@@ -15,7 +15,7 @@ from vg.remote import channel as ch
 from vg.remote import gateway
 from vg.remote.probe import CHECK_EVERY_S, RelayProbe
 
-URL = "https://site.share.zrok.io"
+URL = "https://site.shares.zrok.io"
 
 
 def probe(fetch, clock=None):

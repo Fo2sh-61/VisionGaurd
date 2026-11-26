@@ -83,18 +83,18 @@ const half = R.splitFrames(whole.slice(0, 20));
 eq('half a frame waits', [half.frames.length, half.rest.length], [0, 20]);
 
 // ---- the link ----------------------------------------------------------------------
-eq('relay from a bare host', R.normaliseRelay('abc.share.zrok.io'), 'https://abc.share.zrok.io');
-eq('relay from a url', R.normaliseRelay('https://abc.share.zrok.io/'), 'https://abc.share.zrok.io');
-eq('plain http is refused', R.normaliseRelay('http://abc.share.zrok.io'), null);
+eq('relay from a bare host', R.normaliseRelay('abc.shares.zrok.io'), 'https://abc.shares.zrok.io');
+eq('relay from a url', R.normaliseRelay('https://abc.shares.zrok.io/'), 'https://abc.shares.zrok.io');
+eq('plain http is refused', R.normaliseRelay('http://abc.shares.zrok.io'), null);
 eq('plain http on this machine is allowed', R.normaliseRelay('http://127.0.0.1:8002'), 'http://127.0.0.1:8002');
 eq('hash parses',
-  R.parsePairHash(`#site=abc.share.zrok.io&fp=${vector.fingerprint}`),
-  { relay: 'https://abc.share.zrok.io', fp: vector.fingerprint });
-eq('hash with a short fingerprint', R.parsePairHash('#site=abc.share.zrok.io&fp=abc'), null);
+  R.parsePairHash(`#site=abc.shares.zrok.io&fp=${vector.fingerprint}`),
+  { relay: 'https://abc.shares.zrok.io', fp: vector.fingerprint });
+eq('hash with a short fingerprint', R.parsePairHash('#site=abc.shares.zrok.io&fp=abc'), null);
 eq('hash with nothing', R.parsePairHash(''), null);
 
 // ---- hello: identity, never "offline" ---------------------------------------------------
-const pairing = { relay: 'https://abc.share.zrok.io', fp: vector.fingerprint };
+const pairing = { relay: 'https://abc.shares.zrok.io', fp: vector.fingerprint };
 const sentHeaders: string[] = [];
 let answer: unknown = { v: 1, key: vector.site_spki_b64url, fp: vector.fingerprint };
 globalThis.fetch = (async (_url: string, init: RequestInit = {}) => {

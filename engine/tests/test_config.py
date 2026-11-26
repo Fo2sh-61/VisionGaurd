@@ -572,15 +572,15 @@ class TestRemoteConfig:
 
     def test_a_trailing_slash_is_dropped(self):
         c = cfg.RemoteConfig.parse(
-            {"public_url": "https://site.share.zrok.io/"}, "remote")
-        assert c.public_url == "https://site.share.zrok.io"
+            {"public_url": "https://site.shares.zrok.io/"}, "remote")
+        assert c.public_url == "https://site.shares.zrok.io"
 
     @pytest.mark.parametrize("raw, words", [
         ({"port": 0}, "remote.port"),
         ({"port": 70000}, "remote.port"),
         ({"app_origin": "http://vision-guard.org"}, "remote.app_origin"),
         ({"app_origin": ""}, "remote.app_origin"),
-        ({"public_url": "site.share.zrok.io"}, "remote.public_url"),
+        ({"public_url": "site.shares.zrok.io"}, "remote.public_url"),
         ({"daily_budget_mb": 0}, "remote.daily_budget_mb"),
         ({"live_views": "two"}, "remote.live_views"),
         ({"enabled": "yes"}, "remote.enabled"),

@@ -17,10 +17,11 @@ and is not used; the Jetson steps (Q1, Q7) wait for the new board.
    tests; the same 2 failures and 37 stations errors as before, nothing new.
    `cd web; npx tsc -b --force; npm run check:relay` and the same `tsc` in `mobile/` — clean.
    `python tools/check_parity.py` — `relay.ts` identical in both apps.
-2. **Relay up**: `zrok enable <token>`, then `zrok reserve public http://127.0.0.1:8002
-   --unique-name <name>` and `zrok share reserved <name>`. Open
-   `https://<name>.share.zrok.io/hello` with `curl -H "skip_zrok_interstitial: 1"` → JSON with
-   `fp`. Open `https://<name>.share.zrok.io/system/health` → **404** (nothing but the three
+2. **Relay up** (zrok v2): `zrok2 enable <token>` (the owner types it), then
+   `zrok2 create name <name>` and `zrok2 share public http://127.0.0.1:8002 -n public:<name>
+   --headless`. Open
+   `https://<name>.shares.zrok.io/hello` with `curl -H "skip_zrok_interstitial: 1"` → JSON with
+   `fp`. Open `https://<name>.shares.zrok.io/system/health` → **404** (nothing but the three
    relay routes is reachable).
 3. **Pair**: console → Settings → Remote access shows the site link; open it in the stand-in
    origin → the app connects and shows sign-in. Change one character of `fp` → "site identity
@@ -56,3 +57,24 @@ and is not used; the Jetson steps (Q1, Q7) wait for the new board.
   headers, use Healthchecks.io (free) with the Jetson pinging it every minute instead.
 - **Q7 (power cut)**: on the new Jetson, pull the power, restore it, touch nothing → the app
   connects again within 5 minutes (SC-104).
+
+## Results
+
+**26 Nov 2026, dev PC, real zrok.io (v2.0.11), name `vgrelay5355`, laptop webcam.** Steps 2,
+5, 6 (engine side), 8 (health) and 9 (sign-in), run by a script that seals calls exactly as
+`relay.ts` does, through `https://vgrelay5355.shares.zrok.io`:
+
+| Check | Result |
+|---|---|
+| `/hello` through zrok | fingerprint matches, 1.1 s |
+| `/system/health` unsealed through zrok | 404: nothing else reachable |
+| Sealed sign-in, `/auth/me` | 200, admin; the password never appears in the sealed bytes |
+| `/cameras/tiles` | the webcam's picture (7.9 KB) plus "no such camera" for the two absent |
+| Live view, 5 s | about 8 pictures a second, **1.54 Mbit/s** (SC-106: at most 3) |
+| Same envelope sent twice | second refused, 400 |
+| System Health relay row | "checking now" on first look, then **connected** with site time and bytes today |
+
+Found: zrok v2 names live under **`shares.zrok.io`** (not `share.zrok.io` as the v1 docs
+said) and the commands are `zrok2 create name` and `zrok2 share public -n public:<name>`;
+the files were corrected. Not yet done: the apps in a browser from a stand-in origin (steps
+3, 4 by eye, 6 on screen, 7), phone notifications (10), publishing (11).

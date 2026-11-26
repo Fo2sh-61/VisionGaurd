@@ -8,15 +8,17 @@ card, and nothing opens a port on the site's router.
 1. **VisionGuard runs as a service.** On the Jetson, in `~/visionguard`:
    `tools/install-service.sh` (asks for sudo). It now starts at boot with
    nobody signed in. The desktop icon only opens the window. (5 min)
-2. **A free zrok account.** At zrok.io, sign up (no card). Copy your account
-   token from the account page — treat it like a password. (5 min)
+2. **A free zrok account.** At **myzrok.io**, sign up (no card). Click the zrok
+   icon in the left sidebar, then the green "CLICK HERE TO GET STARTED!" button,
+   and copy the account token — treat it like a password. If the console asks
+   for a login and refuses it, use its "Forgot Password?" link. (5 min)
 3. **zrok as a service.** `sudo apt install zrok-share` (see `deploy/linux/
    zrok-share.env.example` if the package is missing on the Jetson). Put the
    token, the target `http://127.0.0.1:8002` and a name (lower-case letters and
    digits, e.g. `factory7`) into `/opt/openziti/etc/zrok/zrok-share.env`, then
    `sudo systemctl restart zrok-share`. (10 min)
 4. **Tell VisionGuard.** In `engine/engine.yaml` under `remote:` set
-   `enabled: true` and `public_url: https://<name>.share.zrok.io`, then
+   `enabled: true` and `public_url: https://<name>.shares.zrok.io`, then
    `sudo systemctl restart visionguard`. (5 min)
 5. **Check.** Console → System Health → Remote access says **Connected**, with
    the time it was checked. If it says not connected, it gives the reason. (2 min)
@@ -29,7 +31,7 @@ card, and nothing opens a port on the site's router.
 ## B. Once per site — the outside watcher (about 10 minutes)
 
 6. At uptimerobot.com, sign up free (no card). Add a monitor on
-   `https://<name>.share.zrok.io/hello` with the header
+   `https://<name>.shares.zrok.io/hello` with the header
    `skip_zrok_interstitial: 1`, expecting the site's fingerprint (from
    Settings → Remote access). Alert by email to the site's administrators.
    If the free plan will not take the header, use healthchecks.io instead
