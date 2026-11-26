@@ -125,3 +125,63 @@ def test_a_finished_view_frees_its_place(site, tmp_path):
 def test_only_a_live_view_is_streamed(site, tmp_path, path, method):
     client, _ = listener(site, tmp_path)
     assert watch(client, site, path=path, method=method)[0] == 400
+
+
+# --- the engine's own stream, as a relay viewer gets it --------------------------
+
+class _Frame:
+    def __init__(self, sequence):
+        self.sequence = sequence
+
+
+class _Source:
+    def __init__(self):
+        self.sequence = 0
+
+    def watched(self):
+        import contextlib
+        return contextlib.nullcontext()
+
+    def wait_for_frame(self, last, timeout):
+        time.sleep(0.005)              # a camera far faster than live_fps
+        self.sequence += 1
+        return _Frame(self.sequence)
+
+
+class _Worker:
+    status = "ok"
+
+    def __init__(self):
+        self.source = _Source()
+        self.widths: list[int] = []
+
+    def encode_jpeg(self, frame, quality, max_width):
+        self.widths.append(max_width)
+        return b"JPEG"
+
+    def snapshot_jpeg(self, quality=None, max_width=None):
+        return b"JPEG"
+
+
+def test_a_relay_viewer_gets_a_smaller_slower_picture(site, tmp_path, user_store, sign_in):
+    """P10-FR-114: live_width wide, at most live_fps a second, frames skipped not queued."""
+    from types import SimpleNamespace
+
+    from vg.api.app import create_app
+
+    api = create_app()
+    api.state.users = user_store
+    worker = _Worker()
+    api.state.registry = SimpleNamespace(worker=lambda cid: worker if cid == "c1" else None)
+    api.state.config = SimpleNamespace(remote=vgconfig.RemoteConfig(
+        enabled=True, live_width=720, live_fps=10, live_view_seconds=0.5))
+    token = sign_in(api, "admin")
+    remote = vgconfig.RemoteConfig(enabled=True, live_view_seconds=0.5)
+    client = TestClient(gateway.create_app(api, ch.Channel(site), remote,
+                                           slots=StreamSlots()))
+    _, frames = watch(client, site, token=token)
+    pictures = [p for k, p in frames if k == ch.KIND_DATA]
+    assert ending(frames)["end"] == "paused"
+    assert worker.widths and set(worker.widths) == {720}
+    # 0.5 s at 10 a second is about 5 pictures; the camera offered ~100.
+    assert 2 <= len(pictures) <= 8, len(pictures)
