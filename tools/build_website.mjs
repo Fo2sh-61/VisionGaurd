@@ -589,7 +589,7 @@ for (const [file, content] of out) {
   console.log(`wrote  ${file.slice(ROOT.length + 1)}`);
   written++;
 }
-for (const asset of ['mobile-2.png', 'visionguard.ico']) {
+for (const asset of ['mobile-2.png', 'app-phone.png', 'app-console.jpg', 'visionguard.ico']) {
   const from = readFileSync(join(DESIGN, 'assets', asset));
   const to = join(SITE, 'assets', asset);
   if (existsSync(to) && readFileSync(to).equals(from)) continue;

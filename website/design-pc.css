@@ -88,10 +88,10 @@ a:hover{color:#285948}
 .hp7:hover{border-color:#5cae91!important;transform:translateX(6px)!important;box-shadow:0 0 0 4px rgba(92,174,145,.08),0 20px 40px rgba(0,0,0,.3)!important}
 .hp8:hover{transform:translateY(-4px)!important;box-shadow:0 16px 36px rgba(30,42,36,.12)!important}
 .hp9:hover{transform:translateY(-5px)!important;background:#fff!important;box-shadow:0 18px 40px rgba(30,42,36,.1)!important}
-.hp10:hover{background:rgba(255,255,255,.14)!important;color:#fff!important;transform:translateX(4px)!important}
+.hp10:hover{color:#fff!important}
+.hp11:hover{background:rgba(255,255,255,.14)!important;color:#fff!important;transform:translateX(4px)!important}
 .fp1:focus{border-color:#33705b!important;box-shadow:0 0 0 4px rgba(51,112,91,.14)!important}
-.hp11:hover{transform:translateY(-2px)!important;box-shadow:0 14px 30px rgba(22,28,25,.25)!important}
-.hp12:hover{color:#10201a!important;transform:translateY(-2px)!important}
-.hp13:hover{color:#fff!important}
+.hp12:hover{transform:translateY(-2px)!important;box-shadow:0 14px 30px rgba(22,28,25,.25)!important}
+.hp13:hover{color:#10201a!important;transform:translateY(-2px)!important}
 .hp14:hover{border-color:#5cae91!important;transform:translateX(-6px)!important;box-shadow:0 0 0 4px rgba(92,174,145,.08),0 20px 40px rgba(0,0,0,.3)!important}
 .hp15:hover{background:rgba(255,255,255,.14)!important;color:#fff!important;transform:translateX(-4px)!important}
