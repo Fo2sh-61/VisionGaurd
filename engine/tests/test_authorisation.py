@@ -495,6 +495,13 @@ class TestTheConsoleStoresNoRole:
                     continue  # a comment describing the old bug is fine
                 if "localStorage" not in line and "sessionStorage" not in line:
                     continue
+                # The one exception (spec 020, owner decision 25 Nov): an app
+                # paired with a site through the relay keeps its SESSION TOKEN
+                # so a reopened phone stays signed in. Only in http.ts, only
+                # under TOKEN_KEY, only while paired - checked below. Never a
+                # role or an account, which the server decides on every call.
+                if path.name == "http.ts" and "TOKEN_KEY" in line:
+                    continue
                 if any(word in line for word in ("role", "Role", "account", "Account",
                                                  "token", "Token", "auth", "Auth")):
                     offenders.append(f"{path.name}:{number} {stripped}")
@@ -502,6 +509,14 @@ class TestTheConsoleStoresNoRole:
         assert not offenders, (
             "the console is storing identity in the browser again: " + "; ".join(offenders)
         )
+
+    def test_the_stored_token_is_only_kept_while_paired(self):
+        """The spec 020 exception stays narrow: written only when paired."""
+        source = (WEB / "services" / "http.ts").read_text(encoding="utf-8")
+        writes = [line.strip() for line in source.splitlines()
+                  if "localStorage.setItem" in line and not line.strip().startswith(("*", "//"))]
+        assert writes == ["if (token && isPaired()) window.localStorage.setItem(TOKEN_KEY, token);"]
+        assert "const TOKEN_KEY = 'vg.token';" in source
 
     def test_sign_in_takes_credentials_not_a_role(self):
         """`signIn('admin')` was the bug. It must take an email and password."""
