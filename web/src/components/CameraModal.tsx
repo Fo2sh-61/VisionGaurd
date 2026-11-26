@@ -5,6 +5,7 @@ import { describeCount } from '@/services/format';
 import type { Camera } from '@/types';
 import { CameraFrame } from './CameraFrame';
 import type { PictureState } from './CameraFrame';
+import { liveBadge, liveStatus, liveViewNote } from '@/services/liveWords';
 import { RecordButton } from './RecordButton';
 
 export function CameraModal({
@@ -65,7 +66,7 @@ export function CameraModal({
       ? t('v2.scene.lastFrame')
       : (camera.offlineReason ?? t('v2.scene.noFrameYet'))
     : shown
-      ? t('v2.scene.liveView')
+      ? liveViewNote(t)
       : picture === 'failed' || !camera.snapshotUrl
         ? t('v2.scene.noPictureNote')
         : t('v2.scene.picturePending');
@@ -80,7 +81,7 @@ export function CameraModal({
         {!camera.offline && shown && (
           <span className="vgf__live">
             <i />
-            {t('v2.scene.liveBadge')}
+            {liveBadge(t)}
           </span>
         )}
         {list && onSelect && list.length > 1 && (
@@ -128,7 +129,7 @@ export function CameraModal({
               <span>{c.name}</span>
               <span style={{ color: c.offline ? '#e5564a' : '#3ec776' }}>
                 <i style={{ background: c.offline ? '#e5564a' : '#3ec776' }} />
-                {c.offline ? t('v2.scene.offline') : t('v2.scene.live')}
+                {c.offline ? t('v2.scene.offline') : liveStatus(t)}
               </span>
             </button>
           ))}

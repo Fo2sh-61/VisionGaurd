@@ -27,6 +27,7 @@ import { useLanguage, useT } from '@/app/LanguageContext';
 import { useLicence } from '@/app/LicenceContext';
 import { useToast } from '@/app/ToastContext';
 import { formatCount, formatHms, formatPercent, stationStateTone } from '@/services/format';
+import { liveBadge } from '@/services/liveWords';
 import {
   EVENT_COLOUR, SEGMENT_COLOUR, SHAPE, STATIONS_REFRESH_MS, STATION_DETAIL_REFRESH_MS, assignedLine,
   chipText, clock12, eventLabel, hoursLine, stateClockText, stationFigures, stationSummary,
@@ -572,7 +573,7 @@ function StationPicture({ camera, station, cameraName, chip, tone, banner, live,
       {cameraName && <span className="st-pic__cam" dir="auto">{cameraName}</span>}
       {chip && <span className={`st-pic__chip st-tone--${tone}`}>{chip}</span>}
       {live && camera && !camera.offline && (
-        <span className="st-pic__live">{t('v2.stations.liveBadge')}</span>
+        <span className="st-pic__live">{liveBadge(t, 'v2.stations.liveBadge')}</span>
       )}
     </div>
   );

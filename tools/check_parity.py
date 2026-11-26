@@ -69,6 +69,7 @@ PARITY_FILES = [
     # while the phone runs the same bytes.
     "services/relay.ts",
     "services/remoteTiles.ts",
+    "services/liveWords.ts",
     # Home's figures and the Tools badges: the same calls and the same
     # "unknown is not zero" rules on both apps (spec 030).
     "services/homeSummary.ts",

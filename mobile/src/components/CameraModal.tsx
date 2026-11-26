@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useLanguage } from '@/app/LanguageContext';
 import type { CameraFeature } from '@/services/api';
 import { describeCount } from '@/services/format';
+import { isPaired } from '@/services/relay';
 import type { Camera } from '@/types';
 import { CameraFrame } from './CameraFrame';
 import { Icon } from './Icon';
@@ -67,7 +68,7 @@ export function CameraModal({
           {!camera.offline && (
             <span className="badge" style={{ background: 'var(--chip)', color: 'var(--ac2)', letterSpacing: '.06em' }}>
               <span className="dot" style={{ width: 6, height: 6, background: 'var(--det-red)' }} />
-              LIVE
+              {isPaired() ? t('v2.remote.liveReduced') : 'LIVE'}
             </span>
           )}
         </header>

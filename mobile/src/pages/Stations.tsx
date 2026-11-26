@@ -28,6 +28,7 @@ import {
   stationSummary, timelineSegments,
 } from '@/app/stationsView';
 import { formatCount, formatHms, formatPercent, stationStateTone } from '@/services/format';
+import { liveBadge } from '@/services/liveWords';
 
 /*  Work stations on a phone (spec 030, slice 4): the console's page
  *  (`web/src/pages/Stations.tsx`) in one column. What is true and how it is
@@ -615,7 +616,7 @@ function StationPicture({ camera, station, cameraName, chip, tone, banner, live,
       {cameraName && <span className="stn-pic__cam" dir="auto">{cameraName}</span>}
       {chip && <span className={`stn-pic__chip stn-tone--${tone}`}>{chip}</span>}
       {live && camera && !camera.offline && (
-        <span className="stn-pic__live">{t('v2.stations.liveBadge')}</span>
+        <span className="stn-pic__live">{liveBadge(t, 'v2.stations.liveBadge')}</span>
       )}
     </div>
   );

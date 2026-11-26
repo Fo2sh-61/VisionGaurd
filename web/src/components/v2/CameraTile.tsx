@@ -33,6 +33,7 @@ import type { KeyboardEvent } from 'react';
 import { useT } from '@/app/LanguageContext';
 import { CameraFrame } from '../CameraFrame';
 import type { PictureState } from '../CameraFrame';
+import { liveStatus } from '@/services/liveWords';
 import { ZoneScene } from '../ZoneScene';
 import type { CameraFeature } from '@/services/api';
 import type { Camera } from '@/types';
@@ -81,7 +82,7 @@ export function CameraTile({
     : offline
     ? { label: t('v2.scene.offline'), colour: 'var(--det-red)' }
     : picture === 'shown'
-      ? { label: t('v2.scene.live'), colour: 'var(--det-green)' }
+      ? { label: liveStatus(t), colour: 'var(--det-green)' }
       : picture === 'none' && camera.snapshotUrl
         ? { label: t('v2.scene.connecting'), colour: '#9aa59f' }
         : { label: t('v2.scene.noPicture'), colour: 'var(--det-amber)' };
