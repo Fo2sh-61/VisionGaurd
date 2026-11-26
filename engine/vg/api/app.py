@@ -2285,6 +2285,35 @@ def _site_instant(when: datetime) -> S.Instant:
     return S.Instant(utc=when, tz_offset_minutes=offset)
 
 
+def _remote_health(request: Request) -> S.RemoteHealth:
+    """The relay row for System Health (spec 020, P10-FR-122)."""
+    from vg.remote import gateway, probe
+    from vg.remote.budget import TrafficBudget
+
+    cfg = getattr(request.app.state, "config", None)
+    rcfg = cfg.remote if cfg is not None else vgconfig.RemoteConfig()
+    checker = getattr(request.app.state, "relay_probe", None)
+    if checker is None:
+        checker = request.app.state.relay_probe = probe.RelayProbe()
+
+    def fingerprint() -> str | None:
+        if not gateway.SITE_KEY_PATH.exists():
+            return None
+        return remote_channel.SiteKey.load_or_create(gateway.SITE_KEY_PATH).fingerprint
+
+    found = checker.status(rcfg.enabled, rcfg.public_url, fingerprint)
+    budget_bytes = int(rcfg.daily_budget_mb * 1_000_000)
+    budget = gateway.LIVE_BUDGET
+    if budget is None and rcfg.enabled and gateway.TRAFFIC_PATH.exists():
+        budget = TrafficBudget(gateway.TRAFFIC_PATH, budget_bytes)
+    return S.RemoteHealth(
+        state=found.state, reason=found.reason,
+        checked_at=_site_instant(found.checked_at) if found.checked_at else None,
+        bytes_today=budget.today() if budget is not None else 0,
+        budget_bytes=budget_bytes,
+    )
+
+
 def _signin_address(request: Request) -> str:
     """The key sign-in failures are counted under.
 
@@ -3608,13 +3637,20 @@ def _mount(app: FastAPI) -> None:
         return store.capabilities()
 
     @app.get("/system/health", response_model=S.SystemHealth, tags=["system"])
-    async def get_health(store: StoreDep) -> S.SystemHealth:
+    async def get_health(request: Request, store: StoreDep) -> S.SystemHealth:
         """Degradation arrives as payload, never as a 5xx.
 
         A camera down or a model unloaded are states the UI renders. This
         endpoint stays 200 even when everything it describes is broken.
         """
-        return store.health()
+        health = store.health()
+        try:
+            remote_row = _remote_health(request)
+        except Exception as exc:  # rule 7: a broken row, never a 5xx
+            log.warning("remote health row failed: %s", type(exc).__name__)
+            remote_row = S.RemoteHealth(state="not_connected",
+                                        reason=f"The status could not be read ({type(exc).__name__}).")
+        return health.model_copy(update={"remote": remote_row})
 
     @app.get("/sources", response_model=list[S.CameraSource], tags=["system"])
     async def get_sources(store: StoreDep) -> list[S.CameraSource]:

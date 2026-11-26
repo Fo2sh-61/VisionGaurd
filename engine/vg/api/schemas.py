@@ -1155,6 +1155,21 @@ class Capacity(Wire):
     rows: list[CapacityRow] = Field(default_factory=list)
 
 
+class RemoteHealth(Wire):
+    """Remote access through the relay, as System Health shows it (spec 020).
+
+    `not_connected` always carries its reason; `checked_at` is when the
+    engine last tried its own public address. Traffic is the relay's rolling
+    24 hours against the site's budget, in bytes.
+    """
+
+    state: Literal["not_set_up", "connected", "not_connected"]
+    reason: str | None = None
+    checked_at: Instant | None = None
+    bytes_today: int = 0
+    budget_bytes: int = 0
+
+
 class SystemHealth(Wire):
     cameras_online: int
     #: Cameras that are switched ON. A camera an operator has disabled is
@@ -1194,6 +1209,9 @@ class SystemHealth(Wire):
     recorders: list[Recorder] = Field(default_factory=list)
     pipeline: list[PipelineStage] = Field(default_factory=list)
     cameras: list[CameraView] = Field(default_factory=list)
+    #: Remote access through the relay (spec 020). None on an engine whose
+    #: store does not fill it; the route adds it.
+    remote: RemoteHealth | None = None
 
 
 # ---------------------------------------------------------------------------

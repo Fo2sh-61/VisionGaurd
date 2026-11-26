@@ -59,6 +59,8 @@ MAX_ENVELOPE = 8 * 1024 * 1024
 
 SITE_KEY_PATH = vgconfig.ENGINE_DIR / "data" / "remote" / "site_key.pem"
 TRAFFIC_PATH = vgconfig.ENGINE_DIR / "data" / "remote" / "traffic.json"
+#: The running listener's traffic count, for System Health in the same process.
+LIVE_BUDGET: "TrafficBudget | None" = None
 
 
 def _refused(reason: str) -> Response:
@@ -338,4 +340,6 @@ def build(remote: vgconfig.RemoteConfig, target: ASGIApp | None = None,
 
     app = create_app(target, ch.Channel(key), remote, sent, budget, StreamSlots())
     app.state.budget = budget
+    global LIVE_BUDGET
+    LIVE_BUDGET = budget
     return app

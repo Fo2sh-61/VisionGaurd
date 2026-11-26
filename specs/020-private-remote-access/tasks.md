@@ -122,9 +122,9 @@ ported rules, all decided by the engine.
 
 **Independent test**: quickstart step 8 and Q6.
 
-- [ ] T035 [US4] Create `engine/vg/remote/probe.py`: once a minute fetch `remote.public_url + "/hello"` with `skip_zrok_interstitial: 1` and compare the fingerprint; state `not_set_up` / `connected` / `not_connected` + reason + checked time; never raises
-- [ ] T036 [US4] Add `RemoteHealth` to `engine/vg/api/schemas.py` and `SystemHealth.remote`, filled in the store's `health()` (`engine/vg/api/live.py`) from the probe and the budget; health stays 200 with the probe broken
-- [ ] T037 [P] [US4] Test the probe and the health row in `engine/tests/test_remote_status.py` (fake fetch: up, wrong fingerprint, timeout, remote off → `not_set_up`)
+- [X] T035 [US4] Create `engine/vg/remote/probe.py`: once a minute fetch `remote.public_url + "/hello"` with `skip_zrok_interstitial: 1` and compare the fingerprint; state `not_set_up` / `connected` / `not_connected` + reason + checked time; never raises
+- [X] T036 [US4] Add `RemoteHealth` to `engine/vg/api/schemas.py` and `SystemHealth.remote`, filled in the store's `health()` (`engine/vg/api/live.py`) from the probe and the budget; health stays 200 with the probe broken
+- [X] T037 [P] [US4] Test the probe and the health row in `engine/tests/test_remote_status.py` (fake fetch: up, wrong fingerprint, timeout, remote off → `not_set_up`)
 - [ ] T038 [US4] Show the relay row (state, reason, checked time, traffic today / budget with units) on System Health in `web/src/pages/SystemHealth.tsx` and the phone's System Health page; strings in both apps' i18n
 - [ ] T039 [P] [US4] Port `useConnection.ts` (5 s of silence → "Site offline since HH:MM", never stale pages as current; mismatch keeps its own message) into `web/src/app/` and `mobile/src/app/`, wired in both `AppShell.tsx`
 
