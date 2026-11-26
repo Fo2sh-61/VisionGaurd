@@ -27,6 +27,24 @@
 | Licence (Free / Pro) | **Real, engine and console** (16 Nov 2026, specs 028 + 029). Each box reads its own serial from the hardware (Jetson board serial; Windows machine ID) and runs **Free** until an administrator pastes a Pro key: attendance, people counting and restricted zones on up to 10 cameras, Ask on the daily allowance. **Pro** adds car plates, work stations and unlimited Ask, with no licence camera limit. A Pro licence warns 30 days before it ends, keeps everything running 5 days after, then pauses car plates and work stations (settings and history kept) and keeps detection on the first 10 cameras only; all cameras keep capturing. Keys are signed with VisionGuard's private key, which lives only on the owner's PC (`engine/tools/make_licence_key.py`); a box checks them offline with the public key. `GET /licence`, `POST /licence/activate` (admin). Console (spec 029): Free/Pro chip, a banner for an ending or ended licence, "Pro features" and "Paused" sidebar groups, locked and paused pages, the Plan page (no prices; request a key by email, WhatsApp or phone), the activation dialog, the new account menu, a foldable Ask rail, and Settings › What was sent (filters, paging, admin delete with Undo; a hidden row stays the no-re-send record until the 90-day sweep). Checked by eye on the clip as admin and IT, 16 Nov. **Not on the phone yet.** **Your PC and the Jetson bench start on Free** until each gets its own key. |
 | Fights | **Removed from scope** — no model. Page, endpoints and mock methods all gone (P0-05) |
 
+## Remote access through a relay (26 Nov 2026) - branch `020-remote-relay`, `specs/020-private-remote-access`
+
+**Built and tested, not yet tried on a real relay address or a phone.** Away from the site, the phone app and the console reach the Jetson through zrok.io (free, no card): the Jetson keeps one outgoing link, no router port is opened, nothing is sent when nobody is looking.
+
+- **Locked end to end.** zrok ends its own HTTPS, so everything that crosses it is sealed between the Jetson and the app (P-256 + AES-GCM, standard methods only): pictures, records, alerts, passwords, tokens. The app checks the site's key fingerprint from the administrator's link, so an impostor is refused; copied messages are refused.
+- **Apps come from our website, the relay carries data only.** Built for `/app/` and `/console/`, installable on Android and PC; paired once from Settings -> Remote access (admin). Not yet published to vision-guard.org.
+- **Every page works through it unchanged**: a small second listener on 127.0.0.1:8002 opens each sealed call and hands it to the engine marked "remote". Nothing else of the engine is reachable through the relay. The dev sign-in never applies there.
+- **Security through the relay**: lockout after 5 wrong passwords (counted per app, so nobody can lock everyone out); no sign-up from outside; every picture needs a session.
+- **Video within zrok's limits**: one call per refresh for all tiles; live view 720 px at 10 a second, pausing after 2 minutes; 2 live views per person; a 3.5 GB / 24 h budget (zrok stops at 5 GB) after which live views are refused with the reset time while alerts and clips keep working. Relay tiles never say LIVE.
+- **Honest status**: System Health shows the relay (connected / not, with the reason and time) and today's traffic against the budget; the apps show "Site offline since HH:MM" after 5 s of silence and keep "identity could not be confirmed" separate.
+- **Stays signed in** on a paired phone until 12 hours unused.
+- **Phone notifications** (Web Push, no Google account): ported from the 17 Oct work; need the site's keys made once (`make_vapid_keys.py`).
+- **Starts at boot**: `deploy/linux/visionguard.service` + `tools/install-service.sh`, matching the production Jetson; zrok as `zrok-share.service`.
+
+Checks at the last commit: `pytest engine` 3099 passed, 14 skipped; the 2 failures and 37 stations teardown errors are the baseline from before this work. Both apps `tsc` clean, `check:relay` 28/28, parity 80 files.
+
+**Still owed:** a real run through zrok on the dev PC (needs Mohamed's zrok token), publishing the apps (his go-ahead), and on the Jetson: zrok's arm64 package (Q1), the free watcher's header (Q6), a power-cut test (Q7). Owner steps: `specs/020-private-remote-access/owner-checklist.md`.
+
 ## Phone v2, slice 1 of 4 (16 Nov 2026) - branch `console-v2-jetson`, `specs/030-phone-v2`, uncommitted
 
 The phone app is being rebuilt to the new phone design (the console v2 on a phone) in four slices, each checked by Mohamed before the next. Slice 1 is built; slices 2-4 are planned only.
