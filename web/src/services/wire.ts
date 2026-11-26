@@ -602,6 +602,17 @@ export interface Capacity {
   rows: CapacityRow[];
 }
 
+/** The relay link, from `/system/health` (spec 020). Absent or null on an
+ *  engine that does not send it: that is "unknown", never "not set up". */
+export interface RemoteHealth {
+  state: 'not_set_up' | 'connected' | 'not_connected';
+  reason: string | null;
+  checkedAt: Instant | null;
+  /** Bytes through the relay since the site's midnight, and today's allowance. */
+  bytesToday: number;
+  budgetBytes: number;
+}
+
 export interface SystemHealth {
   camerasOnline: number;
   /** Cameras that are switched on. A disabled camera is neither here nor
@@ -627,6 +638,7 @@ export interface SystemHealth {
   memoryUsedMb?: number | null;
   memoryTotalMb?: number | null;
   uptimeSeconds?: number | null;
+  remote?: RemoteHealth | null;
   metrics: Metric[];
   /** Absent rather than empty when nothing is running — "no workers" and
    *  "workers costing nothing" are different answers. */

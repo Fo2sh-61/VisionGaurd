@@ -930,6 +930,21 @@ export async function getSystemHealth(lang: Language): Promise<SystemHealth> {
     gpuMemoryTotalMb: health.gpuMemoryTotalMb ?? undefined,
     cpuMachinePercent: health.cpuMachinePercent ?? undefined,
     uptimeSeconds: health.uptimeSeconds ?? undefined,
+    // Only a state this app knows how to say. Anything else is left out, not
+    // guessed at; so is a missing block (an older engine).
+    remote:
+      health.remote
+      && (health.remote.state === 'connected'
+        || health.remote.state === 'not_connected'
+        || health.remote.state === 'not_set_up')
+        ? {
+            state: health.remote.state,
+            reason: health.remote.reason ?? undefined,
+            checkedAt: health.remote.checkedAt ?? undefined,
+            bytesToday: health.remote.bytesToday,
+            budgetBytes: health.remote.budgetBytes,
+          }
+        : undefined,
     summary: parts.length
       ? `${parts.join('; ')}.`
       : 'Everything is recording and being analysed.',
