@@ -20,6 +20,11 @@ card, and nothing opens a port on the site's router.
    `sudo systemctl restart visionguard`. (5 min)
 5. **Check.** Console → System Health → Remote access says **Connected**, with
    the time it was checked. If it says not connected, it gives the reason. (2 min)
+5a. **Notification keys, once.** `.venv/bin/python engine/tools/make_vapid_keys.py`
+   adds the site's three `VG_VAPID_*` lines to `.env`, then
+   `sudo systemctl restart visionguard`. Keep `.env` in the backup: losing it
+   means every phone has to turn notifications on again. Until this is done the
+   phone's notification switch says notifications are not set up, and why. (3 min)
 
 ## B. Once per site — the outside watcher (about 10 minutes)
 
