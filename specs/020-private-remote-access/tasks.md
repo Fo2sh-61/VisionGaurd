@@ -158,7 +158,7 @@ ported rules, all decided by the engine.
 
 ## Phase 9: Polish & cross-cutting
 
-- [ ] T046 Rewrite `specs/020-private-remote-access/owner-checklist.md` (P10-FR-123, P10-FR-129): join the Jetson to zrok, reserve the name, set up the watcher, publish the apps, send a site link, install on Android and PC, switch on notifications, and what the relay, the push services and our website can see — numbered, plain, with times
+- [X] T046 Rewrite `specs/020-private-remote-access/owner-checklist.md` (P10-FR-123, P10-FR-129): join the Jetson to zrok, reserve the name, set up the watcher, publish the apps, send a site link, install on Android and PC, switch on notifications, and what the relay, the push services and our website can see — numbered, plain, with times
 - [ ] T047 Update `STATUS.md` (CRLF) with what remote access is today and what is still owed (Q1, Q6, Q7)
 - [ ] T048 Run the checks: `python -m pytest engine` (baseline + new, no new failures), `npx.cmd tsc -b --force` in `web/` and `mobile/`, `npm run check:relay`, `python tools/check_parity.py`, `python -m pyflakes engine/vg engine/tools engine/tests`; `git diff --stat` for CRLF churn
 - [ ] T049 Run quickstart steps 1–10 on the dev PC with a stand-in origin; record results in `specs/020-private-remote-access/quickstart.md`
