@@ -70,12 +70,51 @@ PHONE_LENS = 0.8
 #: slot - so the small sizes go without it.
 PHONE_SLOT_FROM = 32
 
+#: The Jetson icons: the same mark with a small chip badge at the bottom right
+#: (a dark disc holding a square chip with pins), so they cannot be taken for
+#: the icons that run the engine on this PC. Below 24px the pins would be
+#: smudges, so the smallest sizes get the chip body alone.
+OUT_JETSON = REPO / "assets" / "visionguard-jetson.ico"
+OUT_JETSON_MOBILE = REPO / "assets" / "visionguard-jetson-mobile.ico"
+BADGE_FILL = (0x1F, 0x2A, 0x24, 0xFF)
+BADGE_RADIUS = 0.27   # of the canvas, so the disc is a bit over half its width
+BADGE_PINS_FROM = 24
 
-def _draw(size: int, phone: bool = False) -> Image.Image:
+
+def _badge(draw: ImageDraw.ImageDraw, big: int, size: int) -> None:
+    """The chip badge, bottom right, drawn on the already-drawn mark."""
+    r = big * BADGE_RADIUS
+    cx = big - r - big * 0.01
+    cy = big - r - big * 0.01
+    # A ring in the panel colour first, so the badge reads against the body.
+    ring = r + big * 0.025
+    draw.ellipse([cx - ring, cy - ring, cx + ring, cy + ring], fill=PANEL)
+    draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=BADGE_FILL)
+    half = r * 0.48
+    draw.rounded_rectangle([cx - half, cy - half, cx + half, cy + half],
+                           radius=half * 0.18, fill=PANEL)
+    if size >= BADGE_PINS_FROM:
+        pin, reach, width = r * 0.78, r * 0.20, r * 0.09
+        for k in (-0.5, 0.0, 0.5):
+            off = half * k * 1.2
+            draw.rectangle([cx + off - width, cy - pin, cx + off + width,
+                            cy - half], fill=PANEL)
+            draw.rectangle([cx + off - width, cy + half, cx + off + width,
+                            cy + pin], fill=PANEL)
+            draw.rectangle([cx - pin, cy + off - width, cx - half,
+                            cy + off + width], fill=PANEL)
+            draw.rectangle([cx + half, cy + off - width, cx + pin,
+                            cy + off + width], fill=PANEL)
+    inner = half * 0.45
+    draw.rectangle([cx - inner, cy - inner, cx + inner, cy + inner],
+                   fill=BADGE_FILL)
+
+
+def _draw(size: int, phone: bool = False, badge: bool = False) -> Image.Image:
     """The mark at one size, drawn large and shrunk.
 
     `phone` draws the phone app's variant: the same body, lens and colours,
-    narrower than it is tall.
+    narrower than it is tall. `badge` adds the Jetson chip mark.
     """
     big = size * SUPERSAMPLE
     image = Image.new("RGBA", (big, big), (0, 0, 0, 0))
@@ -119,13 +158,18 @@ def _draw(size: int, phone: bool = False) -> Image.Image:
             fill=PANEL,
         )
 
+    if badge:
+        _badge(draw, big, size)
+
     return image.resize((size, size), Image.LANCZOS)
 
 
 def main() -> int:
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    for out, phone in ((OUT, False), (OUT_MOBILE, True)):
-        frames = [_draw(s, phone) for s in SIZES]
+    for out, phone, badge in ((OUT, False, False), (OUT_MOBILE, True, False),
+                              (OUT_JETSON, False, True),
+                              (OUT_JETSON_MOBILE, True, True)):
+        frames = [_draw(s, phone, badge) for s in SIZES]
         # Pillow writes every size given in `sizes` from the image it is
         # called on, so the largest is passed as the base and the rest as
         # already-drawn frames - otherwise every size is a resample of one

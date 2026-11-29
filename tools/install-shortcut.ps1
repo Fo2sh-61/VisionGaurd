@@ -6,6 +6,8 @@
 #     .\tools\install-shortcut.ps1
 #     .\tools\install-shortcut.ps1 -Mobile     the phone app's, beside it
 #     .\tools\install-shortcut.ps1 -Remove     (add -Mobile for that one)
+#     .\tools\install-shortcut.ps1 -Jetson     opens the Jetson's console, starts nothing here
+#     .\tools\install-shortcut.ps1 -Jetson -Mobile   the same for the phone app
 #
 # The shortcut points at `launch.ps1`, which is the file to change if you want
 # different behaviour. Nothing about the launcher lives in the .lnk except
@@ -17,6 +19,9 @@ param(
     # The phone app's shortcut instead: "VisionGuard Mobile", with the
     # phone-shaped icon, running `launch.ps1 -Mobile`.
     [switch]$Mobile,
+    # The Jetson's shortcuts instead ("VisionGuard Jetson", and with -Mobile
+    # "VisionGuard Jetson Mobile"), running `launch-jetson.ps1`.
+    [switch]$Jetson,
     # Where to put it. Defaults to the desktop of whoever runs this; nothing
     # is written anywhere else and no administrator rights are needed.
     [string]$Directory = [Environment]::GetFolderPath('Desktop')
@@ -26,7 +31,21 @@ $ErrorActionPreference = 'Stop'
 
 $Root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $Launcher = Join-Path $Root 'launch.ps1'
-if ($Mobile) {
+if ($Jetson) {
+    # Starts nothing on this PC; it only opens a window on the Jetson.
+    $Launcher = Join-Path $Root 'launch-jetson.ps1'
+    if ($Mobile) {
+        $Icon = Join-Path $Root 'assets\visionguard-jetson-mobile.ico'
+        $Link = Join-Path $Directory 'VisionGuard Jetson Mobile.lnk'
+        $Flags = ' -Mobile'
+        $What = 'Open the VisionGuard phone app on the Jetson (starts nothing on this PC)'
+    } else {
+        $Icon = Join-Path $Root 'assets\visionguard-jetson.ico'
+        $Link = Join-Path $Directory 'VisionGuard Jetson.lnk'
+        $Flags = ''
+        $What = 'Open the VisionGuard console on the Jetson (starts nothing on this PC)'
+    }
+} elseif ($Mobile) {
     $Icon = Join-Path $Root 'assets\visionguard-mobile.ico'
     $Link = Join-Path $Directory 'VisionGuard Mobile.lnk'
     $Flags = ' -Mobile'
@@ -86,5 +105,9 @@ Write-Host "  [ ok ] shortcut  $Link" -ForegroundColor Green
 Write-Host "  [ ok ] runs      $Launcher$Flags" -ForegroundColor Green
 Write-Host "  [ ok ] icon      $Icon" -ForegroundColor Green
 Write-Host ''
-Write-Host '  Double-click it. Closing the window stops everything.' -ForegroundColor DarkGray
+if ($Jetson) {
+    Write-Host '  Double-click it. It starts nothing here; closing the window stops nothing.' -ForegroundColor DarkGray
+} else {
+    Write-Host '  Double-click it. Closing the window stops everything.' -ForegroundColor DarkGray
+}
 Write-Host ''

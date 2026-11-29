@@ -24,10 +24,26 @@ case "${1:-}" in
     rm -f "$MENU_FILE" "$DESKTOP_FILE"
     echo "Removed $MENU_FILE and $DESKTOP_FILE"
     exit 0 ;;
-  *) echo "usage: install-shortcut.sh [--remove]" >&2; exit 2 ;;
+  # The Jetson's second icon (spec 034): VisionGuard Control starts, stops and
+  # shows the engine. It is a separate icon; the VisionGuard icon above keeps
+  # opening the console, exactly as before.
+  --control)
+    TARGET_SCRIPT="$ROOT/tools/vg-control.sh"
+    COMMENT="Start, stop and watch the VisionGuard engine"
+    NAME="VisionGuard Control"
+    MENU_FILE="$APPS/visionguard-control.desktop"
+    DESKTOP_FILE="$DESKTOP_DIR/visionguard-control.desktop" ;;
+  --control-remove)
+    rm -f "$APPS/visionguard-control.desktop" "$DESKTOP_DIR/visionguard-control.desktop"
+    echo "Removed the VisionGuard Control icon"
+    exit 0 ;;
+  *) echo "usage: install-shortcut.sh [--remove | --control | --control-remove]" >&2; exit 2 ;;
 esac
+NAME="${NAME:-VisionGuard}"
+TARGET_SCRIPT="${TARGET_SCRIPT:-$ROOT/launch.sh}"
+COMMENT="${COMMENT:-Start VisionGuard and open the console}"
 
-[[ -x "$ROOT/launch.sh" ]] || { echo "launch.sh is missing or not executable in $ROOT" >&2; exit 1; }
+[[ -x "$TARGET_SCRIPT" ]] || { echo "$TARGET_SCRIPT is missing or not executable" >&2; exit 1; }
 [[ -f "$ROOT/assets/visionguard.png" ]] || { echo "assets/visionguard.png is missing" >&2; exit 1; }
 
 mkdir -p "$APPS" "$DESKTOP_DIR"
@@ -35,9 +51,9 @@ cat >"$MENU_FILE" <<EOF
 [Desktop Entry]
 Type=Application
 Version=1.0
-Name=VisionGuard
-Comment=Start VisionGuard and open the console
-Exec="$ROOT/launch.sh"
+Name=$NAME
+Comment=$COMMENT
+Exec="$TARGET_SCRIPT"
 Path=$ROOT
 Icon=$ROOT/assets/visionguard.png
 Terminal=false

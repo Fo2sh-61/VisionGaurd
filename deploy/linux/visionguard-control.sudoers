@@ -1,0 +1,5 @@
+# Lets the desktop control app (tools/vg-control.sh) start, stop and restart the
+# VisionGuard engine without a password - exactly these three commands.
+# Installed by tools/install-control.sh, which fills in @USER@ and @SYSTEMCTL@
+# and checks the file with `visudo -cf` before putting it in place.
+@USER@ ALL=(root) NOPASSWD: @SYSTEMCTL@ start visionguard, @SYSTEMCTL@ stop visionguard, @SYSTEMCTL@ restart visionguard
