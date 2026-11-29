@@ -17,6 +17,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DESIGN = join(ROOT, 'design', 'Visionguard website full design');
 const SITE = join(ROOT, 'website');
+// Where "Sign in" points: the customer account page (spec 033). Placeholder until it is live.
+const ACCOUNT_URL = 'https://account.vision-guard.org/';
 
 const DESIGNS = [
   { screen: 'pc', lang: 'en', file: 'VisionGuard Website v3.dc.html' },
@@ -285,6 +287,15 @@ function siteEdits(d, html, where) {
 
   // E7: the language switch goes to the twin page (the page's own path is filled in later).
   html = edit(f, 'E7', html, /href="VisionGuard%20(?:Website%20v3|Mobile)(?:%20AR)?\.dc\.html"/, 'href="{{TWIN}}"', '>=1');
+
+  // E20 (spec 033): a quiet "Sign in" link to the customer account page, in the PC nav and
+  // the phone menu. The address is a placeholder until the directory has its real one.
+  const signIn = `<a href="${ACCOUNT_URL}" style="color:#57655d;font-size:15px;font-weight:600;white-space:nowrap;flex-shrink:0" class="vg-signin">${d.lang === 'ar' ? 'تسجيل الدخول' : 'Sign in'}</a>`;
+  if (d.screen === 'pc') {
+    html = edit(f, 'E20', html, '<a href="#contact" style="display:flex;align-items:center;gap:10px;white-space:nowrap;flex-shrink:0;background:#1f2b26', f0 => signIn + f0, 1);
+  } else {
+    html = edit(f, 'E20', html, '<div style="margin-top:auto;display:flex;gap:4px;padding:4px;border-radius:12px;background:#e4eae5', f0 => '<a href="' + ACCOUNT_URL + '" style="align-self:flex-start;margin-top:14px;color:#57655d;font-size:15px;font-weight:600" class="vg-signin">' + (d.lang === 'ar' ? 'تسجيل الدخول' : 'Sign in') + '</a>' + f0, 1);
+  }
 
   // E16: Arabic pages sit one folder down.
   if (d.lang === 'ar') html = edit(f, 'E16', html, '"./assets/', '"../assets/', '>=0');

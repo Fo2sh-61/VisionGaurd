@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Your sites - VisionGuard</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top"><div class="top-in">
+  <a class="brand" href="sites.html"><span class="brand-mark"><i></i></span><span data-t="brand"></span></a>
+  <span class="spacer"></span>
+  <span id="who" class="muted small"></span>
+  <a id="boxes-link" class="btn btn-quiet" href="boxes.html" hidden data-t="boxListLink"></a>
+  <button id="signout" class="btn btn-quiet" type="button" data-t="signOut"></button>
+</div></header>
+
+<main>
+  <h1 data-t="sitesTitle"></h1>
+  <p id="updated" class="lead small"></p>
+  <p id="msg" class="note note-bad" role="alert" hidden></p>
+  <ul id="sites" class="sites"></ul>
+  <p id="empty" class="muted" hidden data-t="noSites"></p>
+</main>
+
+<script src="words.js"></script>
+<script src="common.js"></script>
+<script>
+(function () {
+  'use strict';
+  var t = VG.t, h = VG.h, pick = VG.pick;
+  Array.prototype.forEach.call(document.querySelectorAll('[data-t]'), function (el) {
+    el.textContent = t(el.getAttribute('data-t'));
+  });
+
+  var list = document.getElementById('sites');
+  var msg = document.getElementById('msg');
+  var empty = document.getElementById('empty');
+  var updated = document.getElementById('updated');
+
+  document.getElementById('signout').addEventListener('click', VG.signOut);
+
+  function say(text) { msg.textContent = text; msg.hidden = !text; }
+
+  function row(site) {
+    var state = site.state;
+    var canOpen = pick(site, 'canOpen', 'can_open') === true;
+    var since = VG.formatTime(site.since);
+    var asOf = VG.formatTime(pick(site, 'asOf', 'as_of'));
+
+    var stateText, stateClass, dotClass;
+    if (state === 'online') { stateText = t('online'); stateClass = 'state-online'; dotClass = 'dot dot-online'; }
+    else if (state === 'offline') {
+      // Never invent a time: with none from the server, say only "Offline".
+      stateText = since ? t('offlineSince', { time: since }) : t('offline');
+      stateClass = 'state-offline'; dotClass = 'dot dot-offline';
+    } else { stateText = t('neverReported'); stateClass = ''; dotClass = 'dot'; }
+
+    var status = h('div', { class: 'state-line ' + stateClass }, h('span', { class: dotClass }), stateText);
+    var heard = (state !== 'never' && asOf) ? h('div', { class: 'muted small', text: t('lastHeard', { time: asOf }) }) : null;
+    var note = h('p', { class: 'note note-bad', role: 'alert', hidden: true });
+
+    var li = h('li', { class: 'site' },
+      h('div', { class: 'site-main' }, h('div', { class: 'site-name', text: String(site.name) }), status, heard, note));
+
+    if (canOpen) {
+      var btn = h('button', { type: 'button', class: 'btn btn-green', text: t('open') });
+      btn.addEventListener('click', function () { openSite(site.id, btn, note); });
+      li.appendChild(btn);
+    }
+    return li;
+  }
+
+  function openSite(id, btn, note) {
+    note.hidden = true;
+    btn.disabled = true;
+    btn.textContent = t('opening');
+    VG.api('POST', '/sites/' + encodeURIComponent(id) + '/open').then(function (res) {
+      var link = res.body && res.body.link;
+      if (res.ok && link) {
+        // The directory built the whole address; the link and ticket ride in its
+        // fragment, so they never go to any server.
+        window.location.href = link;
+        return;
+      }
+      if (res.status === 401) { VG.goSignIn(); return; }
+      var text;
+      if (res.status === 0) text = t('cannotReach');
+      else if (res.ok) text = t('openNoLink');
+      else text = VG.reasonOf(res) || (res.status >= 500 ? t('openFailed') : t('openRefused'));
+      note.textContent = text;
+      note.hidden = false;
+      btn.disabled = false;
+      btn.textContent = t('open');
+    });
+  }
+
+  function render(sites) {
+    VG.clear(list);
+    sites.forEach(function (s) { list.appendChild(row(s)); });
+    empty.hidden = sites.length > 0;
+  }
+
+  var me = null;
+  function load() {
+    var meReq = me ? Promise.resolve(null) : VG.api('GET', '/me');
+    return Promise.all([meReq, VG.api('GET', '/sites')]).then(function (r) {
+      var meRes = r[0], res = r[1];
+      if (res.status === 401 || (meRes && meRes.status === 401)) { VG.goSignIn(); return; }
+      if (meRes && meRes.ok && meRes.body) {
+        me = meRes.body;
+        document.getElementById('who').textContent = t('signedInAs', { name: me.name });
+        document.getElementById('boxes-link').hidden = me.kind !== 'owner';
+      }
+      var rows = Array.isArray(res.body) ? res.body : (res.body && res.body.sites);
+      if (!res.ok || !Array.isArray(rows)) {
+        // Keep whatever is on screen; say plainly that it is not fresh.
+        say(res.status === 0 ? t('cannotReach') : t('loadFailed'));
+        return;
+      }
+      say('');
+      render(rows);
+      var now = new Date();
+      updated.textContent = t('refreshedAt', { time: (now.getHours() < 10 ? '0' : '') + now.getHours() + ':' + (now.getMinutes() < 10 ? '0' : '') + now.getMinutes() });
+    });
+  }
+
+  load();
+  setInterval(load, 30000);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Sign in - VisionGuard</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top"><div class="top-in">
+  <a class="brand" href="sign-in.html"><span class="brand-mark"><i></i></span><span data-t="brand"></span></a>
+</div></header>
+
+<main class="narrow">
+  <form id="login" class="card" novalidate>
+    <h1 data-t="signInTitle"></h1>
+    <p class="lead" data-t="signInIntro"></p>
+    <label for="email" data-t="email"></label>
+    <input id="email" name="email" type="email" autocomplete="username" required>
+    <label for="password" data-t="password"></label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <button id="login-go" class="btn btn-wide" type="submit" data-t="signInButton"></button>
+    <p id="login-msg" class="note note-bad" role="alert" hidden></p>
+  </form>
+
+  <form id="first" class="card" novalidate hidden>
+    <h1 data-t="firstTitle"></h1>
+    <p class="lead" data-t="firstIntro"></p>
+    <label for="pw1" data-t="newPassword"></label>
+    <input id="pw1" type="password" autocomplete="new-password" required>
+    <label for="pw2" data-t="newPassword2"></label>
+    <input id="pw2" type="password" autocomplete="new-password" required>
+    <button id="first-go" class="btn btn-wide" type="submit" data-t="firstButton"></button>
+    <p id="first-msg" class="note note-bad" role="alert" hidden></p>
+  </form>
+</main>
+
+<script src="words.js"></script>
+<script src="common.js"></script>
+<script>
+(function () {
+  'use strict';
+  var t = VG.t;
+  Array.prototype.forEach.call(document.querySelectorAll('[data-t]'), function (el) {
+    el.textContent = t(el.getAttribute('data-t'));
+  });
+
+  function show(el, text) { el.textContent = text; el.hidden = false; }
+
+  // The server's own reason first; our plain words when it sent none.
+  function loginWords(res) {
+    if (res.status === 0) return t('cannotReach');
+    var why = VG.reasonOf(res);
+    if (why) return why;
+    if (res.status === 423 || res.status === 429) return t('signInLocked');
+    return t('signInFailed');
+  }
+
+  // ---- ordinary sign-in
+  var loginForm = document.getElementById('login');
+  var loginMsg = document.getElementById('login-msg');
+  var loginGo = document.getElementById('login-go');
+  loginForm.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    loginMsg.hidden = true;
+    var email = document.getElementById('email').value.trim();
+    var password = document.getElementById('password').value;
+    if (!email || !password) { show(loginMsg, t('fillAll')); return; }
+    loginGo.disabled = true;
+    loginGo.textContent = t('signingIn');
+    VG.api('POST', '/auth/login', { email: email, password: password }).then(function (res) {
+      if (res.ok) { window.location.href = 'sites.html'; return; }
+      show(loginMsg, loginWords(res));
+      loginGo.disabled = false;
+      loginGo.textContent = t('signInButton');
+    });
+  });
+
+  // ---- first sign-in link: sign-in.html?first=<token>
+  var token = null;
+  try { token = new URLSearchParams(window.location.search).get('first'); } catch (e) { token = null; }
+  if (token) {
+    loginForm.hidden = true;
+    var firstForm = document.getElementById('first');
+    var firstMsg = document.getElementById('first-msg');
+    var firstGo = document.getElementById('first-go');
+    firstForm.hidden = false;
+    // Keep the one-use token out of the address bar and the history once it is read.
+    try { window.history.replaceState(null, '', window.location.pathname); } catch (e) { /* fine */ }
+    firstForm.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      firstMsg.hidden = true;
+      var a = document.getElementById('pw1').value, b = document.getElementById('pw2').value;
+      if (a.length < 8) { show(firstMsg, t('passwordTooShort')); return; }
+      if (a !== b) { show(firstMsg, t('passwordsDiffer')); return; }
+      firstGo.disabled = true;
+      VG.api('POST', '/auth/first', { token: token, password: a }).then(function (res) {
+        if (res.ok) { window.location.href = 'sites.html'; return; }
+        show(firstMsg, res.status === 0 ? t('cannotReach') : (VG.reasonOf(res) || t('firstFailed')));
+        firstGo.disabled = false;
+      });
+    });
+  }
+})();
+</script>
+</body>
+</html>

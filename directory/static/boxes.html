@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Box list - VisionGuard</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top"><div class="top-in">
+  <a class="brand" href="sites.html"><span class="brand-mark"><i></i></span><span data-t="brand"></span></a>
+  <span class="spacer"></span>
+  <a class="btn btn-quiet" href="sites.html" data-t="backToSites"></a>
+  <button id="signout" class="btn btn-quiet" type="button" data-t="signOut"></button>
+</div></header>
+
+<main>
+  <div id="denied" hidden>
+    <h1 data-t="boxesTitle"></h1>
+    <p id="denied-text" class="note note-bad" role="alert"></p>
+    <p><a class="btn" href="sign-in.html" data-t="goSignIn"></a></p>
+  </div>
+
+  <div id="owner" hidden>
+    <h1 data-t="boxesTitle"></h1>
+    <p id="msg" class="note note-bad" role="alert" hidden></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th data-t="colSite"></th><th data-t="colCustomer"></th><th data-t="colState"></th>
+          <th data-t="colVersion"></th><th data-t="colLicence"></th><th data-t="colCameras"></th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <p id="empty" class="muted" hidden data-t="noBoxes"></p>
+
+    <h2 style="margin-top:28px" data-t="toolsTitle"></h2>
+    <div class="tools">
+      <form id="f-site" class="card" novalidate>
+        <h2 data-t="createSiteTitle"></h2>
+        <label for="site-name" data-t="siteName"></label>
+        <input id="site-name" type="text" autocomplete="off">
+        <label for="site-customer" data-t="customerName"></label>
+        <input id="site-customer" type="text" autocomplete="off">
+        <button class="btn btn-wide" type="submit" data-t="createSiteButton"></button>
+        <div id="site-out" aria-live="polite"></div>
+      </form>
+
+      <form id="f-account" class="card" novalidate>
+        <h2 data-t="createAccountTitle"></h2>
+        <label for="acc-name" data-t="personName"></label>
+        <input id="acc-name" type="text" autocomplete="off">
+        <label for="acc-email" data-t="email"></label>
+        <input id="acc-email" type="email" autocomplete="off">
+        <button class="btn btn-wide" type="submit" data-t="createAccountButton"></button>
+        <div id="acc-out" aria-live="polite"></div>
+      </form>
+
+      <form id="f-access" class="card" novalidate>
+        <h2 data-t="accessTitle"></h2>
+        <label for="acx-site" data-t="accessSite"></label>
+        <select id="acx-site"></select>
+        <label for="acx-email" data-t="accessEmail"></label>
+        <input id="acx-email" type="email" autocomplete="off">
+        <label class="check"><input id="acx-alerts" type="checkbox"><span data-t="accessAlerts"></span></label>
+        <div class="row-actions">
+          <button id="acx-give" class="btn" type="submit" data-t="accessGive"></button>
+          <button id="acx-remove" class="btn btn-quiet" type="button" data-t="accessRemove"></button>
+        </div>
+        <div id="acx-out" aria-live="polite"></div>
+      </form>
+    </div>
+  </div>
+</main>
+
+<script src="words.js"></script>
+<script src="common.js"></script>
+<script>
+(function () {
+  'use strict';
+  var t = VG.t, h = VG.h, pick = VG.pick;
+  var $ = function (id) { return document.getElementById(id); };
+  Array.prototype.forEach.call(document.querySelectorAll('[data-t]'), function (el) {
+    el.textContent = t(el.getAttribute('data-t'));
+  });
+  $('signout').addEventListener('click', VG.signOut);
+
+  var SOON_DAYS = 30;
+
+  function deny(text) {
+    $('owner').hidden = true;
+    $('denied').hidden = false;
+    $('denied-text').textContent = text;
+  }
+
+  // ---- the table ---------------------------------------------------------------
+  function asOfLabel(stale, asOf) {
+    return stale && asOf ? h('span', { class: 'cell-sub', text: t('asOf', { time: asOf }) }) : null;
+  }
+
+  function stateCell(b) {
+    var since = VG.formatTime(b.since);
+    if (b.state === 'online') return h('td', null, h('span', { class: 'state-online', text: t('online') }), since ? h('span', { class: 'cell-sub', text: t('onlineSince', { time: since }) }) : null);
+    if (b.state === 'offline') return h('td', null, h('span', { class: 'state-offline', text: since ? t('offlineSince', { time: since }) : t('offline') }));
+    return h('td', null, h('span', { class: 'muted', text: t('neverReported') }));
+  }
+
+  function licenceCell(b, stale, asOf) {
+    var l = b.licence;
+    if (!l) return h('td', { class: 'muted', text: '—' });
+    var days = pick(l, 'daysLeft', 'days_left');
+    var until = pick(l, 'validUntil', 'valid_until');
+    var marker = null;
+    if (typeof days === 'number') {
+      if (days < 0) marker = h('span', { class: 'badge badge-ended', text: t('licenceEnded') });
+      else if (days === 0) marker = h('span', { class: 'badge badge-soon', text: t('licenceEndsToday') });
+      else if (days <= SOON_DAYS) marker = h('span', { class: 'badge badge-soon', text: t('licenceEndingSoon', { n: days }) });
+    }
+    return h('td', null,
+      h('span', { text: t('licenceLine', { plan: l.plan || '—', state: l.state || '—' }) }),
+      until ? h('span', { class: 'cell-sub', text: t('licenceEnds', { date: until }) }) : null,
+      marker ? h('span', { class: 'cell-sub' }, marker) : null,
+      asOfLabel(stale, asOf));
+  }
+
+  function camerasCell(b, stale, asOf) {
+    var c = b.cameras;
+    if (!c) return h('td', { class: 'muted', text: t('notReported') });
+    var main;
+    if (c.down === null || c.down === undefined) {
+      main = h('span', { text: c.reason ? t('camerasUnknown', { reason: c.reason }) : t('camerasUnknownNoReason') });
+      return h('td', null, main, h('span', { class: 'cell-sub', text: t('camerasConfigured', { configured: c.configured }) }), asOfLabel(stale, asOf));
+    }
+    return h('td', null,
+      h('span', { text: t('camerasDown', { down: c.down, configured: c.configured }) }),
+      asOfLabel(stale, asOf));
+  }
+
+  function renderRows(boxes) {
+    var tbody = $('rows');
+    VG.clear(tbody);
+    boxes.forEach(function (b) {
+      // Anything shown for a box that is not online is the last thing it said, so it carries its time.
+      var stale = b.state !== 'online';
+      var asOf = VG.formatTime(pick(b, 'asOf', 'as_of'));
+      tbody.appendChild(h('tr', null,
+        h('td', null, h('strong', { text: String(b.name) })),
+        h('td', { text: b.customer ? String(b.customer) : '—' }),
+        stateCell(b),
+        h('td', null,
+          b.version ? h('span', { text: String(b.version) }) : h('span', { class: 'muted', text: '—' }),
+          b.version ? asOfLabel(stale, asOf) : null),
+        licenceCell(b, stale, asOf),
+        camerasCell(b, stale, asOf)));
+    });
+    $('empty').hidden = boxes.length > 0;
+  }
+
+  function fillSiteSelect(boxes) {
+    var sel = $('acx-site'), keep = sel.value;
+    VG.clear(sel);
+    sel.appendChild(h('option', { value: '', text: t('chooseSite') }));
+    boxes.forEach(function (b) { sel.appendChild(h('option', { value: String(b.id), text: String(b.name) })); });
+    sel.value = keep;
+  }
+
+  function load() {
+    return VG.api('GET', '/boxes').then(function (res) {
+      if (res.status === 401) { deny(t('notSignedIn')); return; }
+      if (res.status === 403) { deny(t('ownerOnly')); return; }
+      $('denied').hidden = true;
+      $('owner').hidden = false;
+      var boxes = Array.isArray(res.body) ? res.body : (res.body && res.body.boxes);
+      if (!res.ok || !Array.isArray(boxes)) {
+        $('msg').textContent = res.status === 0 ? t('cannotReach') : t('loadFailed');
+        $('msg').hidden = false;
+        return;
+      }
+      $('msg').hidden = true;
+      renderRows(boxes);
+      fillSiteSelect(boxes);
+    });
+  }
+
+  // ---- owner tools -------------------------------------------------------------
+  function failWords(res) {
+    return res.status === 0 ? t('cannotReach') : (VG.reasonOf(res) || t('actionFailed'));
+  }
+  function note(kind, text) { return h('p', { class: 'note note-' + kind, text: text }); }
+
+  // A secret shown once: the text, a copy button and the warning. It is never stored.
+  function secretBox(label, secret, warning) {
+    var status = h('span', { class: 'muted small', role: 'status' });
+    return h('div', null,
+      h('p', { class: 'note note-warn' }, h('strong', { text: label + '. ' }), warning),
+      h('code', { class: 'codebox', text: secret }),
+      h('div', { class: 'row-actions' }, VG.copyButton(function () { return secret; }, status), status));
+  }
+
+  function submitter(form, outId, run) {
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var out = $(outId), btn = form.querySelector('button[type=submit]');
+      VG.clear(out);
+      btn.disabled = true;
+      Promise.resolve(run(out)).then(function () { btn.disabled = false; });
+    });
+  }
+
+  submitter($('f-site'), 'site-out', function (out) {
+    var name = $('site-name').value.trim(), customer = $('site-customer').value.trim();
+    if (!name || !customer) { out.appendChild(note('bad', t('fillAll'))); return; }
+    return VG.api('POST', '/boxes', { name: name, customer: customer }).then(function (res) {
+      if (!res.ok) { out.appendChild(note('bad', failWords(res))); return; }
+      var code = pick(res.body, 'code', 'linkCode', 'link_code');
+      out.appendChild(note('ok', t('siteCreated', { name: name })));
+      out.appendChild(typeof code === 'string' && code
+        ? secretBox(t('linkCodeLabel'), code, t('linkCodeWarning'))
+        : note('bad', t('noCodeReturned')));
+      $('site-name').value = ''; $('site-customer').value = '';
+      return load();
+    });
+  });
+
+  submitter($('f-account'), 'acc-out', function (out) {
+    var name = $('acc-name').value.trim(), email = $('acc-email').value.trim();
+    if (!name || !email) { out.appendChild(note('bad', t('fillAll'))); return; }
+    return VG.api('POST', '/accounts', { name: name, email: email }).then(function (res) {
+      if (!res.ok) { out.appendChild(note('bad', failWords(res))); return; }
+      var link = pick(res.body, 'first_sign_in_link', 'link', 'firstLink', 'first_link', 'url');
+      out.appendChild(note('ok', t('accountCreated', { name: name })));
+      out.appendChild(typeof link === 'string' && link
+        ? secretBox(t('firstLinkLabel'), link, t('firstLinkWarning'))
+        : note('bad', t('noLinkReturned')));
+      $('acc-name').value = ''; $('acc-email').value = '';
+    });
+  });
+
+  function accessCall(method, doneWords) {
+    var out = $('acx-out');
+    VG.clear(out);
+    var site = $('acx-site').value, email = $('acx-email').value.trim();
+    if (!site || !email) { out.appendChild(note('bad', t('fillAll'))); return Promise.resolve(); }
+    var alerts = $('acx-alerts').checked;
+    // The directory names people by account id: find the one with this email.
+    return VG.api('GET', '/accounts').then(function (list) {
+      if (!list.ok) { out.appendChild(note('bad', failWords(list))); return; }
+      var wanted = email.toLowerCase();
+      var person = (list.body || []).filter(function (a) { return String(a.email).toLowerCase() === wanted; })[0];
+      if (!person) { out.appendChild(note('bad', t('noSuchAccount'))); return; }
+      var body = method === 'POST' ? { account_id: person.id, site_id: site, alerts: alerts }
+                                   : { account_id: person.id, site_id: site };
+      return VG.api(method, '/access', body).then(function (res) {
+        out.appendChild(res.ok ? note('ok', t(doneWords)) : note('bad', failWords(res)));
+      });
+    });
+  }
+  submitter($('f-access'), 'acx-out', function () { return accessCall('POST', 'accessGiven'); });
+  $('acx-remove').addEventListener('click', function () {
+    var b = this; b.disabled = true;
+    accessCall('DELETE', 'accessRemoved').then(function () { b.disabled = false; });
+  });
+
+  load();
+  setInterval(function () { if (!$('owner').hidden) load(); }, 30000);
+})();
+</script>
+</body>
+</html>
