@@ -7,7 +7,9 @@ import { useLicence } from '@/app/LicenceContext';
 import { isProLive } from '@/app/licenceWords';
 import { useSite } from '@/app/SiteContext';
 import { useAlertFeed } from '@/app/useAlertFeed';
-import { formatCount } from '@/services/format';
+import { getSystemHealth } from '@/services/api';
+import { useAsync } from '@/app/useAsync';
+import { formatCount, formatEngineHost } from '@/services/format';
 import { Icon } from './Icon';
 import { Logo } from './Logo';
 
@@ -45,6 +47,11 @@ export function TopBar() {
   const isAdmin = account.role === 'admin';
   const pro = isProLive(licence);
   const chip = licence ? t(pro ? 'v2.licence.pro' : 'v2.licence.free') : null;
+
+  // Which machine the engine runs on, exactly as the engine says it. Quiet
+  // while unknown, and while the engine cannot be reached.
+  const { data: health } = useAsync(() => getSystemHealth(language), [language], null, 30_000);
+  const hostNote = error || !health ? null : formatEngineHost(health.engineHost, language);
 
   const online = site?.camerasOnline ?? 0;
   const total = site?.camerasTotal ?? 0;
@@ -103,6 +110,7 @@ export function TopBar() {
             <span className="dot" style={{ background: color }} aria-hidden="true" />
             <span aria-live="polite" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{cameraLabel}</span>
           </button>
+          {hostNote && <div className="topbar__host">{hostNote}</div>}
         </div>
       </div>
 

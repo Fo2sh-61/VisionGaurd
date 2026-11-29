@@ -286,17 +286,20 @@ class TestRolesAreServerSide:
 class TestPublicListIsTight:
     """The allowlist is the whole attack surface. It should be hard to widen."""
 
-    def test_only_the_three_agreed_paths_are_public(self):
-        """Three, and each one was argued for.
+    def test_only_the_four_agreed_paths_are_public(self):
+        """Four, and each one was argued for.
 
         `/healthz` a load balancer cannot authenticate. `/auth/login` is how
         a token is obtained. `/auth/register` is open sign-up - a product
         decision taken knowingly, covered by `test_registration.py`, and the
         only one here that could be removed without breaking anything
-        structural.
+        structural. `/auth/website` (spec 033) opens a site from the website:
+        its only credential is a ticket signed by the website's directory, it
+        takes no password, and the dev sign-in never applies to it
+        (`test_website_ticket.py`).
         """
         assert auth_deps.PUBLIC_PATHS == frozenset({
-            "/healthz", "/auth/login", "/auth/register",
+            "/healthz", "/auth/login", "/auth/register", "/auth/website",
         }), (
             "adding a public path is a security decision - if it is deliberate, "
             "update this test and say why in the commit"

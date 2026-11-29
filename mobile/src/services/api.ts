@@ -53,7 +53,7 @@ import * as W from './wire';
 
 /** Which overlay a page wants on a camera. One camera, different questions. */
 export type CameraFeature = 'attendance' | 'track' | 'counting' | 'intrusion' | 'weapons' | 'lost' | 'vehicles' | 'stations';
-import { ApiError, assetUrl, del, download, get, patch, post, postFile, request, setSessionToken } from './http';
+import { ApiError, assetUrl, del, download, get, patch, post, postFile, put, request, setSessionToken } from './http';
 import type { Account } from '@/app/AuthContext';
 import { translate, type Language } from '@/i18n';
 import type { Role, Tone } from '@/types';
@@ -945,6 +945,9 @@ export async function getSystemHealth(lang: Language): Promise<SystemHealth> {
             budgetBytes: health.remote.budgetBytes,
           }
         : undefined,
+    engineHost: health.engineHost === 'jetson' || health.engineHost === 'pc'
+      ? health.engineHost
+      : undefined,
     summary: parts.length
       ? `${parts.join('; ')}.`
       : 'Everything is recording and being analysed.',
@@ -1691,6 +1694,24 @@ export async function signIn(email: string, password: string): Promise<Account> 
   return toAccount(result.user);
 }
 
+/** Opened from the website (spec 033): trade the one-time ticket for a session
+ *  on this site. The site answers 200 either way; a refusal carries the words
+ *  to show and no token. A signed-in answer is the same body as a sign-in. */
+export type TicketOutcome = { account: Account } | { refused: string };
+
+export function ticketOutcome(result: W.WebsiteLoginResult): TicketOutcome {
+  if (typeof result.refused === 'string' && result.refused) return { refused: result.refused };
+  if (result.token && result.user) {
+    setSessionToken(result.token);
+    return { account: toAccount(result.user) };
+  }
+  throw new Error('The site sent an answer this app cannot read.');
+}
+
+export async function signInWithTicket(ticket: string): Promise<TicketOutcome> {
+  return ticketOutcome(await post<W.WebsiteLoginResult>('/auth/website', { ticket }));
+}
+
 /** Create an account and sign it straight in.
  *
  *  Sign-up is open — anyone who can reach the console can do this. The engine
@@ -1795,3 +1816,13 @@ export const getAskClip = (jobId: string) =>
 
 /** Administrators only: the links that open this site from outside (spec 020). */
 export const getRemoteLink = () => get<W.RemoteLink>('/remote/link');
+
+/** Administrators only: the box's link to the website (spec 033). The engine
+ *  answers 200 in every state; `reason` says why when it is not connected. */
+export const getWebsiteLink = () => get<W.WebsiteLink>('/remote/website');
+
+/** Save a link code. A code the engine does not accept is a 400 whose plain
+ *  reason the caller shows as it is (the thrown error's message). */
+export const saveWebsiteLink = (code: string) => put<W.WebsiteLink>('/remote/website', { code });
+
+export const removeWebsiteLink = () => del<W.WebsiteLink>('/remote/website');

@@ -5,6 +5,7 @@ import { needsSiteLink } from './useConnection';
 import { useT } from './LanguageContext';
 import { Login } from '@/pages/Login';
 import { Pair } from '@/pages/Pair';
+import { Open } from '@/pages/Open';
 import { Home } from '@/pages/Home';
 import { Alerts } from '@/pages/Alerts';
 import { Cameras } from '@/pages/Cameras';
@@ -135,18 +136,28 @@ export function AppRoutes() {
   const { account, checking } = useAuth();
   const { pathname, hash } = useLocation();
 
+  // Opened from the website (`#/open?link=...&ticket=...`, spec 033). It gets a
+  // route of its own so the page can strip the ticket from the address and
+  // still stay mounted. Checked before the site-link rule below: the link
+  // inside it also says `site=`.
+  if (hash.startsWith('#/open') && pathname !== '/open') {
+    return <Navigate to={`/open${hash}`} replace />;
+  }
+
   // A site link (`#site=...&fp=...`, spec 020) opens the pairing page wherever
   // it was opened, signed in or not.
-  if (hash.includes('site=') && pathname !== '/pair') {
+  if (hash.includes('site=') && pathname !== '/pair' && pathname !== '/open') {
     return <Navigate to={`/pair${hash}`} replace />;
   }
 
-  if (needsSiteLink() && pathname !== '/pair') return <OpenSiteLink />;
+  if (needsSiteLink() && pathname !== '/pair' && pathname !== '/open') return <OpenSiteLink />;
 
   return (
     <Routes>
       {/* Pairing needs no session: it is what makes a session reachable. */}
       <Route path="/pair" element={<Pair />} />
+      {/* Opening a site from the website: pairs, then signs in with a ticket. */}
+      <Route path="/open" element={<Open />} />
       <Route
         path="/login"
         element={checking ? <SigningIn /> : account ? <Navigate to="/" replace /> : <Login />}

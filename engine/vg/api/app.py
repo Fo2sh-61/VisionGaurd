@@ -36,6 +36,8 @@ from vg.auth import dev_signin  # DEV-SIGNIN: temporary, development only
 from vg.api import remote  # spec 020: is_remote()
 from vg.api import developer as developer_api  # spec 032: developer commands
 from vg.remote import channel as remote_channel  # spec 020: the site key
+from vg.remote import report as website_report  # spec 033: the website link
+from vg.remote import ticket as website_ticket
 from vg.api import schemas as S
 from vg.clock import clock_for
 from vg.settings_store import clip_days
@@ -684,6 +686,18 @@ async def lifespan(app: FastAPI):
                 store.alerts_error = f"the alert sender failed to start: {exc}"
                 app.state.alerts = store.alerts = None
         set_store(store)
+        # Spec 033: report to the website once a link code is saved. Needs
+        # nothing else switched on (rule 9); a failure here is shown by the
+        # Website link row, not only logged (rule 8).
+        try:
+            app.state.website = website_report.WebsiteLink(
+                store.site_settings,
+                lambda: website_report.build_report(store, cfg),
+                cfg.website.report_every_s)
+            app.state.website.start()
+        except Exception:                              # noqa: BLE001
+            log.exception("website link failed to start")
+            app.state.website = None
         # Spec 032: what the developer console applied to this box reaches the
         # licence (plan, camera limit, feature switches), Ask and the alerts.
         developer = app.state.developer
@@ -744,6 +758,9 @@ async def lifespan(app: FastAPI):
         stop_licence = getattr(app.state, "licence_stop", None)
         if stop_licence is not None:
             stop_licence.set()
+        website = getattr(app.state, "website", None)
+        if website is not None:
+            website.stop()
 
         # Before the cameras go: an mp4 whose writer was never released is an
         # unplayable one, and it would be the file somebody went looking for.
@@ -2458,6 +2475,34 @@ def _remote_health(request: Request) -> S.RemoteHealth:
     )
 
 
+def _website(request: Request) -> website_report.WebsiteLink:
+    """The box's one link to the website (spec 033). Made at engine start;
+    made here, once, if a request comes first (a hand-built app in a test)."""
+    app = request.app
+    link = getattr(app.state, "website", None)
+    if link is None:
+        cfg = getattr(app.state, "config", None)
+        link = app.state.website = website_report.WebsiteLink(
+            getattr(get_store(), "site_settings", None),
+            lambda: website_report.build_report(get_store(), getattr(app.state, "config", None)),
+            cfg.website.report_every_s if cfg is not None else 60.0)
+    return link
+
+
+def _website_status(request: Request) -> S.WebsiteLinkStatus:
+    """The "Website link" row. Failing to read it is a state, not a 5xx."""
+    try:
+        found = _website(request).state()
+    except Exception as exc:  # noqa: BLE001 - rule 7
+        log.warning("website link status failed: %s", type(exc).__name__)
+        return S.WebsiteLinkStatus(
+            state="cannot_reach", reason=f"The status could not be read ({type(exc).__name__}).")
+    return S.WebsiteLinkStatus(
+        state=found.state, directory=found.directory, reason=found.reason,
+        since=_site_instant(found.since) if found.since else None,
+        last_ok_at=_site_instant(found.last_ok_at) if found.last_ok_at else None)
+
+
 def _signin_address(request: Request) -> str:
     """The key sign-in failures are counted under.
 
@@ -2596,6 +2641,77 @@ def _mount(app: FastAPI) -> None:
             "lockedUntil": _site_instant(until).model_dump(mode="json", by_alias=True),
         })
 
+    @app.post("/auth/website", tags=["auth"], summary="Sign in with a ticket from the website")
+    async def website_signin(request: Request, body: S.WebsiteTicketRequest,
+                             response: Response, audit: StoreDep):
+        """Open this site from the website (spec 033, contracts/ticket.md).
+
+        The directory signed "this email may open this site for 60 seconds";
+        this checks that signature itself, then starts a normal session for
+        the enabled account here with the same email, with that account's own
+        role. It never takes a password and the dev sign-in never applies: the
+        only thing read here is the ticket.
+
+        Every refusal is HTTP 200 `{refused: "<plain words>"}` and is counted
+        in the same counters as `/auth/login` (per address, and per email once
+        the ticket proves whose it is), so ticket-guessing locks like password
+        guessing does. Written to the audit log before the answer.
+        """
+        users = getattr(request.app.state, "users", None)
+        if users is None:
+            raise HTTPException(
+                status_code=503, detail="Sign-in is unavailable. See System Health.")
+        where = remote.where_from(request)
+        website = _website(request)
+        link = website.link()
+        if link is None:
+            audit.log_access("website", "signin.website.refused", None,
+                             f"{where}: no website link on this box")
+            return {"refused": website_ticket.NOT_LINKED}
+
+        limits = _auth_config(request)
+        address = _signin_address(request)
+        window = timedelta(minutes=limits.lockout_window_min)
+        lock_for = timedelta(minutes=limits.lockout_min)
+        failures = request.app.state.signin_failures
+
+        def refuse(words: str, why: str, email: str | None = None) -> dict:
+            failures.fail(address, limits.address_attempts, window, lock_for)
+            key = email_key(email) if email else "ticket"
+            audit.log_access(key, "signin.website.refused", key, f"{where}: {why}")
+            if email:
+                until = users.record_failure(
+                    email, address, attempts=limits.lockout_attempts,
+                    window=window, lock_for=lock_for)
+                if until is not None:
+                    audit.log_access(key, "signin.locked", key,
+                                     f"{where}, until {until.isoformat(timespec='minutes')}")
+            return {"refused": words}
+
+        if failures.blocked(address):
+            audit.log_access("website", "signin.website.refused", None,
+                             f"{where}: too many failures from this device")
+            return {"refused": website_ticket.LOCKED}
+        try:
+            email = website_ticket.check(
+                body.ticket, site=link.site, key_hex=link.key, now=time.time(),
+                claim=website.used.claim)
+        except website_ticket.Refused as why:
+            return refuse(website_ticket.EXPIRED, str(why))
+
+        key = email_key(email)
+        if users.locked_until(email) is not None:
+            audit.log_access(key, "signin.website.refused", key, f"{where}: locked")
+            return {"refused": website_ticket.LOCKED}
+        user = next((u for u in users.users() if email_key(u.email) == key), None)
+        if user is None:
+            return refuse(website_ticket.NO_ACCOUNT, "no account with this email", email)
+        if user.disabled:
+            return refuse(website_ticket.DISABLED, "the account is switched off", email)
+        audit.log_access(user.name, "signin.website", user.email, where)
+        log.info("%s signed in from the website", user.email)
+        return _issue_session(users, user, response)
+
     @app.post("/auth/register", tags=["auth"], summary="Create an account")
     async def register(request: Request, body: S.RegisterRequest, response: Response,
                        audit: StoreDep):
@@ -2722,6 +2838,47 @@ def _mount(app: FastAPI) -> None:
                          role=user.role, initials=user.initials,
                          language=body.language,
                          dev_sign_in=dev_signin.is_dev(user))  # DEV-SIGNIN
+
+    @app.get("/remote/website", response_model=S.WebsiteLinkStatus, tags=["remote"])
+    async def get_website_link(request: Request) -> S.WebsiteLinkStatus:
+        """The link to the website directory: state only, never the secret
+        (spec 033). Admin only, by path (`/remote`). Never a 5xx."""
+        return _website_status(request)
+
+    @app.put("/remote/website", response_model=S.WebsiteLinkStatus, tags=["remote"])
+    def put_website_link(request: Request, body: S.WebsiteLinkRequest, store: StoreDep,
+                         user: auth_deps.AdminUser) -> S.WebsiteLinkStatus:
+        """Paste a link code: keep it and start reporting at once.
+
+        Answers with the real state after the first report (a blocking call,
+        at most ten seconds, which is why this is not `async`). The audit entry
+        is written before the code is saved, and carries the directory and the
+        site id, never the secret.
+        """
+        try:
+            code = website_report.parse_code(body.code)
+        except website_report.BadCode as exc:
+            raise HTTPException(400, str(exc)) from exc
+        website = _website(request)
+        if not website.available:
+            raise HTTPException(
+                503, "The link cannot be saved: the site settings database is not open. "
+                     "See System Health.")
+        website.save(code, before=lambda: store.log_access(
+            user.name, "website.link.set", code.site, f"directory {code.url}"))
+        return _website_status(request)
+
+    @app.delete("/remote/website", response_model=S.WebsiteLinkStatus, tags=["remote"])
+    def delete_website_link(request: Request, store: StoreDep,
+                            user: auth_deps.AdminUser) -> S.WebsiteLinkStatus:
+        """Forget the link: reporting stops. Audited first."""
+        website = _website(request)
+        if website.available:
+            current = website.link()
+            website.forget(before=lambda: store.log_access(
+                user.name, "website.link.remove", current.site if current else None,
+                f"directory {current.url}" if current else "no link was set"))
+        return _website_status(request)
 
     @app.get("/remote/link", response_model=S.RemoteLink, tags=["remote"])
     async def remote_link(request: Request) -> S.RemoteLink:
@@ -3795,7 +3952,8 @@ def _mount(app: FastAPI) -> None:
             log.warning("remote health row failed: %s", type(exc).__name__)
             remote_row = S.RemoteHealth(state="not_connected",
                                         reason=f"The status could not be read ({type(exc).__name__}).")
-        return health.model_copy(update={"remote": remote_row})
+        return health.model_copy(update={"remote": remote_row,
+                                         "website": _website_status(request)})
 
     @app.get("/sources", response_model=list[S.CameraSource], tags=["system"])
     async def get_sources(store: StoreDep) -> list[S.CameraSource]:

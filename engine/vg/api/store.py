@@ -25,6 +25,7 @@ from typing import Protocol
 from vg.api import schemas as S
 from vg.auth.deps import requires_admin
 from vg.config import HoursConfig
+from vg.developer import machine as _machine
 from vg import settings_store as site_store
 from vg.settings_store import checked_changes, overlay
 
@@ -1183,6 +1184,7 @@ class MockStore:
         total = sum(s.channels for s in self._sources)
         uptime = (datetime.now(timezone.utc) - self._started).total_seconds()
         return S.SystemHealth(
+            engine_host=_machine.engine_host(),
             cameras_online=online, cameras_total=total,
             recorders_online=sum(1 for s in self._sources
                                  if s.status is S.SourceStatus.OK),

@@ -1170,6 +1170,30 @@ class RemoteHealth(Wire):
     budget_bytes: int = 0
 
 
+class WebsiteLinkStatus(Wire):
+    """The link to the website directory (spec 033): the "Website link" row of
+    System Health and the answer of `/remote/website`. Never carries the secret.
+
+    `connected` = the last report was accepted. `cannot_reach` = the network or
+    the directory failed, with `since` and `reason`. `rejected` = the directory
+    no longer accepts this link code. `not_set` = no code was ever pasted.
+    """
+
+    state: Literal["not_set", "connected", "cannot_reach", "rejected"]
+    directory: str | None = None
+    last_ok_at: Instant | None = None
+    since: Instant | None = None
+    reason: str | None = None
+
+
+class WebsiteLinkRequest(Wire):
+    code: str = Field(max_length=4096)
+
+
+class WebsiteTicketRequest(Wire):
+    ticket: str = Field(max_length=2048)
+
+
 class SystemHealth(Wire):
     cameras_online: int
     #: Cameras that are switched ON. A camera an operator has disabled is
@@ -1212,6 +1236,12 @@ class SystemHealth(Wire):
     #: Remote access through the relay (spec 020). None on an engine whose
     #: store does not fill it; the route adds it.
     remote: RemoteHealth | None = None
+    #: The link to the website directory (spec 033). None only when the route
+    #: could not read it, which the console says rather than hides.
+    website: WebsiteLinkStatus | None = None
+    #: Where this engine runs: "jetson" or "pc". None only when it cannot be
+    #: told - the console then says "not stated".
+    engine_host: Literal["jetson", "pc"] | None = None
 
 
 # ---------------------------------------------------------------------------

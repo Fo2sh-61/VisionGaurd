@@ -639,6 +639,9 @@ export interface SystemHealth {
   memoryTotalMb?: number | null;
   uptimeSeconds?: number | null;
   remote?: RemoteHealth | null;
+  /** Which kind of machine this engine runs on. Absent on an older engine;
+   *  null when the engine does not say. Never worked out from the address. */
+  engineHost?: 'jetson' | 'pc' | null;
   metrics: Metric[];
   /** Absent rather than empty when nothing is running — "no workers" and
    *  "workers costing nothing" are different answers. */
@@ -1906,6 +1909,28 @@ export interface CameraWall {
   up: number;
   total: number;
   at?: Instant | null;
+}
+
+/** The box's link to the website (spec 033): `GET/PUT/DELETE /remote/website`.
+ *  `reason` is the engine's plain sentence, null only when there is nothing to
+ *  explain. The link code's secret never comes back. */
+export type WebsiteLinkState = 'not_set' | 'connected' | 'cannot_reach' | 'rejected';
+
+export interface WebsiteLink {
+  state: WebsiteLinkState;
+  directory: string | null;
+  lastOkAt: Instant | null;
+  since: Instant | null;
+  reason: string | null;
+}
+
+/** `POST /auth/website`: the same body as a sign-in, or a refusal carrying the
+ *  words to show (HTTP 200 either way, never a 5xx). */
+export interface WebsiteLoginResult {
+  refused?: string;
+  token?: string;
+  expiresAt?: Instant;
+  user?: Account;
 }
 
 /** `GET /remote/link` (administrators): the links that open this site from

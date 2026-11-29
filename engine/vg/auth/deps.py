@@ -56,6 +56,10 @@ PUBLIC_PATHS: frozenset[str] = frozenset({
     "/healthz",
     "/auth/login",
     "/auth/register",
+    # Opening this site from the website (spec 033): a signed ticket in the
+    # body is the only credential. It never takes a password, and the dev
+    # sign-in does not apply to it.
+    "/auth/website",
 })
 
 #: Prefixes that are public. Kept separate from exact paths so a new route

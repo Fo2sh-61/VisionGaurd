@@ -28,6 +28,7 @@ from typing import NamedTuple
 from dataclasses import replace as _replace
 
 from vg import platetext
+from vg.developer import machine as _machine
 from vg.areas import Area, AreaError, AreaStore, watching_at
 from vg.clock import Clock, clock_for
 from vg.events import vehicles as vehicle_events
@@ -5244,6 +5245,7 @@ class LiveStore(MockStore):
         cpu = _cpu_readings()
         memory = _memory_reading()
         return S.SystemHealth(
+            engine_host=_machine.engine_host(),
             cameras_online=online, cameras_total=total,
             cameras_disabled=disabled,
             recorders_online=sum(1 for s in sources if s.status is S.SourceStatus.OK),

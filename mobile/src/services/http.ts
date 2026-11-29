@@ -185,7 +185,7 @@ export class ApiError extends Error {
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   query?: Record<string, string | number | boolean | undefined | null>;
   timeoutMs?: number;
@@ -405,6 +405,9 @@ export const get = <T>(path: string, query?: RequestOptions['query'], timeoutMs?
 
 export const post = <T>(path: string, body?: unknown, query?: RequestOptions['query'], timeoutMs?: number) =>
   request<T>(path, { method: 'POST', body, query, timeoutMs });
+
+export const put = <T>(path: string, body?: unknown) =>
+  request<T>(path, { method: 'PUT', body });
 
 export const patch = <T>(path: string, body?: unknown) =>
   request<T>(path, { method: 'PATCH', body });

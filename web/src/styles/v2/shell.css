@@ -149,6 +149,13 @@
   filter: brightness(0.92);
 }
 
+.topbar__host {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--tx3);
+  white-space: nowrap;
+}
+
 .topbar__camdot {
   width: 7px;
   height: 7px;

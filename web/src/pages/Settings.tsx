@@ -7,6 +7,7 @@ import { useToast } from '@/app/ToastContext';
 import { AlertSettingsCards } from '@/components/AlertSettings';
 import { AiAnalysis } from '@/components/AiAnalysis';
 import { CameraSources } from '@/components/CameraSources';
+import { WebsiteLinkCard } from '@/components/WebsiteLinkCard';
 import { Badge, Card, LoadError, Toggle } from '@/components/ui';
 import { PageHead } from '@/components/v2/PageHead';
 import { LANGUAGES } from '@/i18n';
@@ -401,6 +402,7 @@ export function Settings() {
           </Card>
 
           {admin && <RemoteAccessCard />}
+          {admin && <WebsiteLinkCard />}
 
           {profile && (
             <Card>

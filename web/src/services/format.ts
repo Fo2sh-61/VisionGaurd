@@ -10,6 +10,7 @@
  *  honest about what it measured; the UI stays in charge of how it reads. */
 
 import { translate, type Language, type MessageKey } from '@/i18n';
+import { parsePairHash, type Pairing } from './relay';
 import type {
   AttendanceStatus,
   Box as WireBox,
@@ -27,6 +28,7 @@ import type {
   StationEvent as WireStationEvent,
   TimelineSegment as WireTimelineSegment,
   WatchedHours as WireWatchedHours,
+  WebsiteLink as WireWebsiteLink,
   Zone as WireZone,
 } from './wire';
 import type {
@@ -280,7 +282,82 @@ export function identifiedByFace(name: string | null | undefined): boolean {
    track page says the same thing through `track.identifiedByFace` and its
    siblings, which are reachable and therefore checkable. */
 
+/* ---------- opening a site from the website (spec 033) ---------- */
+
+export interface OpenRequest {
+  pairing: Pairing;
+  ticket: string;
+}
+
+/** `payload.signature`, both base64url (contracts/ticket.md). Shape only: the
+ *  site is the one that decides whether it is good. */
+const TICKET_SHAPE = /^[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}$/;
+
+/** `#/open?link=<site link>&ticket=<t>` -> what to pair with and what to send,
+ *  or null when it is not that. The site link is the one an administrator
+ *  shares (`...#site=<relay>&fp=<fingerprint>`), whole or just its fragment,
+ *  encoded or not. */
+export function parseOpenHash(hash: string): OpenRequest | null {
+  const text = hash.replace(/^#/, '');
+  const at = text.indexOf('?');
+  if (!text.startsWith('/open') || at < 0) return null;
+  const params = new URLSearchParams(text.slice(at + 1));
+  const ticket = (params.get('ticket') ?? '').trim();
+  if (!TICKET_SHAPE.test(ticket)) return null;
+
+  const raw = (params.get('link') ?? '').trim();
+  const hashAt = raw.indexOf('#');
+  const link = new URLSearchParams(hashAt >= 0 ? raw.slice(hashAt + 1) : raw);
+  // A link pasted in without encoding its `&` leaves `fp` beside `link`.
+  for (const key of ['site', 'fp']) {
+    if (!link.get(key) && params.get(key)) link.set(key, params.get(key) ?? '');
+  }
+  const pairing = parsePairHash(`#${link.toString()}`);
+  return pairing ? { pairing, ticket } : null;
+}
+
+/** What the "Website link" card says about the box's link to the website. The
+ *  reason is the engine's own sentence and is always shown when there is one. */
+export interface WebsiteLinkView {
+  tone: Tone;
+  headline: string;
+  reason: string | null;
+}
+
+export function websiteLinkView(link: WireWebsiteLink, lang: Language): WebsiteLinkView {
+  const reason = link.reason && link.reason.trim() ? link.reason : null;
+  switch (link.state) {
+    case 'connected':
+      return {
+        tone: 'good',
+        headline: link.lastOkAt
+          ? translate(lang, 'v2.website.connected', { time: formatEventTime(link.lastOkAt, lang) })
+          : translate(lang, 'v2.website.connectedNoTime'),
+        reason,
+      };
+    case 'cannot_reach':
+      return {
+        tone: 'warn',
+        headline: link.since
+          ? translate(lang, 'v2.website.cannotReach', { time: formatEventTime(link.since, lang) })
+          : translate(lang, 'v2.website.cannotReachNoTime'),
+        reason,
+      };
+    case 'rejected':
+      return { tone: 'bad', headline: translate(lang, 'v2.website.rejected'), reason };
+    default:
+      return { tone: 'neutral', headline: translate(lang, 'v2.website.notSet'), reason };
+  }
+}
+
 /* ---------- numbers ---------- */
+
+/** The small note beside the engine status: which machine the engine runs on.
+ *  Only what the engine said; nothing here looks at the address or a setting. */
+export const formatEngineHost = (host: 'jetson' | 'pc' | undefined, lang: Language): string =>
+  translate(lang, host === 'jetson' ? 'v2.shell.engineHostJetson'
+    : host === 'pc' ? 'v2.shell.engineHostPc'
+      : 'v2.shell.engineHostUnknown');
 
 /** A number with its thousands separators, in the reader's convention.
  *

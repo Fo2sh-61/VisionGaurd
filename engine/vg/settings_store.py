@@ -145,6 +145,36 @@ class SiteSettingsStore:
                                  if row["key"] == "working_days" else row["value"])
         return saved
 
+    # Rows that hold a secret (the website link code, spec 033). They live in
+    # the same table but are NOT in `KEYS`, so `get_all()` - and with it
+    # `GET /settings` - can never return them.
+    PRIVATE_KEYS = ("website_link",)
+
+    def get_private(self, key: str) -> str | None:
+        if key not in self.PRIVATE_KEYS:
+            raise ValueError(f"not a private setting: {key}")
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT value FROM site_setting WHERE key = ?", (key,)).fetchone()
+        return row["value"] if row else None
+
+    def put_private(self, key: str, value: str) -> None:
+        if key not in self.PRIVATE_KEYS:
+            raise ValueError(f"not a private setting: {key}")
+        with self._lock, self._conn:
+            self._conn.execute(
+                "INSERT INTO site_setting (key, value, updated_at, updated_by)"
+                " VALUES (?, ?, ?, 'engine')"
+                " ON CONFLICT(key) DO UPDATE SET value = excluded.value,"
+                " updated_at = excluded.updated_at",
+                (key, value, datetime.now(timezone.utc).isoformat()))
+
+    def delete_private(self, key: str) -> None:
+        if key not in self.PRIVATE_KEYS:
+            raise ValueError(f"not a private setting: {key}")
+        with self._lock, self._conn:
+            self._conn.execute("DELETE FROM site_setting WHERE key = ?", (key,))
+
     def save(self, values: dict, actor: str) -> None:
         """Write these keys, all or none. Unknown keys are refused."""
         unknown = [k for k in values if k not in KEYS]

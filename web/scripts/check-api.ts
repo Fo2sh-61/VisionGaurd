@@ -131,5 +131,52 @@ eq('editCamera body is an object, encoded once',
   globalThis.fetch = realFetch;
 }
 
+// Opening a site from the website (spec 033): the ticket goes to /auth/website
+// as { ticket }, a refusal comes back as the site's own words and no session,
+// and the website link calls use PUT and DELETE on /remote/website.
+{
+  const { signInWithTicket, saveWebsiteLink, removeWebsiteLink, ticketOutcome } = await import('../src/services/api');
+  const realFetch = globalThis.fetch;
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  const words = 'This site has no account for your email. Ask its administrator to add you.';
+  let reply: Response = json({ refused: words });
+  globalThis.fetch = (async (url: string, init: RequestInit = {}) => {
+    sent.push({ url: String(url), method: init.method ?? 'GET', body: init.body });
+    return reply.clone();
+  }) as typeof fetch;
+
+  sent.length = 0;
+  const refused = await signInWithTicket('abcdefgh.ijklmnop');
+  eq('ticket goes to /auth/website', sent[0]?.url, 'http://localhost/auth/website');
+  eq('ticket is posted', sent[0]?.method, 'POST');
+  eq('ticket body is { ticket }, encoded once', JSON.parse(String(sent[0]?.body)), { ticket: 'abcdefgh.ijklmnop' });
+  eq('a refusal carries the site words exactly', refused, { refused: words });
+
+  reply = json({
+    token: 't', expiresAt: { utc: '2026-11-29T10:00:00Z', tzOffsetMinutes: 120 },
+    user: { id: 'u1', name: 'Ali', email: 'ali@example.com', role: 'admin', initials: 'A', language: 'en' },
+  });
+  const ok = await signInWithTicket('abcdefgh.ijklmnop');
+  eq('a good answer signs in as the site account', 'account' in ok ? [ok.account.email, ok.account.role] : null,
+    ['ali@example.com', 'admin']);
+  let threw = false;
+  try { ticketOutcome({}); } catch { threw = true; }
+  eq('an unreadable answer is an error, never a sign-in', threw, true);
+
+  reply = json({ state: 'not_set', directory: null, lastOkAt: null, since: null, reason: null });
+  sent.length = 0;
+  await saveWebsiteLink('vgl1.abc');
+  eq('saving a link code is a PUT with { code }', [sent[0]?.method, sent[0]?.url, JSON.parse(String(sent[0]?.body))],
+    ['PUT', 'http://localhost/remote/website', { code: 'vgl1.abc' }]);
+  await removeWebsiteLink();
+  eq('removing the link is a DELETE', [sent[1]?.method, sent[1]?.url], ['DELETE', 'http://localhost/remote/website']);
+
+  reply = json({ detail: 'That is not a link code' }, 400);
+  const bad = await saveWebsiteLink('nonsense').catch((e: Error) => e.message);
+  eq('a refused code shows the engine reason as sent', bad, 'That is not a link code');
+  globalThis.fetch = realFetch;
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

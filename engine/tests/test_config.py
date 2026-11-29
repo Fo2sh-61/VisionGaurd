@@ -562,13 +562,13 @@ class TestRemoteConfig:
     def test_off_by_default_and_when_the_block_is_absent(self):
         c = cfg.RemoteConfig.parse(None, "remote")
         assert c.enabled is False
-        assert (c.port, c.public_url, c.app_origin) == (8002, "", "https://vision-guard.org")
+        assert (c.port, c.public_url, c.app_origin) == (8002, "", "https://www.vision-guard.org")
         assert (c.tile_interval_s, c.tile_width, c.live_width, c.live_fps) == (0.5, 320, 720, 10.0)
         assert (c.live_views, c.live_view_seconds, c.daily_budget_mb) == (2, 120.0, 3500.0)
 
     def test_the_shipped_config_carries_the_block_switched_off(self, loaded):
         assert loaded.remote.enabled is False
-        assert loaded.remote.app_origin == "https://vision-guard.org"
+        assert loaded.remote.app_origin == "https://www.vision-guard.org"
 
     def test_a_trailing_slash_is_dropped(self):
         c = cfg.RemoteConfig.parse(

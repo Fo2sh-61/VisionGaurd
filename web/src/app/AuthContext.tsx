@@ -25,7 +25,7 @@ import {
   type ReactNode,
 } from 'react';
 import {
-  getMe, register as apiRegister, signIn as apiSignIn, signOut as apiSignOut,
+  getMe, register as apiRegister, signIn as apiSignIn, signInWithTicket, signOut as apiSignOut,
 } from '@/services/api';
 import { clearChat } from '@/app/askChat';
 import { ApiError, setUnauthorisedHandler } from '@/services/http';
@@ -64,6 +64,10 @@ interface AuthValue {
   /** Ask again now instead of waiting for the next automatic try. */
   retryNow: () => void;
   signIn: (email: string, password: string) => Promise<void>;
+  /** Opened from the website (spec 033): sign in with its one-time ticket.
+   *  Resolves with the site's own words when it refuses, null once signed in.
+   *  The role is whatever the site's account has, never what the page says. */
+  signInWithTicket: (ticket: string) => Promise<string | null>;
   /** Create an account and land signed in. The engine decides the role — it
    *  is always `it`, never `admin`, whatever this page might prefer. */
   register: (name: string, email: string, password: string) => Promise<void>;
@@ -140,6 +144,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAccount(me);
   }, []);
 
+  const openWithTicket = useCallback(async (ticket: string) => {
+    const outcome = await signInWithTicket(ticket);
+    if ('refused' in outcome) return outcome.refused;
+    // The first /auth/me may still be failing or retrying (this app was not
+    // paired when it started). Its late answer must not undo this sign-in.
+    attemptId.current++;
+    if (retryTimer.current) clearTimeout(retryTimer.current);
+    retryTimer.current = null;
+    setAccount(outcome.account);
+    setUnreachable(null);
+    setChecking(false);
+    return null;
+  }, []);
+
   const register = useCallback(async (name: string, email: string, password: string) => {
     // Throws with the engine's own message — too short a password, an address
     // already registered. The form shows exactly that, so the two cannot
@@ -161,8 +179,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ account, checking, unreachable, retryNow: attempt, signIn, register, signOut }),
-    [account, checking, unreachable, attempt, signIn, register, signOut],
+    () => ({
+      account, checking, unreachable, retryNow: attempt, signIn,
+      signInWithTicket: openWithTicket, register, signOut,
+    }),
+    [account, checking, unreachable, attempt, signIn, openWithTicket, register, signOut],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

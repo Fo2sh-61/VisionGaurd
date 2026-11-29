@@ -647,6 +647,9 @@ export interface SystemHealth {
   uptimeSeconds?: number;
   /** The relay link. Absent on an engine that does not report it. */
   remote?: RemoteHealth;
+  /** Which machine the engine runs on, exactly as the engine said it. Absent
+   *  when it did not say - the note then reads "not stated", never a guess. */
+  engineHost?: 'jetson' | 'pc';
   summary: string;
   stats: Stat[];
   /** Absent when no worker is running. Not zero — that would read as a

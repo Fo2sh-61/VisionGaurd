@@ -125,6 +125,7 @@ def test_a_media_request_with_a_session_cookie_gets_past_the_door(app, sign_in):
     assert client.get("/cameras/cam-1/snapshot").status_code == 404
 
 
-def test_the_public_paths_are_exactly_three():
-    assert auth_deps.PUBLIC_PATHS == frozenset({"/healthz", "/auth/login", "/auth/register"})
+def test_the_public_paths_are_exactly_four():
+    # /auth/website (spec 033) takes only a ticket signed by the website, never a password.
+    assert auth_deps.PUBLIC_PATHS == frozenset({"/healthz", "/auth/login", "/auth/register", "/auth/website"})
     assert auth_deps.PUBLIC_PREFIXES == ()

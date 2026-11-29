@@ -17,6 +17,9 @@ export const en = {
   // Top bar
   'v2.shell.camsUp': '{up} of {total} cameras up',
   'v2.shell.noCameras': 'No cameras set up',
+  'v2.shell.engineHostJetson': 'Jetson',
+  'v2.shell.engineHostPc': 'This PC',
+  'v2.shell.engineHostUnknown': 'Engine: not stated',
 
   // Alert bell
   'v2.shell.markRead': 'Mark all read',
@@ -39,6 +42,9 @@ export const ar: Partial<Record<Key, string>> = {
 
   'v2.shell.camsUp': '{up} من {total} كاميرا تعمل',
   'v2.shell.noCameras': 'لا توجد كاميرات مُعدّة',
+  'v2.shell.engineHostJetson': 'Jetson',
+  'v2.shell.engineHostPc': 'هذا الكمبيوتر',
+  'v2.shell.engineHostUnknown': 'المحرّك: غير مذكور',
 
   'v2.shell.markRead': 'تعليم الكل كمقروء',
 

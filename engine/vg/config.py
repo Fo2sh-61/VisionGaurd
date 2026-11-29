@@ -1477,7 +1477,7 @@ class RemoteConfig:
     #: means "not set up": nothing to build a site link from.
     public_url: str = ""
     #: The only origin the listener answers CORS for: where the apps live.
-    app_origin: str = "https://vision-guard.org"
+    app_origin: str = "https://www.vision-guard.org"
     #: A remote camera tile: at most one picture this often, this wide.
     tile_interval_s: float = 0.5
     tile_width: int = 320
@@ -1581,6 +1581,27 @@ class AuthConfig:
         )
 
 
+@dataclass(frozen=True)
+class WebsiteConfig:
+    """The status report to the website (spec 033). Only the pace: where it goes
+    and the secret come from the link code an administrator pastes."""
+
+    report_every_s: float = 60.0
+
+    @classmethod
+    def parse(cls, raw: dict[str, Any] | None, where: str) -> "WebsiteConfig":
+        raw = raw or {}
+        unknown = sorted(set(raw) - {"report_every_s"})
+        if unknown:
+            raise ConfigError(f"{where}: unknown key(s) {unknown}")
+        every = _positive(raw, "report_every_s", 60.0, where)
+        if every > 3600:
+            raise ConfigError(f"{where}.report_every_s: must be 1 to 3600 seconds, got {every}")
+        if every < 1:
+            raise ConfigError(f"{where}.report_every_s: must be 1 to 3600 seconds, got {every}")
+        return cls(report_every_s=float(every))
+
+
 #: The browsers' own push services. A phone's subscription address must be on
 #: one of these, or the workstation could be made to call into the factory.
 DEFAULT_PUSH_HOSTS = ("fcm.googleapis.com", "*.push.services.mozilla.com",
@@ -1664,6 +1685,8 @@ class EngineConfig:
     auth: AuthConfig = field(default_factory=AuthConfig)
     # Where phone notifications may be sent (spec 020).
     push: PushConfig = field(default_factory=PushConfig)
+    # The status report to the website (spec 033).
+    website: WebsiteConfig = field(default_factory=WebsiteConfig)
 
     def camera(self, camera_id: str) -> CameraConfig | None:
         return next((c for c in self.cameras if c.id == camera_id), None)
@@ -1813,6 +1836,7 @@ def load(path: Path | str | None = None) -> EngineConfig:
         remote=RemoteConfig.parse(raw.get("remote"), "remote"),
         auth=AuthConfig.parse(raw.get("auth"), "auth"),
         push=PushConfig.parse(raw.get("push"), "push"),
+        website=WebsiteConfig.parse(raw.get("website"), "website"),
     )
 
 

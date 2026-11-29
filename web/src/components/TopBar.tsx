@@ -5,7 +5,9 @@ import { useLanguage } from '@/app/LanguageContext';
 import { useSite } from '@/app/SiteContext';
 import { useLicence } from '@/app/LicenceContext';
 import { LEARN, isolateSerial, siteRoot } from '@/app/siteLinks';
-import { formatCount } from '@/services/format';
+import { getSystemHealth } from '@/services/api';
+import { useAsync } from '@/app/useAsync';
+import { formatCount, formatEngineHost } from '@/services/format';
 import { AlertBell } from './AlertBell';
 import { Avatar } from './v2/Avatar';
 
@@ -258,6 +260,11 @@ export function TopBar() {
   const { site, error, todayLabel } = useSite();
   const { language, t } = useLanguage();
 
+  // Which machine the engine runs on, exactly as the engine says it. Quiet
+  // while unknown, and while the engine cannot be reached.
+  const { data: health } = useAsync(() => getSystemHealth(language), [language], null, 30_000);
+  const hostNote = error || !health ? null : formatEngineHost(health.engineHost, language);
+
   const online = site?.camerasOnline ?? 0;
   const total = site?.camerasTotal ?? 0;
 
@@ -295,6 +302,7 @@ export function TopBar() {
         <span className="topbar__camdot" style={{ background: color }} />
         {cameraLabel}
       </Link>
+      {hostNote && <span className="topbar__host">{hostNote}</span>}
 
       <AlertBell />
 

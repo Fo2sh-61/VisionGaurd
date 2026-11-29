@@ -25,6 +25,23 @@ from vg import config as vgconfig
 
 GB = 1024 ** 3
 
+#: A Jetson board has this file; no other machine does.
+TEGRA_RELEASE = Path("/etc/nv_tegra_release")
+_UNSET: Any = object()
+_engine_host: Any = _UNSET
+
+
+def engine_host() -> str | None:
+    """"jetson" on a Jetson board, "pc" on any other machine, None only when
+    this cannot be told. Read once, never raises (System Health stays 200)."""
+    global _engine_host
+    if _engine_host is _UNSET:
+        try:
+            _engine_host = "jetson" if TEGRA_RELEASE.is_file() else "pc"
+        except Exception:
+            _engine_host = None
+    return _engine_host
+
 #: Where the engine's own log is, in order of preference. On the Jetson the
 #: systemd unit appends stdout/stderr to the second one.
 LOG_CANDIDATES = (
@@ -226,7 +243,7 @@ def versions() -> dict[str, Any]:
     installed = root / "INSTALLED_COMMIT"
     if installed.is_file():
         found["installed_commit"] = installed.read_text(encoding="utf-8").strip()
-    tegra = Path("/etc/nv_tegra_release")
+    tegra = TEGRA_RELEASE
     if tegra.is_file():
         found["l4t"] = tegra.read_text(encoding="utf-8", errors="replace").splitlines()[0]
     try:

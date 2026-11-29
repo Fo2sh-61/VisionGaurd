@@ -8,6 +8,7 @@ import { AlertSettingsCards } from '@/components/AlertSettings';
 import { PhoneNotifications } from '@/components/PhoneNotifications';
 import { AiAnalysis } from '@/components/AiAnalysis';
 import { CameraSources } from '@/components/CameraSources';
+import { WebsiteLinkCard } from '@/components/WebsiteLinkCard';
 import { LoadError, Toggle } from '@/components/ui';
 import { LANGUAGES } from '@/i18n';
 import { getCameraSources, getSchoolProfile, getSystemHealth, updateSiteSettings } from '@/services/api';
@@ -399,6 +400,7 @@ export function Settings() {
               </select>
             </div>
           </section>
+          {admin && <WebsiteLinkCard />}
         </>
       )}
 

@@ -16,6 +16,7 @@ import {
   identifiedByFace, formatCapacityRow, formatEngineBusy, capacityShare, populationLevel,
   attendanceLabel, attendanceTone, offlineReasonLabel, enrolmentReasonLine, groupAttendanceLine,
   lateCutoffPassed, attendanceBadgeCount, plateRead, UNREAD_PLATE_LABEL,
+  parseOpenHash, websiteLinkView,
 } from '../src/services/format';
 import { pictureRect, tileBoxRefreshMs, tileRefreshMs } from '../src/services/frame';
 import type { CapacityRowItem } from '../src/types';
@@ -279,6 +280,43 @@ eq('no badge when nobody is expected', attendanceBadgeCount({ ...day, expected: 
 eq('no badge when the day was not recorded', attendanceBadgeCount({ ...day, recorded: false }, true), undefined);
 eq('a clean day after the cut-off is 0, not hidden',
    attendanceBadgeCount({ late: 0, absent: 0, expected: 40, recorded: true }, true), 0);
+
+// Opening a site from the website (spec 033).
+const FP = 'abcdefghijklmnopqrstuvwxyz234567';
+const TICKET = 'AAAAAAAAAAAAAAAA.BBBBBBBBBBBBBBBB';
+const wantPair = { relay: 'https://relay.example.org', fp: FP };
+eq('open link: encoded site link', parseOpenHash(
+  `#/open?link=${encodeURIComponent(`https://vision-guard.org/console/#site=relay.example.org&fp=${FP}`)}&ticket=${TICKET}`),
+  { pairing: wantPair, ticket: TICKET });
+eq('open link: unencoded site link', parseOpenHash(
+  `#/open?link=https://vision-guard.org/console/#site=relay.example.org&fp=${FP}&ticket=${TICKET}`),
+  { pairing: wantPair, ticket: TICKET });
+eq('open link: bare fragment', parseOpenHash(
+  `#/open?link=${encodeURIComponent(`site=relay.example.org&fp=${FP}`)}&ticket=${TICKET}`),
+  { pairing: wantPair, ticket: TICKET });
+eq('open link: no ticket is nothing', parseOpenHash(
+  `#/open?link=${encodeURIComponent(`site=relay.example.org&fp=${FP}`)}`), null);
+eq('open link: a ticket without its signature is nothing', parseOpenHash(
+  `#/open?link=${encodeURIComponent(`site=relay.example.org&fp=${FP}`)}&ticket=AAAAAAAAAAAAAAAA`), null);
+eq('open link: bad fingerprint is nothing', parseOpenHash(
+  `#/open?link=${encodeURIComponent('site=relay.example.org&fp=short')}&ticket=${TICKET}`), null);
+eq('open link: plain http relay is nothing', parseOpenHash(
+  `#/open?link=${encodeURIComponent(`site=http://relay.example.org&fp=${FP}`)}&ticket=${TICKET}`), null);
+eq('open link: another page is nothing', parseOpenHash(`#site=relay.example.org&fp=${FP}`), null);
+
+const t0 = { utc: '2026-11-29T10:00:00Z', tzOffsetMinutes: 120 };
+const none = { directory: null, lastOkAt: null, since: null, reason: null };
+eq('website link: not set', plain(websiteLinkView({ ...none, state: 'not_set' }, 'en').headline), 'Not linked to the website');
+eq('website link: rejected keeps the engine reason',
+  websiteLinkView({ ...none, state: 'rejected', reason: 'Link code no longer valid' }, 'en').reason, 'Link code no longer valid');
+eq('website link: rejected is bad', websiteLinkView({ ...none, state: 'rejected' }, 'en').tone, 'bad');
+eq('website link: cannot reach is a warning, with its time',
+  [websiteLinkView({ ...none, state: 'cannot_reach', since: t0 }, 'en').tone,
+    plain(websiteLinkView({ ...none, state: 'cannot_reach', since: t0 }, 'en').headline).startsWith('Cannot reach the website since')],
+  ['warn', true]);
+eq('website link: connected without a time never invents one',
+  plain(websiteLinkView({ ...none, state: 'connected' }, 'en').headline), 'Connected to the website');
+eq('website link: an empty reason is no reason', websiteLinkView({ ...none, state: 'not_set', reason: '  ' }, 'en').reason, null);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
