@@ -9,7 +9,7 @@
 #   tools/vg-control.sh --status   print the status line and exit (no window)
 #
 # "Running" is only ever said when http://127.0.0.1:8000/healthz answers.
-# Stop and Restart ask first, then write one line to the engine log, then run
+# Stop and Restart ask first, then write one line to its own control log, then run
 # `sudo -n systemctl <action> visionguard`. The sudo rule is installed once by
 # tools/install-control.sh. Nothing here claims success it has not seen.
 #
@@ -21,7 +21,10 @@ set -uo pipefail
 UNIT="${VG_CONTROL_UNIT:-visionguard}"
 URL="${VG_CONTROL_URL:-http://127.0.0.1:8000/healthz}"
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/visionguard"
-LOG="${VG_CONTROL_LOG:-$STATE/engine.log}"
+# The engine log is written by systemd and belongs to root, so this app cannot append
+# to it. What the app does is written to its own file (and to the system journal).
+LOG="$STATE/engine.log"                        # read only: shown in messages
+AUDIT="${VG_CONTROL_LOG:-$STATE/control.log}"  # written by this app, before each action
 WAIT="${VG_CONTROL_WAIT:-90}"
 TITLE="VisionGuard engine"
 SYSTEMCTL="$(command -v systemctl || echo systemctl)"
@@ -116,9 +119,11 @@ esac
 
 NOT_ALLOWED="This icon is not allowed to control the engine yet. Run tools/install-control.sh once on the Jetson."
 
-write_log() {  # write_log action -> 0 only when the line is really in the log
-  mkdir -p "$(dirname "$LOG")" 2>/dev/null
-  printf '%s control-app: %s by %s\n' "$(date -Iseconds)" "$1" "$(id -un)" >>"$LOG" 2>/dev/null
+write_log() {  # write_log action -> 0 only when the line is really in the control log
+  mkdir -p "$(dirname "$AUDIT")" 2>/dev/null
+  printf '%s control-app: %s by %s\n' "$(date -Iseconds)" "$1" "$(id -un)" >>"$AUDIT" 2>/dev/null || return 1
+  command -v logger >/dev/null 2>&1 && logger -t vg-control "$1 by $(id -un)" 2>/dev/null
+  return 0
 }
 
 wait_until() {  # wait_until KIND... -> 0 when state becomes one of them within $WAIT s
@@ -148,7 +153,7 @@ run_action() {  # run_action start|restart|stop
   esac
 
   if ! write_log "$action"; then
-    say_error "Could not write to the engine log ($LOG), so nothing was done."
+    say_error "Could not write to the control log ($AUDIT), so nothing was done."
     return 0
   fi
 

@@ -66,7 +66,7 @@ control app on its desktop shows whether it is running and can start, restart or
 - **P0-FR-005**: The console and the phone app MUST show a small note beside the engine status saying "Jetson" or "This PC", read from the engine being talked to, and MUST say "not stated" when the engine does not say.
 - **P0-FR-006**: The engine on the Jetson MUST start at boot with nobody signed in, and MUST restart by itself if it stops unexpectedly.
 - **P0-FR-007**: The Jetson MUST have a small control app on its desktop showing whether the engine is running and since when, with Start, Restart and Stop.
-- **P0-FR-008**: Stop and Restart MUST state how long the cameras stop and need a confirmation; the control app MUST write the action to the engine's log before it takes effect.
+- **P0-FR-008**: Stop and Restart MUST state how long the cameras stop and need a confirmation; the control app MUST write the action to its own control log (and the system journal) before it takes effect; the engine's own log belongs to the system and cannot be written by it.
 - **P0-FR-009**: The Jetson desktop MUST have two icons: **VisionGuard**, which opens the console on the Jetson's screen as it does today, and **VisionGuard Control**, which only starts, stops and shows the engine (owner's words, 29 Nov 2026). The control app does not open the console.
 - **P0-FR-010**: Other desktop icons on this PC MUST be left as they are.
 - **P0-FR-011**: A Jetson started for this test MUST hold no data copied from this PC.

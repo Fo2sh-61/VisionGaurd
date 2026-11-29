@@ -20,7 +20,7 @@ The Jetson Desktop gets a SECOND icon, "VisionGuard Control" (engine status, Sta
 - Stop: `Cameras stop for about 20 seconds. Continue?` (Stop the engine / Cancel).
 - Restart: `Cameras stop for about 60 seconds. Continue?` (Restart the engine / Cancel).
 - Start: no question.
-- After Confirm: one line `<ISO time> control-app: <action> by <user>` is appended to `~/.local/state/visionguard/engine.log`, then `sudo -n systemctl <action> visionguard` runs. If the log cannot be written, nothing is done.
+- After Confirm: one line `<ISO time> control-app: <action> by <user>` is appended to `~/.local/state/visionguard/control.log` (the engine.log belongs to root, found 29 Nov 2026 when the app refused to act) and to the system journal (tag `vg-control`), then `sudo -n systemctl <action> visionguard` runs. If the log cannot be written, nothing is done.
 - Result: waits up to 90 s for the real state. Start/Restart: shows the running status only once `/healthz` answers, else says it did not answer within 90 s. Stop: "The engine is stopped." only once the service is inactive.
 - No permission: `This icon is not allowed to control the engine yet. Run tools/install-control.sh once on the Jetson.`
 - There is no "Open console" button: P0-FR-009 says the app must not open the console on the Jetson's screen.
