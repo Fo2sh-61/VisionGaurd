@@ -2,7 +2,7 @@
 
 **Feature Branch**: `033-site-accounts-box-list` (no git branch created yet)
 **Created**: 29 Nov 2026
-**Status**: Draft
+**Status**: Draft. **29-30 Nov 2026: the account, sign-in and Open parts are superseded by spec 035** (one account for the website and every site, on Supabase). The status report, the 5-minute offline rule and the alert email stay and move into 035. The directory program built for this spec is kept in `directory/`, parked.
 **Input**: User description: "Customer website account and installer box list. (1) vision-guard.org sign-in: a customer signs in on the website, sees their sites, and one click opens the site's console through the existing relay (spec 020); video and recognition stay on the box and never go to the cloud; the site keeps working with no internet. (2) Publish the phone app and console from vision-guard.org. (3) Box list for the owner and resellers: online/offline, software version, licence status, cameras down. (4) Site-offline alert to owner/reseller and customer when a box stops reporting. Do not change the on-box accounts; the website account must not require the box to be online to sign in."
 
 > Builds on spec 020 (relay) and specs 028/029 (licence). Does not replace either.
