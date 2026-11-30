@@ -6,11 +6,12 @@
 
 ## Summary
 
-Supabase (free plan, no card) is the **brain**: sign-up, sign-in, who belongs to which site, site status, and the offline timer. zrok stays the **highway**. A person signs in on vision-guard.org; Supabase hands their browser a **signed token** that carries their site and role; the page opens the site's console through the relay and sends that token; the Jetson checks the signature **itself, offline**, and signs the person in. The Jetson also keeps a **synced copy** of its assigned accounts (email, name, role, password hash) so email and password work on site with no internet.
+Supabase (free plan, no card) is the **brain**: sign-up, sign-in, who belongs to which site, site status, and the offline timer. zrok stays the **highway**. A person signs up or signs in on vision-guard.org; Supabase hands their browser a **signed token** that may carry a site and a role. Signing in alone changes little and never redirects. If the token carries a site, a **Console** section appears on the website; when the person opens it, the page opens the site's console through the relay and sends that token; the Jetson checks the signature **itself, offline**, and signs the person in. The Jetson also keeps a **synced copy** of its assigned accounts (email, name, role, password hash) so email and password work on site with no internet.
 
 ```
- person ──sign in──▶ vision-guard.org page ──▶ Supabase Auth ──token (site, role, 1 h)──▶ page
- page ──opens console via zrok relay + token──▶ Jetson ──checks token with Supabase's public key──▶ signed in
+ person ──sign up / sign in──▶ vision-guard.org ──▶ Supabase Auth ──token (site and role only if assigned, 1 h)──▶ page
+ (no site: the page only shows the name; site assigned: a "Console" section appears)
+ person taps Console ──▶ page opens console via zrok relay + token ──▶ Jetson checks the token with Supabase's public key ──▶ signed in
  Jetson ──report every 60 s──▶ Supabase ──timer, 5 min silence──▶ email (owner + ticked people)
  Jetson ◀──sync accounts every 5 min── Supabase            (offline sign-in with the same password)
  owner's developer app (PC only) ──service key──▶ Supabase   (assign site + role, tick alerts, make sites)
@@ -68,7 +69,7 @@ Owner/super: a user whose `app_metadata.vg_super = true` (set only with the serv
 ```text
 supabase/migrations/                 NEW  SQL: tables, functions, row rules, pg_cron job (owner pastes into the SQL editor)
 supabase/functions/notify/           NEW  Edge Function: sends the email through Gmail SMTP
-website/account/                     NEW  sign-up, sign-in, waiting/landing pages (EN + AR), words in one file
+website/account/ + site header      NEW  sign-up and sign-in (EN + AR) inside the normal site; name and initial in the header; a "Console" section shown only to assigned people and the owner; words in one file
 engine/vg/remote/supabase_link.py    NEW  link code, reporter sender, account sync, public-key cache
 engine/vg/remote/jwt_check.py        NEW  ES256 token check (replaces ticket.py for /auth/website)
 engine/vg/auth/passwords.py          ADD  verify bcrypt hashes (no rehash)
@@ -80,7 +81,7 @@ directory/                           KEEP parked, marked in its README
 
 ## Slices (each shown to the owner on its own)
 
-1. **Sign in and land** (headline): Supabase project + SQL, sign-up/sign-in/waiting pages with bot check, developer-app Accounts (assign), box token check, `/open`, link code. *Needs the owner's Supabase steps below.*
+1. **Sign in and open the console** (headline): Supabase project + SQL, sign-up/sign-in with bot check and the Console section, developer-app Accounts (assign), box token check, `/open`, link code. *Needs the owner's Supabase steps below.*
 2. **Status and alerts**: box reports, owner's site list in the developer app, the timer and the email.
 3. **Offline sign-in**: sync of assigned accounts and bcrypt check on the box.
 4. **Hardening**: Arabic wording review, password change on the website, keep-alive notes.
