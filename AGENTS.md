@@ -140,8 +140,9 @@ once `/healthz` answers, never before. `-Clip`, `-Mock`, `-Mobile` and
 `-NoBrowser` pass through; the **VisionGuard Mobile** shortcut is the same
 launcher with `-Mobile`, and its tab opens on the phone app instead. Re-create
 the shortcuts with `.\tools\install-shortcut.ps1` (`-Mobile` for the phone
-app's); both icons are generated from `web/src/components/Logo.tsx` by
-`tools/make_icon.py`.
+app's). The icons come from the owner's pack in `assets/brand/`:
+`python tools/install_brand_icons.py` puts them everywhere (website, console, phone app,
+Windows shortcuts, the Jetson's desktop). Replace the pack, run it again.
 
 ### Starting on Ubuntu (Jetson)
 

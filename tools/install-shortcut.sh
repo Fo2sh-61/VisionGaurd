@@ -5,7 +5,8 @@
 #   tools/install-shortcut.sh            create (or refresh) both launchers
 #   tools/install-shortcut.sh --remove   delete both
 #
-# Both are the same launcher, launch.sh, with the icon at assets/visionguard.png.
+# Both are the same launcher, launch.sh, with the icon at assets/visionguard.png (the console
+# icon of the owner's pack). With --control the icon is assets/visionguard-control.png.
 # Nothing is installed system-wide: the menu entry lives in
 # ~/.local/share/applications and the Desktop copy in your Desktop folder.
 
@@ -30,6 +31,7 @@ case "${1:-}" in
   --control)
     TARGET_SCRIPT="$ROOT/tools/vg-control.sh"
     COMMENT="Start, stop and watch the VisionGuard engine"
+    ICON_FILE="visionguard-control.png"
     NAME="VisionGuard Control"
     MENU_FILE="$APPS/visionguard-control.desktop"
     DESKTOP_FILE="$DESKTOP_DIR/visionguard-control.desktop" ;;
@@ -40,11 +42,12 @@ case "${1:-}" in
   *) echo "usage: install-shortcut.sh [--remove | --control | --control-remove]" >&2; exit 2 ;;
 esac
 NAME="${NAME:-VisionGuard}"
+ICON_FILE="${ICON_FILE:-visionguard.png}"
 TARGET_SCRIPT="${TARGET_SCRIPT:-$ROOT/launch.sh}"
 COMMENT="${COMMENT:-Start VisionGuard and open the console}"
 
 [[ -x "$TARGET_SCRIPT" ]] || { echo "$TARGET_SCRIPT is missing or not executable" >&2; exit 1; }
-[[ -f "$ROOT/assets/visionguard.png" ]] || { echo "assets/visionguard.png is missing" >&2; exit 1; }
+[[ -f "$ROOT/assets/$ICON_FILE" ]] || { echo "assets/$ICON_FILE is missing" >&2; exit 1; }
 
 mkdir -p "$APPS" "$DESKTOP_DIR"
 cat >"$MENU_FILE" <<EOF
@@ -55,7 +58,7 @@ Name=$NAME
 Comment=$COMMENT
 Exec="$TARGET_SCRIPT"
 Path=$ROOT
-Icon=$ROOT/assets/visionguard.png
+Icon=$ROOT/assets/$ICON_FILE
 Terminal=false
 Categories=Utility;
 StartupNotify=true

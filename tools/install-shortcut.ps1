@@ -73,7 +73,7 @@ foreach ($required in @($Launcher, $Icon)) {
     if (-not (Test-Path $required)) {
         Write-Host "  [FAIL] missing $required" -ForegroundColor Red
         if ($required -eq $Icon) {
-            Write-Host '         build it with: python tools/make_icon.py' -ForegroundColor DarkGray
+            Write-Host '         restore it with: python tools/install_brand_icons.py' -ForegroundColor DarkGray
         }
         exit 1
     }
