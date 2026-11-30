@@ -71,14 +71,16 @@ class Link:
     url: str            # the directory, no trailing slash
     site: str           # this box's site id at the directory
     secret: str         # sent as the bearer on each report; never shown, never logged
-    key: str            # the directory's ticket public key, 64 hex characters
+    key: str            # vgl1: the directory's ticket public key, 64 hex characters;
+                        # vgs1: the project's publishable key (spec 035), sent as `apikey`
+    kind: str = "vgl1"  # which code this came from: "vgl1" or "vgs1"
 
     def __repr__(self) -> str:                      # a stray log line never carries the secret
         return f"Link(url={self.url!r}, site={self.site!r})"
 
     def to_json(self) -> str:
         return json.dumps({"url": self.url, "site": self.site,
-                           "secret": self.secret, "key": self.key})
+                           "secret": self.secret, "key": self.key, "kind": self.kind})
 
 
 def _local(host: str) -> bool:
@@ -86,8 +88,11 @@ def _local(host: str) -> bool:
 
 
 def parse_code(code: str) -> Link:
-    """`vgl1.` + base64url(JSON). Raises `BadCode` for anything else."""
+    """`vgl1.` or `vgs1.` + base64url(JSON). Raises `BadCode` for anything else."""
     text = (code or "").strip()
+    if text.startswith("vgs1."):
+        from vg.remote import supabase_link          # imports this module: not at the top
+        return supabase_link.parse_code(text)
     if not text.startswith(CODE_PREFIX) or len(text) > 4096:
         raise BadCode("That is not a link code")
     body = text[len(CODE_PREFIX):]
@@ -235,8 +240,11 @@ class Reporter:
 
     def __init__(self, link: Link, build: Callable[[], dict], every_s: float = 60.0,
                  sender: Callable[[str, str, dict], int] = post,
-                 clock: Callable[[], float] = time.time) -> None:
+                 clock: Callable[[], float] = time.time,
+                 supabase_sender: Callable[[Link, dict], tuple[int, str | None]] | None = None,
+                 ) -> None:
         self._link = link
+        self._supabase_send = supabase_sender
         self._build = build
         self._every = every_s
         self._send = sender
@@ -277,7 +285,15 @@ class Reporter:
             self._set(CANNOT_REACH, f"The report could not be built ({type(exc).__name__}).")
             return self.state()
         try:
-            status = self._send(self._link.url + "/report", self._link.secret, body)
+            message = None
+            if self._link.kind == "vgs1":
+                send = self._supabase_send
+                if send is None:
+                    from vg.remote import supabase_link
+                    send = supabase_link.post_report
+                status, message = send(self._link, body)
+            else:
+                status = self._send(self._link.url + "/report", self._link.secret, body)
         except urllib.error.URLError as exc:
             self._set(CANNOT_REACH, f"The website cannot be reached ({_why(exc)}).")
         except (TimeoutError, OSError) as exc:
@@ -287,6 +303,12 @@ class Reporter:
         else:
             if 200 <= status < 300:
                 self._set(CONNECTED, None)
+            elif status in (401, 403) and self._link.kind == "vgs1":
+                self._set(REJECTED, message or "The website no longer accepts this link code.")
+            elif 400 <= status < 500 and message:
+                # Supabase said why in a plain sentence (a wrong secret, a
+                # field that should not be there): that sentence is the reason.
+                self._set(CANNOT_REACH, message)
             elif status == 401:
                 self._set(REJECTED, "The website no longer accepts this link code.")
             elif status == 400:
@@ -349,14 +371,20 @@ class WebsiteLink:
     """The box's one link to the website: saved code, Reporter, used tickets."""
 
     def __init__(self, settings, build: Callable[[], dict], every_s: float = 60.0,
-                 sender: Callable[[str, str, dict], int] = post) -> None:
+                 sender: Callable[[str, str, dict], int] = post,
+                 supabase_sender: Callable[[Link, dict], tuple[int, str | None]] | None = None,
+                 jwks_fetch: Callable[[str, str], dict] | None = None) -> None:
         self._settings = settings           # a SiteSettingsStore, or None
         self._build = build
         self._every = every_s
         self._sender = sender
+        self._supabase_sender = supabase_sender
+        self._jwks_fetch = jwks_fetch
         self._lock = threading.Lock()
         self._link: Link | None = None
         self._reporter: Reporter | None = None
+        #: Supabase's public signing keys, for a `vgs1.` link only (spec 035).
+        self.jwks = None
         #: Set when a saved row exists but cannot be read: said, not hidden.
         self.problem: str | None = None
         self.used = UsedTickets()
@@ -373,12 +401,22 @@ class WebsiteLink:
             saved = self._settings.get_private(SETTING_KEY)
             if saved:
                 raw = json.loads(saved)
-                self._link = Link(raw["url"], raw["site"], raw["secret"], raw["key"])
+                self._link = Link(raw["url"], raw["site"], raw["secret"], raw["key"],
+                                  raw.get("kind", "vgl1"))
+                self.jwks = self._make_jwks(self._link)
         except Exception:  # noqa: BLE001 - an unreadable row is "not set", said by the row
             log.exception("the website link could not be read")
             self._link = None
             self.problem = "The saved link code cannot be read. Paste it again."
 
+
+    def _make_jwks(self, link: Link):
+        if link.kind != "vgs1":
+            return None
+        from vg.remote import supabase_link
+
+        extra = {"fetch": self._jwks_fetch} if self._jwks_fetch is not None else {}
+        return supabase_link.JwksStore(link, self._settings, **extra)
 
     def link(self) -> Link | None:
         with self._lock:
@@ -400,15 +438,21 @@ class WebsiteLink:
         with self._lock:
             if self._link is None or self._reporter is not None:
                 return
-            self._reporter = Reporter(self._link, self._build, self._every, self._sender)
-            reporter = self._reporter
+            self._reporter = Reporter(self._link, self._build, self._every, self._sender,
+                                      supabase_sender=self._supabase_sender)
+            reporter, jwks = self._reporter, self.jwks
         reporter.start()
+        if jwks is not None:
+            jwks.start()
 
     def stop(self) -> None:
         with self._lock:
             reporter, self._reporter = self._reporter, None
+            jwks = self.jwks
         if reporter is not None:
             reporter.stop()
+        if jwks is not None:
+            jwks.stop()
 
     def save(self, link: Link, before: Callable[[], None]) -> WebsiteState:
         """Keep a new link and report at once. `before` (the audit) runs first."""
@@ -418,8 +462,12 @@ class WebsiteLink:
         self.problem = None
         with self._lock:
             self._link = link
-            self._reporter = Reporter(link, self._build, self._every, self._sender)
-            reporter = self._reporter
+            self.jwks = self._make_jwks(link)
+            self._reporter = Reporter(link, self._build, self._every, self._sender,
+                                      supabase_sender=self._supabase_sender)
+            reporter, jwks = self._reporter, self.jwks
+        if jwks is not None:
+            jwks.start()                     # the keys, in the background: never holds the answer up
         reporter.report_once()               # the answer to the admin is the real one
         reporter.start(delay=self._every)
         return reporter.state()
@@ -429,5 +477,12 @@ class WebsiteLink:
         self.stop()
         self._settings.delete_private(SETTING_KEY)
         with self._lock:
+            jwks, self.jwks = self.jwks, None
             self._link = None
+        if jwks is not None:
+            jwks.stop()
+        try:
+            self._settings.delete_private("supabase_jwks")
+        except Exception:  # noqa: BLE001 - a stale key cache is harmless (it is per project address)
+            pass
         return NOT_SET_STATE

@@ -25,11 +25,12 @@ import {
   type ReactNode,
 } from 'react';
 import {
-  getMe, register as apiRegister, signIn as apiSignIn, signInWithTicket, signOut as apiSignOut,
+  getMe, register as apiRegister, signIn as apiSignIn, signInWithWebsite, signOut as apiSignOut,
 } from '@/services/api';
 import { clearChat } from '@/app/askChat';
 import { ApiError, setUnauthorisedHandler } from '@/services/http';
 import type { Language } from '@/i18n';
+import type { OpenCredential } from '@/services/format';
 import type { Role } from '@/types';
 
 export interface Account {
@@ -64,10 +65,11 @@ interface AuthValue {
   /** Ask again now instead of waiting for the next automatic try. */
   retryNow: () => void;
   signIn: (email: string, password: string) => Promise<void>;
-  /** Opened from the website (spec 033): sign in with its one-time ticket.
+  /** Opened from the website: sign in with its access token (spec 035) or
+   *  one-time ticket (spec 033).
    *  Resolves with the site's own words when it refuses, null once signed in.
    *  The role is whatever the site's account has, never what the page says. */
-  signInWithTicket: (ticket: string) => Promise<string | null>;
+  signInWithWebsite: (credential: OpenCredential) => Promise<string | null>;
   /** Create an account and land signed in. The engine decides the role — it
    *  is always `it`, never `admin`, whatever this page might prefer. */
   register: (name: string, email: string, password: string) => Promise<void>;
@@ -144,8 +146,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAccount(me);
   }, []);
 
-  const openWithTicket = useCallback(async (ticket: string) => {
-    const outcome = await signInWithTicket(ticket);
+  const openWithWebsite = useCallback(async (credential: OpenCredential) => {
+    const outcome = await signInWithWebsite(credential);
     if ('refused' in outcome) return outcome.refused;
     // The first /auth/me may still be failing or retrying (this app was not
     // paired when it started). Its late answer must not undo this sign-in.
@@ -181,9 +183,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       account, checking, unreachable, retryNow: attempt, signIn,
-      signInWithTicket: openWithTicket, register, signOut,
+      signInWithWebsite: openWithWebsite, register, signOut,
     }),
-    [account, checking, unreachable, attempt, signIn, openWithTicket, register, signOut],
+    [account, checking, unreachable, attempt, signIn, openWithWebsite, register, signOut],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

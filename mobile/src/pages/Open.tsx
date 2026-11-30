@@ -28,10 +28,10 @@ type Step =
  *  already clean. */
 let taken: OpenRequest | null | undefined;
 
-/** Read the link and the ticket, then remove them from the address bar and the
- *  history entry at once, before anything is sent (spec 033). The ticket is
- *  single use and short lived, but there is no reason for it to stay in a
- *  bookmark, a screenshot of the address or a shared screen. */
+/** Read the link and the token (or ticket), then remove them from the address
+ *  bar and the history entry at once, before anything is sent (spec 033, 035).
+ *  They are short lived, but there is no reason for them to stay in a
+ *  bookmark, a screenshot of the address or a shared screen. Never logged. */
 function takeRequest(): OpenRequest | null {
   const { hash, pathname, search } = window.location;
   if (hash.startsWith('#/open')) {
@@ -43,18 +43,19 @@ function takeRequest(): OpenRequest | null {
 
 /** Open a site from the website (spec 033).
  *
- *  Address: `.../console/#/open?link=<site link>&ticket=<t>`. Pairs with the
+ *  Address: `.../console/#/open?link=<site link>&token=<access token>` (a
+ *  spec-033 `&ticket=<t>` still works). Pairs with the
  *  site exactly as the pairing page does (fingerprint checked twice, nothing
- *  saved on a mismatch), then sends the ticket through the sealed relay and
+ *  saved on a mismatch), then sends the token through the sealed relay and
  *  signs in the way the sign-in page does. Never a blank page: it says it is
  *  opening, or says why it could not. */
 export function Open() {
   const { t } = useLanguage();
-  const { signInWithTicket } = useAuth();
+  const { signInWithWebsite } = useAuth();
   const navigate = useNavigate();
   const [request] = useState(takeRequest);
   const [step, setStep] = useState<Step>(request ? { state: 'opening' } : { state: 'bad-link' });
-  // The ticket works once; React must not run this twice.
+  // The credential is sent once; React must not run this twice.
   const started = useRef(false);
 
   const run = useCallback(async (open: OpenRequest) => {
@@ -62,7 +63,8 @@ export function Open() {
     try {
       await hello(open.pairing);
       savePairing(open.pairing);
-      const refused = await signInWithTicket(open.ticket);
+      const credential = 'token' in open ? { token: open.token } : { ticket: open.ticket };
+      const refused = await signInWithWebsite(credential);
       if (refused !== null) {
         setStep({ state: 'refused', words: refused });
         return;
@@ -79,7 +81,7 @@ export function Open() {
         setStep(error.message ? { state: 'failed', message: error.message } : { state: 'offline' });
       } else setStep({ state: 'offline' });
     }
-  }, [navigate, signInWithTicket]);
+  }, [navigate, signInWithWebsite]);
 
   useEffect(() => {
     if (!request || started.current) return;

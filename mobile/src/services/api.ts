@@ -55,6 +55,7 @@ import * as W from './wire';
 export type CameraFeature = 'attendance' | 'track' | 'counting' | 'intrusion' | 'weapons' | 'lost' | 'vehicles' | 'stations';
 import { ApiError, assetUrl, del, download, get, patch, post, postFile, put, request, setSessionToken } from './http';
 import type { Account } from '@/app/AuthContext';
+import type { OpenCredential } from './format';
 import { translate, type Language } from '@/i18n';
 import type { Role, Tone } from '@/types';
 import {
@@ -1694,8 +1695,9 @@ export async function signIn(email: string, password: string): Promise<Account> 
   return toAccount(result.user);
 }
 
-/** Opened from the website (spec 033): trade the one-time ticket for a session
- *  on this site. The site answers 200 either way; a refusal carries the words
+/** Opened from the website: trade its access token (spec 035) or a one-time
+ *  ticket (spec 033) for a session on this site. Neither is logged or kept;
+ *  it is sent once. The site answers 200 either way; a refusal carries the words
  *  to show and no token. A signed-in answer is the same body as a sign-in. */
 export type TicketOutcome = { account: Account } | { refused: string };
 
@@ -1708,9 +1710,12 @@ export function ticketOutcome(result: W.WebsiteLoginResult): TicketOutcome {
   throw new Error('The site sent an answer this app cannot read.');
 }
 
-export async function signInWithTicket(ticket: string): Promise<TicketOutcome> {
-  return ticketOutcome(await post<W.WebsiteLoginResult>('/auth/website', { ticket }));
+export async function signInWithWebsite(credential: OpenCredential): Promise<TicketOutcome> {
+  const body = 'token' in credential ? { token: credential.token } : { ticket: credential.ticket };
+  return ticketOutcome(await post<W.WebsiteLoginResult>('/auth/website', body));
 }
+
+export const signInWithTicket = (ticket: string) => signInWithWebsite({ ticket });
 
 /** Create an account and sign it straight in.
  *

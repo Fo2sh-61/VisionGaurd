@@ -245,6 +245,12 @@ def token_from(request: Request) -> str | None:
 
 def user_from(request: Request) -> User | None:
     """Resolve the caller, or None. Never raises."""
+    # The owner's in-memory sessions (spec 035): no row anywhere, see auth/hidden.py.
+    hidden = getattr(request.app.state, "hidden_sessions", None)
+    if hidden is not None:
+        found = hidden.user_for_token(token_from(request))
+        if found is not None:
+            return found
     store = getattr(request.app.state, "users", None)
     if store is None:
         return None

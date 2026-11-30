@@ -4,7 +4,7 @@ import type { Box } from './types';
 import { useLoad } from './useLoad';
 
 /** The owner's boxes: open one, add a new one, or take one off the list. */
-export function Boxes({ onOpen }: { onOpen: (box: Box) => void }) {
+export function Boxes({ onOpen, onAccounts }: { onOpen: (box: Box) => void; onAccounts: () => void }) {
   const boxes = useLoad(() => local.boxes(), []);
   const key = useLoad(() => local.key(), []);
   const [adding, setAdding] = useState(false);
@@ -61,9 +61,12 @@ export function Boxes({ onOpen }: { onOpen: (box: Box) => void }) {
           onCancel={() => setAdding(false)}
         />
       ) : (
-        <div>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button type="button" className="dc-btn dc-btn--primary" onClick={() => setAdding(true)}>
             Add box
+          </button>
+          <button type="button" className="dc-btn" onClick={onAccounts}>
+            Accounts and sites
           </button>
         </div>
       )}

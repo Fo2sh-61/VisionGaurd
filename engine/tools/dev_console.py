@@ -34,6 +34,7 @@ from starlette.requests import Request  # noqa: E402
 from starlette.responses import FileResponse, JSONResponse, PlainTextResponse, Response  # noqa: E402
 from starlette.routing import Route  # noqa: E402
 
+from vg.developer import accounts as A  # noqa: E402
 from vg.developer import client as C  # noqa: E402
 
 DIST = REPO_DIR / "web" / "dist-dev"
@@ -51,9 +52,11 @@ def _box_json(box: C.Box) -> dict:
 
 
 def create_app(boxes: C.Boxes | None = None, reach: C.Reach | None = None,
-               dist: Path = DIST, key_file: Path = C.KEY_FILE) -> Starlette:
+               dist: Path = DIST, key_file: Path = C.KEY_FILE,
+               accounts: A.Accounts | None = None) -> Starlette:
     boxes = boxes or C.Boxes()
-    state = {"reach": reach}
+    state = {"reach": reach, "down_since": None}
+    shared = accounts or A.Accounts()
 
     def get_reach() -> C.Reach:
         if state["reach"] is None:
@@ -142,6 +145,80 @@ def create_app(boxes: C.Boxes | None = None, reach: C.Reach | None = None,
         return Response(answer.body, status_code=answer.status, media_type=answer.content_type,
                         headers={"x-vg-via": answer.via, "cache-control": "no-store"})
 
+    # ---- the shared accounts (spec 035): the secret key never leaves A.Accounts
+
+    def _health(work) -> dict:
+        """Run a read; a problem is the payload (state + sentence), never a 5xx."""
+        from datetime import datetime, timezone
+
+        try:
+            payload = {"state": "ok", "message": None, "since": None, **work()}
+            state["down_since"] = None
+            return payload
+        except A.AccountsError as exc:
+            if exc.kind == "unreachable" and state["down_since"] is None:
+                state["down_since"] = datetime.now(timezone.utc).isoformat()
+            if exc.kind != "unreachable":
+                state["down_since"] = None
+            since = state["down_since"] if exc.kind == "unreachable" else None
+            return {"state": exc.kind, "message": str(exc), "since": since}
+
+    async def list_accounts(request: Request) -> Response:
+        if (refused := guard(request)) is not None:
+            return refused
+        return JSONResponse(await run_in_threadpool(
+            _health, lambda: {"accounts": shared.list_accounts(), "sites": shared.list_sites()}))
+
+    async def list_sites(request: Request) -> Response:
+        if (refused := guard(request)) is not None:
+            return refused
+        return JSONResponse(await run_in_threadpool(_health, lambda: {"sites": shared.list_sites()}))
+
+    def _change(work) -> Response:
+        try:
+            return JSONResponse(work() or {"ok": True})
+        except A.AccountsError as exc:
+            return _plain(exc.status, str(exc))
+
+    async def account_change(request: Request) -> Response:
+        if (refused := guard(request)) is not None:
+            return refused
+        try:
+            body = await request.json()
+        except ValueError:
+            return _plain(400, "The request was not JSON.")
+        if not isinstance(body, dict):
+            return _plain(400, "The request was not JSON.")
+        user = str(body.get("user_id") or "")
+        action = request.path_params["action"]
+        if action == "assign":
+            work = lambda: shared.assign(user, str(body.get("site_id") or ""), str(body.get("role") or ""))  # noqa: E731
+        elif action == "unassign":
+            work = lambda: shared.unassign(user)  # noqa: E731
+        elif action == "alert":
+            work = lambda: shared.alert(user, str(body.get("site_id") or ""), body.get("on") is True)  # noqa: E731
+        elif action == "super":
+            work = lambda: shared.set_super(user, body.get("on") is True)  # noqa: E731
+        else:
+            return _plain(404, "There is no such change.")
+        return await run_in_threadpool(_change, work)
+
+    async def create_site(request: Request) -> Response:
+        if (refused := guard(request)) is not None:
+            return refused
+        try:
+            body = await request.json()
+        except ValueError:
+            return _plain(400, "The request was not JSON.")
+        if not isinstance(body, dict):
+            return _plain(400, "The request was not JSON.")
+        answer = await run_in_threadpool(
+            _change, lambda: shared.create_site(str(body.get("id") or ""), str(body.get("name") or "")))
+        if answer.status_code == 200:
+            answer.status_code = 201
+            answer.headers["cache-control"] = "no-store"
+        return answer
+
     async def page(request: Request) -> Response:
         index = dist / "dev-console.html"
         if not index.exists():
@@ -162,6 +239,10 @@ def create_app(boxes: C.Boxes | None = None, reach: C.Reach | None = None,
         Route("/", page),
         Route("/assets/{name:path}", asset),
         Route("/local/key", key),
+        Route("/local/accounts", list_accounts, methods=["GET"]),
+        Route("/local/accounts/{action}", account_change, methods=["POST"]),
+        Route("/local/sites", list_sites, methods=["GET"]),
+        Route("/local/sites", create_site, methods=["POST"]),
         Route("/local/boxes", list_boxes, methods=["GET"]),
         Route("/local/boxes", add_box, methods=["POST"]),
         Route("/local/boxes/{box_id}", one_box, methods=["PATCH", "DELETE"]),

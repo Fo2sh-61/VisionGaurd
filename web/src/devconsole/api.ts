@@ -5,7 +5,7 @@
  *  Every call carries `X-VG-Console: 1`, which the server requires so that
  *  no other web page can drive it. */
 
-import type { Box, EngineLog, FileOffer, KeyFile, LogEntry, Machine, ModelsView, PlanView, RoleRow, SiteView, Via, Whoami } from './types';
+import type { AccountsView, Box, EngineLog, FileOffer, KeyFile, LogEntry, Machine, ModelsView, PlanView, RoleRow, SiteView, Via, Whoami } from './types';
 
 export class ConsoleError extends Error {
   constructor(
@@ -67,6 +67,15 @@ export const local = {
   editBox: (id: string, changes: { name?: string; local?: string; relay?: string }) =>
     call<Box>('PATCH', `/local/boxes/${encodeURIComponent(id)}`, changes),
   removeBox: (id: string) => call<void>('DELETE', `/local/boxes/${encodeURIComponent(id)}`),
+  accounts: () => call<AccountsView>('GET', '/local/accounts'),
+  assign: (userId: string, siteId: string, role: 'admin' | 'it') =>
+    call<unknown>('POST', '/local/accounts/assign', { user_id: userId, site_id: siteId, role }),
+  unassign: (userId: string) => call<unknown>('POST', '/local/accounts/unassign', { user_id: userId }),
+  alert: (userId: string, siteId: string, on: boolean) =>
+    call<unknown>('POST', '/local/accounts/alert', { user_id: userId, site_id: siteId, on }),
+  owner: (userId: string, on: boolean) => call<unknown>('POST', '/local/accounts/super', { user_id: userId, on }),
+  createSite: (id: string, name: string) =>
+    call<{ id: string; name: string; linkCode: string }>('POST', '/local/sites', { id, name }),
 };
 
 /** One part of a file, as bytes. */

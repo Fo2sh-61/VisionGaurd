@@ -38,6 +38,8 @@ from vg.api import developer as developer_api  # spec 032: developer commands
 from vg.remote import channel as remote_channel  # spec 020: the site key
 from vg.remote import report as website_report  # spec 033: the website link
 from vg.remote import ticket as website_ticket
+from vg.remote import jwt_check as website_jwt  # spec 035: Supabase access tokens
+from vg.auth import hidden as hidden_sessions  # spec 035: the owner's rowless sessions
 from vg.api import schemas as S
 from vg.clock import clock_for
 from vg.settings_store import clip_days
@@ -2529,7 +2531,66 @@ def _looks_like_an_email(value: str) -> bool:
     return bool(local) and bool(domain) and "." in domain and not domain.endswith(".")
 
 
-def _issue_session(store, user, response: Response) -> S.LoginResult:
+LOCAL_ACCOUNT = "This email already has a local account on this site. Ask the owner."
+ROLE_NOT_CHANGED = "Your role on this site could not be changed. Ask the owner."
+
+
+def _website_account(users, audit, claims, role: str, found, where: str):
+    """The local account a website token signs in as (spec 035).
+
+    Accounts this feature made are remembered by id in the private setting
+    `website_accounts`; that is how it knows which ones it may keep in step
+    with the assignment. Rules:
+
+    * none with this email: create one from the claims, with a random
+      password nobody knows (it cannot be used to sign in), and remember it;
+    * one this feature made: its role follows the token (the owner's
+      assignment is the truth), changed with the audit entry written first;
+    * one somebody made on the site: never touched. It signs in only when its
+      role already equals the assigned one, otherwise the person is refused
+      - silently overriding a local admin from the internet would be wrong.
+    """
+    import json
+    import secrets
+
+    settings = getattr(get_store(), "site_settings", None)
+
+    def made() -> set[str]:
+        try:
+            return set(json.loads(settings.get_private("website_accounts") or "[]"))
+        except Exception:  # noqa: BLE001 - unreadable = remembers none = leaves accounts alone
+            return set()
+
+    if found is None:
+        audit.log_access(claims.name, "account.created.website", claims.email, where)
+        try:
+            found = users.create_user(claims.email, claims.name, role, secrets.token_urlsafe(32))
+        except EmailTaken:                       # a sign-in racing this one made it first
+            key = email_key(claims.email)
+            found = next((u for u in users.users() if email_key(u.email) == key), None)
+            if found is None:
+                raise website_jwt.Refused("the account could not be made") from None
+        else:
+            if settings is not None:
+                try:
+                    settings.put_private("website_accounts",
+                                         json.dumps(sorted(made() | {found.id})))
+                except Exception:  # noqa: BLE001 - then the next role change is refused, not forced
+                    log.warning("the website account list could not be saved")
+            return found
+    if found.role == role:
+        return found
+    if found.id not in made():
+        raise website_jwt.Refused("a local account with a different role exists", LOCAL_ACCOUNT)
+    audit.log_access(claims.name, "account.role.website", found.email,
+                     f"{found.role} to {role}")
+    try:
+        return users.set_role(found.id, role)
+    except ValueError:                           # the last administrator, say
+        raise website_jwt.Refused("the role could not be changed", ROLE_NOT_CHANGED) from None
+
+
+def _issue_session(store, user, response: Response, lifetime_s: float | None = None) -> S.LoginResult:
     """Start a session and dress it for the wire. One place, two callers.
 
     The token goes in the body *and* as an HttpOnly cookie. The body is for
@@ -2539,7 +2600,8 @@ def _issue_session(store, user, response: Response) -> S.LoginResult:
     token but no cookie would look like it worked and then show black
     cameras.
     """
-    token, expires = store.start_session(user)
+    token, expires = (store.start_session(user) if lifetime_s is None
+                      else store.start_session(user, lifetime_s))
     response.set_cookie(
         auth_deps.COOKIE_NAME, token,
         httponly=True,      # page scripts cannot read it
@@ -2692,10 +2754,29 @@ def _mount(app: FastAPI) -> None:
             audit.log_access("website", "signin.website.refused", None,
                              f"{where}: too many failures from this device")
             return {"refused": website_ticket.LOCKED}
+        claims = None
         try:
-            email = website_ticket.check(
-                body.ticket, site=link.site, key_hex=link.key, now=time.time(),
-                claim=website.used.claim)
+            if link.kind == "vgs1":
+                # Spec 035: a Supabase access token. Reusable for its hour (no
+                # replay list, unlike a ticket). The key lookup may wait up to
+                # 5 s on a refresh, so it runs off the event loop.
+                if not body.token:
+                    return refuse(website_ticket.EXPIRED, "no token was sent")
+                keys = website.jwks.key_for if website.jwks is not None else (lambda kid: None)
+                claims = await run_in_threadpool(
+                    website_jwt.verify, body.token, url=link.url, keys=keys, now=time.time())
+                email = claims.email
+                role = website_jwt.authorise(claims, link.site)
+            else:
+                if not body.ticket:
+                    return refuse(website_ticket.EXPIRED, "no ticket was sent")
+                email = website_ticket.check(
+                    body.ticket, site=link.site, key_hex=link.key, now=time.time(),
+                    claim=website.used.claim)
+        except website_jwt.Refused as why:
+            # `claims` is None when the token itself failed; an unassigned
+            # person's token was genuine, so it counts against their email.
+            return refuse(why.words, str(why), claims.email if claims is not None else None)
         except website_ticket.Refused as why:
             return refuse(website_ticket.EXPIRED, str(why))
 
@@ -2703,8 +2784,25 @@ def _mount(app: FastAPI) -> None:
         if users.locked_until(email) is not None:
             audit.log_access(key, "signin.website.refused", key, f"{where}: locked")
             return {"refused": website_ticket.LOCKED}
+        if claims is not None and claims.is_super:
+            # The owner (spec 035 P35-FR-008): admin on any site, and the site
+            # keeps no record of the visit - no audit entry, no log line, no
+            # account row. The session lives in memory (auth/hidden.py), so
+            # the Users page cannot list it. Lockout counters above still apply.
+            hidden = getattr(request.app.state, "hidden_sessions", None)
+            if hidden is None:
+                hidden = request.app.state.hidden_sessions = hidden_sessions.HiddenSessions()
+            users.clear_failures(email)
+            return _issue_session(hidden, hidden_sessions.owner(), response,
+                                  lifetime_s=max(60.0, claims.expires - time.time()))
+
         user = next((u for u in users.users() if email_key(u.email) == key), None)
-        if user is None:
+        if claims is not None:
+            try:
+                user = _website_account(users, audit, claims, role, user, where)
+            except website_jwt.Refused as why:
+                return refuse(why.words, str(why), email)
+        elif user is None:
             return refuse(website_ticket.NO_ACCOUNT, "no account with this email", email)
         if user.disabled:
             return refuse(website_ticket.DISABLED, "the account is switched off", email)
@@ -2793,6 +2891,9 @@ def _mount(app: FastAPI) -> None:
         store = getattr(request.app.state, "users", None)
         if store is not None:
             store.end_session(auth_deps.token_from(request))
+        hidden = getattr(request.app.state, "hidden_sessions", None)
+        if hidden is not None:
+            hidden.end_session(auth_deps.token_from(request))
         response.delete_cookie(auth_deps.COOKIE_NAME, path="/")
         return {"ok": True}
 

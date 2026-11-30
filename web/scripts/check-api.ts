@@ -135,7 +135,7 @@ eq('editCamera body is an object, encoded once',
 // as { ticket }, a refusal comes back as the site's own words and no session,
 // and the website link calls use PUT and DELETE on /remote/website.
 {
-  const { signInWithTicket, saveWebsiteLink, removeWebsiteLink, ticketOutcome } = await import('../src/services/api');
+  const { signInWithTicket, signInWithWebsite, saveWebsiteLink, removeWebsiteLink, ticketOutcome } = await import('../src/services/api');
   const realFetch = globalThis.fetch;
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -152,6 +152,10 @@ eq('editCamera body is an object, encoded once',
   eq('ticket is posted', sent[0]?.method, 'POST');
   eq('ticket body is { ticket }, encoded once', JSON.parse(String(sent[0]?.body)), { ticket: 'abcdefgh.ijklmnop' });
   eq('a refusal carries the site words exactly', refused, { refused: words });
+  sent.length = 0;
+  await signInWithWebsite({ token: 'AAAAAAAA.BBBBBBBB.CCCCCCCC' });
+  eq('token goes to /auth/website', [sent[0]?.method, sent[0]?.url], ['POST', 'http://localhost/auth/website']);
+  eq('token body is { token } and nothing else', JSON.parse(String(sent[0]?.body)), { token: 'AAAAAAAA.BBBBBBBB.CCCCCCCC' });
 
   reply = json({
     token: 't', expiresAt: { utc: '2026-11-29T10:00:00Z', tzOffsetMinutes: 120 },

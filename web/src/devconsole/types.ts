@@ -142,3 +142,31 @@ export interface ModelsView {
 
 /** How the last call reached the box: straight, or through the relay. */
 export type Via = 'local' | 'relay';
+
+/** The shared accounts (spec 035). The engine side is `vg/developer/accounts.py`. */
+export type AccountsState = 'ok' | 'no_key' | 'unreachable' | 'invalid';
+
+export interface SharedAccount {
+  id: string;
+  email: string;
+  name: string;
+  createdAt: string | null;
+  lastSignInAt: string | null;
+  assignment: { siteId: string; role: 'admin' | 'it'; alert: boolean } | null;
+  alerts: string[];
+  isSuper: boolean;
+}
+
+export interface SharedSite {
+  id: string;
+  name: string;
+  createdAt: string | null;
+}
+
+export interface AccountsView {
+  state: AccountsState;
+  message: string | null;
+  since: string | null;
+  accounts?: SharedAccount[];
+  sites?: SharedSite[];
+}

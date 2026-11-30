@@ -4,7 +4,7 @@ import { useToast } from '@/app/ToastContext';
 import { useAsync } from '@/app/useAsync';
 import { Badge, LoadError } from '@/components/ui';
 import { getWebsiteLink, removeWebsiteLink, saveWebsiteLink } from '@/services/api';
-import { websiteLinkView } from '@/services/format';
+import { looksLikeLinkCode, websiteLinkView } from '@/services/format';
 import type { WebsiteLink } from '@/services/wire';
 
 /** Settings > Remote access > Website link (administrators, spec 033).
@@ -27,6 +27,10 @@ export function WebsiteLinkCard() {
 
   async function save() {
     if (busy || !code.trim()) return;
+    if (!looksLikeLinkCode(code)) {
+      setProblem(t('v2.website.badShape'));
+      return;
+    }
     setBusy(true);
     setProblem(null);
     try {

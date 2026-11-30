@@ -148,7 +148,7 @@ class SiteSettingsStore:
     # Rows that hold a secret (the website link code, spec 033). They live in
     # the same table but are NOT in `KEYS`, so `get_all()` - and with it
     # `GET /settings` - can never return them.
-    PRIVATE_KEYS = ("website_link",)
+    PRIVATE_KEYS = ("website_link", "supabase_jwks", "website_accounts")
 
     def get_private(self, key: str) -> str | None:
         if key not in self.PRIVATE_KEYS:

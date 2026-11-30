@@ -32,7 +32,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 # A fraction of the frame or the floor-plan. Never pixels.
 Fraction = Annotated[float, Field(ge=0.0, le=1.0)]
@@ -1191,7 +1191,16 @@ class WebsiteLinkRequest(Wire):
 
 
 class WebsiteTicketRequest(Wire):
-    ticket: str = Field(max_length=2048)
+    #: A spec 033 ticket (`vgl1.` links) or a spec 035 access token (`vgs1.`
+    #: links); the box picks the checker by the link it holds.
+    ticket: str | None = Field(default=None, max_length=2048)
+    token: str | None = Field(default=None, max_length=8192)
+
+    @model_validator(mode="after")
+    def _one_of(self):
+        if (self.ticket is None) == (self.token is None):
+            raise ValueError("send a ticket or a token, not both and not neither")
+        return self
 
 
 class SystemHealth(Wire):

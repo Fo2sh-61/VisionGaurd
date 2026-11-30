@@ -16,7 +16,7 @@ import {
   identifiedByFace, formatCapacityRow, formatEngineBusy, capacityShare, populationLevel,
   attendanceLabel, attendanceTone, offlineReasonLabel, enrolmentReasonLine, groupAttendanceLine,
   lateCutoffPassed, attendanceBadgeCount, plateRead, UNREAD_PLATE_LABEL,
-  parseOpenHash, websiteLinkView,
+  parseOpenHash, websiteLinkView, looksLikeLinkCode,
 } from '../src/services/format';
 import { pictureRect, tileBoxRefreshMs, tileRefreshMs } from '../src/services/frame';
 import type { CapacityRowItem } from '../src/types';
@@ -303,6 +303,39 @@ eq('open link: bad fingerprint is nothing', parseOpenHash(
 eq('open link: plain http relay is nothing', parseOpenHash(
   `#/open?link=${encodeURIComponent(`site=http://relay.example.org&fp=${FP}`)}&ticket=${TICKET}`), null);
 eq('open link: another page is nothing', parseOpenHash(`#site=relay.example.org&fp=${FP}`), null);
+
+// Spec 035: the address carries the website's access token.
+const TOKEN = 'AAAAAAAAAAAAAAAA.BBBBBBBBBBBBBBBB.CCCCCCCCCCCCCCCC';
+const siteLink = `https://vision-guard.org/console/#site=relay.example.org&fp=${FP}`;
+eq('open token: encoded site link', parseOpenHash(
+  `#/open?link=${encodeURIComponent(siteLink)}&token=${TOKEN}`), { pairing: wantPair, token: TOKEN });
+eq('open token: unencoded site link', parseOpenHash(
+  `#/open?link=${siteLink}&token=${TOKEN}`), { pairing: wantPair, token: TOKEN });
+eq('open token: a token wins over a ticket', parseOpenHash(
+  `#/open?link=${encodeURIComponent(siteLink)}&ticket=${TICKET}&token=${TOKEN}`), { pairing: wantPair, token: TOKEN });
+eq('open token: a spec-033 ticket link still works', parseOpenHash(
+  `#/open?link=${encodeURIComponent(siteLink)}&ticket=${TICKET}`), { pairing: wantPair, ticket: TICKET });
+eq('open token: neither token nor ticket is nothing', parseOpenHash(
+  `#/open?link=${encodeURIComponent(siteLink)}`), null);
+eq('open token: garbage token is nothing', parseOpenHash(
+  `#/open?link=${encodeURIComponent(siteLink)}&token=not a token!`), null);
+eq('open token: a bad token is not rescued by a ticket', parseOpenHash(
+  `#/open?link=${encodeURIComponent(siteLink)}&token=xx&ticket=${TICKET}`), null);
+eq('open token: a two-part token is nothing', parseOpenHash(
+  `#/open?link=${encodeURIComponent(siteLink)}&token=${TICKET}`), null);
+
+const b64url = (o: unknown) => btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const body = b64url({ v: 1, url: 'https://x.supabase.co', key: 'k', site: 's1', secret: 'z'.repeat(32) });
+eq('link code: vgs1 shape accepted', looksLikeLinkCode(`vgs1.${body}`), true);
+eq('link code: vgl1 shape accepted', looksLikeLinkCode(`vgl1.${body}`), true);
+eq('link code: spaces around are ignored', looksLikeLinkCode(`  vgs1.${body}
+`), true);
+eq('link code: another prefix is refused', looksLikeLinkCode(`vgx1.${body}`), false);
+eq('link code: no prefix is refused', looksLikeLinkCode(body), false);
+eq('link code: not base64url is refused', looksLikeLinkCode('vgs1.not a code at all'), false);
+eq('link code: base64url that is not JSON is refused', looksLikeLinkCode('vgs1.' + btoa('hello world, not json')), false);
+eq('link code: JSON that is not an object is refused', looksLikeLinkCode('vgs1.' + b64url([1, 2, 3, 4, 5, 6])), false);
+eq('link code: empty is refused', looksLikeLinkCode(''), false);
 
 const t0 = { utc: '2026-11-29T10:00:00Z', tzOffsetMinutes: 120 };
 const none = { directory: null, lastOkAt: null, since: null, reason: null };

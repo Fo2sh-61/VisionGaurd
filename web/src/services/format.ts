@@ -284,17 +284,23 @@ export function identifiedByFace(name: string | null | undefined): boolean {
 
 /* ---------- opening a site from the website (spec 033) ---------- */
 
-export interface OpenRequest {
-  pairing: Pairing;
-  ticket: string;
-}
+/** What the website sends: its access token (spec 035) or, from a spec-033
+ *  link, a one-time ticket. Exactly one of them. */
+export type OpenCredential = { ticket: string } | { token: string };
+
+export type OpenRequest = { pairing: Pairing } & OpenCredential;
 
 /** `payload.signature`, both base64url (contracts/ticket.md). Shape only: the
  *  site is the one that decides whether it is good. */
 const TICKET_SHAPE = /^[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}$/;
 
-/** `#/open?link=<site link>&ticket=<t>` -> what to pair with and what to send,
- *  or null when it is not that. The site link is the one an administrator
+/** An access token: three base64url parts (header.payload.signature). Shape
+ *  only: the site checks the signature. */
+const TOKEN_SHAPE = /^[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}$/;
+
+/** `#/open?link=<site link>&token=<access token>` (or, from a spec-033 link,
+ *  `&ticket=<t>`) -> what to pair with and what to send, or null when it is
+ *  not that. A token wins when both are there. The site link is the one an administrator
  *  shares (`...#site=<relay>&fp=<fingerprint>`), whole or just its fragment,
  *  encoded or not. */
 export function parseOpenHash(hash: string): OpenRequest | null {
@@ -302,8 +308,12 @@ export function parseOpenHash(hash: string): OpenRequest | null {
   const at = text.indexOf('?');
   if (!text.startsWith('/open') || at < 0) return null;
   const params = new URLSearchParams(text.slice(at + 1));
+  const token = (params.get('token') ?? '').trim();
   const ticket = (params.get('ticket') ?? '').trim();
-  if (!TICKET_SHAPE.test(ticket)) return null;
+  let credential: OpenCredential;
+  if (TOKEN_SHAPE.test(token)) credential = { token };
+  else if (!token && TICKET_SHAPE.test(ticket)) credential = { ticket };
+  else return null;
 
   const raw = (params.get('link') ?? '').trim();
   const hashAt = raw.indexOf('#');
@@ -313,7 +323,23 @@ export function parseOpenHash(hash: string): OpenRequest | null {
     if (!link.get(key) && params.get(key)) link.set(key, params.get(key) ?? '');
   }
   const pairing = parsePairHash(`#${link.toString()}`);
-  return pairing ? { pairing, ticket } : null;
+  return pairing ? { pairing, ...credential } : null;
+}
+
+/** A website link code, by its shape only: `vgs1.` (spec 035) or `vgl1.`
+ *  (spec 033), then base64url of a JSON object. The engine decides whether it
+ *  is good; this only stops a pasted sentence being sent. */
+export function looksLikeLinkCode(code: string): boolean {
+  const m = /^(vgs1|vgl1)\.([A-Za-z0-9_-]{8,})$/.exec(code.trim());
+  if (!m) return false;
+  try {
+    const b64 = m[2].replace(/-/g, '+').replace(/_/g, '/');
+    const json = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
+    const value: unknown = JSON.parse(json);
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+  } catch {
+    return false;
+  }
 }
 
 /** What the "Website link" card says about the box's link to the website. The
