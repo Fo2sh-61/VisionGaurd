@@ -188,7 +188,9 @@
     setSession(null);
   }
 
-  // ---- the bot check: loaded from Cloudflare only when the dialog opens
+  // ---- the bot check (Cloudflare Turnstile). It is invisible: it starts by itself as soon as the
+  // dialog opens and shows itself only when Cloudflare really needs a click. A check passes once,
+  // so a fresh one starts quietly after every attempt and the person never waits or clicks for it.
   let tsLoad = null;
   const loadTurnstile = () => window.turnstile ? Promise.resolve() : (tsLoad || (tsLoad = new Promise((ok, no) => {
     const s = el('script', { src: 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit', async: '' });
@@ -199,7 +201,45 @@
 
   // ---- the dialog
   let dlg = null;
-  const ui = { mode: 'in', token: '', widget: null };
+  const ui = { mode: 'in', widget: null, token: '', waiters: [] };
+
+  function giveToken(tok) {
+    ui.token = tok || '';
+    ui.waiters.splice(0).forEach(fn => fn(ui.token));
+  }
+  // A token from the background check; waits up to 12 seconds for it, '' if it never came.
+  function botToken() {
+    if (ui.token) return Promise.resolve(ui.token);
+    return new Promise(done => {
+      const timer = setTimeout(() => done(''), 12000);
+      ui.waiters.push(tok => { clearTimeout(timer); done(tok); });
+    });
+  }
+  function freshBot() {
+    ui.token = '';
+    if (ui.widget != null && window.turnstile) { try { window.turnstile.reset(ui.widget); } catch (e) { /* keeps the old widget */ } }
+  }
+  async function startBot() {
+    if (ui.widget != null) return;                      // started once and reused
+    try {
+      await loadTurnstile();
+      if (ui.widget != null) return;
+      ui.widget = window.turnstile.render(ui.bot, {
+        sitekey: C.turnstile,
+        language: lang,
+        theme: 'light',
+        size: 'flexible',
+        appearance: 'interaction-only',
+        callback: giveToken,
+        'expired-callback': () => { ui.token = ''; },
+        'error-callback': () => giveToken(''),
+        'before-interactive-callback': () => ui.bot.classList.add('vga-bot--on'),
+        'after-interactive-callback': () => ui.bot.classList.remove('vga-bot--on'),
+      });
+    } catch (e) {
+      giveToken('');
+    }
+  }
 
   function say(text, kind) {
     ui.msg.textContent = text || '';
@@ -208,9 +248,23 @@
 
   function build() {
     const d = el('dialog', { class: 'vga-dlg', dir: lang === 'ar' ? 'rtl' : 'ltr', lang, 'aria-labelledby': 'vga-title' });
-    const form = el('form', { novalidate: '' });
+    const pad = el('div', { class: 'vga-pad' });
     const close = el('button', { type: 'button', class: 'vga-x', 'aria-label': t('close') }, '×');
-    ui.title = el('h2', { id: 'vga-title' });
+
+    // the same little mark as the site's header
+    const mark = el('div', { class: 'vga-mark', 'aria-hidden': 'true' });
+    mark.append(el('div', { class: 'vga-mark-dot' }));
+    ui.title = el('h2', { id: 'vga-title', class: 'vga-title' });
+    ui.sub = el('p', { class: 'vga-sub' });
+
+    const tabs = el('div', { class: 'vga-tabs', role: 'tablist' });
+    ui.tabIn = el('button', { type: 'button', class: 'vga-tab', role: 'tab' }, t('signIn'));
+    ui.tabUp = el('button', { type: 'button', class: 'vga-tab', role: 'tab' }, t('signUp'));
+    tabs.append(ui.tabIn, ui.tabUp);
+    ui.tabIn.addEventListener('click', () => setMode('in'));
+    ui.tabUp.addEventListener('click', () => setMode('up'));
+
+    const form = el('form', { novalidate: '' });
     const field = (id, label, type, ac) => {
       const w = el('label', { class: 'vga-f' });
       w.append(el('span', null, label));
@@ -222,16 +276,33 @@
     const [mailW, mailI] = field('vga-email', t('email'), 'email', 'email');
     const [passW, passI] = field('vga-pass', t('password'), 'password', 'current-password');
     mailI.setAttribute('dir', 'ltr'); passI.setAttribute('dir', 'ltr');
+    mailI.setAttribute('inputmode', 'email'); mailI.setAttribute('autocapitalize', 'off'); mailI.setAttribute('spellcheck', 'false');
+
+    // password with a Show / Hide button inside the field
+    const passBox = el('span', { class: 'vga-pw' });
+    passBox.append(passI);
+    const show = el('button', { type: 'button', class: 'vga-show', 'aria-pressed': 'false' }, t('show'));
+    show.addEventListener('click', () => {
+      const on = passI.type === 'password';
+      passI.type = on ? 'text' : 'password';
+      show.textContent = on ? t('hide') : t('show');
+      show.setAttribute('aria-pressed', String(on));
+      passI.focus();
+    });
+    passBox.append(show);
+    passW.append(passBox);
+
     ui.nameW = nameW; ui.name = nameI; ui.email = mailI; ui.pass = passI;
     ui.bot = el('div', { class: 'vga-bot' });
     ui.msg = el('p', { class: 'vga-msg', role: 'alert' });
     ui.go = el('button', { type: 'submit', class: 'vga-go' });
-    ui.swap = el('button', { type: 'button', class: 'vga-swap' });
-    form.append(nameW, mailW, passW, ui.bot, ui.msg, ui.go, ui.swap);
-    d.append(close, ui.title, form);
+    form.append(nameW, mailW, passW, ui.bot, ui.msg, ui.go);
+
+    const fine = el('p', { class: 'vga-fine' }, t('botNote'));
+    pad.append(close, mark, ui.title, ui.sub, tabs, form, fine);
+    d.append(pad);
     close.addEventListener('click', () => d.close());
     d.addEventListener('click', e => { if (e.target === d) d.close(); });
-    ui.swap.addEventListener('click', () => setMode(ui.mode === 'in' ? 'up' : 'in'));
     form.addEventListener('submit', e => { e.preventDefault(); submit(); });
     document.body.append(d);
     return d;
@@ -240,38 +311,15 @@
   function setMode(mode) {
     ui.mode = mode;
     const up = mode === 'up';
-    ui.title.textContent = up ? t('signUp') : t('signIn');
+    ui.title.textContent = up ? t('dlgUpTitle') : t('dlgInTitle');
+    ui.sub.textContent = up ? t('dlgUpSub') : t('dlgInSub');
     ui.go.textContent = up ? t('createAccount') : t('signIn');
-    ui.swap.textContent = up ? t('toSignIn') : t('toSignUp');
+    ui.tabIn.setAttribute('aria-selected', String(!up));
+    ui.tabUp.setAttribute('aria-selected', String(up));
     ui.nameW.hidden = !up;
     ui.name.required = up;
     ui.pass.setAttribute('autocomplete', up ? 'new-password' : 'current-password');
     say('');
-    resetBot();
-  }
-
-  function resetBot() {
-    ui.token = '';
-    if (ui.widget != null && window.turnstile) { try { window.turnstile.reset(ui.widget); } catch (e) { /* re-render below */ } }
-  }
-
-  async function showBot() {
-    if (ui.widget != null) { resetBot(); return; }
-    ui.bot.textContent = t('botLoading');
-    try {
-      await loadTurnstile();
-      ui.bot.textContent = '';
-      ui.widget = window.turnstile.render(ui.bot, {
-        sitekey: C.turnstile,
-        language: lang,
-        callback: tok => { ui.token = tok; if (ui.msg.classList.contains('vga-msg--wait')) say(''); },
-        'expired-callback': () => { ui.token = ''; },
-        'error-callback': () => { ui.token = ''; say(t('botFailed'), 'err'); },
-      });
-    } catch (e) {
-      ui.bot.textContent = '';
-      say(t('botFailed'), 'err');
-    }
   }
 
   function plain(error) {
@@ -293,10 +341,13 @@
     if (up && !name) return say(t('needName'), 'err');
     if (!email) return say(t('needEmail'), 'err');
     if (!password) return say(t('needPassword'), 'err');
-    if (!ui.token) return say(t('botWait'), 'wait');
-    busy = true; ui.go.disabled = true; say(t('working'));
-    const captchaToken = ui.token;
+    busy = true;
+    const label = ui.go.textContent;
+    ui.go.disabled = true; ui.go.textContent = t('working'); say('');
     try {
+      // the background check has usually finished long before this click
+      const captchaToken = await botToken();
+      if (!captchaToken) { say(t('botFailed'), 'err'); return; }
       await init();
       const res = up
         ? await client.auth.signUp({ email, password, options: { captchaToken, data: { name } } })
@@ -310,8 +361,9 @@
     } catch (e) {
       say(t('unavailable'), 'err');
     } finally {
-      busy = false; ui.go.disabled = false;
-      resetBot();   // a check passes once
+      busy = false;
+      ui.go.disabled = false; ui.go.textContent = label;
+      freshBot();       // a check passes once: the next one starts quietly in the background
     }
   }
 
@@ -321,7 +373,7 @@
     setMode(mode || 'in');
     if (!dlg.open) dlg.showModal();
     ui.email.focus();
-    showBot();
+    startBot();         // not awaited: nobody waits for it
   }
 
   // the header link, once this code is here

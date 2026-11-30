@@ -295,11 +295,11 @@ function siteEdits(d, html, where) {
   // E20 (spec 033): a quiet "Sign in" link to the customer account page, in the PC nav and
   // the phone menu. The address is a placeholder until the directory has its real one.
   const ACCOUNT_URL = accountUrl(d.lang);
-  const signIn = `<a href="${ACCOUNT_URL}" style="color:#57655d;font-size:15px;font-weight:600;white-space:nowrap;flex-shrink:0" class="vg-signin">${d.lang === 'ar' ? 'تسجيل الدخول' : 'Sign in'}</a>`;
+  const signIn = `<a href="${ACCOUNT_URL}" class="vg-signin">${d.lang === 'ar' ? 'تسجيل الدخول' : 'Sign in'}</a>`;
   if (d.screen === 'pc') {
     html = edit(f, 'E20', html, '<a href="#contact" style="display:flex;align-items:center;gap:10px;white-space:nowrap;flex-shrink:0;background:#1f2b26', f0 => signIn + f0, 1);
   } else {
-    html = edit(f, 'E20', html, '<div style="margin-top:auto;display:flex;gap:4px;padding:4px;border-radius:12px;background:#e4eae5', f0 => '<a href="' + ACCOUNT_URL + '" style="align-self:flex-start;margin-top:14px;color:#57655d;font-size:15px;font-weight:600" class="vg-signin">' + (d.lang === 'ar' ? 'تسجيل الدخول' : 'Sign in') + '</a>' + f0, 1);
+    html = edit(f, 'E20', html, '<div style="margin-top:auto;display:flex;gap:4px;padding:4px;border-radius:12px;background:#e4eae5', f0 => '<a href="' + ACCOUNT_URL + '" class="vg-signin vg-signin--menu">' + (d.lang === 'ar' ? 'تسجيل الدخول' : 'Sign in') + '</a>' + f0, 1);
   }
 
   // E16: Arabic pages sit one folder down.

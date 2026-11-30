@@ -1,7 +1,9 @@
 /* Account pieces (spec 035): header widget, sign-in dialog, Console page. Site colours and font. */
 .vga-w{position:relative;display:inline-flex;font-family:'Rubik',system-ui,sans-serif;flex-shrink:0}
-.vga-btn{display:inline-flex;align-items:center;gap:10px;background:none;border:0;padding:0;cursor:pointer;color:#1f2b26;font:600 15px/1 'Rubik',system-ui,sans-serif}
-.vga-dot{width:30px;height:30px;border-radius:50%;background:#1f2b26;color:#fff;display:inline-grid;place-items:center;font:700 14px/1 'Rubik',system-ui,sans-serif;flex-shrink:0}
+/* signed in: the same size and shape as the header's Sign in and Contact us buttons */
+.vga-btn{display:inline-flex;align-items:center;gap:10px;height:44px;box-sizing:border-box;padding-block:5px;padding-inline:5px 16px;border:1px solid #cfd8d1;border-radius:12px;background:rgba(255,255,255,.65);cursor:pointer;color:#1f2b26;font:600 15px/1 'Rubik',system-ui,sans-serif;transition:background .2s,border-color .2s}
+.vga-btn:hover{background:#fff;border-color:#9db3a6}
+.vga-dot{width:32px;height:32px;border-radius:50%;background:#1f2b26;color:#fff;display:inline-grid;place-items:center;font:700 14px/1 'Rubik',system-ui,sans-serif;flex-shrink:0}
 .vga-name{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vga-menu{position:absolute;inset-inline-end:0;top:calc(100% + 10px);min-width:220px;background:#fff;border:1px solid #d5ddd6;border-radius:12px;box-shadow:0 12px 32px rgba(22,28,25,.14);padding:6px;z-index:80;display:flex;flex-direction:column}
 .vga-menu[hidden]{display:none}
@@ -18,20 +20,57 @@
 .vga-welcome{font:600 17px/1.4 'Rubik',system-ui,sans-serif;color:#33705b;margin:-16px 0 22px}
 #m-apps .vga-welcome{margin:-14px 0 18px}
 
-.vga-dlg{border:0;border-radius:18px;padding:28px;width:min(420px,calc(100vw - 32px));box-sizing:border-box;box-shadow:0 24px 64px rgba(22,28,25,.28);font-family:'Rubik',system-ui,sans-serif;color:#1f2b26;background:#fff}
-.vga-dlg::backdrop{background:rgba(22,28,25,.45)}
-.vga-dlg h2{margin:0 0 18px;font-size:26px;letter-spacing:-.02em}
-.vga-x{position:absolute;inset-inline-end:14px;top:10px;background:none;border:0;font-size:28px;line-height:1;color:#57655d;cursor:pointer;padding:6px 10px}
-.vga-f{display:flex;flex-direction:column;gap:6px;margin-bottom:14px;font-size:14px;font-weight:600;color:#57655d}
+/* ---- the sign-in dialog: the site's own look (Rubik, ink and green, white cards, 12px controls) ---- */
+.vga-dlg{border:0;padding:0;margin:auto;width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;box-sizing:border-box;border-radius:20px;background:#fff;color:#1f2b26;font-family:'Rubik',system-ui,sans-serif;box-shadow:0 1px 3px rgba(30,42,36,.07),0 30px 70px rgba(22,28,25,.28);animation:vga-in .22s ease-out}
+.vga-dlg::backdrop{background:rgba(22,28,25,.5);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);animation:vga-fade .22s ease-out}
+.vga-pad{position:relative;padding:34px 32px 24px}
+.vga-mark{width:36px;height:36px;border-radius:10px;background:#1f2b26;display:grid;place-items:center;margin-bottom:20px}
+.vga-mark-dot{width:16px;height:14px;border-radius:7px 8px 7px 8px;background:#5cae91}
+.vga-title{margin:0;font-size:28px;line-height:1.15;font-weight:800;letter-spacing:-.025em}
+.vga-sub{margin:8px 0 24px;font-size:15px;line-height:1.5;color:#57655d;max-width:34ch}
+.vga-x{position:absolute;inset-inline-end:14px;top:14px;width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:#57655d;font-size:24px;line-height:1;cursor:pointer;display:grid;place-items:center;transition:background .15s}
+.vga-x:hover{background:#eef2ee}
+.vga-x:focus-visible,.vga-tab:focus-visible,.vga-show:focus-visible,.vga-go:focus-visible{outline:2px solid #5cae91;outline-offset:2px}
+
+.vga-tabs{display:flex;gap:4px;padding:4px;border-radius:12px;background:#e4eae5;margin:0 0 22px}
+.vga-tab{flex:1;border:0;border-radius:9px;padding:11px 12px;background:transparent;color:#57655d;font:600 15px/1 'Rubik',system-ui,sans-serif;cursor:pointer;transition:background .15s,color .15s,box-shadow .15s}
+.vga-tab[aria-selected="true"]{background:#fff;color:#1f2b26;box-shadow:0 1px 3px rgba(30,42,36,.16)}
+
+.vga-f{display:flex;flex-direction:column;gap:7px;margin-bottom:16px;font-size:14px;font-weight:600;color:#3f4d45}
 .vga-f[hidden]{display:none}
-.vga-f input{font:400 16px 'Rubik',system-ui,sans-serif;padding:12px 14px;border:1px solid #d5ddd6;border-radius:10px;color:#1f2b26;background:#fff}
-.vga-f input:focus{outline:2px solid #5cae91;outline-offset:1px}
-.vga-bot{min-height:66px;margin-bottom:8px;color:#57655d;font-size:14px}
-.vga-msg{margin:0 0 12px;min-height:1.4em;font-size:15px;line-height:1.4;color:#57655d}
-.vga-msg--err{color:#b3261e}
-.vga-go{width:100%;background:#1f2b26;color:#fff;border:0;border-radius:12px;padding:15px;font:600 17px 'Rubik',system-ui,sans-serif;cursor:pointer}
-.vga-go:disabled{opacity:.6;cursor:default}
-.vga-swap{display:block;margin:14px auto 0;background:none;border:0;color:#33705b;font:600 15px 'Rubik',system-ui,sans-serif;cursor:pointer;text-decoration:underline}
+.vga-f input{width:100%;box-sizing:border-box;height:50px;padding:0 14px;border:1px solid #cfd8d1;border-radius:12px;background:#fbfcfa;color:#1f2b26;font:400 16px 'Rubik',system-ui,sans-serif;transition:border-color .15s,box-shadow .15s,background .15s}
+.vga-f input::placeholder{color:#9aa69f}
+.vga-f input:hover{border-color:#9db3a6}
+.vga-f input:focus{outline:0;border-color:#33705b;background:#fff;box-shadow:0 0 0 3px rgba(92,174,145,.28)}
+.vga-pw{position:relative;display:block}
+.vga-pw input{padding-inline-end:76px}
+.vga-show{position:absolute;inset-inline-end:6px;top:50%;transform:translateY(-50%);border:0;border-radius:8px;background:transparent;color:#33705b;font:600 14px 'Rubik',system-ui,sans-serif;padding:8px 10px;cursor:pointer}
+.vga-show:hover{background:#eef2ee}
+
+/* the bot check is invisible; it only takes room when Cloudflare really needs a click */
+.vga-bot{display:none}
+.vga-bot--on{display:block;margin:0 0 16px}
+
+.vga-msg{margin:0 0 14px;font-size:15px;line-height:1.45}
+.vga-msg:empty{display:none}
+.vga-msg--err{padding:11px 14px;border-radius:10px;background:#fdf1ef;color:#8a1f17;border-inline-start:3px solid #d9534f}
+.vga-go{width:100%;height:52px;border:0;border-radius:12px;background:#1f2b26;color:#fff;font:600 16px 'Rubik',system-ui,sans-serif;cursor:pointer;box-shadow:0 6px 18px rgba(22,28,25,.18);transition:transform .2s,box-shadow .2s,opacity .2s}
+.vga-go:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 10px 24px rgba(22,28,25,.24)}
+.vga-go:disabled{opacity:.65;cursor:default}
+.vga-fine{margin:16px 0 0;text-align:center;font-size:12.5px;line-height:1.4;color:#8a968e}
+
+@keyframes vga-in{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes vga-fade{from{opacity:0}to{opacity:1}}
+@keyframes vga-up{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.vga-dlg,.vga-dlg::backdrop{animation:none}.vga-go,.vga-tab,.vga-f input{transition:none}}
+
+/* phones: the dialog is a sheet from the bottom edge */
+@media (max-width:560px){
+  .vga-dlg{margin:auto 0 0;width:100%;max-width:none;max-height:92dvh;border-radius:20px 20px 0 0;animation-name:vga-up}
+  .vga-pad{padding:28px 22px calc(22px + env(safe-area-inset-bottom))}
+  .vga-title{font-size:26px}
+  .vga-f input{font-size:16px}  /* 16px stops the phone zooming into the field */
+}
 
 /* the two standalone pages (account/index.html, account/console.html) */
 .vga-page{margin:0;background:#f2f5f2;font-family:'Rubik',system-ui,sans-serif;color:#1f2b26;min-height:100vh}
