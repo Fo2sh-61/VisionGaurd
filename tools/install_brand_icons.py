@@ -19,8 +19,8 @@ Choices made here (change them in the tables below, then run it again):
   - The console (PC) uses the sliders icon; the phone app uses the classic mark.
   - "VisionGuard Jetson" and "VisionGuard Jetson Mobile" use the DARK variants, so they differ at
     a glance from the ones that run the engine on this PC.
-  - On the Jetson, "VisionGuard" (the console) uses the sliders icon and "VisionGuard Control"
-    uses the classic mark.
+  - On the Jetson, "VisionGuard" (the app) uses the classic mark and "VisionGuard Control" uses
+    the sliders icon; the Ubuntu user picture is the classic mark on a full-bleed green square.
 
 The pack's SVGs carry about 8 KB of content-credentials metadata each; the copies served on the
 web have it stripped (the shapes are untouched). The originals stay in assets/brand/.
@@ -114,8 +114,10 @@ def main() -> None:
     copy(APP / "windows" / "visionguard.ico", out / "visionguard-mobile.ico")                # PC: phone app, engine here
     copy(CONSOLE / "dark" / "visionguard-console-dark.ico", out / "visionguard-jetson.ico")  # console of the Jetson
     copy(APP / "dark" / "windows" / "visionguard-dark.ico", out / "visionguard-jetson-mobile.ico")
-    resized(CONSOLE / "png" / "visionguard-console-256.png", out / "visionguard.png", 256)   # Jetson: VisionGuard
-    resized(APP / "png" / "visionguard-256.png", out / "visionguard-control.png", 256)       # Jetson: VisionGuard Control
+    resized(APP / "png" / "visionguard-256.png", out / "visionguard.png", 256)                # Jetson: VisionGuard (the app)
+    resized(CONSOLE / "png" / "visionguard-console-256.png", out / "visionguard-control.png", 256)  # Jetson: VisionGuard Control
+    # the Ubuntu user picture: Ubuntu crops it to a circle, so a full-bleed green square
+    full_bleed(APP / "ios" / "AppIcon-1024.png", out / "visionguard-avatar.png", 512)
 
     print("Brand icons installed from", PACK)
 
