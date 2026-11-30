@@ -30,7 +30,8 @@ $Dir = '/home/' + $User + '/visionguard'
 # Only what a box runs. Never: tests, specs, the website, the directory service,
 # the phone app, design files, and above all not engine/engine.yaml.
 $Include = @('engine/vg', 'engine/tools', 'tools', 'deploy', 'launch.sh', 'assets/visionguard.png', 'assets/visionguard-control.png')
-$Exclude = @('engine/engine.yaml', 'tools/deploy-to-jetson.ps1', 'tools/install_brand_icons.py',
+# The developer console and its Supabase client belong on the owner's PC only (spec 032).
+$Exclude = @('engine/tools/dev_console.py', 'engine/vg/developer/accounts.py', 'engine/engine.yaml', 'tools/deploy-to-jetson.ps1', 'tools/install_brand_icons.py',
              'tools/install-shortcut.ps1', 'tools/build_website.mjs', 'tools/phone_audit.js',
              'tools/check_parity.py', 'tools/p2p-test.html')
 
