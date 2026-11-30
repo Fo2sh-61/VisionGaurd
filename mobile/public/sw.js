@@ -77,7 +77,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil(self.registration.showNotification(note.title || 'VisionGuard', {
     body: note.body || '',
     icon,
-    badge: icon,
+    badge: new URL('badge-96.png', self.registration.scope).href,
     data: { path: note.path || '' },
   }));
 });

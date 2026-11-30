@@ -1,26 +1,14 @@
-/** The mark: a rounded square with a single "lens" notch cut out of one corner. */
+/** The VisionGuard mark: the owner's logo (public/logo.svg, installed from assets/brand by
+ *  tools/install_brand_icons.py). The tile's rounded corners are part of the picture. */
 export function Logo({ size = 28 }: { size?: number }) {
   return (
-    <div
-      style={{
-        width: size,
-        height: size,
-        borderRadius: size * 0.32,
-        background: 'var(--ac)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        flexShrink: 0,
-      }}
-    >
-      <div
-        style={{
-          width: size * 0.43,
-          height: size * 0.43,
-          borderRadius: '50% 50% 50% 4px',
-          background: 'var(--panel)',
-        }}
-      />
-    </div>
+    <img
+      src={`${import.meta.env.BASE_URL}logo.svg`}
+      width={size}
+      height={size}
+      alt=""
+      aria-hidden="true"
+      style={{ display: 'block', flexShrink: 0 }}
+    />
   );
 }
