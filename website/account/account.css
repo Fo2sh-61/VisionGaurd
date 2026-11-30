@@ -24,8 +24,7 @@
 .vga-dlg{border:0;padding:0;margin:auto;width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;box-sizing:border-box;border-radius:20px;background:#fff;color:#1f2b26;font-family:'Rubik',system-ui,sans-serif;box-shadow:0 1px 3px rgba(30,42,36,.07),0 30px 70px rgba(22,28,25,.28);animation:vga-in .22s ease-out}
 .vga-dlg::backdrop{background:rgba(22,28,25,.5);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);animation:vga-fade .22s ease-out}
 .vga-pad{position:relative;padding:34px 32px 24px}
-.vga-mark{width:36px;height:36px;border-radius:10px;background:#1f2b26;display:grid;place-items:center;margin-bottom:20px}
-.vga-mark-dot{width:16px;height:14px;border-radius:7px 8px 7px 8px;background:#5cae91}
+.vga-mark{display:block;width:40px;height:40px;margin-bottom:20px}
 .vga-title{margin:0;font-size:28px;line-height:1.15;font-weight:800;letter-spacing:-.025em}
 .vga-sub{margin:8px 0 24px;font-size:15px;line-height:1.5;color:#57655d;max-width:34ch}
 .vga-x{position:absolute;inset-inline-end:14px;top:14px;width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:#57655d;font-size:24px;line-height:1;cursor:pointer;display:grid;place-items:center;transition:background .15s}

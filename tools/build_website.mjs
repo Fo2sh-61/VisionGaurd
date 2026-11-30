@@ -524,7 +524,10 @@ function shell(lang, body) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="${fonts}">
-<link rel="icon" href="${up}assets/visionguard.ico">
+<link rel="icon" href="${up}assets/favicon.ico" sizes="any">
+<link rel="icon" type="image/svg+xml" href="${up}assets/favicon.svg">
+<link rel="icon" type="image/svg+xml" href="${up}assets/favicon-dark.svg" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="${up}assets/apple-touch-icon.png">
 <link rel="stylesheet" href="${up}design-pc.css" media="${MEDIA.pc}">
 <link rel="stylesheet" href="${up}design-phone.css" media="${MEDIA.phone}">
 <link rel="stylesheet" href="${up}styles.css">
@@ -538,12 +541,22 @@ ${body}
 `;
 }
 
+// The owner's logo (assets/brand, installed into website/assets by tools/install_brand_icons.py)
+// replaces the mark the design draws with CSS: a tile with a "drop" cut out of it, in four sizes
+// and two colourways (ink tile on the light header, mint tile on the dark footer).
+const OLD_MARK = /<div style="width:(\d+)px;height:\d+px;border-radius:\d+px;background:#(?:1f2b26|5cae91);display:grid;place-items:center"><div style="width:\d+px;height:\d+px;border-radius:6px 7px 6px 7px;background:#(?:5cae91|161c19)"><\/div><\/div>/g;
+let marks = 0;
+const brand = (html, up) => html.replace(OLD_MARK, (_, px) => {
+  marks++;
+  return `<img src="${up}assets/logo.svg" width="${px}" height="${px}" alt="" style="display:block;flex-shrink:0">`;
+});
+
 // The twin of a page in the other language.
 const twin = (lang, page) => lang === 'en' ? `ar/${page === 'index.html' ? '' : page}` : `../${page === 'index.html' ? '' : page}`;
 
 const out = new Map();
 for (const lang of ['en', 'ar']) {
-  const body = `${copy[`pc-${lang}`]}\n\n${copy[`phone-${lang}`]}`.split('{{TWIN}}').join(twin(lang, 'index.html'));
+  const body = brand(`${copy[`pc-${lang}`]}\n\n${copy[`phone-${lang}`]}`.split('{{TWIN}}').join(twin(lang, 'index.html')), lang === 'ar' ? '../' : '');
   const file = join(SITE, lang === 'ar' ? 'ar' : '', 'index.html');
   const html = shell(lang, body);
   guard(file, html);
@@ -575,6 +588,7 @@ function chrome(lang, page) {
       .replace(/href="#(m-)?top"/g, 'href="./"')
       .replace(/href="#([\w-]+)"/g, 'href="./#$1"')
       .split('{{TWIN}}').join(twin(lang, page));
+    s[k] = brand(s[k], lang === 'ar' ? '../' : '');
   }
   // inner pages keep their own <head>, so their header block brings the account loader (spec 035)
   s.header += `
@@ -609,7 +623,7 @@ for (const [file, content] of out) {
   console.log(`wrote  ${file.slice(ROOT.length + 1)}`);
   written++;
 }
-for (const asset of ['mobile-2.png', 'app-phone.png', 'app-console.jpg', 'visionguard.ico']) {
+for (const asset of ['mobile-2.png', 'app-phone.png', 'app-console.jpg']) {
   const from = readFileSync(join(DESIGN, 'assets', asset));
   const to = join(SITE, 'assets', asset);
   if (existsSync(to) && readFileSync(to).equals(from)) continue;
@@ -618,4 +632,5 @@ for (const asset of ['mobile-2.png', 'app-phone.png', 'app-console.jpg', 'vision
   console.log(`copied website/assets/${asset}`);
   written++;
 }
+console.log(`logo: ${marks} old marks replaced by assets/logo.svg.`);
 console.log(`hover/focus classes: pc ${rules.pc.size}, phone ${rules.phone.size}. overflow:hidden → clip (E17): ${clips.join(', ')}. ${written ? `${written} file(s) changed.` : 'Nothing changed.'}`);

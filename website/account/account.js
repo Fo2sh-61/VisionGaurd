@@ -251,9 +251,8 @@
     const pad = el('div', { class: 'vga-pad' });
     const close = el('button', { type: 'button', class: 'vga-x', 'aria-label': t('close') }, '×');
 
-    // the same little mark as the site's header
-    const mark = el('div', { class: 'vga-mark', 'aria-hidden': 'true' });
-    mark.append(el('div', { class: 'vga-mark-dot' }));
+    // the owner's logo, the same as the site's header
+    const mark = el('img', { class: 'vga-mark', src: BASE + '../assets/logo.svg', alt: '', width: '40', height: '40' });
     ui.title = el('h2', { id: 'vga-title', class: 'vga-title' });
     ui.sub = el('p', { class: 'vga-sub' });
 
