@@ -1,0 +1,58 @@
+/* Account pieces (spec 035): header widget, sign-in dialog, Console page. Site colours and font. */
+.vga-w{position:relative;display:inline-flex;font-family:'Rubik',system-ui,sans-serif;flex-shrink:0}
+.vga-btn{display:inline-flex;align-items:center;gap:10px;background:none;border:0;padding:0;cursor:pointer;color:#1f2b26;font:600 15px/1 'Rubik',system-ui,sans-serif}
+.vga-dot{width:30px;height:30px;border-radius:50%;background:#1f2b26;color:#fff;display:inline-grid;place-items:center;font:700 14px/1 'Rubik',system-ui,sans-serif;flex-shrink:0}
+.vga-name{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vga-menu{position:absolute;inset-inline-end:0;top:calc(100% + 10px);min-width:220px;background:#fff;border:1px solid #d5ddd6;border-radius:12px;box-shadow:0 12px 32px rgba(22,28,25,.14);padding:6px;z-index:80;display:flex;flex-direction:column}
+.vga-menu[hidden]{display:none}
+.vga-who{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-bottom:1px solid #e4eae5;margin-bottom:4px}
+.vga-who strong{font-size:15px;color:#1f2b26}
+.vga-who span{font-size:13px;color:#57655d;overflow-wrap:anywhere}
+.vga-item{display:block;width:100%;text-align:start;background:none;border:0;border-radius:8px;padding:10px 12px;color:#1f2b26;font:500 15px/1.2 'Rubik',system-ui,sans-serif;cursor:pointer;text-decoration:none;box-sizing:border-box}
+.vga-item:hover,.vga-item:focus-visible,.vga-btn:focus-visible{background:#f2f5f2;outline:2px solid #5cae91;outline-offset:1px}
+/* in the phone menu the widget is a plain list, not a pop-up */
+.vga-w--inline{flex-direction:column;align-items:stretch;align-self:stretch;margin-top:14px;gap:2px}
+.vga-w--inline .vga-head{display:flex;align-items:center;gap:10px;font-weight:600;color:#1f2b26}
+.vga-w--inline .vga-who{border:0;padding:6px 0 2px}
+.vga-w--inline .vga-item{padding:10px 0;border-radius:0}
+.vga-welcome{font:600 17px/1.4 'Rubik',system-ui,sans-serif;color:#33705b;margin:-16px 0 22px}
+#m-apps .vga-welcome{margin:-14px 0 18px}
+
+.vga-dlg{border:0;border-radius:18px;padding:28px;width:min(420px,calc(100vw - 32px));box-sizing:border-box;box-shadow:0 24px 64px rgba(22,28,25,.28);font-family:'Rubik',system-ui,sans-serif;color:#1f2b26;background:#fff}
+.vga-dlg::backdrop{background:rgba(22,28,25,.45)}
+.vga-dlg h2{margin:0 0 18px;font-size:26px;letter-spacing:-.02em}
+.vga-x{position:absolute;inset-inline-end:14px;top:10px;background:none;border:0;font-size:28px;line-height:1;color:#57655d;cursor:pointer;padding:6px 10px}
+.vga-f{display:flex;flex-direction:column;gap:6px;margin-bottom:14px;font-size:14px;font-weight:600;color:#57655d}
+.vga-f[hidden]{display:none}
+.vga-f input{font:400 16px 'Rubik',system-ui,sans-serif;padding:12px 14px;border:1px solid #d5ddd6;border-radius:10px;color:#1f2b26;background:#fff}
+.vga-f input:focus{outline:2px solid #5cae91;outline-offset:1px}
+.vga-bot{min-height:66px;margin-bottom:8px;color:#57655d;font-size:14px}
+.vga-msg{margin:0 0 12px;min-height:1.4em;font-size:15px;line-height:1.4;color:#57655d}
+.vga-msg--err{color:#b3261e}
+.vga-go{width:100%;background:#1f2b26;color:#fff;border:0;border-radius:12px;padding:15px;font:600 17px 'Rubik',system-ui,sans-serif;cursor:pointer}
+.vga-go:disabled{opacity:.6;cursor:default}
+.vga-swap{display:block;margin:14px auto 0;background:none;border:0;color:#33705b;font:600 15px 'Rubik',system-ui,sans-serif;cursor:pointer;text-decoration:underline}
+
+/* the two standalone pages (account/index.html, account/console.html) */
+.vga-page{margin:0;background:#f2f5f2;font-family:'Rubik',system-ui,sans-serif;color:#1f2b26;min-height:100vh}
+.vga-top{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 24px;max-width:960px;margin:0 auto}
+.vga-top a.vga-logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;color:#1f2b26;text-decoration:none}
+.vga-top .vga-right{display:flex;align-items:center;gap:18px}
+.vga-top .vga-right a{color:#57655d;font-weight:600;font-size:15px;text-decoration:none}
+.vga-main{max-width:960px;margin:0 auto;padding:12px 24px 64px}
+.vga-main h1{font-size:34px;letter-spacing:-.03em;margin:8px 0 10px}
+.vga-main p.vga-lead{color:#57655d;font-size:18px;line-height:1.55;margin:0 0 24px}
+.vga-card{background:#fff;border:1px solid #d5ddd6;border-radius:16px;padding:22px;margin-bottom:16px}
+.vga-card h2{margin:0 0 12px;font-size:22px}
+.vga-row{display:flex;gap:10px;align-items:baseline;margin:6px 0;flex-wrap:wrap}
+.vga-row b{color:#57655d;font-weight:600;min-width:90px}
+.vga-pill{display:inline-block;border-radius:999px;padding:3px 12px;font-weight:600;font-size:14px}
+.vga-pill--online{background:#dff3e8;color:#1c6b47}
+.vga-pill--offline,.vga-pill--never{background:#eceeed;color:#57655d}
+.vga-note{color:#57655d;font-size:15px;line-height:1.5;margin:12px 0 0}
+.vga-btnrow{display:flex;gap:12px;flex-wrap:wrap;margin-top:16px}
+.vga-btn1{background:#1f2b26;color:#fff;border:0;border-radius:12px;padding:14px 22px;font:600 16px 'Rubik',system-ui,sans-serif;cursor:pointer;text-decoration:none;display:inline-block}
+.vga-btn2{background:#fff;color:#1f2b26;border:1px solid #d5ddd6;border-radius:12px;padding:14px 22px;font:600 16px 'Rubik',system-ui,sans-serif;cursor:pointer;text-decoration:none;display:inline-block}
+.vga-sites{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}
+.vga-sitebtn{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:start;width:100%;background:#fff;border:1px solid #d5ddd6;border-radius:12px;padding:14px 16px;font:600 16px 'Rubik',system-ui,sans-serif;color:#1f2b26;cursor:pointer}
+.vga-sitebtn[aria-pressed="true"]{border-color:#33705b;box-shadow:0 0 0 2px #cfe7da}

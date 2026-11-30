@@ -17,8 +17,12 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DESIGN = join(ROOT, 'design', 'Visionguard website full design');
 const SITE = join(ROOT, 'website');
-// Where "Sign in" points: the customer account page (spec 033). Placeholder until it is live.
-const ACCOUNT_URL = 'https://account.vision-guard.org/';
+// Where "Sign in" points (spec 035): the account page of this same site, website/account/.
+// With scripts on, main-page clicks open the sign-in dialog in place (account/boot.js);
+// the page is the fallback and never redirects anywhere else. Arabic pages sit one folder down.
+const accountUrl = lang => (lang === 'ar' ? '../account/?lang=ar' : 'account/');
+// The tiny loader every page carries: it fetches the sign-in code only when needed.
+const accountBoot = lang => (lang === 'ar' ? '../' : '') + 'account/boot.js';
 
 const DESIGNS = [
   { screen: 'pc', lang: 'en', file: 'VisionGuard Website v3.dc.html' },
@@ -290,6 +294,7 @@ function siteEdits(d, html, where) {
 
   // E20 (spec 033): a quiet "Sign in" link to the customer account page, in the PC nav and
   // the phone menu. The address is a placeholder until the directory has its real one.
+  const ACCOUNT_URL = accountUrl(d.lang);
   const signIn = `<a href="${ACCOUNT_URL}" style="color:#57655d;font-size:15px;font-weight:600;white-space:nowrap;flex-shrink:0" class="vg-signin">${d.lang === 'ar' ? 'تسجيل الدخول' : 'Sign in'}</a>`;
   if (d.screen === 'pc') {
     html = edit(f, 'E20', html, '<a href="#contact" style="display:flex;align-items:center;gap:10px;white-space:nowrap;flex-shrink:0;background:#1f2b26', f0 => signIn + f0, 1);
@@ -524,6 +529,7 @@ function shell(lang, body) {
 <link rel="stylesheet" href="${up}design-phone.css" media="${MEDIA.phone}">
 <link rel="stylesheet" href="${up}styles.css">
 <script src="${up}main.js" defer></script>
+<script src="${accountBoot(lang)}" defer></script>
 </head>
 <body>
 ${body}
@@ -570,6 +576,9 @@ function chrome(lang, page) {
       .replace(/href="#([\w-]+)"/g, 'href="./#$1"')
       .split('{{TWIN}}').join(twin(lang, page));
   }
+  // inner pages keep their own <head>, so their header block brings the account loader (spec 035)
+  s.header += `
+<script src="${accountBoot(lang)}" defer></script>`;
   return s;
 }
 
