@@ -163,7 +163,7 @@ namespace VisionGuard.Widget
 
     // -------------------------------------------------------------- the card
 
-    enum EngineState { Unknown, Stopped, Starting, Running, Stopping, Failed }
+    enum EngineState { Unknown, Stopped, Starting, Running, NotAnswering, Stopping, Failed }
 
     sealed class Sample
     {
@@ -173,6 +173,8 @@ namespace VisionGuard.Widget
         public double MemUsedGb, MemTotalGb;
         public double? GpuPct, GpuUsedGb, GpuTotalGb;
         public string GpuMissing;
+        public bool EngineProcess;      // an engine Python process is alive (only looked for when /healthz is silent)
+        public DateTime? ProcessStart;
     }
 
     // Right-click: Open console, Open log, Close widget.
@@ -192,6 +194,9 @@ namespace VisionGuard.Widget
         EngineState state = EngineState.Unknown;
         Process launcher;               // the hidden launch.ps1 this card started
         DateTime actionStarted;
+        DateTime startSeen;             // when the current start was first seen, by anyone
+        DateTime? stoppedAt;            // when the widget saw it stop
+        bool launchAnswered;            // our own launch reached Running at least once
         string pendingConfirm;          // "stop" | "restart" while asking
         string lastProblem;             // one plain sentence, shown under the status
         bool acting;
@@ -285,7 +290,7 @@ namespace VisionGuard.Widget
             restartBtn.Margin = new Thickness(0, 0, 6, 0);
             powerBtn = Round("", "Start the engine", delegate
             {
-                if (state == EngineState.Running) Ask("stop"); else DoStart();
+                if (IsUp()) Ask("stop"); else DoStart();
             });
             // minimise / expand: a quiet chevron, no fill until the pointer is on it
             var chevron = new TextBlock { FontFamily = IconFont(), FontSize = 10, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -587,39 +592,69 @@ namespace VisionGuard.Widget
             Render();
         }
 
+        // The state is read fresh every 2 seconds from two facts: does /healthz answer,
+        // and is an engine process alive. Who started it - this card, the desktop icon,
+        // a terminal - makes no difference to what is shown.
         void Advance(Sample s)
         {
-            bool launcherAlive = launcher != null && !HasExited(launcher);
-            switch (state)
+            if (state == EngineState.Stopping) return; // the stop task decides
+            EngineState was = state;
+            bool ours = launcher != null && !HasExited(launcher);
+
+            if (s.Answers)
             {
-                case EngineState.Starting:
-                    if (s.Answers) { state = EngineState.Running; lastProblem = null; LogAction("engine answered"); }
-                    else if (launcher != null && !launcherAlive)
-                    {
-                        state = EngineState.Failed;
-                        lastProblem = "It did not start. Click to see why.";
-                        LogAction("start failed: the launcher exited, exit code " + SafeExit(launcher));
-                    }
-                    else if ((DateTime.Now - actionStarted).TotalSeconds > 150)
-                    {
-                        state = EngineState.Failed;
-                        lastProblem = "No answer after 150 seconds. Click to see why.";
-                        LogAction("start gave up after 150 s");
-                    }
-                    break;
-                case EngineState.Stopping:
-                    break; // the stop task decides
-                default:
-                    if (s.Answers) { state = EngineState.Running; }
-                    else if (state == EngineState.Running)
-                    {
-                        state = EngineState.Stopped;
-                        lastProblem = "It stopped on its own. Click to see the log.";
-                        LogAction("engine stopped answering");
-                    }
-                    else if (state != EngineState.Failed) state = EngineState.Stopped;
-                    break;
+                if (was == EngineState.Unknown) LogAction("widget opened: engine already running");
+                else if (was != EngineState.Running)
+                    LogAction(was == EngineState.NotAnswering ? "engine answers again" : "engine answered");
+                state = EngineState.Running;
+                lastProblem = null;
+                if (launcher != null) launchAnswered = true;
             }
+            else if (s.EngineProcess)
+            {
+                if (was == EngineState.Running || was == EngineState.NotAnswering)
+                {
+                    if (was == EngineState.Running) LogAction("engine stopped answering but is still running");
+                    state = EngineState.NotAnswering;
+                }
+                else
+                {
+                    if (was != EngineState.Starting)
+                    {
+                        startSeen = s.ProcessStart ?? DateTime.Now;
+                        if (launcher == null) LogAction("engine starting (started outside the widget)");
+                    }
+                    state = EngineState.Starting;
+                }
+            }
+            else if (ours && !launchAnswered)
+            {
+                // our launcher is still getting ready to start Python
+                if (was != EngineState.Starting) startSeen = DateTime.Now;
+                state = EngineState.Starting;
+            }
+            else if (launcher != null && !launchAnswered)
+            {
+                state = EngineState.Failed;
+                lastProblem = "It did not start. Click to see why.";
+                LogAction("start failed: the launcher exited, exit code " + SafeExit(launcher));
+                launcher = null;
+            }
+            else
+            {
+                if (was == EngineState.Running || was == EngineState.NotAnswering || was == EngineState.Starting)
+                {
+                    stoppedAt = DateTime.Now;
+                    LogAction("engine stopped (seen by the widget)");
+                }
+                if (was != EngineState.Failed) state = EngineState.Stopped;
+                launcher = null;
+            }
+        }
+
+        bool IsUp()
+        {
+            return state == EngineState.Running || state == EngineState.NotAnswering || state == EngineState.Starting;
         }
 
         // ------------------------------------------------------------- render
@@ -633,6 +668,7 @@ namespace VisionGuard.Widget
                 case EngineState.Running: c = th.Success; head = "Running"; break;
                 case EngineState.Starting: c = th.Caution; head = "Starting…"; break;
                 case EngineState.Stopping: c = th.Caution; head = "Stopping…"; break;
+                case EngineState.NotAnswering: c = th.Critical; head = "Not answering"; break;
                 case EngineState.Failed: c = th.Critical; head = "Not running"; break;
                 case EngineState.Stopped: c = th.Neutral; head = "Stopped"; break;
                 default: c = th.Neutral; head = "Checking…"; break;
@@ -645,8 +681,16 @@ namespace VisionGuard.Widget
             if (state == EngineState.Running && last != null && last.Since.HasValue)
                 since = "Since " + When(last.Since.Value);
             else if (state == EngineState.Starting)
-                since = "Loading cameras, under a minute";
-            if (compact && last != null && (state == EngineState.Running || state == EngineState.Stopped))
+            {
+                double min = (DateTime.Now - startSeen).TotalMinutes;
+                since = min < 2.5 ? "Loading cameras, since " + When(startSeen)
+                                  : "Still loading after " + Math.Floor(min) + " minutes";
+            }
+            else if (state == EngineState.NotAnswering)
+                since = "Its process runs but it does not reply";
+            else if (state == EngineState.Stopped && stoppedAt.HasValue)
+                since = "Stopped at " + When(stoppedAt.Value);
+            if (compact && last != null && state != EngineState.Starting && state != EngineState.NotAnswering)
                 since = MiniStats(last);
             sinceText.Text = since;
 
@@ -654,16 +698,16 @@ namespace VisionGuard.Widget
             problemText.Foreground = new SolidColorBrush(th.Critical);
             problemText.Visibility = string.IsNullOrEmpty(lastProblem) || state == EngineState.Running ? Visibility.Collapsed : Visibility.Visible;
 
-            bool idle = !acting && pendingConfirm == null &&
-                        (state == EngineState.Running || state == EngineState.Stopped || state == EngineState.Failed);
-            bool running = state == EngineState.Running;
-            powerBtn.IsEnabled = idle;
-            restartBtn.IsEnabled = idle && running;
-            restartBtn.Visibility = !compact && (running || state == EngineState.Stopping) ? Visibility.Visible : Visibility.Collapsed;
+            bool up = IsUp();
+            bool canAct = !acting && pendingConfirm == null && state != EngineState.Stopping && state != EngineState.Unknown;
+            bool restartable = state == EngineState.Running || state == EngineState.NotAnswering;
+            powerBtn.IsEnabled = canAct;
+            restartBtn.IsEnabled = canAct && restartable;
+            restartBtn.Visibility = !compact && (restartable || state == EngineState.Stopping) ? Visibility.Visible : Visibility.Collapsed;
             powerBtn.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
-            ((TextBlock)powerBtn.Child).Text = running || state == EngineState.Stopping ? "" : "";
-            powerBtn.ToolTip = running ? "Stop the engine" : "Start the engine";
-            SetPrimary(powerBtn, !running && state != EngineState.Stopping);
+            ((TextBlock)powerBtn.Child).Text = up || state == EngineState.Stopping ? "" : "";
+            powerBtn.ToolTip = up ? "Stop the engine" : "Start the engine";
+            SetPrimary(powerBtn, !up && state != EngineState.Stopping);
             SetPrimary(restartBtn, false);
 
             confirmRow.Visibility = pendingConfirm == null ? Visibility.Collapsed : Visibility.Visible;
@@ -766,7 +810,7 @@ namespace VisionGuard.Widget
         {
             // At sign-in the engine may already be up (started by the desktop icon).
             while (last == null) await Task.Delay(300);
-            if (!last.Answers && state != EngineState.Starting) DoStart();
+            if (!last.Answers && !last.EngineProcess && !IsUp()) DoStart();
         }
 
         void DoStart()
@@ -784,6 +828,9 @@ namespace VisionGuard.Widget
                     UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = root,
                 };
                 launcher = Process.Start(psi);
+                launchAnswered = false;
+                startSeen = DateTime.Now;
+                stoppedAt = null;
                 state = EngineState.Starting;
                 actionStarted = DateTime.Now;
             }
@@ -831,6 +878,7 @@ namespace VisionGuard.Widget
                 return;
             }
             state = EngineState.Stopped;
+            stoppedAt = DateTime.Now;
             LogAction("engine stopped");
             if (thenStart) DoStart(); else Render();
         }
@@ -1087,6 +1135,7 @@ namespace VisionGuard.Widget
             var s = new Sample();
             s.Answers = Answers();
             if (s.Answers) s.Since = ListenerStart(8000);
+            else FindEngine(s);
 
             OpenCounters();
             bool fresh = false;
@@ -1224,6 +1273,31 @@ namespace VisionGuard.Widget
                 double mib;
                 if (double.TryParse((line ?? "").Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out mib) && mib > 0)
                     vramTotalGb = mib / 1024.0;
+            }
+            catch { }
+        }
+
+        // An engine process, however it was started: the same match `dev.ps1 down` uses.
+        static void FindEngine(Sample s)
+        {
+            try
+            {
+                using (var q = new System.Management.ManagementObjectSearcher(
+                    "SELECT ProcessId, CommandLine, CreationDate FROM Win32_Process WHERE Name LIKE 'python%'"))
+                using (var found = q.Get())
+                {
+                    foreach (System.Management.ManagementBaseObject p in found)
+                    {
+                        string cmd = p["CommandLine"] as string;
+                        if (cmd == null) continue;
+                        if (cmd.IndexOf("serve.py", StringComparison.OrdinalIgnoreCase) < 0 &&
+                            cmd.IndexOf("vg.api.app", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                        s.EngineProcess = true;
+                        string made = p["CreationDate"] as string;
+                        if (made != null) s.ProcessStart = System.Management.ManagementDateTimeConverter.ToDateTime(made);
+                        return;
+                    }
+                }
             }
             catch { }
         }

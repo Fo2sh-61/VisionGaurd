@@ -42,7 +42,8 @@ $refs = @(
     (Join-Path $fw 'WPF\PresentationFramework.dll'),
     (Join-Path $fw 'WPF\PresentationCore.dll'),
     (Join-Path $fw 'WPF\WindowsBase.dll'),
-    (Join-Path $fw 'System.Xaml.dll')
+    (Join-Path $fw 'System.Xaml.dll'),
+    (Join-Path $fw 'System.Management.dll')
 ) | ForEach-Object { "/reference:$_" }
 
 $icon = Join-Path $Root 'assets\brand\1-app\windows\visionguard.ico'
