@@ -245,6 +245,8 @@ namespace VisionGuard.Widget
             SetCompact(ReadSetting("Compact", 0) == 1);
             SourceInitialized += delegate { ApplyBackdrop(); ApplyTheme(); };
             Loaded += delegate { PlaceTopRight(); };
+            // After a click it sinks back to the desktop, under your windows.
+            Deactivated += delegate { SendToBack(); };
             SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
             Closed += delegate { SystemEvents.UserPreferenceChanged -= OnPreferenceChanged; };
 
@@ -491,6 +493,14 @@ namespace VisionGuard.Widget
         static extern int GetWindowLong(IntPtr hwnd, int index);
         [DllImport("user32.dll")]
         static extern int SetWindowLong(IntPtr hwnd, int index, int value);
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+        static extern IntPtr SetOwner64(IntPtr hwnd, int index, IntPtr value);
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
+        static extern IntPtr SetOwner32(IntPtr hwnd, int index, IntPtr value);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern IntPtr FindWindow(string cls, string title);
+        [DllImport("user32.dll")]
+        static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
         [DllImport("user32.dll")]
         static extern int SetWindowCompositionAttribute(IntPtr hwnd, ref CompositionData data);
 
@@ -506,6 +516,7 @@ namespace VisionGuard.Widget
             // Kept out of Alt+Tab, like the rest of the desktop.
             const int GWL_EXSTYLE = -20, WS_EX_TOOLWINDOW = 0x80;
             SetWindowLong(hwnd, GWL_EXSTYLE, GetWindowLong(hwnd, GWL_EXSTYLE) | WS_EX_TOOLWINDOW);
+            PinToDesktop(hwnd);
 
             int dark = th.Dark ? 1 : 0, round = 2 /* DWMWCP_ROUND */;
             DwmSetWindowAttribute(hwnd, 20, ref dark, 4);     // DWMWA_USE_IMMERSIVE_DARK_MODE
@@ -529,6 +540,26 @@ namespace VisionGuard.Widget
             var src = HwndSource.FromHwnd(hwnd);
             glass = ok != 0;
             if (glass && src != null && src.CompositionTarget != null) src.CompositionTarget.BackgroundColor = Colors.Transparent;
+        }
+
+        // A desktop widget: owned by the desktop window (Progman), so "Show desktop" and
+        // Win+D leave it where it is, and it lives under every normal window.
+        void PinToDesktop(IntPtr hwnd)
+        {
+            IntPtr desktop = FindWindow("Progman", null);
+            if (desktop == IntPtr.Zero) return;
+            const int GWLP_HWNDPARENT = -8;
+            if (IntPtr.Size == 8) SetOwner64(hwnd, GWLP_HWNDPARENT, desktop);
+            else SetOwner32(hwnd, GWLP_HWNDPARENT, desktop);
+            SendToBack();
+        }
+
+        void SendToBack()
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero) return;
+            const uint NOSIZE = 0x1, NOMOVE = 0x2, NOACTIVATE = 0x10;
+            SetWindowPos(hwnd, new IntPtr(1) /* HWND_BOTTOM */, 0, 0, 0, 0, NOSIZE | NOMOVE | NOACTIVATE);
         }
 
         void PlaceTopRight()
