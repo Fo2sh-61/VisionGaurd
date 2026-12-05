@@ -1,7 +1,7 @@
 # PC launchers for the Jetson (spec 034)
 
-Files: `launch-jetson.ps1`, `tools/install-shortcut.ps1 -Jetson`, `tools/make_icon.py`,
-`assets/visionguard-jetson.ico`, `assets/visionguard-jetson-mobile.ico`.
+Files: `launch-jetson.ps1`, `tools/install-shortcut.ps1 -Jetson`. Icons: the dark plain mark
+(`assets/brand/1-app/dark/windows/`) and the dark phone-shaped tile (`assets/visionguard-phone-tile-dark.ico`).
 
 - **Starts nothing on the PC.** No engine, camera, model or dev server. It opens an Edge or Chrome
   app window (own profile in `%LOCALAPPDATA%\VisionGuard\jetson-window`), or the default browser if

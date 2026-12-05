@@ -8,10 +8,19 @@
 #     .\tools\install-shortcut.ps1 -Remove     (add -Mobile for that one)
 #     .\tools\install-shortcut.ps1 -Jetson     opens the Jetson's console, starts nothing here
 #     .\tools\install-shortcut.ps1 -Jetson -Mobile   the same for the phone app
+#     .\tools\install-shortcut.ps1 -Developer  the developer console (owner's PC only)
 #
 # The shortcut points at `launch.ps1`, which is the file to change if you want
 # different behaviour. Nothing about the launcher lives in the .lnk except
 # where to find it and what to draw.
+#
+# Icons, chosen by the owner: VisionGuard is the plain mark (from the pack,
+# 1-app/windows), VisionGuard Mobile is that mark on a tall phone-shaped tile
+# (made by tools/install_brand_icons.py), and the Jetson pair use the dark
+# version of the same. The sliders icon belongs to Control; its dark version
+# to VisionGuard Developer, the owner's console for every box.
+# Windows caches a shortcut's picture by file path: give a changed icon a new
+# file name, never overwrite one in place, or the desktop keeps the old picture.
 
 [CmdletBinding()]
 param(
@@ -22,6 +31,9 @@ param(
     # The Jetson's shortcuts instead ("VisionGuard Jetson", and with -Mobile
     # "VisionGuard Jetson Mobile"), running `launch-jetson.ps1`.
     [switch]$Jetson,
+    # The developer console instead: "VisionGuard Developer", running
+    # `launch-dev-console.ps1`. Owner's PC only (spec 032).
+    [switch]$Developer,
     # Where to put it. Defaults to the desktop of whoever runs this; nothing
     # is written anywhere else and no administrator rights are needed.
     [string]$Directory = [Environment]::GetFolderPath('Desktop')
@@ -31,27 +43,33 @@ $ErrorActionPreference = 'Stop'
 
 $Root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $Launcher = Join-Path $Root 'launch.ps1'
-if ($Jetson) {
+if ($Developer) {
+    $Launcher = Join-Path $Root 'launch-dev-console.ps1'
+    $Icon = Join-Path $Root 'assets\brand\2-console\dark\visionguard-console-dark.ico'
+    $Link = Join-Path $Directory 'VisionGuard Developer.lnk'
+    $Flags = ''
+    $What = 'Open the VisionGuard developer console (this PC only)'
+} elseif ($Jetson) {
     # Starts nothing on this PC; it only opens a window on the Jetson.
     $Launcher = Join-Path $Root 'launch-jetson.ps1'
     if ($Mobile) {
-        $Icon = Join-Path $Root 'assets\visionguard-jetson-mobile.ico'
+        $Icon = Join-Path $Root 'assets\visionguard-phone-tile-dark.ico'
         $Link = Join-Path $Directory 'VisionGuard Jetson Mobile.lnk'
         $Flags = ' -Mobile'
         $What = 'Open the VisionGuard phone app on the Jetson (starts nothing on this PC)'
     } else {
-        $Icon = Join-Path $Root 'assets\visionguard-jetson.ico'
+        $Icon = Join-Path $Root 'assets\brand\1-app\dark\windows\visionguard-dark.ico'
         $Link = Join-Path $Directory 'VisionGuard Jetson.lnk'
         $Flags = ''
         $What = 'Open the VisionGuard console on the Jetson (starts nothing on this PC)'
     }
 } elseif ($Mobile) {
-    $Icon = Join-Path $Root 'assets\visionguard-mobile.ico'
+    $Icon = Join-Path $Root 'assets\visionguard-phone-tile.ico'
     $Link = Join-Path $Directory 'VisionGuard Mobile.lnk'
     $Flags = ' -Mobile'
     $What = 'Start the VisionGuard engine, console and phone app'
 } else {
-    $Icon = Join-Path $Root 'assets\visionguard.ico'
+    $Icon = Join-Path $Root 'assets\brand\1-app\windows\visionguard.ico'
     $Link = Join-Path $Directory 'VisionGuard.lnk'
     $Flags = ''
     $What = 'Start the VisionGuard engine and console'
@@ -73,7 +91,7 @@ foreach ($required in @($Launcher, $Icon)) {
     if (-not (Test-Path $required)) {
         Write-Host "  [FAIL] missing $required" -ForegroundColor Red
         if ($required -eq $Icon) {
-            Write-Host '         restore it with: python tools/install_brand_icons.py' -ForegroundColor DarkGray
+            Write-Host '         make it with: python tools/install_brand_icons.py' -ForegroundColor DarkGray
         }
         exit 1
     }
@@ -98,6 +116,8 @@ $shortcut.IconLocation = "$Icon,0"
 $shortcut.Description = $What
 $shortcut.WindowStyle = 1
 $shortcut.Save()
+# Ask Explorer to drop cached pictures, so a new pack shows without a sign-out.
+& (Join-Path $env:SystemRoot 'System32\ie4uinit.exe') -show
 
 Write-Host ''
 Write-Host '  VisionGuard' -ForegroundColor Cyan

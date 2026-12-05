@@ -13,10 +13,13 @@ What it writes (nothing is drawn here, nothing is edited by hand):
     website/               favicon.ico, apple-touch-icon.png (the default lookup)
     web/public/            the PC console: console icon for install + favicon, brand mark for the UI
     mobile/public/         the phone app: app icon for install + favicon, brand mark, notification badge
-    assets/                Windows shortcut icons (.ico) and the Jetson desktop pictures (.png)
+    assets/                the Jetson desktop pictures (.png), the phone app's Windows shortcut icons (.ico)
 
 Choices made here (change them in the tables below, then run it again):
   - The console (PC) uses the sliders icon; the phone app uses the classic mark.
+  - Windows shortcuts: "VisionGuard" is the plain mark, "VisionGuard Mobile" the mark on a tall
+    phone-shaped tile,
+    and the sliders belong to "Control" only.
   - "VisionGuard Jetson" and "VisionGuard Jetson Mobile" use the DARK variants, so they differ at
     a glance from the ones that run the engine on this PC.
   - On the Jetson, "VisionGuard" (the app) uses the classic mark and "VisionGuard Control" uses
@@ -32,7 +35,7 @@ import re
 import shutil
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
 PACK = ROOT / "assets" / "brand"
@@ -68,6 +71,42 @@ def full_bleed(src: Path, dst: Path, size: int) -> None:
     base.alpha_composite(tile)
     dst.parent.mkdir(parents=True, exist_ok=True)
     base.convert("RGB").save(dst, optimize=True)
+
+
+def phone_ico(src: Path, dst: Path) -> None:
+    """The phone app's Windows icon: the pack's mark on a tall, phone-shaped tile with a speaker
+    slot (the shape the September icon had). The mark is cut from the pack's iPhone icon, never
+    redrawn; the tile and slot take their colours from that same picture."""
+    app = Image.open(src).convert("RGBA")
+    tile_colour = app.getpixel((8, 8))
+    mark_colour = app.getpixel((app.width // 2, app.height // 2))
+    # the mark's box: every pixel that differs from the tile
+    diff = Image.eval(app.convert("L"), lambda v, bg=app.convert("L").getpixel((8, 8)): 255 if abs(v - bg) > 8 else 0)
+    l, t, r, b = diff.getbbox()
+    side = max(r - l, b - t)
+    cx, cy = (l + r) // 2, (t + b) // 2
+    mark = app.crop((cx - side // 2, cy - side // 2, cx + side // 2, cy + side // 2))
+
+    frames = []
+    for size in (16, 24, 32, 48, 64, 128, 256):
+        big = size * 8
+        im = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(im)
+        inset = big * 0.06
+        square = big - 2 * inset
+        body = square * 0.62                         # narrower than tall: a phone
+        edge = inset + (square - body) / 2
+        draw.rounded_rectangle([edge, inset, edge + body, inset + square], radius=body * 0.32,
+                               fill=tile_colour)
+        m = round(square * 0.36)
+        im.alpha_composite(mark.resize((m, m), Image.LANCZOS), ((big - m) // 2, (big - m) // 2))
+        if size >= 32:                               # below that the slot is only a smudge
+            sw, sh, st = body * 0.26, square * 0.04, inset + square * 0.09
+            draw.rounded_rectangle([big / 2 - sw / 2, st, big / 2 + sw / 2, st + sh], radius=sh / 2,
+                                   fill=mark_colour)
+        frames.append(im.resize((size, size), Image.LANCZOS))
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    frames[-1].save(dst, format="ICO", sizes=[f.size for f in frames], append_images=frames[:-1])
 
 
 def main() -> None:
@@ -108,12 +147,14 @@ def main() -> None:
     copy(APP / "notification" / "android" / "drawable-xxxhdpi" / "ic_stat_visionguard.png",
          mob / "badge-96.png")
 
-    # ---- Windows shortcuts and the Jetson's desktop pictures
+    # ---- the Jetson's desktop pictures
     out = ROOT / "assets"
-    copy(CONSOLE / "visionguard-console.ico", out / "visionguard.ico")                       # PC: engine + console here
-    copy(APP / "windows" / "visionguard.ico", out / "visionguard-mobile.ico")                # PC: phone app, engine here
-    copy(CONSOLE / "dark" / "visionguard-console-dark.ico", out / "visionguard-jetson.ico")  # console of the Jetson
-    copy(APP / "dark" / "windows" / "visionguard-dark.ico", out / "visionguard-jetson-mobile.ico")
+    # Windows shortcuts (tools/install-shortcut.ps1; run it again after a new pack, it refreshes
+    # Windows' icon cache too). VisionGuard and VisionGuard Jetson take the plain mark's .ico
+    # straight from the pack. The pack has no phone-shaped icon, so the two Mobile shortcuts get
+    # one made here: the pack's mark on a tall tile, light and dark.
+    phone_ico(APP / "ios" / "AppIcon-1024.png", out / "visionguard-phone-tile.ico")
+    phone_ico(APP / "dark" / "ios" / "AppIcon-Dark-1024.png", out / "visionguard-phone-tile-dark.ico")
     resized(APP / "png" / "visionguard-256.png", out / "visionguard.png", 256)                # Jetson: VisionGuard (the app)
     resized(CONSOLE / "png" / "visionguard-console-256.png", out / "visionguard-control.png", 256)  # Jetson: VisionGuard Control
     # the Ubuntu user picture: Ubuntu crops it to a circle, so a full-bleed green square
