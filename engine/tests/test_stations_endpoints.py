@@ -63,7 +63,8 @@ def parts():
                       cameras=cameras, alerts_store=alerts, area_store=areas,
                       station_store=log)
     yield store, areas, log, cameras, gallery
-    for closer in (areas.close_db, log.close_db, cameras.close, gallery.close):
+    # every database closed before the folder goes, or Windows refuses to delete it
+    for closer in (areas.close_db, log.close_db, alerts.close_db, cameras.close, gallery.close):
         closer()
     tmp.cleanup()
 

@@ -237,7 +237,10 @@ class TestStandingDown:
                 return when
         zw = worker(scenes, detector=d, areas=[window], clock=Clock(),
                     hours=lambda: HoursConfig())
-        base = datetime(2026, 11, 10, 23, 58, tzinfo=timezone.utc)
+        # yesterday at 23:58: inside recent(2)'s window, which counts back from the real now
+        # (a written date, 10 Nov, fell out of it two days later)
+        yesterday = datetime.now(timezone.utc) - timedelta(days=1)
+        base = yesterday.replace(hour=23, minute=58, second=0, microsecond=0)
         from vg.ingest.source import Frame
         import numpy as np
 

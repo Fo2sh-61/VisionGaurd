@@ -119,14 +119,15 @@ def test_ledger_survives_a_restart():
 def test_a_broken_database_counts_in_memory_and_says_so():
     """A failing ledger must never turn a question into a 500."""
     with tempfile.TemporaryDirectory() as tmp:
-        ledger = AskUsageLedger(Path(tmp) / "vg.db")
+        store = _store("limited", 1_000)
+        today = store._ask_today()                 # the store's own day, never a written date:
+        ledger = AskUsageLedger(Path(tmp) / "vg.db")  # a fixed one broke the day after it was written
         assert ledger.persistent
         ledger._conn.close()                       # the file stops answering
-        assert ledger.spend("2026-11-15", 120) == 120
-        assert ledger.used("2026-11-15") == 120
+        assert ledger.spend(today, 120) == 120
+        assert ledger.used(today) == 120
         assert not ledger.persistent
 
-        store = _store("limited", 1_000)
         store.ask_ledger = ledger
         answer = store.ask("which cars are inside", "tester", parser=CountingParser(80))
         assert answer.outcome is S.AskOutcome.ANSWERED

@@ -222,7 +222,9 @@ class TestTheCountsComeFromTheRegister:
         model = "sface-2021dec"
         tmp = tempfile.TemporaryDirectory()
         gallery = FaceGallery(Path(tmp.name) / "g.db", model=model, threshold=0.363)
-        sightings = SightingStore(Path(tmp.name) / "s.db", clock=180)
+        # the site's own timezone, as the store's: a fixed +180 (Cairo in summer) put the
+        # register a day ahead of the store between 23:00 and midnight in winter
+        sightings = SightingStore(Path(tmp.name) / "s.db", clock=vgconfig.load().timezone)
         try:
             for index, (pid, name, group) in enumerate([
                 ("p-layla", "Layla Ahmed", "Grade 8"),
