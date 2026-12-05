@@ -144,7 +144,7 @@ export interface ModelsView {
 export type Via = 'local' | 'relay';
 
 /** The shared accounts (spec 035). The engine side is `vg/developer/accounts.py`. */
-export type AccountsState = 'ok' | 'no_key' | 'unreachable' | 'invalid';
+export type AccountsState = 'ok' | 'no_key' | 'unreachable' | 'invalid' | 'refused' | 'conflict';
 
 export interface SharedAccount {
   id: string;

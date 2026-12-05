@@ -83,6 +83,19 @@ export function Accounts({ onBack }: { onBack: () => void }) {
         </div>
       )}
 
+      {data && !['ok', 'no_key', 'invalid', 'unreachable'].includes(data.state) && (
+        // `refused` (Supabase answered but said no) and any state added later: never a blank page
+        <div className="dc-card">
+          <h2>{data.state === 'refused' ? 'Supabase refused the request' : 'Accounts cannot be shown'}</h2>
+          <div className="dc-muted">{data.message ?? `State: ${data.state}`}</div>
+          <div>
+            <button type="button" className="dc-btn" onClick={view.reload}>
+              Check again
+            </button>
+          </div>
+        </div>
+      )}
+
       {data && data.state === 'ok' && (
         <>
           <SitesCard sites={sites} onChanged={view.reload} />

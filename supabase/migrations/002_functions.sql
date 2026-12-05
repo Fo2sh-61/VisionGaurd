@@ -213,9 +213,12 @@ begin
   perform public.vg_check_secret(p_site, p_secret);
   return query
     select u.email::text,
-           coalesce(u.raw_user_meta_data ->> 'name', '')::text,
+           -- email sign-up: name; Google: name / full_name; GitHub: user_name when name is empty
+           coalesce(nullif(u.raw_user_meta_data ->> 'name', ''),
+                    nullif(u.raw_user_meta_data ->> 'full_name', ''),
+                    u.raw_user_meta_data ->> 'user_name', '')::text,
            a.role::text,
-           u.encrypted_password::text
+           nullif(u.encrypted_password, '')::text   -- null for a Google / GitHub account: no password to check offline
     from public.assignment a
     join auth.users u on u.id = a.user_id
     where a.site_id = p_site

@@ -63,7 +63,9 @@
     if (!u) return null;
     const meta = u.user_metadata || {};
     const email = u.email || '';
-    const name = (typeof meta.name === 'string' && meta.name.trim()) || email.split('@')[0] || '?';
+    // Google gives name / full_name, GitHub name (may be empty) / user_name
+    const pick = ['name', 'full_name', 'user_name'].map(k => meta[k]).find(v => typeof v === 'string' && v.trim());
+    const name = (pick && pick.trim()) || email.split('@')[0] || '?';
     return { name, email, initial: (Array.from(name)[0] || '?').toUpperCase() };
   }
   function setSession(s) {
@@ -77,14 +79,17 @@
 
   function init() {
     if (started) return started;
+    // pkce: a Google / GitHub sign-in comes back as ?code=… (a one-time code, useless without the
+    // verifier kept in this browser), never as a token in the address
     client = window.supabase.createClient(C.url, C.key, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },
     });
     started = (async () => {
       try {
         const { data } = await client.auth.getSession();
         setSession(data && data.session);
       } catch (e) { setSession(null); }
+      returnFromProvider();
       // the callback must not wait on the client (it would deadlock), so it only records
       client.auth.onAuthStateChange((event, session) => { setSession(session); });
       refresh();
@@ -92,6 +97,23 @@
       document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastRefresh > 60000) refresh(); });
     })();
     return started;
+  }
+
+  // Back from Google / GitHub: take the code and any error out of the address at once, so it is
+  // never bookmarked or shared, and say plainly if the provider refused.
+  let providerError = '';
+  function returnFromProvider() {
+    const q = new URLSearchParams(location.search);
+    const h = new URLSearchParams(location.hash.slice(1));
+    const failed = q.get('error') || h.get('error');
+    if (!q.has('code') && !failed) return;
+    ['code', 'error', 'error_code', 'error_description', 'state'].forEach(k => q.delete(k));
+    const rest = q.toString();
+    history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : ''));
+    if (failed && !state.session) {
+      providerError = t('providerFailed');
+      openDialog('in');
+    }
   }
 
   // A new assignment shows without signing out: the token is renewed on load, after sign-in and
@@ -263,6 +285,18 @@
     ui.tabIn.addEventListener('click', () => setMode('in'));
     ui.tabUp.addEventListener('click', () => setMode('up'));
 
+    // Continue with Google / GitHub, above the email form, in both tabs
+    const prov = el('div', { class: 'vga-prov' });
+    ui.provBtns = PROVIDERS.map(p => {
+      const b = el('button', { type: 'button', class: 'vga-pbtn', dataset: { provider: p.id } });
+      b.append(icon(p.paths), el('span', null, t(p.word)));
+      b.addEventListener('click', () => withProvider(p.id));
+      prov.append(b);
+      return b;
+    });
+    const or = el('div', { class: 'vga-or' });
+    or.append(el('span', null, t('orEmail')));
+
     const form = el('form', { novalidate: '' });
     const field = (id, label, type, ac) => {
       const w = el('label', { class: 'vga-f' });
@@ -297,14 +331,68 @@
     ui.go = el('button', { type: 'submit', class: 'vga-go' });
     form.append(nameW, mailW, passW, ui.bot, ui.msg, ui.go);
 
+    // "By continuing, you agree to our Terms and Privacy Policy", as every big sign-in page says.
+    // The links open in a new tab, so the half-filled form is not lost.
+    const terms = el('p', { class: 'vga-fine vga-terms' });
+    const page = (file, key) => el('a', { href: siteHome() + file, target: '_blank', rel: 'noopener' }, t(key));
+    t('agree').split(/(\{terms\}|\{privacy\})/).forEach((part) => {
+      if (part === '{terms}') terms.append(page('terms.html', 'termsLink'));
+      else if (part === '{privacy}') terms.append(page('privacy.html', 'privacyLink'));
+      else if (part) terms.append(part);
+    });
     const fine = el('p', { class: 'vga-fine' }, t('botNote'));
-    pad.append(close, mark, ui.title, ui.sub, tabs, form, fine);
+    pad.append(close, mark, ui.title, ui.sub, tabs, prov, or, form, terms, fine);
     d.append(pad);
     close.addEventListener('click', () => d.close());
     d.addEventListener('click', e => { if (e.target === d) d.close(); });
     form.addEventListener('submit', e => { e.preventDefault(); submit(); });
     document.body.append(d);
     return d;
+  }
+
+  // The two providers. The marks are each company's own logo, drawn as their brand pages show them.
+  const PROVIDERS = [
+    { id: 'google', word: 'withGoogle', paths: [
+      ['#4285F4', 'M23.5 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.09 3.57-5.16 3.57-8.81z'],
+      ['#34A853', 'M12 24c3.24 0 5.96-1.07 7.95-2.92l-3.87-3c-1.08.72-2.45 1.15-4.08 1.15-3.13 0-5.79-2.11-6.74-4.96H1.27v3.1A12 12 0 0 0 12 24z'],
+      ['#FBBC05', 'M5.26 14.27a7.2 7.2 0 0 1 0-4.54v-3.1H1.27a12 12 0 0 0 0 10.74l3.99-3.1z'],
+      ['#EA4335', 'M12 4.77c1.76 0 3.35.61 4.6 1.8l3.43-3.43A11.97 11.97 0 0 0 1.27 6.63l3.99 3.1C6.21 6.88 8.87 4.77 12 4.77z'],
+    ] },
+    { id: 'github', word: 'withGithub', paths: [
+      ['currentColor', 'M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.84 1.24 1.84 1.24 1.07 1.83 2.8 1.3 3.49 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3'],
+    ] },
+  ];
+  function icon(paths) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const s = document.createElementNS(NS, 'svg');
+    s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('width', '20'); s.setAttribute('height', '20');
+    s.setAttribute('aria-hidden', 'true'); s.setAttribute('focusable', 'false');
+    paths.forEach(([fill, d]) => {
+      const p = document.createElementNS(NS, 'path');
+      p.setAttribute('fill', fill); p.setAttribute('d', d);
+      s.append(p);
+    });
+    return s;
+  }
+
+  // Leaves for Google / GitHub and comes back to this same page (with ?code=…, see
+  // returnFromProvider). No bot check: the provider's own sign-in is the check.
+  async function withProvider(provider) {
+    if (busy) return;
+    busy = true;
+    ui.provBtns.forEach(b => { b.disabled = true; });
+    say(t('toProvider'));
+    try {
+      await init();
+      const back = location.origin + location.pathname + location.search;
+      const { error } = await client.auth.signInWithOAuth({ provider, options: { redirectTo: back } });
+      if (error) throw error;
+      // the browser is leaving; nothing more to do here
+    } catch (e) {
+      say(plain(e), 'err');
+      busy = false;
+      ui.provBtns.forEach(b => { b.disabled = false; });
+    }
   }
 
   function setMode(mode) {
@@ -370,6 +458,7 @@
     await init();
     if (!dlg) dlg = build();
     setMode(mode || 'in');
+    if (providerError) { say(providerError, 'err'); providerError = ''; }
     if (!dlg.open) dlg.showModal();
     ui.email.focus();
     startBot();         // not awaited: nobody waits for it

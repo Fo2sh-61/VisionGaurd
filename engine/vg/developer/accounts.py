@@ -216,7 +216,7 @@ class Accounts:
             out.append({
                 "id": user["id"],
                 "email": user.get("email") or "",
-                "name": str(meta.get("name") or meta.get("full_name") or ""),
+                "name": str(meta.get("name") or meta.get("full_name") or meta.get("user_name") or ""),
                 "createdAt": user.get("created_at"),
                 "lastSignInAt": user.get("last_sign_in_at"),
                 "assignment": None if given is None else {

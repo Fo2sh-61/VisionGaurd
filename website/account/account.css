@@ -57,6 +57,10 @@
 .vga-go:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 10px 24px rgba(22,28,25,.24)}
 .vga-go:disabled{opacity:.65;cursor:default}
 .vga-fine{margin:16px 0 0;text-align:center;font-size:12.5px;line-height:1.4;color:#8a968e}
+.vga-terms{margin-top:14px;color:#5d6b63}
+.vga-terms + .vga-fine{margin-top:4px}
+.vga-terms a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.vga-terms a:hover{color:#1f2a24}
 
 @keyframes vga-in{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
 @keyframes vga-fade{from{opacity:0}to{opacity:1}}
@@ -94,3 +98,13 @@
 .vga-sites{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}
 .vga-sitebtn{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:start;width:100%;background:#fff;border:1px solid #d5ddd6;border-radius:12px;padding:14px 16px;font:600 16px 'Rubik',system-ui,sans-serif;color:#1f2b26;cursor:pointer}
 .vga-sitebtn[aria-pressed="true"]{border-color:#33705b;box-shadow:0 0 0 2px #cfe7da}
+/* Continue with Google / GitHub */
+.vga-prov{display:grid;gap:10px;margin:0 0 18px}
+.vga-pbtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:48px;border:1px solid #d5ddd7;border-radius:12px;background:#fff;color:#1f2b26;font:500 15px 'Rubik',system-ui,sans-serif;cursor:pointer;transition:background .2s,border-color .2s}
+.vga-pbtn:hover:not(:disabled){background:#f4f7f5;border-color:#b9c6bd}
+.vga-pbtn:disabled{opacity:.6;cursor:default}
+.vga-pbtn:focus-visible{outline:2px solid #5cae91;outline-offset:2px}
+.vga-pbtn svg{flex:none}
+.vga-or{display:flex;align-items:center;gap:12px;margin:0 0 18px;color:#8a968e;font-size:13px}
+.vga-or::before,.vga-or::after{content:'';flex:1;height:1px;background:#dfe5e0}
+@media (prefers-reduced-motion:reduce){.vga-pbtn{transition:none}}

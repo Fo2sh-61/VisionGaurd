@@ -152,6 +152,14 @@ class TestVerify:
     def test_the_name_falls_back_to_the_start_of_the_email(self):
         assert check(GOOD.token(URL, user_metadata={})).name == "ali"
 
+    def test_a_google_account_names_the_person_from_full_name(self):
+        # 2 Dec 2026: Google / GitHub sign-in. Google may send only full_name.
+        assert check(GOOD.token(URL, user_metadata={"full_name": "Ali Hassan"})).name == "Ali Hassan"
+
+    def test_a_github_account_without_a_name_uses_its_user_name(self):
+        meta = {"name": None, "full_name": "  ", "user_name": "ali-h"}
+        assert check(GOOD.token(URL, user_metadata=meta)).name == "ali-h"
+
     def test_unknown_key_id(self):
         with pytest.raises(jwt_check.Refused, match="signing key is not known"):
             check(Signer("other-kid").token(URL))

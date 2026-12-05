@@ -146,9 +146,11 @@ def verify(token: str, *, url: str, keys: Callable[[str], object | None],
         raise Refused("the token carries no email")
     subject = data.get("sub")
     meta = data.get("user_metadata")
-    name = meta.get("name") if isinstance(meta, dict) else None
-    if not (isinstance(name, str) and name.strip()):
-        name = email.split("@")[0]
+    # email sign-up sets "name"; Google sets name / full_name; GitHub may leave name empty and
+    # set user_name. The first non-empty one wins, else the part of the email before the @.
+    meta = meta if isinstance(meta, dict) else {}
+    name = next((v for v in (meta.get(k) for k in ("name", "full_name", "user_name"))
+                 if isinstance(v, str) and v.strip()), None) or email.split("@")[0]
     app = data.get("app_metadata")
     app = app if isinstance(app, dict) else {}
     site, role = app.get("vg_site"), app.get("vg_role")

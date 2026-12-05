@@ -26,5 +26,9 @@
 
   let hasSession = false;
   try { hasSession = Object.keys(localStorage).some(k => /^sb-.+-auth-token$/.test(k)); } catch (e) { /* storage blocked */ }
-  if (hasSession) load().then(() => window.VGAccount.init(), () => {});
+  // Back from Google / GitHub (?code=… or ?error=…): the full code must load now to finish the
+  // sign-in. Without this the visitor lands signed out and the code sits unused in the address.
+  const q = new URLSearchParams(location.search);
+  const back = q.has('code') || q.has('error') || /(^|[#&])error=/.test(location.hash);
+  if (hasSession || back) load().then(() => window.VGAccount.init(), () => {});
 })();

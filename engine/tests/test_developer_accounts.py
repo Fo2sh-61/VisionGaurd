@@ -415,3 +415,21 @@ def test_unreachable_is_payload_with_since(console, acc):
 def test_routes_refuse_other_pages(console):
     assert console.get("/local/accounts").status_code == 403
     assert console.post("/local/sites", json={}).status_code == 403
+
+
+def test_every_refusal_kind_is_a_state_the_page_knows():
+    """2 Dec 2026: Supabase without the spec 035 tables answered 404, the engine sent
+    state "refused", the page's state list lacked it, and Accounts drew a blank page with
+    no reason. Every kind AccountsError can carry must be in the page's AccountsState."""
+    import re
+    import inspect
+
+    src = inspect.getsource(A)
+    # the kind is the second argument: AccountsError(message, "kind", 502)
+    kinds = set(re.findall(r'"(\w+)",\s*\d{3}\)', src)) | {"refused"}
+    doc = re.search(r"``kind``:(.*)", A.AccountsError.__doc__ or "").group(1)
+    kinds |= set(re.findall(r"``(\w+)``", doc))
+    types_ts = (Path(__file__).resolve().parents[2] / "web" / "src" / "devconsole" / "types.ts").read_text(encoding="utf-8")
+    line = re.search(r"export type AccountsState = ([^;]+);", types_ts).group(1)
+    page_states = set(re.findall(r"'(\w+)'", line))
+    assert kinds <= page_states, f"page does not know: {sorted(kinds - page_states)}"
