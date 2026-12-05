@@ -110,3 +110,23 @@ export function tileBoxRefreshMs(onScreen: number): number {
   if (onScreen <= 12) return 500;
   return 1_500;
 }
+
+/** A poll that sends its next question only once the last one is answered.
+ *
+ *  A timer that fires whatever happened to the last request asks faster than a
+ *  slow link answers. Through the relay (five calls a second for the whole
+ *  page) three live views polling their boxes every 0.5 s queued without end:
+ *  every call timed out in the queue and the page said "Site offline"
+ *  (2 Dec 2026). With this, each poller has at most one call out, so the queue
+ *  is never longer than the number of pollers.
+ *
+ *  `run(ask)` starts `ask` and returns its promise, or returns null and starts
+ *  nothing while the previous one is still out. */
+export function oneAtATime(): <T>(ask: () => Promise<T>) => Promise<T> | null {
+  let out = false;
+  return <T>(ask: () => Promise<T>) => {
+    if (out) return null;
+    out = true;
+    return ask().finally(() => { out = false; });
+  };
+}

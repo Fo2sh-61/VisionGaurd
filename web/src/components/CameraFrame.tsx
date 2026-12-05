@@ -6,7 +6,7 @@ import type { CameraFeature } from '@/services/api';
 import { getCameraDetections } from '@/services/api';
 import { formatTime, plateWidthTone, siteClock } from '@/services/format';
 import type { PictureRect } from '@/services/frame';
-import { pictureRect, tileBoxRefreshMs, tileRefreshMs } from '@/services/frame';
+import { oneAtATime, pictureRect, tileBoxRefreshMs, tileRefreshMs } from '@/services/frame';
 import { isPaired } from '@/services/relay';
 import { openLiveView, watchTile, type LiveEnd, type TileView } from '@/services/remoteTiles';
 import type { BoxColor, Camera, DetectionBox } from '@/types';
@@ -604,6 +604,8 @@ export function CameraFrame({
 
   // When the last poll went out, and what it asked about.
   const lastBoxPoll = useRef({ question: '', at: 0 });
+  // One poll out at a time: a slow link must not grow a queue (see oneAtATime).
+  const [boxAsk] = useState(oneAtATime);
 
   // A relay tile's boxes arrive with its picture, in the same call.
   const reportRef = useRef({ onCount, onBoxes });
@@ -628,8 +630,10 @@ export function CameraFrame({
     const question = `${camera.id}|${feature ?? ''}|${colour ?? ''}`;
     let cancelled = false;
     const poll = () => {
+      const asked = boxAsk(() => getCameraDetections(camera.id, feature, colour, !quiet));
+      if (!asked) return;
       lastBoxPoll.current = { question, at: performance.now() };
-      void getCameraDetections(camera.id, feature, colour, !quiet)
+      void asked
         .then((result) => {
           if (cancelled) return;
           const drawn = result.boxes;
@@ -655,7 +659,7 @@ export function CameraFrame({
       cancelled = true;
       clearInterval(timer);
     };
-  }, [wantLiveBoxes, relayTile, boxRefreshMs, camera.id, onCount, onBoxes, feature, colour, quiet]);
+  }, [wantLiveBoxes, relayTile, boxRefreshMs, camera.id, onCount, onBoxes, feature, colour, quiet, boxAsk]);
 
   // Boxes come from live polling and from nowhere else — never from
   // `camera.boxes`.

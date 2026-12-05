@@ -126,5 +126,73 @@ const took = Date.now() - before;
 // 11 requests at 5 a second: the last one starts at 2 s. Queued, none dropped.
 eq('11 requests are all answered, paced', took >= 1800 && took < 4000, true);
 
+// ---- a request that gives up leaves the queue (2 Dec 2026) ---------------------------------------
+// It once kept its turn: past 15 s of queue every request timed out before its
+// turn while holding it, nothing was sent again, and the console stayed
+// "Site offline" until reloaded.
+await new Promise((resolve) => setTimeout(resolve, 300));        // the queue is empty
+const quitters = Array.from({ length: 40 }, () => new AbortController());
+const quit = quitters.map((c) => R.hello(pairing, c.signal).then(() => 'sent', () => 'gave up'));
+await new Promise((resolve) => setTimeout(resolve, 50));
+eq('40 waiting in the queue', R.relayQueueLength() >= 39, true);
+quitters.forEach((c) => c.abort());
+const results = await Promise.all(quit);
+eq('they gave up', results.filter((r) => r === 'gave up').length >= 39, true);
+eq('and left the queue', R.relayQueueLength(), 0);
+const after = Date.now();
+await R.hello(pairing);
+// 40 abandoned turns would be 8 s; only one turn's spacing at most is left.
+eq('the next request goes at once, not after their 8 s', Date.now() - after < 600, true);
+
+// ---- a poll waits for its own answer (2 Dec 2026) ------------------------------------------
+// The live views' box poll fired every 0.5 s whatever happened to the last one:
+// three views asked 6 times a second through a gate of 5, the queue grew
+// without end, every call timed out in it and the page said "Site offline".
+const { oneAtATime } = await import('../src/services/frame');
+const ask = oneAtATime();
+let answer1: () => void = () => {};
+let started = 0;
+const slow = () => { started++; return new Promise<void>((done) => { answer1 = done; }); };
+const first = ask(slow);
+eq('the first poll goes', first !== null, true);
+eq('a second one while it is out does not', ask(slow), null);
+eq('nor a third', ask(slow), null);
+eq('only one was started', started, 1);
+answer1();
+await first;
+eq('once answered, the next one goes', ask(async () => 'x') !== null, true);
+const failing = oneAtATime();
+await failing(() => Promise.reject(new Error('lost'))).catch(() => {});
+eq('a failed poll frees the turn too', failing(async () => 1) !== null, true);
+
+// ---- a read lost on the way is sent once more; a change never is (2 Dec 2026) ----------------
+const lostOnce = () => {
+  let tries = 0;
+  const attempt = async () => {
+    tries++;
+    if (tries === 1) throw new R.RelayError('Cannot reach the relay', 0);
+    return 'answered';
+  };
+  return { attempt, tries: () => tries };
+};
+const read = lostOnce();
+eq('a lost read is answered the second time', await R.onceMoreIfRead('GET', read.attempt), 'answered');
+eq('after exactly two tries', read.tries(), 2);
+const change = lostOnce();
+const changeOutcome = await R.onceMoreIfRead('POST', change.attempt).then(() => 'sent twice', () => 'refused');
+eq('a lost change is not sent again', [changeOutcome, change.tries()], ['refused', 1]);
+let refusedTries = 0;
+await R.onceMoreIfRead('GET', async () => { refusedTries++; throw new R.RelayError('The relay answered 502', 502); })
+  .catch(() => {});
+eq('a relay that answered (502) is not asked again', refusedTries, 1);
+let lostTries = 0;
+await R.onceMoreIfRead('GET', async () => { lostTries++; throw new R.RelayError('Cannot reach the relay', 0); })
+  .catch(() => {});
+eq('once more, never more', lostTries, 2);
+let abortTries = 0;
+await R.onceMoreIfRead('GET', async () => { abortTries++; throw new DOMException('Aborted', 'AbortError'); })
+  .catch(() => {});
+eq('a call the page gave up on is not sent again', abortTries, 1);
+
 console.log(`relay: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

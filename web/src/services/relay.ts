@@ -320,17 +320,65 @@ export const isPaired = (): boolean => loadPairing() !== null;
 
 // --------------------------------------------------------------------- gate
 
-let nextSlot = 0;
+/** Requests waiting for their turn, oldest first. */
+interface Waiter {
+  go: () => void;
+  signal?: AbortSignal;
+  leave?: () => void;
+}
+const waiting: Waiter[] = [];
+let lastStart = -Infinity;
+let pumpTimer: ReturnType<typeof setTimeout> | null = null;
+const SPACING_MS = 1000 / MAX_PER_SECOND;
+
+const aborted = () => new DOMException('Aborted', 'AbortError');
+
+/** Let the next waiter go as soon as its turn has come. */
+function pump(): void {
+  pumpTimer = null;
+  while (waiting.length > 0) {
+    const due = lastStart + SPACING_MS;
+    const now = Date.now();
+    if (now < due) {
+      pumpTimer = setTimeout(pump, due - now);
+      return;
+    }
+    const next = waiting.shift() as Waiter;
+    if (next.leave) next.signal?.removeEventListener('abort', next.leave);
+    lastStart = now;
+    next.go();
+  }
+}
 
 /** Wait for this request's turn: one every 1000 / MAX_PER_SECOND ms. A queue,
- *  never a drop; a caller that gives up while waiting gets its AbortError. */
-async function gate(signal?: AbortSignal): Promise<void> {
-  const now = Date.now();
-  const start = Math.max(now, nextSlot);
-  nextSlot = start + 1000 / MAX_PER_SECOND;
-  if (start > now) await new Promise((resolve) => setTimeout(resolve, start - now));
-  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+ *  never a drop; a caller that gives up while waiting gets its AbortError.
+ *
+ *  A caller that gives up also LEAVES the queue. It once kept its turn: the
+ *  page asked for more than five a second, the queue grew past the 15 s every
+ *  request waits, and from then on each one timed out before its turn while
+ *  still holding it - so nothing was ever sent again and the console said
+ *  "Site offline" until it was reloaded (2 Dec 2026). */
+function gate(signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.reject(aborted());
+  return new Promise<void>((resolve, reject) => {
+    const me: Waiter = { go: resolve, signal };
+    if (signal) {
+      me.leave = () => {
+        const at = waiting.indexOf(me);
+        if (at >= 0) waiting.splice(at, 1);
+        reject(aborted());
+      };
+      signal.addEventListener('abort', me.leave, { once: true });
+    }
+    waiting.push(me);
+    if (pumpTimer === null) pump();
+  });
 }
+
+/** How many requests are waiting for their turn. The tile pictures ask only
+ *  when this is 0: they take what the page's own data leaves over, and never
+ *  hold that data up. */
+export const relayQueueLength = (): number => waiting.length;
 
 /** Every fetch to the relay goes through here. */
 async function toRelay(
@@ -450,16 +498,36 @@ export interface RelayResponse {
   body: ArrayBuffer;
 }
 
+/** Run `attempt`, and once more if a READ never reached the relay.
+ *
+ *  About one relay call in a hundred failed in a tenth of a second with nothing
+ *  sent (2 Dec 2026): the relay's public edge closes an idle connection just
+ *  as the browser reuses it. A browser re-sends a GET by itself then, but every
+ *  relay call is a POST, so it does not. Only an inner GET is sent again: a
+ *  change (acknowledge, save) might have arrived, and must never run twice.
+ *  `attempt` seals afresh each time; the site refuses an envelope it has seen. */
+export async function onceMoreIfRead<T>(method: string, attempt: () => Promise<T>): Promise<T> {
+  try {
+    return await attempt();
+  } catch (error) {
+    const lost = error instanceof RelayError && error.status === 0;
+    if (!lost || (method !== 'GET' && method !== 'HEAD')) throw error;
+    return attempt();
+  }
+}
+
 /** One sealed request, one sealed answer. `path` includes the query. */
 export async function call(
   method: string, path: string, headers: Record<string, string> = {},
   body?: Bytes | string | null, signal?: AbortSignal,
 ): Promise<RelayResponse> {
   const s = await getSession(signal);
-  const envelope = await sealedRequest(s, method, path, headers, asBytes(body));
-  const response = await toRelay(s.relay, '/call', {
-    method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: view(envelope),
-  }, signal);
+  const response = await onceMoreIfRead(method, async () => {
+    const envelope = await sealedRequest(s, method, path, headers, asBytes(body));
+    return toRelay(s.relay, '/call', {
+      method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: view(envelope),
+    }, signal);
+  });
   if (!response.ok) throw refused(response.status);
   let opened;
   try {
