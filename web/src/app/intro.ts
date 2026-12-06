@@ -15,8 +15,15 @@
  *    intro must never hide that).
  *  - Once per opening: sessionStorage, so a refresh in the same window does
  *    not replay it; a fresh launch does.
- *  - Sound only if the browser allows it. Browsers block sound until the user
- *    has clicked once; when blocked, the intro plays silent. Never an error.
+ *  - Sound plays by itself, no prompt: an app added to the home screen (and
+ *    an installed console) may play sound on open. It goes through the Web
+ *    Audio engine, decoded before the landing so it starts exactly on it.
+ *    Where a browser still holds sound back (a plain browser tab, iPhone),
+ *    the intro plays silent, and the first touch during it releases the
+ *    sound instead of skipping. Never an error, never a question.
+ *  - Until the intro starts, index.html paints the intro's dark colour
+ *    (#vg-pre), so the phone's own start screen, the page and the intro are
+ *    one dark, unbroken background.
  *  - A tap, click or key skips it. Reduced-motion users never see it.
  *  - Where the sound comes from: public/intro/CREDITS.txt.
  *
@@ -25,7 +32,7 @@
 
 const PLAYED_KEY = 'vg.intro.played';
 const LAND_MS = 1350; // the icon touches down; the sound starts here
-const MIN_MS = 3400;
+const MIN_MS = 4300; // long enough to see the loading line glide
 const MAX_MS = 10000;
 const FILL_MS = 420; // the loading line fills once the app is ready
 const FADE_MS = 750; // then the intro and the app crossfade
@@ -34,8 +41,7 @@ const EASE = 'cubic-bezier(.22,1,.36,1)';
 const CSS = `
 .vgi{position:fixed;inset:0;z-index:2147483000;overflow:hidden;cursor:pointer;
   background:radial-gradient(ellipse at 50% 45%,#12231e 0%,#0a1311 60%,#070c0b 100%);
-  display:grid;place-items:center;font-family:inherit;user-select:none;
-  animation:vgi-in .4s ease-out} /* no fill: it must not hold opacity against the exit */
+  display:grid;place-items:center;font-family:inherit;user-select:none}
 .vgi--out{transition:opacity ${FADE_MS}ms ${EASE} 150ms;opacity:0;pointer-events:none}
 .vgi--out .vgi__stage{transition:transform ${FADE_MS}ms ${EASE},opacity 380ms ease-out;
   transform:translateY(calc(-3vh - 14px)) scale(.96);opacity:0}
@@ -72,10 +78,10 @@ const CSS = `
 .vgi__name .v{color:#E6EEE8}
 .vgi__name .g{color:#5FBF98}
 
-/* Loading: a soft light gliding along a faint line — slow, no flashing. */
-.vgi__load{position:relative;width:min(46vw,170px);height:3px;border-radius:3px;overflow:hidden;
-  background:rgba(230,238,232,.08);opacity:0;
-  animation:vgi-show .6s ${LAND_MS + 800}ms ease-out forwards}
+/* Loading: a soft light gliding along a line — slow, no flashing. */
+.vgi__load{position:relative;width:min(52vw,200px);height:4px;border-radius:4px;overflow:hidden;
+  background:rgba(230,238,232,.14);opacity:0;
+  animation:vgi-show .5s ${LAND_MS + 350}ms ease-out forwards}
 .vgi__load b{position:absolute;inset:0;border-radius:3px;transform-origin:left;transform:scaleX(0);
   background:linear-gradient(90deg,#2F7560,#5FBF98);box-shadow:0 0 12px rgba(95,191,152,.55);
   transition:transform ${FILL_MS}ms ${EASE}}
@@ -84,9 +90,8 @@ const CSS = `
 .vgi__load i{position:absolute;top:0;bottom:0;width:45%;border-radius:3px;left:-45%;
   background:linear-gradient(90deg,transparent,#5FBF98 50%,transparent);
   box-shadow:0 0 12px rgba(95,191,152,.6);
-  animation:vgi-glide 1.8s ${LAND_MS + 800}ms cubic-bezier(.45,0,.55,1) infinite}
+  animation:vgi-glide 1.6s ${LAND_MS + 350}ms cubic-bezier(.45,0,.55,1) infinite}
 
-@keyframes vgi-in{from{opacity:0}to{opacity:1}}
 @keyframes vgi-fall{
   0%{opacity:0;transform:translateY(-75vh) rotate(-14deg) scale(.85)}
   15%{opacity:1}
@@ -128,7 +133,11 @@ function appReady(): boolean {
 export function playIntro(): void {
   if (typeof document === 'undefined') return;
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-  if (alreadyPlayed()) return;
+  const pre = document.getElementById('vg-pre');
+  if (alreadyPlayed()) {
+    pre?.remove();
+    return;
+  }
 
   const base = import.meta.env.BASE_URL;
   const style = document.createElement('style');
@@ -153,19 +162,19 @@ export function playIntro(): void {
       <div class="vgi__load"><b></b><i></i></div>
     </div>`;
   document.body.appendChild(root);
+  pre?.remove(); // the intro now paints the same dark itself
+
+  // The phone's status bar matches the intro while it plays.
+  const themeMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  const appTheme = themeMeta?.content;
+  if (themeMeta) themeMeta.content = '#0a1311';
 
   // The app draws underneath but stays invisible until the crossfade, so the
   // first thing seen after the intro is a finished screen, not one loading.
   const app = document.getElementById('root');
   if (app) app.style.opacity = '0';
 
-  const audio = new Audio(`${base}intro/vg-intro.mp3`);
-  audio.preload = 'auto';
-  audio.volume = 0.85;
-  const soundTimer = window.setTimeout(() => {
-    // Blocked until the user has clicked once: then the intro is silent.
-    audio.play().catch(() => {});
-  }, LAND_MS);
+  const sound = startSound(`${base}intro/vg-intro.mp3`, LAND_MS);
 
   const started = performance.now();
   let done = false;
@@ -174,14 +183,12 @@ export function playIntro(): void {
     if (done) return;
     done = true;
     window.clearInterval(readyTimer);
-    if (skipped) {
-      window.clearTimeout(soundTimer);
-      fadeAudio(audio, FADE_MS);
-    }
+    if (skipped) sound.stop(FADE_MS);
     // Otherwise the sound rings out on its own: cutting it would be the one
     // abrupt thing in the whole exit.
     root.classList.add('vgi--done');
     window.setTimeout(() => {
+      if (themeMeta && appTheme) themeMeta.content = appTheme;
       root.classList.add('vgi--out');
       if (app) {
         // A beat after the logo has cleared, so the two never overlap.
@@ -204,19 +211,87 @@ export function playIntro(): void {
     const elapsed = performance.now() - started;
     if ((elapsed >= MIN_MS && appReady()) || elapsed >= MAX_MS) finish(false);
   }, 200);
-  root.addEventListener('pointerdown', () => finish(true));
+  root.addEventListener('pointerdown', () => {
+    // Where the browser held the sound back, the first touch releases it
+    // (the intro carries on); after that, a touch skips.
+    if (sound.unlock()) return;
+    finish(true);
+  });
   window.addEventListener('keydown', onKey, true);
 }
 
-function fadeAudio(audio: HTMLAudioElement, ms: number): void {
-  if (audio.paused) return;
-  const start = audio.volume;
-  const t0 = performance.now();
-  const step = () => {
-    const k = Math.min(1, (performance.now() - t0) / ms);
-    audio.volume = start * (1 - k);
-    if (k < 1) requestAnimationFrame(step);
-    else audio.pause();
+type Sound = {
+  /** True when this touch released held-back sound (so it is not a skip). */
+  unlock: () => boolean;
+  stop: (fadeMs: number) => void;
+};
+
+/** Decodes the sound now and plays it `atMs` from now, through Web Audio. */
+function startSound(url: string, atMs: number): Sound {
+  const Ctx: typeof AudioContext | undefined =
+    window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctx) return { unlock: () => false, stop: () => {} };
+  let ctx: AudioContext;
+  try {
+    ctx = new Ctx();
+  } catch {
+    return { unlock: () => false, stop: () => {} };
+  }
+  const gain = ctx.createGain();
+  gain.gain.value = 0.85;
+  gain.connect(ctx.destination);
+
+  let buffer: AudioBuffer | undefined;
+  let due = false;
+  let playing = false;
+  let stopped = false;
+  let held = false; // the browser held sound back and no touch has released it yet
+
+  const play = () => {
+    if (!buffer || !due || playing || stopped) return;
+    if (ctx.state !== 'running') {
+      held = true;
+      ctx.resume().then(play, () => {}); // resolves at once where sound is allowed
+      return;
+    }
+    playing = true;
+    held = false;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.connect(gain);
+    src.onended = () => void ctx.close().catch(() => {});
+    src.start();
   };
-  requestAnimationFrame(step);
+
+  fetch(url)
+    .then((r) => r.arrayBuffer())
+    .then((data) => ctx.decodeAudioData(data))
+    .then((decoded) => {
+      buffer = decoded;
+      play();
+    })
+    .catch(() => {
+      /* No sound file: the intro plays silent. */
+    });
+  window.setTimeout(() => {
+    due = true;
+    play();
+  }, atMs);
+
+  return {
+    unlock: () => {
+      if (!held || playing) return false;
+      ctx.resume().then(play, () => {});
+      return true;
+    },
+    stop: (fadeMs) => {
+      stopped = true;
+      if (!playing) {
+        void ctx.close().catch(() => {});
+        return;
+      }
+      gain.gain.setTargetAtTime(0, ctx.currentTime, fadeMs / 4000);
+      window.setTimeout(() => void ctx.close().catch(() => {}), fadeMs + 100);
+    },
+  };
 }

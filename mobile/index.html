@@ -23,6 +23,10 @@
       href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;500;600;700;800&family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <!-- The start-up intro's dark, painted before any script runs, so the
+         phone's start screen, this page and the intro are one unbroken
+         background. app/intro.ts removes it the moment it takes over. -->
+    <style id="vg-pre">html,body{background:#0a1311}</style>
   </head>
   <body>
     <div id="root"></div>
