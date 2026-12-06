@@ -51,7 +51,11 @@ self.addEventListener('fetch', (event) => {
   // Pictures, streams and every engine call go straight through, untouched.
   if (event.request.mode !== 'navigate') return;
   event.respondWith(
-    fetch(event.request).catch(() => new Response(OFFLINE_PAGE, {
+    // cache: 'no-cache' - always ask the website whether the page changed
+    // (a tiny "not modified" when it has not). Without it the phone reused
+    // its copy for up to 10 minutes (GitHub Pages: max-age=600), so a new
+    // version did not show on the next open.
+    fetch(event.request, { cache: 'no-cache' }).catch(() => new Response(OFFLINE_PAGE, {
       status: 503,
       headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
     })),
