@@ -6,6 +6,8 @@ import { useLanguage } from '@/app/LanguageContext';
 import { Logo } from '@/components/Logo';
 import { useSiteName } from '@/app/SiteContext';
 import { Field } from '@/components/ui';
+import { EmailInput } from '@/components/EmailInput';
+import { lastRememberChoice, rememberEmail, saveRememberChoice } from '@/app/recentEmails';
 
 /** Shortest password the engine will hash — `auth/passwords.MIN_LENGTH`.
  *
@@ -40,6 +42,8 @@ export function Login() {
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // "Remember me": 7 days instead of 12 hours. Starts as this device left it.
+  const [remember, setRemember] = useState(lastRememberChoice);
 
   const signingUp = mode === 'up';
 
@@ -83,8 +87,11 @@ export function Login() {
       if (signingUp) {
         await register(name, email, password);
       } else {
-        await signIn(email, password);
+        await signIn(email, password, remember);
       }
+      // Kept on this device for the email suggestions, and the tick as left.
+      rememberEmail(email);
+      saveRememberChoice(remember);
       // The page this device chose to open on (Settings › Appearance).
       navigate(startPage(), { replace: true });
     } catch (caught) {
@@ -156,12 +163,11 @@ export function Login() {
             )}
 
             <Field label={t('login.email')}>
-              <input
+              <EmailInput
                 className="input"
-                type="email"
                 autoComplete={signingUp ? 'email' : 'username'}
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={setEmail}
               />
             </Field>
 
@@ -190,6 +196,17 @@ export function Login() {
                   onChange={(e) => setConfirm(e.target.value)}
                 />
               </Field>
+            )}
+            {!signingUp && (
+              <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14.5, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={remember}
+                  onChange={(e) => setRemember(e.target.checked)}
+                  style={{ width: 18, height: 18, accentColor: 'var(--accent, #2F7560)', margin: 0 }}
+                />
+                {t('login.rememberMe')}
+              </label>
             )}
           </div>
 

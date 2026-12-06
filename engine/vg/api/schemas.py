@@ -2424,6 +2424,9 @@ class LoginRequest(Wire):
 
     email: str
     password: str
+    #: "Remember me": the session lasts REMEMBER_HOURS (7 days) instead of
+    #: SESSION_HOURS (12 hours). Older clients leave it out.
+    remember: bool = False
 
 
 class Account(Wire):

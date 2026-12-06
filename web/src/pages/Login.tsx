@@ -4,6 +4,8 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/AuthContext';
 import { useLanguage } from '@/app/LanguageContext';
 import { Logo } from '@/components/Logo';
+import { EmailInput } from '@/components/EmailInput';
+import { lastRememberChoice, rememberEmail, saveRememberChoice } from '@/app/recentEmails';
 import { useSiteName } from '@/app/SiteContext';
 
 /** Shortest password the engine will hash — `auth/passwords.MIN_LENGTH`.
@@ -30,6 +32,8 @@ export function Login() {
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // "Remember me": 7 days instead of 12 hours. Starts as this device left it.
+  const [remember, setRemember] = useState(lastRememberChoice);
 
   const signingUp = mode === 'up';
 
@@ -73,8 +77,11 @@ export function Login() {
       if (signingUp) {
         await register(name, email, password);
       } else {
-        await signIn(email, password);
+        await signIn(email, password, remember);
       }
+      // Kept on this device for the email suggestions, and the tick as left.
+      rememberEmail(email);
+      saveRememberChoice(remember);
       // The page this device chose to open on (Settings › Appearance).
       navigate(startPage(), { replace: true });
     } catch (caught) {
@@ -122,12 +129,10 @@ export function Login() {
 
         <label className="login__field">
           {t('login.email')}
-          <input
-            type="email"
-            dir="ltr"
+          <EmailInput
             autoComplete={signingUp ? 'email' : 'username'}
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={setEmail}
           />
         </label>
 
@@ -140,6 +145,18 @@ export function Login() {
             onChange={(e) => setPassword(e.target.value)}
           />
         </label>
+
+        {!signingUp && (
+          <label style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 13.5, cursor: 'pointer', margin: '2px 0 4px' }}>
+            <input
+              type="checkbox"
+              checked={remember}
+              onChange={(e) => setRemember(e.target.checked)}
+              style={{ width: 16, height: 16, accentColor: 'var(--accent, #2F7560)', margin: 0 }}
+            />
+            {t('login.rememberMe')}
+          </label>
+        )}
 
         {signingUp && (
           <label className="login__field">

@@ -64,7 +64,7 @@ interface AuthValue {
   unreachable: string | null;
   /** Ask again now instead of waiting for the next automatic try. */
   retryNow: () => void;
-  signIn: (email: string, password: string) => Promise<void>;
+  signIn: (email: string, password: string, remember?: boolean) => Promise<void>;
   /** Opened from the website: sign in with its access token (spec 035) or
    *  one-time ticket (spec 033).
    *  Resolves with the site's own words when it refuses, null once signed in.
@@ -138,11 +138,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!account) clearChat();
   }, [account]);
 
-  const signIn = useCallback(async (email: string, password: string) => {
+  const signIn = useCallback(async (email: string, password: string, remember = false) => {
     // Throws on bad credentials; the form shows the engine's message rather
     // than inventing one, so "email or password is wrong" stays a single
     // answer and cannot become a way to test whether an account exists.
-    const me = await apiSignIn(email, password);
+    const me = await apiSignIn(email, password, remember);
     setAccount(me);
   }, []);
 

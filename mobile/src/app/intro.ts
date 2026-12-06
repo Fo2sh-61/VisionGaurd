@@ -21,6 +21,8 @@
  *    Where a browser still holds sound back (a plain browser tab, iPhone),
  *    the intro plays silent, and the first touch during it releases the
  *    sound instead of skipping. Never an error, never a question.
+ *  - Light or dark follows the mode this device was left in (the same
+ *    'vg.dark' the app keeps; the phone's own setting when never chosen).
  *  - Until the intro starts, index.html paints the intro's dark colour
  *    (#vg-pre), so the phone's own start screen, the page and the intro are
  *    one dark, unbroken background.
@@ -92,6 +94,19 @@ const CSS = `
   box-shadow:0 0 12px rgba(95,191,152,.6);
   animation:vgi-glide 1.6s ${LAND_MS + 350}ms cubic-bezier(.45,0,.55,1) infinite}
 
+/* Light mode: same motion, daylight colours. */
+.vgi--light{background:radial-gradient(ellipse at 50% 45%,#ffffff 0%,#eef3ef 60%,#e2eae4 100%)}
+.vgi--light .vgi__name .v{color:#1F5444}
+.vgi--light .vgi__name .g{color:#2F7560}
+.vgi--light .vgi__ring{border-color:rgba(47,117,96,.38)}
+.vgi--light .vgi__ring--land{border-color:rgba(47,117,96,.7)}
+.vgi--light .vgi__drop img{filter:drop-shadow(0 10px 22px rgba(31,84,68,.22))}
+.vgi--light .vgi__shadow{background:radial-gradient(closest-side,rgba(31,84,68,.28),transparent)}
+.vgi--light .vgi__load{background:rgba(31,84,68,.12)}
+.vgi--light .vgi__load i{background:linear-gradient(90deg,transparent,#2F7560 50%,transparent);
+  box-shadow:0 0 10px rgba(47,117,96,.35)}
+.vgi--light .vgi__load b{background:linear-gradient(90deg,#43917A,#2F7560);box-shadow:0 0 10px rgba(47,117,96,.3)}
+
 @keyframes vgi-fall{
   0%{opacity:0;transform:translateY(-75vh) rotate(-14deg) scale(.85)}
   15%{opacity:1}
@@ -123,6 +138,18 @@ function alreadyPlayed(): boolean {
   return false;
 }
 
+/** Light or dark, as the app will open: the device's saved choice, else
+ *  the phone's or computer's own setting. Mirrors ThemeContext. */
+function isDark(): boolean {
+  try {
+    const saved = localStorage.getItem('vg.dark');
+    if (saved !== null) return saved === '1';
+  } catch {
+    /* storage blocked: follow the device */
+  }
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? true;
+}
+
 /** The page has loaded and the app has drawn something under the intro. */
 function appReady(): boolean {
   const root = document.getElementById('root');
@@ -145,7 +172,8 @@ export function playIntro(): void {
   document.head.appendChild(style);
 
   const root = document.createElement('div');
-  root.className = 'vgi';
+  const dark = isDark();
+  root.className = dark ? 'vgi' : 'vgi vgi--light';
   root.setAttribute('role', 'presentation');
   root.setAttribute('aria-hidden', 'true');
   root.innerHTML = `
@@ -167,7 +195,7 @@ export function playIntro(): void {
   // The phone's status bar matches the intro while it plays.
   const themeMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   const appTheme = themeMeta?.content;
-  if (themeMeta) themeMeta.content = '#0a1311';
+  if (themeMeta) themeMeta.content = dark ? '#0a1311' : '#eef3ef';
 
   // The app draws underneath but stays invisible until the crossfade, so the
   // first thing seen after the intro is a finished screen, not one loading.

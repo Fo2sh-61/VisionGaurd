@@ -53,7 +53,7 @@ from vg.api.store import (
     SubsystemUnavailable,
 )
 from vg.auth.passwords import WeakPassword
-from vg.auth.store import SELF_SIGNUP_ROLE, EmailTaken, LastAdmin, email_key
+from vg.auth.store import REMEMBER_HOURS, SELF_SIGNUP_ROLE, EmailTaken, LastAdmin, email_key
 
 log = logging.getLogger(__name__)
 
@@ -2682,8 +2682,9 @@ def _mount(app: FastAPI) -> None:
             if user is not None:
                 store.clear_failures(body.email)
                 audit.log_access(user.name, "signin", user.email, where)
-                log.info("%s signed in", user.email)
-                return _issue_session(store, user, response)
+                log.info("%s signed in%s", user.email, " (remember me)" if body.remember else "")
+                return _issue_session(store, user, response,
+                                      lifetime_s=REMEMBER_HOURS * 3600 if body.remember else None)
 
             log.warning("failed sign-in for %r %s", body.email, where)
             failures.fail(address, limits.address_attempts, window, lock_for)
