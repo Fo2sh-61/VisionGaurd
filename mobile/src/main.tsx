@@ -10,6 +10,7 @@ import { SiteProvider } from '@/app/SiteContext';
 import { ThemeProvider } from '@/app/ThemeContext';
 import { ToastProvider } from '@/app/ToastContext';
 import { AppRoutes } from '@/app/routes';
+import { playIntro } from '@/app/intro';
 import { watchInstallPrompt } from '@/app/install';
 import '@/styles/app.css';
 import '@/styles/v2.css';
@@ -88,6 +89,10 @@ const router = createBrowserRouter([{ path: '*', element: <Root /> }], {
 // Spec 036: Chrome may offer its install question before React has drawn
 // anything, so the listener goes up first.
 watchInstallPrompt();
+
+// The VG start-up intro, once per opening (app/intro.ts). It lays over the
+// app and never holds it up: React starts underneath at the same moment.
+playIntro();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

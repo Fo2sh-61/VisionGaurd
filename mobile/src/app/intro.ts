@@ -1,0 +1,222 @@
+/*  The VG start-up intro, once per opening.
+ *
+ *  The VG drop icon floats in from above the screen, lands with a soft
+ *  squash and bounce, and radar rings ripple out from it. The name rises
+ *  under it, and a gentle loading line glides until the app is ready.
+ *  When it is, the line fills, the intro drifts up and dissolves, and the
+ *  app fades in underneath — one continuous crossfade, no jump.
+ *
+ *  It is a plain DOM overlay laid over the app, so React starts underneath
+ *  it at the same moment and nothing waits for it.
+ *
+ *  - How long: at least MIN_MS so the landing is seen, then until the page
+ *    has loaded and the app has drawn something, never longer than MAX_MS
+ *    (an engine that is down gets its own honest notice in the app; the
+ *    intro must never hide that).
+ *  - Once per opening: sessionStorage, so a refresh in the same window does
+ *    not replay it; a fresh launch does.
+ *  - Sound only if the browser allows it. Browsers block sound until the user
+ *    has clicked once; when blocked, the intro plays silent. Never an error.
+ *  - A tap, click or key skips it. Reduced-motion users never see it.
+ *  - Where the sound comes from: public/intro/CREDITS.txt.
+ *
+ *  The console and the phone app each hold an identical copy of this file.
+ */
+
+const PLAYED_KEY = 'vg.intro.played';
+const LAND_MS = 1350; // the icon touches down; the sound starts here
+const MIN_MS = 3400;
+const MAX_MS = 10000;
+const FILL_MS = 420; // the loading line fills once the app is ready
+const FADE_MS = 750; // then the intro and the app crossfade
+const EASE = 'cubic-bezier(.22,1,.36,1)';
+
+const CSS = `
+.vgi{position:fixed;inset:0;z-index:2147483000;overflow:hidden;cursor:pointer;
+  background:radial-gradient(ellipse at 50% 45%,#12231e 0%,#0a1311 60%,#070c0b 100%);
+  display:grid;place-items:center;font-family:inherit;user-select:none;
+  animation:vgi-in .4s ease-out} /* no fill: it must not hold opacity against the exit */
+.vgi--out{transition:opacity ${FADE_MS}ms ${EASE} 150ms;opacity:0;pointer-events:none}
+.vgi--out .vgi__stage{transition:transform ${FADE_MS}ms ${EASE},opacity 380ms ease-out;
+  transform:translateY(calc(-3vh - 14px)) scale(.96);opacity:0}
+.vgi--out .vgi__drop img,.vgi--out .vgi__ring{animation-play-state:paused}
+.vgi__stage{display:flex;flex-direction:column;align-items:center;gap:30px;transform:translateY(-3vh)}
+.vgi__target{position:relative;width:min(32vw,132px);aspect-ratio:1}
+
+/* Radar: one ripple on landing, then a slow calm pulse while loading. */
+.vgi__ring{position:absolute;left:50%;top:50%;width:100%;aspect-ratio:1;border-radius:50%;
+  border:1.5px solid rgba(95,191,152,.5);transform:translate(-50%,-50%) scale(.9);opacity:0}
+.vgi__ring--land{border-width:2px;border-color:rgba(159,230,198,.8);
+  animation:vgi-ripple 1.3s ${LAND_MS}ms cubic-bezier(.15,.6,.3,1) forwards}
+.vgi__ring--1{animation:vgi-ripple 2.7s ${LAND_MS + 500}ms ease-out infinite}
+.vgi__ring--2{animation:vgi-ripple 2.7s ${LAND_MS + 1400}ms ease-out infinite}
+.vgi__ring--3{animation:vgi-ripple 2.7s ${LAND_MS + 2300}ms ease-out infinite}
+
+/* The drop: floats down from above the screen, squashes, bounces, settles,
+   then breathes softly while the app loads. */
+.vgi__drop{position:absolute;inset:0;transform-origin:50% 100%;
+  transform:translateY(-75vh) rotate(-14deg) scale(.85);opacity:0;
+  animation:vgi-fall 1.15s .2s cubic-bezier(.33,0,.25,1) forwards,
+            vgi-bounce .85s ${LAND_MS}ms linear forwards}
+.vgi__drop img{width:100%;height:100%;display:block;
+  filter:drop-shadow(0 10px 24px rgba(0,0,0,.45));
+  animation:vgi-breathe 3.2s ${LAND_MS + 900}ms ease-in-out infinite}
+.vgi__shadow{position:absolute;left:12%;right:12%;bottom:-16%;height:10%;border-radius:50%;
+  background:radial-gradient(closest-side,rgba(0,0,0,.55),transparent);
+  transform:scaleX(.2);opacity:0;
+  animation:vgi-shadow 1.15s .2s cubic-bezier(.33,0,.25,1) forwards}
+
+.vgi__name{font-size:clamp(26px,6vw,44px);font-weight:700;letter-spacing:.02em;line-height:1;
+  direction:ltr;opacity:0;transform:translateY(10px);
+  animation:vgi-rise .7s ${LAND_MS + 350}ms cubic-bezier(.2,.8,.2,1) forwards}
+.vgi__name .v{color:#E6EEE8}
+.vgi__name .g{color:#5FBF98}
+
+/* Loading: a soft light gliding along a faint line — slow, no flashing. */
+.vgi__load{position:relative;width:min(46vw,170px);height:3px;border-radius:3px;overflow:hidden;
+  background:rgba(230,238,232,.08);opacity:0;
+  animation:vgi-show .6s ${LAND_MS + 800}ms ease-out forwards}
+.vgi__load b{position:absolute;inset:0;border-radius:3px;transform-origin:left;transform:scaleX(0);
+  background:linear-gradient(90deg,#2F7560,#5FBF98);box-shadow:0 0 12px rgba(95,191,152,.55);
+  transition:transform ${FILL_MS}ms ${EASE}}
+.vgi--done .vgi__load b{transform:scaleX(1)}
+.vgi--done .vgi__load i{opacity:0;transition:opacity .25s}
+.vgi__load i{position:absolute;top:0;bottom:0;width:45%;border-radius:3px;left:-45%;
+  background:linear-gradient(90deg,transparent,#5FBF98 50%,transparent);
+  box-shadow:0 0 12px rgba(95,191,152,.6);
+  animation:vgi-glide 1.8s ${LAND_MS + 800}ms cubic-bezier(.45,0,.55,1) infinite}
+
+@keyframes vgi-in{from{opacity:0}to{opacity:1}}
+@keyframes vgi-fall{
+  0%{opacity:0;transform:translateY(-75vh) rotate(-14deg) scale(.85)}
+  15%{opacity:1}
+  70%{transform:translateY(-6vh) rotate(5deg) scale(.97)}
+  100%{opacity:1;transform:translateY(0) rotate(0) scale(1)}}
+@keyframes vgi-bounce{
+  0%{transform:none}
+  14%{transform:scale(1.16,.82)}
+  38%{transform:translateY(-16%) scale(.94,1.07)}
+  60%{transform:translateY(0) scale(1.05,.95)}
+  78%{transform:translateY(-4%) scale(.99,1.01)}
+  100%{transform:none}}
+@keyframes vgi-shadow{0%{opacity:0;transform:scaleX(.2)}100%{opacity:1;transform:scaleX(1)}}
+@keyframes vgi-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.035)}}
+@keyframes vgi-ripple{0%{opacity:.9;transform:translate(-50%,-50%) scale(.9)}
+  100%{opacity:0;transform:translate(-50%,-50%) scale(3.4)}}
+@keyframes vgi-rise{to{opacity:1;transform:none}}
+@keyframes vgi-show{to{opacity:1}}
+@keyframes vgi-glide{0%{left:-45%}100%{left:100%}}
+`;
+
+function alreadyPlayed(): boolean {
+  try {
+    if (sessionStorage.getItem(PLAYED_KEY)) return true;
+    sessionStorage.setItem(PLAYED_KEY, '1');
+  } catch {
+    /* Storage blocked: play it, there is no way to remember. */
+  }
+  return false;
+}
+
+/** The page has loaded and the app has drawn something under the intro. */
+function appReady(): boolean {
+  const root = document.getElementById('root');
+  return document.readyState === 'complete' && !!root && root.childElementCount > 0;
+}
+
+/** Plays the intro over the app once per opening. Returns at once. */
+export function playIntro(): void {
+  if (typeof document === 'undefined') return;
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  if (alreadyPlayed()) return;
+
+  const base = import.meta.env.BASE_URL;
+  const style = document.createElement('style');
+  style.textContent = CSS;
+  document.head.appendChild(style);
+
+  const root = document.createElement('div');
+  root.className = 'vgi';
+  root.setAttribute('role', 'presentation');
+  root.setAttribute('aria-hidden', 'true');
+  root.innerHTML = `
+    <div class="vgi__stage">
+      <div class="vgi__target">
+        <div class="vgi__ring vgi__ring--land"></div>
+        <div class="vgi__ring vgi__ring--1"></div>
+        <div class="vgi__ring vgi__ring--2"></div>
+        <div class="vgi__ring vgi__ring--3"></div>
+        <div class="vgi__shadow"></div>
+        <div class="vgi__drop"><img src="${base}logo.svg" alt="" draggable="false"></div>
+      </div>
+      <div class="vgi__name"><span class="v">Vision</span><span class="g">Guard</span></div>
+      <div class="vgi__load"><b></b><i></i></div>
+    </div>`;
+  document.body.appendChild(root);
+
+  // The app draws underneath but stays invisible until the crossfade, so the
+  // first thing seen after the intro is a finished screen, not one loading.
+  const app = document.getElementById('root');
+  if (app) app.style.opacity = '0';
+
+  const audio = new Audio(`${base}intro/vg-intro.mp3`);
+  audio.preload = 'auto';
+  audio.volume = 0.85;
+  const soundTimer = window.setTimeout(() => {
+    // Blocked until the user has clicked once: then the intro is silent.
+    audio.play().catch(() => {});
+  }, LAND_MS);
+
+  const started = performance.now();
+  let done = false;
+  // skipped: a tap or key — no fill, straight into the crossfade, sound fades.
+  const finish = (skipped: boolean) => {
+    if (done) return;
+    done = true;
+    window.clearInterval(readyTimer);
+    if (skipped) {
+      window.clearTimeout(soundTimer);
+      fadeAudio(audio, FADE_MS);
+    }
+    // Otherwise the sound rings out on its own: cutting it would be the one
+    // abrupt thing in the whole exit.
+    root.classList.add('vgi--done');
+    window.setTimeout(() => {
+      root.classList.add('vgi--out');
+      if (app) {
+        // A beat after the logo has cleared, so the two never overlap.
+        app.style.transition = `opacity ${FADE_MS}ms ${EASE} 280ms`;
+        app.style.opacity = '1';
+      }
+    }, skipped ? 0 : FILL_MS);
+    window.setTimeout(() => {
+      root.remove();
+      style.remove();
+      if (app) {
+        app.style.removeProperty('transition');
+        app.style.removeProperty('opacity');
+      }
+      window.removeEventListener('keydown', onKey, true);
+    }, (skipped ? 0 : FILL_MS) + FADE_MS + 320);
+  };
+  const onKey = () => finish(true);
+  const readyTimer = window.setInterval(() => {
+    const elapsed = performance.now() - started;
+    if ((elapsed >= MIN_MS && appReady()) || elapsed >= MAX_MS) finish(false);
+  }, 200);
+  root.addEventListener('pointerdown', () => finish(true));
+  window.addEventListener('keydown', onKey, true);
+}
+
+function fadeAudio(audio: HTMLAudioElement, ms: number): void {
+  if (audio.paused) return;
+  const start = audio.volume;
+  const t0 = performance.now();
+  const step = () => {
+    const k = Math.min(1, (performance.now() - t0) / ms);
+    audio.volume = start * (1 - k);
+    if (k < 1) requestAnimationFrame(step);
+    else audio.pause();
+  };
+  requestAnimationFrame(step);
+}
