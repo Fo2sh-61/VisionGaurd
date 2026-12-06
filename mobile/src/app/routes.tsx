@@ -70,7 +70,12 @@ function RequireRole({ role, children }: { role: Role; children: ReactElement })
 
 /** No session, no console. */
 function RequireSignIn({ children }: { children: ReactElement }) {
-  const { account, checking } = useAuth();
+  const { account, checking, unreachable } = useAuth();
+
+  // Served from the website (spec 036): a site that does not answer may have
+  // moved to a new outside address. Waiting on the old one helps nobody, so
+  // ask the website for the site as it is now, and open that.
+  if (checking && unreachable !== null && servedFromWebsite()) return <Reenter />;
 
   // `checking` is the moment between loading the page and hearing back from
   // /auth/me. Redirecting during it would bounce a signed-in guard to the
@@ -135,7 +140,7 @@ function OpenSiteLink() {
 }
 
 export function AppRoutes() {
-  const { account, checking } = useAuth();
+  const { account, checking, unreachable } = useAuth();
   const { pathname, hash } = useLocation();
 
   // Opened from the website (`#/open?link=...&ticket=...`, spec 033). It gets a
@@ -167,7 +172,11 @@ export function AppRoutes() {
       <Route path="/open" element={<Open />} />
       <Route
         path="/login"
-        element={checking ? <SigningIn /> : account ? <Navigate to="/" replace /> : servedFromWebsite() ? <Reenter /> : <Login />}
+        element={
+          checking
+            ? (unreachable !== null && servedFromWebsite() ? <Reenter /> : <SigningIn />)
+            : account ? <Navigate to="/" replace /> : servedFromWebsite() ? <Reenter /> : <Login />
+        }
       />
 
       <Route element={<RequireSignIn><AppShell /></RequireSignIn>}>

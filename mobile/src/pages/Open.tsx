@@ -8,6 +8,7 @@ import { Badge, Card, Empty } from '@/components/ui';
 import { ApiError } from '@/services/http';
 import { parseOpenHash, type OpenRequest } from '@/services/format';
 import { IdentityMismatch, hello, savePairing } from '@/services/relay';
+import { servedFromWebsite } from '@/services/websiteAccount';
 
 /** Where this page is.
  *
@@ -140,6 +141,13 @@ export function Open() {
             <div className="stack" role="alert">
               <Badge tone="warn" glyph="!">{t('v2.open.offlineTitle')}</Badge>
               <div style={{ fontSize: 13.5 }}>{t('v2.open.offlineBody')}</div>
+              {/* Spec 036: the installed app starts over, which asks the website
+                  for the site's current address. */}
+              {servedFromWebsite() && (
+                <button type="button" className="btn btn--block" onClick={() => window.location.replace(import.meta.env.BASE_URL)}>
+                  {t('v2.phone.reenterTryAgain')}
+                </button>
+              )}
             </div>
           )}
 
