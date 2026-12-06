@@ -7,6 +7,8 @@ import { isProLive, planStatus } from '@/app/licenceWords';
 import { LEARN, helpUrl, isolateSerial, siteRoot } from '@/app/siteLinks';
 import { useTheme } from '@/app/ThemeContext';
 import { Icon } from '@/components/Icon';
+import { InstallCard } from '@/components/InstallCard';
+import { useInstallWay } from '@/app/install';
 import { LANGUAGES } from '@/i18n';
 
 /** The More tab (spec 015, P13-FR-042, P13-FR-049; spec 030, P14-FR-936).
@@ -36,6 +38,8 @@ export function More() {
   const { dark, toggle } = useTheme();
   const { licence } = useLicence();
   const [learnOpen, setLearnOpen] = useState(false);
+  const installWay = useInstallWay();
+  const [installing, setInstalling] = useState(false);
 
   const isAdmin = account.role === 'admin';
   const pro = isProLive(licence);
@@ -111,7 +115,27 @@ export function More() {
             <span className="prow__chev"><Icon name="chevron" size={18} mirror /></span>
           </button>
         )}
+
+        {/* Spec 036: only where installing really works, and gone once installed. */}
+        {installWay && (
+          <button type="button" className="prow" onClick={() => setInstalling(true)}>
+            <span className="prow__ic" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="6" y="2" width="12" height="20" rx="3" /><path d="M12 7v7M9 11l3 3 3-3" />
+              </svg>
+            </span>
+            <span className="prow__main">
+              <span className="prow__title">{t('v2.phone.installRow')}</span>
+              <span className="prow__sub">{t('v2.phone.installRowSub')}</span>
+            </span>
+            <span className="prow__chev"><Icon name="chevron" size={18} mirror /></span>
+          </button>
+        )}
       </div>
+
+      {installWay && installing && (
+        <InstallCard way={installWay} onClose={() => setInstalling(false)} />
+      )}
 
       <div className="pgroup">{t('v2.phone.appearance')}</div>
       <div className="pcard">

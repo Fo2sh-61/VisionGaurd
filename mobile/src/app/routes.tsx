@@ -4,6 +4,8 @@ import { useAuth } from './AuthContext';
 import { needsSiteLink } from './useConnection';
 import { useT } from './LanguageContext';
 import { Login } from '@/pages/Login';
+import { Reenter } from '@/pages/Reenter';
+import { servedFromWebsite } from '@/services/websiteAccount';
 import { Pair } from '@/pages/Pair';
 import { Open } from '@/pages/Open';
 import { Home } from '@/pages/Home';
@@ -150,7 +152,12 @@ export function AppRoutes() {
     return <Navigate to={`/pair${hash}`} replace />;
   }
 
-  if (needsSiteLink() && pathname !== '/pair' && pathname !== '/open') return <OpenSiteLink />;
+  // Served from the website (spec 036): no site yet, or the site's sign-in
+  // ended - the website's own sign-in brings the person back in, so the
+  // installed app's icon keeps working.
+  if (needsSiteLink() && pathname !== '/pair' && pathname !== '/open') {
+    return servedFromWebsite() ? <Reenter /> : <OpenSiteLink />;
+  }
 
   return (
     <Routes>
@@ -160,7 +167,7 @@ export function AppRoutes() {
       <Route path="/open" element={<Open />} />
       <Route
         path="/login"
-        element={checking ? <SigningIn /> : account ? <Navigate to="/" replace /> : <Login />}
+        element={checking ? <SigningIn /> : account ? <Navigate to="/" replace /> : servedFromWebsite() ? <Reenter /> : <Login />}
       />
 
       <Route element={<RequireSignIn><AppShell /></RequireSignIn>}>

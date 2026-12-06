@@ -108,3 +108,4 @@
 .vga-or{display:flex;align-items:center;gap:12px;margin:0 0 18px;color:#8a968e;font-size:13px}
 .vga-or::before,.vga-or::after{content:'';flex:1;height:1px;background:#dfe5e0}
 @media (prefers-reduced-motion:reduce){.vga-pbtn{transition:none}}
+.vga-installlink{display:inline-block;margin-top:14px;color:#33705b;font-size:15px;font-weight:600;min-height:44px;line-height:44px}

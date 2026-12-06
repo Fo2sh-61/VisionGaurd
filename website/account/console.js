@@ -80,6 +80,11 @@
     location.assign(openAddress(row, which, token));
   }
 
+  // a touch phone or tablet; a PC never sees the install link (spec 036, P36-FR-004)
+  function phone() {
+    try { return matchMedia('(pointer: coarse)').matches; } catch (e) { return false; }
+  }
+
   function roleWords(row) {
     if (A.claims().owner) return t('roleOwner');
     return row.role === 'admin' ? t('roleAdmin') : row.role === 'it' ? t('roleIt') : (row.role || '');
@@ -113,6 +118,17 @@
       p.addEventListener('click', () => open(row, 'app'));
       b.append(o, p);
       card.append(b);
+      // Spec 036: on a phone, a quiet way to the install card after its one-time offer.
+      // It opens the phone app in this tab and asks it to show the card again.
+      if (phone()) {
+        const i = el('a', { href: '#', class: 'vga-installlink' }, t('installPhone'));
+        i.addEventListener('click', e => {
+          e.preventDefault();
+          try { sessionStorage.setItem('vg.install.ask', '1'); } catch (x) { /* storage blocked: the app still opens */ }
+          open(row, 'app');
+        });
+        card.append(i);
+      }
     } else {
       // no button, only the reason
       card.append(el('p', { class: 'vga-note' }, online ? t('noRelayNote') : offline ? t('offlineNote') : t('neverNote')));

@@ -10,6 +10,7 @@ import { SiteProvider } from '@/app/SiteContext';
 import { ThemeProvider } from '@/app/ThemeContext';
 import { ToastProvider } from '@/app/ToastContext';
 import { AppRoutes } from '@/app/routes';
+import { watchInstallPrompt } from '@/app/install';
 import '@/styles/app.css';
 import '@/styles/v2.css';
 import '@/styles/detect.css';
@@ -83,6 +84,10 @@ function Root() {
 const router = createBrowserRouter([{ path: '*', element: <Root /> }], {
   basename: import.meta.env.BASE_URL.replace(/\/$/, '') || '/',
 });
+
+// Spec 036: Chrome may offer its install question before React has drawn
+// anything, so the listener goes up first.
+watchInstallPrompt();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

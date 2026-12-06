@@ -78,6 +78,7 @@ window.VG_WORDS = {
     roleOwner: 'Admin (owner)',
     open: 'Open',
     openPhone: 'Open in the phone app',
+    installPhone: 'Install the phone app',
   },
   ar: {
     signIn: 'تسجيل الدخول',
@@ -156,5 +157,6 @@ window.VG_WORDS = {
     roleOwner: 'مدير (المالك)',
     open: 'فتح',
     openPhone: 'فتح في تطبيق الهاتف',
+    installPhone: 'تثبيت تطبيق الهاتف',
   },
 };

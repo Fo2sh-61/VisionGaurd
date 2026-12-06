@@ -870,3 +870,39 @@ button.pstat { cursor: pointer; }
 .pask__chats { width: min(300px, 86%); }
 .pask__chatopen { padding: 10px 8px; }
 .pask__chatdel { width: 36px; height: 36px; }
+
+/* ================================================================
+   Install card (spec 036): above the tab bar, never over the whole screen.
+   ================================================================ */
+.installcard {
+  position: fixed; inset-inline: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 78px); z-index: 40;
+  max-width: 460px; margin-inline: auto;
+  background: var(--card); color: var(--tx); border-radius: 18px; box-shadow: var(--pop);
+  padding: 16px; display: flex; flex-direction: column; gap: 14px;
+}
+.installcard__head { display: flex; gap: 12px; align-items: flex-start; }
+.installcard__icon { width: 48px; height: 48px; border-radius: 12px; flex: none; }
+.installcard__text { flex: 1; min-width: 0; }
+.installcard__title { font-weight: 700; font-size: 16px; }
+.installcard__body { font-size: 13.5px; color: var(--tx2); line-height: 1.45; margin-top: 3px; }
+.installcard__close {
+  width: 44px; height: 44px; margin: -10px -10px 0 0; border: 0; background: none; color: var(--tx2);
+  display: flex; align-items: center; justify-content: center; flex: none; cursor: pointer;
+}
+[dir='rtl'] .installcard__close { margin: -10px 0 0 -10px; }
+.installcard__btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.installcard__btn {
+  min-height: 46px; border-radius: 12px; border: 1px solid var(--line); background: var(--card);
+  color: var(--tx); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+}
+.installcard__btn--go { border: 0; background: var(--ac); color: var(--on-ac); font-weight: 700; }
+.installcard__note { font-size: 12px; color: var(--tx3); text-align: center; }
+.installcard__steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.installcard__step { display: flex; align-items: center; gap: 12px; background: var(--bg); border-radius: 12px; padding: 10px 12px; }
+.installcard__num {
+  width: 26px; height: 26px; border-radius: 13px; background: var(--ac); color: var(--on-ac);
+  font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; flex: none;
+}
+.installcard__steptext { flex: 1; font-size: 14px; }
+.app--ask ~ .installcard, .app--ask .installcard { bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); }
+@media (min-width: 768px) { .installcard { bottom: calc(env(safe-area-inset-bottom, 0px) + 66px); } }
