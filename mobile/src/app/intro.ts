@@ -20,13 +20,14 @@
  *    Audio engine, decoded before the landing so it starts exactly on it.
  *    Where a browser still holds sound back (a plain browser tab, iPhone),
  *    the intro plays silent, and the first touch during it releases the
- *    sound instead of skipping. Never an error, never a question.
+ *    sound. Never an error, never a question.
  *  - Light or dark follows the mode this device was left in (the same
  *    'vg.dark' the app keeps; the phone's own setting when never chosen).
  *  - Until the intro starts, index.html paints the intro's dark colour
  *    (#vg-pre), so the phone's own start screen, the page and the intro are
  *    one dark, unbroken background.
- *  - A tap, click or key skips it. Reduced-motion users never see it.
+ *  - Nothing skips it: a tap, click or key does nothing (the owner's choice).
+ *    Reduced-motion users never see it.
  *  - Where the sound comes from: public/intro/CREDITS.txt.
  *
  *  The console and the phone app each hold an identical copy of this file.
@@ -34,7 +35,7 @@
 
 const PLAYED_KEY = 'vg.intro.played';
 const LAND_MS = 1350; // the icon touches down; the sound starts here
-const MIN_MS = 4300; // long enough to see the loading line glide
+const MIN_MS = 4000; // the owner's minimum: 4 s, long enough to see the line glide
 const MAX_MS = 10000;
 const FILL_MS = 420; // the loading line fills once the app is ready
 const FADE_MS = 750; // then the intro and the app crossfade
@@ -207,12 +208,12 @@ export function playIntro(): void {
 
   const started = performance.now();
   let done = false;
-  // skipped: a tap or key — no fill, straight into the crossfade, sound fades.
-  const finish = (skipped: boolean) => {
+  // Nothing skips it: a tap or key does nothing (6 Dec 2026, the owner's
+  // call). It ends only when the app is ready, after MIN_MS.
+  const finish = () => {
     if (done) return;
     done = true;
     window.clearInterval(readyTimer);
-    if (skipped) sound.stop(FADE_MS);
     // Otherwise the sound rings out on its own: cutting it would be the one
     // abrupt thing in the whole exit.
     root.classList.add('vgi--done');
@@ -224,7 +225,7 @@ export function playIntro(): void {
         app.style.transition = `opacity ${FADE_MS}ms ${EASE} 280ms`;
         app.style.opacity = '1';
       }
-    }, skipped ? 0 : FILL_MS);
+    }, FILL_MS);
     window.setTimeout(() => {
       root.remove();
       style.remove();
@@ -232,25 +233,19 @@ export function playIntro(): void {
         app.style.removeProperty('transition');
         app.style.removeProperty('opacity');
       }
-      window.removeEventListener('keydown', onKey, true);
-    }, (skipped ? 0 : FILL_MS) + FADE_MS + 320);
+    }, FILL_MS + FADE_MS + 320);
   };
-  const onKey = () => finish(true);
   const readyTimer = window.setInterval(() => {
     const elapsed = performance.now() - started;
-    if ((elapsed >= MIN_MS && appReady()) || elapsed >= MAX_MS) finish(false);
+    if ((elapsed >= MIN_MS && appReady()) || elapsed >= MAX_MS) finish();
   }, 200);
-  root.addEventListener('pointerdown', () => {
-    // Where the browser held the sound back, the first touch releases it
-    // (the intro carries on); after that, a touch skips.
-    if (sound.unlock()) return;
-    finish(true);
-  });
-  window.addEventListener('keydown', onKey, true);
+  // Where the browser held the sound back, a touch releases it. Nothing
+  // else happens on a touch: the intro carries on.
+  root.addEventListener('pointerdown', () => void sound.unlock());
 }
 
 type Sound = {
-  /** True when this touch released held-back sound (so it is not a skip). */
+  /** True when this touch released held-back sound. */
   unlock: () => boolean;
   stop: (fadeMs: number) => void;
 };
