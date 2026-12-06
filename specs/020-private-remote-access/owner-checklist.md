@@ -8,18 +8,26 @@ card, and nothing opens a port on the site's router.
 1. **VisionGuard runs as a service.** On the Jetson, in `~/visionguard`:
    `tools/install-service.sh` (asks for sudo). It now starts at boot with
    nobody signed in. The desktop icon only opens the window. (5 min)
-2. **A free zrok account.** At **myzrok.io**, sign up (no card). Click the zrok
-   icon in the left sidebar, then the green "CLICK HERE TO GET STARTED!" button,
-   and copy the account token — treat it like a password. If the console asks
-   for a login and refuses it, use its "Forgot Password?" link. (5 min)
-3. **zrok as a service.** `sudo apt install zrok-share` (see `deploy/linux/
-   zrok-share.env.example` if the package is missing on the Jetson). Put the
-   token, the target `http://127.0.0.1:8002` and a name (lower-case letters and
-   digits, e.g. `factory7`) into `/opt/openziti/etc/zrok/zrok-share.env`, then
-   `sudo systemctl restart zrok-share`. (10 min)
+2. **A Cloudflare Tunnel for the site.** Since 6 Dec 2026 the relay is a
+   Cloudflare Tunnel on our own domain (vision-guard.org's DNS is on Cloudflare,
+   free plan). In the Cloudflare dashboard: Networking → Tunnels → Create
+   Tunnel, name it `<site>-jetson`, pick Debian / arm64. Install `cloudflared`
+   on the Jetson from Cloudflare's package source, then run the
+   `sudo cloudflared service install <token>` line the page shows — the token
+   is a secret: paste it on the Jetson, never into a chat. The service starts
+   at boot and restarts itself. (10 min)
+3. **Its address.** In the tunnel: Routes → Add route → Published application,
+   subdomain `<site>` (lower-case letters and digits), domain
+   `vision-guard.org`, service URL `http://127.0.0.1:8002`. (2 min)
 4. **Tell VisionGuard.** In `engine/engine.yaml` under `remote:` set
-   `enabled: true` and `public_url: https://<name>.shares.zrok.io`, then
+   `enabled: true` and `public_url: https://<site>.vision-guard.org`, then
    `sudo systemctl restart visionguard`. (5 min)
+
+   *Why not zrok any more:* after a power cut the dead zrok share kept holding
+   the site's name, the new one was refused, and ten-second retries got the
+   whole zrok account answered "busy" for hours (IBCC, 5–6 Dec 2026). If zrok
+   is ever needed again as a fallback, use `deploy/linux/vg-relay.service`,
+   which releases a leftover share before starting and retries once a minute.
 5. **Check.** Console → System Health → Remote access says **Connected**, with
    the time it was checked. If it says not connected, it gives the reason. (2 min)
 5a. **Notification keys, once.** `.venv/bin/python engine/tools/make_vapid_keys.py`

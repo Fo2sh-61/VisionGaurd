@@ -645,12 +645,12 @@ stations:
   min_face_px: 80              # below this, faces are too small to check an assignee
 
 # Remote access through a relay (spec 020). The engine runs a second listener
-# on 127.0.0.1 that answers only sealed calls; zrok forwards the public address
+# on 127.0.0.1 that answers only sealed calls; a Cloudflare Tunnel forwards the public address
 # to it. Off until a site sets it up - see specs/020-private-remote-access.
 remote:
   enabled: false
   port: 8002                    # the relay listener, 127.0.0.1 only
-  public_url: ""                # https://<name>.shares.zrok.io once reserved
+  public_url: ""                # https://<site>.vision-guard.org (Cloudflare Tunnel route)
   app_origin: https://www.vision-guard.org   # where the apps are installed from (the site's own address: the bare name redirects here)
   tile_interval_s: 0.5          # a remote tile: one picture this often...
   tile_width: 320               # ...at most this wide

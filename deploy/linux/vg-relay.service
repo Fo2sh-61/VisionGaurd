@@ -1,0 +1,25 @@
+# zrok relay for VisionGuard remote access (spec 020). Forwards
+# https://<site>.shares.zrok.io to the engine's relay listener on 127.0.0.1:8002.
+# Replace "ibcc" with the site's reserved zrok name.
+#
+# ExecStartPre releases a share left behind by a power cut or crash: zrok keeps
+# the dead share holding the name, and the new one is refused forever
+# (seen 5 Dec 2026: 6,377 failed restarts overnight, every 10 s, after which
+# zrok answered "busy" to the whole account, this PC included). The leading "-" lets the
+# start go on when there is nothing to release.
+[Unit]
+Description=VisionGuard relay (zrok)
+Wants=network-online.target
+After=network-online.target visionguard.service
+
+[Service]
+Type=simple
+User=visionguard
+Environment=HOME=/home/visionguard
+ExecStartPre=-/home/visionguard/zrok/zrok2 delete share public:ibcc
+ExecStart=/home/visionguard/zrok/zrok2 share public http://127.0.0.1:8002 -n public:ibcc --headless
+Restart=always
+RestartSec=60
+
+[Install]
+WantedBy=multi-user.target
