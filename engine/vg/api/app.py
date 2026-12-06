@@ -2126,7 +2126,8 @@ def _serve_console(app: FastAPI, folder: Path | None) -> None:
     None and this adds nothing.
 
     What is served without a session is only what is in the folder: `/`, the
-    hashed `/assets/*`, and the other top-level files. Everything else still
+    hashed `/assets/*`, the start-up intro's `/intro/*` (its sound plays
+    before anyone signs in), and the other top-level files. Everything else still
     goes through `authenticate`. A browser *navigation* - a reload on
     `/cameras`, a typed address - gets `index.html`, because the console's
     routes share paths with the API and the API's answer to a reload would be
@@ -2159,9 +2160,9 @@ def _serve_console(app: FastAPI, folder: Path | None) -> None:
             return None
         if candidate == index:
             return None
-        # Top-level files and anything under assets/, nothing deeper.
+        # Top-level files and anything under assets/ or intro/, nothing deeper.
         relative = candidate.relative_to(root).parts
-        if len(relative) == 1 or relative[0] == "assets":
+        if len(relative) == 1 or relative[0] in ("assets", "intro"):
             return candidate
         return None
 
