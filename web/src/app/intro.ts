@@ -255,16 +255,65 @@ type Sound = {
   stop: (fadeMs: number) => void;
 };
 
-/** Decodes the sound now and plays it `atMs` from now, through Web Audio. */
+/** Plays the sound `atMs` from now. Two ways, because phones differ in
+ *  which one they let start by itself: first an ordinary <audio> element,
+ *  and if the browser refuses that, Web Audio. If both are held back, the
+ *  first touch releases it (no prompt, the intro carries on). */
 function startSound(url: string, atMs: number): Sound {
+  const element = new Audio(url);
+  element.preload = 'auto';
+  element.volume = 0.85;
+  const web = startWebAudio(url);
+  let viaElement = false;
+  let stopped = false;
+
+  window.setTimeout(() => {
+    if (stopped) return;
+    element.play().then(
+      () => {
+        viaElement = true;
+        web.cancel();
+      },
+      () => web.due(), // refused: try Web Audio, which may be allowed
+    );
+  }, atMs);
+
+  return {
+    unlock: () => (viaElement ? false : web.unlock()),
+    stop: (fadeMs) => {
+      stopped = true;
+      if (!viaElement) {
+        element.pause();
+        web.stop(fadeMs);
+        return;
+      }
+      const from = element.volume;
+      const t0 = performance.now();
+      const step = window.setInterval(() => {
+        const k = Math.min(1, (performance.now() - t0) / fadeMs);
+        element.volume = from * (1 - k);
+        if (k >= 1) {
+          window.clearInterval(step);
+          element.pause();
+        }
+      }, 30);
+    },
+  };
+}
+
+type WebSound = Sound & { due: () => void; cancel: () => void };
+
+/** Decodes the sound now; plays it through Web Audio once `due()` is called. */
+function startWebAudio(url: string): WebSound {
+  const none: WebSound = { unlock: () => false, stop: () => {}, due: () => {}, cancel: () => {} };
   const Ctx: typeof AudioContext | undefined =
     window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!Ctx) return { unlock: () => false, stop: () => {} };
+  if (!Ctx) return none;
   let ctx: AudioContext;
   try {
     ctx = new Ctx();
   } catch {
-    return { unlock: () => false, stop: () => {} };
+    return none;
   }
   const gain = ctx.createGain();
   gain.gain.value = 0.85;
@@ -302,14 +351,19 @@ function startSound(url: string, atMs: number): Sound {
     .catch(() => {
       /* No sound file: the intro plays silent. */
     });
-  window.setTimeout(() => {
-    due = true;
-    play();
-  }, atMs);
 
   return {
+    due: () => {
+      due = true;
+      held = true; // until it really starts, a touch may release it
+      play();
+    },
+    cancel: () => {
+      stopped = true;
+      void ctx.close().catch(() => {});
+    },
     unlock: () => {
-      if (!held || playing) return false;
+      if (!held || playing || stopped) return false;
       ctx.resume().then(play, () => {});
       return true;
     },
