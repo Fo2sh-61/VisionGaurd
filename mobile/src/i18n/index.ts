@@ -6,11 +6,12 @@
  *
  *  Resolution order, and why:
  *
- *    approved Arabic  ->  drafted Arabic (development only)  ->  English
+ *    approved Arabic  ->  drafted Arabic  ->  English
  *
- *  A release build never renders a wording nobody has read. It shows English
- *  instead, which is honest and obviously unfinished, rather than Arabic that
- *  might say the wrong thing on a security console (P11-FR-004). English is
+ *  Drafted Arabic shows in every build, release included: the owner chose
+ *  on 6 December 2026 to turn Arabic on and correct wording as he uses it,
+ *  because the gate (P11-FR-004) left the published app showing English
+ *  words laid out right to left, with nothing approved. English is
  *  complete by construction — `en.ts` is typed `Record<MessageKey, string>` —
  *  so the last step can never fail (P11-FR-002). */
 
@@ -25,10 +26,6 @@ export { DIRECTION, LANGUAGES } from './keys';
 /** Facts a wording needs — a name, a count, a number of minutes. Never a
  *  phrase: if it would be a phrase, it needs its own key. */
 export type MessageArgs = Record<string, string | number>;
-
-/** Drafted Arabic is visible while developing so it can be reviewed in place,
- *  and invisible in a release so it cannot reach a guard unread. */
-const DRAFTS_VISIBLE = import.meta.env.DEV;
 
 /** Unicode FIRST STRONG ISOLATE and POP DIRECTIONAL ISOLATE.
  *
@@ -72,7 +69,7 @@ export function translate(
 ): string {
   const wording =
     lang === 'ar'
-      ? ar[key] ?? (DRAFTS_VISIBLE ? arDraft[key] : undefined) ?? en[key]
+      ? ar[key] ?? arDraft[key] ?? en[key]
       : en[key];
   return fill(wording, args);
 }

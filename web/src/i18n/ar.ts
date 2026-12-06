@@ -1,8 +1,8 @@
 /** Arabic wording that a native speaker has read and approved.
  *
- *  This file is the only Arabic a **release build** will render. Anything not
- *  in here falls back to English, which is honest; rendering Arabic nobody has
- *  checked into a security console is not (P11-FR-004).
+ *  Approved wording wins over the draft in `ar.draft.ts`. Since 6 December
+ *  2026 drafts also show in release builds (the owner's decision), so this
+ *  file records what has been read, not what may be shown.
  *
  *  Drafts live in `ar.draft.ts` and are reviewed in a development build, then
  *  moved here. Settings shows how many are left.
