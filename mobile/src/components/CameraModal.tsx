@@ -79,6 +79,7 @@ export function CameraModal({
             camera={camera}
             size="lg"
             live
+            zoom
             badge={null}
             onCount={onCount}
             feature={feature}

@@ -244,6 +244,7 @@ export function CameraView({
                   detections={overlay !== null && !down}
                   glow
                   nameCards={overlay !== 'counting'}
+                  zoom
                 />
               )}
             </div>
