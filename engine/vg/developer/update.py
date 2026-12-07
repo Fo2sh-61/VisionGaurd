@@ -111,7 +111,7 @@ def check_and_stage(package: Path, staging: Path, public_key=None,
 
 
 def version(root: Path | None = None) -> dict[str, Any]:
-    from vg.developer import machine, ops
+    from vg.developer import console_update, machine, ops
 
     root = root or vgconfig.REPO_DIR
     installed = root / "INSTALLED_COMMIT"
@@ -136,4 +136,7 @@ def version(root: Path | None = None) -> dict[str, Any]:
         "system": system or versions.get("platform"),
         "lastAction": ops.last_result(),
         "canInstall": {"ok": ability.ok, "reason": ability.reason},
+        # The console's own self-update from the website (console_update.py).
+        "console": console_update.current.status() if console_update.current is not None
+        else {"on": False},
     }

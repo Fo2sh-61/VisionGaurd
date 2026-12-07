@@ -746,6 +746,21 @@ async def lifespan(app: FastAPI):
     else:
         log.info("serving mock fixtures (VG_MOCK=1 or no config)")
 
+    # A box that serves its console keeps it current from the website by
+    # itself (owner, 7 Dec 2026). Signed, checked, swapped whole; never the
+    # engine's own code. Off with VG_CONSOLE_UPDATES=0.
+    app.state.console_updater = None
+    console_folder = _console_dir()
+    if console_folder is not None and os.getenv("VG_CONSOLE_UPDATES", "1").strip() != "0":
+        from vg.developer import console_update
+
+        updater = console_update.ConsoleUpdater(
+            console_folder,
+            os.getenv("VG_CONSOLE_UPDATE_URL", "").strip() or console_update.DEFAULT_URL)
+        updater.start()
+        console_update.current = updater
+        app.state.console_updater = updater
+
     try:
         yield
     finally:
@@ -754,6 +769,9 @@ async def lifespan(app: FastAPI):
         # shutdown actually complete instead of waiting on a browser tab.
         SHUTTING_DOWN.set()
 
+        updater = getattr(app.state, "console_updater", None)
+        if updater is not None:
+            updater.stop()
         stop_counts = getattr(app.state, "counts_stop", None)
         if stop_counts is not None:
             stop_counts.set()
