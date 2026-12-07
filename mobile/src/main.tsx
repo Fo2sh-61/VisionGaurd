@@ -11,6 +11,7 @@ import { ThemeProvider } from '@/app/ThemeContext';
 import { ToastProvider } from '@/app/ToastContext';
 import { AppRoutes } from '@/app/routes';
 import { playIntro } from '@/app/intro';
+import { watchForUpdates } from '@/app/autoUpdate';
 import { watchInstallPrompt } from '@/app/install';
 import '@/styles/app.css';
 import '@/styles/v2.css';
@@ -93,6 +94,8 @@ watchInstallPrompt();
 // The VG start-up intro, once per opening (app/intro.ts). It lays over the
 // app and never holds it up: React starts underneath at the same moment.
 playIntro();
+// A new version on the website reaches an app left open in the background.
+watchForUpdates();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
