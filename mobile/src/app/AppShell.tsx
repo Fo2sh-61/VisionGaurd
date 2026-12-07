@@ -2,14 +2,13 @@ import { useEffect, useState } from 'react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { DevSignInBanner } from '@/components/DevSignInBanner'; // DEV-SIGNIN
 import { ActivationSheet } from '@/components/ActivationSheet';
-import { InstallCard } from '@/components/InstallCard';
+import { InstallCard, useInstallOffer } from '@/components/InstallCard';
 import { Icon } from '@/components/Icon';
 import { LicenceBanner } from '@/components/LicenceBanner';
 import { SiteLinkBanner } from '@/components/SiteLinkBanner';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { TopBar } from '@/components/TopBar';
 import { useAskChat } from './askChat';
-import { markOffered, takeAskedFromWebsite, useInstallWay, wasOffered } from './install';
 import { askMeter } from './askWords';
 import { PageChromeProvider, usePageChrome } from './PageChrome';
 import { TABS, isTabRoot, screenFor, tabFor } from './tabs';
@@ -138,23 +137,6 @@ function Frame() {
       {role === 'admin' && <ActivationSheet open={entering} onClose={() => setEntering(false)} />}
     </div>
   );
-}
-
-/** The one-time install offer (spec 036, P36-FR-001). The first time this phone
- *  can install the app, the card shows once. It is marked as offered the moment
- *  it shows, so closing it, ignoring it or leaving all count as the one answer.
- *  The website's Console page can ask for it again on purpose. */
-function useInstallOffer() {
-  const way = useInstallWay();
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!way || open) return;
-    if (takeAskedFromWebsite() || !wasOffered()) {
-      markOffered();
-      setOpen(true);
-    }
-  }, [way, open]);
-  return { way, open, close: () => setOpen(false) };
 }
 
 /** Ask's header: the plan badge from `/ask/usage` (none when it could not be

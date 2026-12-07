@@ -7,6 +7,7 @@ import { Logo } from '@/components/Logo';
 import { useSiteName } from '@/app/SiteContext';
 import { Field } from '@/components/ui';
 import { EmailInput } from '@/components/EmailInput';
+import { InstallCard, useInstallOffer } from '@/components/InstallCard';
 import { lastRememberChoice, rememberEmail, saveRememberChoice } from '@/app/recentEmails';
 
 /** Shortest password the engine will hash — `auth/passwords.MIN_LENGTH`.
@@ -28,6 +29,8 @@ type Mode = 'in' | 'up';
  *  for a tab bar to belong to — so it keeps its own full-height frame and
  *  16px gutter instead of the shell's `.screen`. */
 export function Login() {
+  // The website's Download button may open the app here: its install card shows too.
+  const installCard = useInstallOffer();
   const siteName = useSiteName();
   const { signIn, register } = useAuth();
   const { t } = useLanguage();
@@ -268,6 +271,9 @@ export function Login() {
           </div>
         </form>
       </div>
+      {installCard.way && installCard.open && (
+        <InstallCard way={installCard.way} onClose={installCard.close} />
+      )}
     </div>
   );
 }
