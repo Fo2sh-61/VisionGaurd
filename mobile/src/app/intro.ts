@@ -81,20 +81,20 @@ const CSS = `
 .vgi__name .v{color:#E6EEE8}
 .vgi__name .g{color:#5FBF98}
 
-/* Loading: a soft light gliding along a line — slow, no flashing. Bright
- * enough to read on a phone at low screen brightness. */
-.vgi__load{position:relative;width:min(56vw,220px);height:5px;border-radius:5px;overflow:hidden;
-  background:rgba(230,238,232,.26);opacity:0;
-  animation:vgi-show .5s ${LAND_MS + 350}ms ease-out forwards}
-.vgi__load b{position:absolute;inset:0;border-radius:3px;transform-origin:left;transform:scaleX(0);
-  background:linear-gradient(90deg,#5FBF98,#9BEACB);box-shadow:0 0 14px rgba(124,224,182,.7);
-  transition:transform ${FILL_MS}ms ${EASE}}
-.vgi--done .vgi__load b{transform:scaleX(1)}
+/* Loading: a bar that fills, bright mint on a lit track, with a soft light
+ * sliding over it. It reaches 90% by MIN_MS and fills the rest once the
+ * app is ready. Meant to read clearly on a dim phone screen in dark mode. */
+.vgi__load{position:relative;width:min(60vw,240px);height:6px;border-radius:6px;overflow:hidden;
+  background:rgba(230,238,232,.2);box-shadow:inset 0 0 0 1px rgba(230,238,232,.14),0 0 14px rgba(95,191,152,.25);
+  opacity:0;animation:vgi-show .5s ${LAND_MS + 350}ms ease-out forwards}
+.vgi__load b{position:absolute;inset:0;border-radius:6px;transform-origin:left;transform:scaleX(0);
+  background:linear-gradient(90deg,#5FBF98,#A6F0D0);
+  animation:vgi-progress ${MIN_MS - LAND_MS - 350}ms ${LAND_MS + 350}ms cubic-bezier(.3,.7,.4,1) forwards}
+.vgi--done .vgi__load b{animation:vgi-finish ${FILL_MS}ms ${EASE} forwards}
 .vgi--done .vgi__load i{opacity:0;transition:opacity .25s}
-.vgi__load i{position:absolute;top:0;bottom:0;width:50%;border-radius:3px;left:-50%;
-  background:linear-gradient(90deg,rgba(155,234,203,0),#B4F2D8 50%,rgba(155,234,203,0));
-  box-shadow:0 0 16px rgba(124,224,182,.75);
-  animation:vgi-glide 1.6s ${LAND_MS + 350}ms cubic-bezier(.45,0,.55,1) infinite}
+.vgi__load i{position:absolute;top:0;bottom:0;width:40%;left:-40%;
+  background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.75) 50%,rgba(255,255,255,0));
+  animation:vgi-glide 1.4s ${LAND_MS + 350}ms cubic-bezier(.45,0,.55,1) infinite}
 
 /* Light mode: same motion, daylight colours. */
 .vgi--light{background:radial-gradient(ellipse at 50% 45%,#ffffff 0%,#eef3ef 60%,#e2eae4 100%)}
@@ -104,9 +104,8 @@ const CSS = `
 .vgi--light .vgi__ring--land{border-color:rgba(47,117,96,.7)}
 .vgi--light .vgi__drop img{filter:drop-shadow(0 10px 22px rgba(31,84,68,.22))}
 .vgi--light .vgi__shadow{background:radial-gradient(closest-side,rgba(31,84,68,.28),transparent)}
-.vgi--light .vgi__load{background:rgba(31,84,68,.18)}
-.vgi--light .vgi__load i{background:linear-gradient(90deg,transparent,#2F7560 50%,transparent);
-  box-shadow:0 0 10px rgba(47,117,96,.35)}
+.vgi--light .vgi__load{background:rgba(31,84,68,.16);box-shadow:inset 0 0 0 1px rgba(31,84,68,.1)}
+.vgi--light .vgi__load i{background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.7) 50%,rgba(255,255,255,0))}
 .vgi--light .vgi__load b{background:linear-gradient(90deg,#43917A,#2F7560);box-shadow:0 0 10px rgba(47,117,96,.3)}
 
 @keyframes vgi-fall{
@@ -127,7 +126,9 @@ const CSS = `
   100%{opacity:0;transform:translate(-50%,-50%) scale(3.4)}}
 @keyframes vgi-rise{to{opacity:1;transform:none}}
 @keyframes vgi-show{to{opacity:1}}
-@keyframes vgi-glide{0%{left:-50%}100%{left:100%}}
+@keyframes vgi-glide{0%{left:-40%}100%{left:100%}}
+@keyframes vgi-progress{to{transform:scaleX(.9)}}
+@keyframes vgi-finish{from{transform:scaleX(.9)}to{transform:scaleX(1)}}
 `;
 
 function alreadyPlayed(): boolean {
