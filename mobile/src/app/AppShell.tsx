@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { DevSignInBanner } from '@/components/DevSignInBanner'; // DEV-SIGNIN
 import { ActivationSheet } from '@/components/ActivationSheet';
 import { InstallCard, useInstallOffer } from '@/components/InstallCard';
 import { Icon } from '@/components/Icon';
 import { LicenceBanner } from '@/components/LicenceBanner';
+import { PullToRefresh } from '@/components/PullToRefresh';
 import { SiteLinkBanner } from '@/components/SiteLinkBanner';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { TopBar } from '@/components/TopBar';
@@ -64,6 +65,7 @@ function Frame() {
   const screen = root ? null : screenFor(location.pathname);
   const active = tabFor(location.pathname);
   const isAsk = location.pathname === '/ask';
+  const content = useRef<HTMLElement>(null);
 
   return (
     <div className={isAsk ? 'app app--ask' : 'app'}>
@@ -91,7 +93,10 @@ function Frame() {
         onDetails={() => navigate('/plan')}
       />
 
-      <main className="app__content">
+      <main className="app__content" ref={content}>
+        {/* Pull down at the top to refresh. Not on Ask: its conversation
+            scrolls on its own. */}
+        <PullToRefresh target={content} off={isAsk} />
         {/* Every screen gets the same gutter and rhythm; a screen that wants a
             picture edge to edge steps out of it with negative margins. */}
         <div className="screen">
