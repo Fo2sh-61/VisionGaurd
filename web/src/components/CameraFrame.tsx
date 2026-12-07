@@ -13,6 +13,8 @@ import type { BoxColor, Camera, DetectionBox } from '@/types';
 import { DetectBoxes, isBodyBox, useBodyColours } from './DetectBoxes';
 import { PlateGlow, isPlateBox } from './PlateGlow';
 import { useSmoothBoxes, type SmoothBox } from './smoothBoxes';
+import { ZoomBar, ZoomMap, useZoomPan } from './ZoomPan';
+import { zoomedRect } from '@/services/zoom';
 
 const BOX_COLOR: Record<BoxColor, string> = {
   green: 'var(--det-green)',
@@ -272,6 +274,7 @@ export function CameraFrame({
   quiet = false,
   glow = false,
   nameCards = false,
+  zoom = false,
 }: {
   camera: Camera;
   size?: Size;
@@ -374,6 +377,16 @@ export function CameraFrame({
    *  a recognised face, and the engine sends face boxes to administrators
    *  alone. Off by default; ignored without `glow`. */
   nameCards?: boolean;
+  /** Digital zoom and pan (ZoomPan.tsx): wheel, double-click, + / - / 0,
+   *  drag, pinch, a mini-map and a reset. For a view somebody opened to look
+   *  at one camera. Off by default: a grid tile is too small to zoom, and a
+   *  page whose own clicks and drags mean something (drawing an area,
+   *  picking a person to follow) must not have them turned into pans.
+   *
+   *  The engine is asked for nothing extra. Every overlay is drawn against
+   *  the zoomed picture, so the boxes stay on the people they belong to, and
+   *  `onPicture` reports the zoomed rectangle for the same reason. */
+  zoom?: boolean;
 }) {
   const s = SCALE[size];
   const t = useT();
@@ -700,7 +713,13 @@ export function CameraFrame({
   // Reading them against the tile is what slid every box off the person it
   // belonged to on the people counting page, where the tile is nearly square
   // and the camera is 16:9.
-  const picture = pictureRect(frameSize.width, frameSize.height, aspect);
+  const fitted = pictureRect(frameSize.width, frameSize.height, aspect);
+  // Zoomed, the picture is drawn bigger than its fitted place and slid to
+  // the part being looked at. Everything below reads the zoomed rectangle, so
+  // the picture and every overlay on it move as one. Unzoomed it is `fitted`.
+  const zoomOn = zoom && aspect !== null;
+  const zoomPan = useZoomPan(frameRef, fitted, zoomOn, camera.id);
+  const picture = zoomPan.zoomed ? zoomedRect(fitted, zoomPan.view) : fitted;
   const { left: pictureLeft, top: pictureTop } = picture;
   const { width: pictureWidth, height: pictureHeight } = picture;
 
@@ -758,7 +777,10 @@ export function CameraFrame({
   //
   // `fps` tells the engine how often this tile will ask, so the camera
   // prepares new pictures that fast while the tile is on screen.
-  const devicePixels = frameSize.width * (window.devicePixelRatio || 1);
+  // Zoomed in, the picture is drawn that many times bigger, so it is asked
+  // for bigger too (the engine still caps it at the camera's own size).
+  const devicePixels =
+    frameSize.width * (window.devicePixelRatio || 1) * (zoomPan.zoomed ? zoomPan.view.zoom : 1);
   const requestWidth = Math.ceil(devicePixels / 160) * 160;
   const snapshotQuery =
     `t=${tick}` +
@@ -816,11 +838,15 @@ export function CameraFrame({
         setAspect(naturalWidth / naturalHeight);
       }
     },
+    // A drag on a zoomed picture pans it; the browser must not start
+    // dragging the image file away instead.
+    draggable: zoom ? false : undefined,
     style: {
       position: 'absolute',
-      inset: 0,
-      width: '100%',
-      height: '100%',
+      // Zoomed, the picture sits exactly where the overlays think it is.
+      ...(zoomPan.zoomed
+        ? { left: pictureLeft, top: pictureTop, width: pictureWidth, height: pictureHeight }
+        : { inset: 0, width: '100%', height: '100%' }),
       // Fitted, never cropped. `cover` filled the tile by throwing the
       // edges of the frame away, which on a counting page means people
       // who are in the number but not on the screen.
@@ -848,8 +874,8 @@ export function CameraFrame({
       className="camframe"
       dir="ltr"
       ref={frameRef}
-      style={
-        fill
+      style={{
+        ...(fill
           ? { position: 'absolute', inset: 0, background: 'var(--frame)' }
           : {
               // The camera's own shape, once a frame has landed. 16:9 until
@@ -857,8 +883,17 @@ export function CameraFrame({
               aspectRatio: aspect ?? 16 / 9,
               minHeight: s.minHeight,
               background: 'var(--frame)',
+            }),
+        ...(zoomOn
+          ? {
+              // Unzoomed, a finger still scrolls the page up and down;
+              // zoomed, every touch belongs to the picture.
+              touchAction: zoomPan.zoomed ? 'none' : 'pan-y',
+              userSelect: 'none',
+              cursor: zoomPan.zoomed ? (zoomPan.dragging ? 'grabbing' : 'grab') : 'zoom-in',
             }
-      }
+          : {}),
+      }}
     >
       {/* No picture, none drawn: the plain dark frame stays. The synthetic
           room that used to stand in here looked like a camera. */}
@@ -1094,6 +1129,26 @@ export function CameraFrame({
                     : t('v2.scene.picturePending')}
           </span>
         </div>
+      )}
+
+      {zoomOn && pictureShown && (
+        <ZoomBar
+          zoom={zoomPan}
+          top={chrome && timestamp ? s.inset + s.chrome + 14 : s.inset}
+          right={s.insetX}
+        />
+      )}
+      {zoomOn && pictureShown && zoomPan.zoomed && aspect !== null && (
+        <ZoomMap
+          zoom={zoomPan}
+          base={fitted}
+          frameWidth={frameSize.width}
+          frameHeight={frameSize.height}
+          aspect={aspect}
+          getImage={getImage}
+          left={s.insetX}
+          bottom={s.inset}
+        />
       )}
 
       {chrome && timestamp && (

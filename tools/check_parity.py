@@ -61,6 +61,10 @@ PARITY_FILES = [
     "services/http.ts",
     "services/format.ts",
     "services/frame.ts",
+    # Digital zoom on an opened camera: where the picture and every box on it
+    # are drawn when zoomed. One copy, or a box could sit on a person in one
+    # app and beside them in the other.
+    "services/zoom.ts",
     "services/content.ts",
     "services/notes.ts",
     "services/ask.ts",

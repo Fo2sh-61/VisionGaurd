@@ -44,6 +44,11 @@ export const en = {
   'v2.scene.close': 'Close',
   'v2.scene.prevCam': 'Previous camera',
   'v2.scene.nextCam': 'Next camera',
+  // digital zoom on an opened camera
+  'v2.scene.zoomIn': 'Zoom in (+)',
+  'v2.scene.zoomOut': 'Zoom out (−)',
+  'v2.scene.zoomReset': 'Reset',
+  'v2.scene.zoomMap': 'Click to move the zoomed view here',
 
   // the strip of tiles on a page
   'v2.scene.stripTitle': 'Live · {up} of {total} cameras up',
@@ -82,6 +87,10 @@ export const ar: Partial<Record<Key, string>> = {
   'v2.scene.close': 'إغلاق',
   'v2.scene.prevCam': 'الكاميرا السابقة',
   'v2.scene.nextCam': 'الكاميرا التالية',
+  'v2.scene.zoomIn': 'تكبير (+)',
+  'v2.scene.zoomOut': 'تصغير (−)',
+  'v2.scene.zoomReset': 'إعادة الضبط',
+  'v2.scene.zoomMap': 'انقر لنقل العرض المكبَّر إلى هنا',
 
   'v2.scene.stripTitle': 'مباشر · {up} من {total} كاميرا تعمل',
   'v2.scene.stripNone': 'لم تُضبط أي كاميرا.',
