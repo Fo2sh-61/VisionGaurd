@@ -91,9 +91,10 @@ const router = createBrowserRouter([{ path: '*', element: <Root /> }], {
 // anything, so the listener goes up first.
 watchInstallPrompt();
 
-// The VG start-up intro, once per opening (app/intro.ts). It lays over the
-// app and never holds it up: React starts underneath at the same moment.
-playIntro();
+// The VG start-up intro on every opening, including coming back from the
+// phone's recent apps (app/intro.ts). It lays over the app and never holds
+// it up: React starts underneath at the same moment.
+playIntro({ onReturn: true });
 // A new version on the website reaches an app left open in the background.
 watchForUpdates();
 

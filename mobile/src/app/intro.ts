@@ -1,4 +1,4 @@
-/*  The VG start-up intro, once per opening.
+/*  The VG start-up intro, every time the app is opened.
  *
  *  The VG drop icon floats in from above the screen, lands with a soft
  *  squash and bounce, and radar rings ripple out from it. The name rises
@@ -15,6 +15,10 @@
  *    intro must never hide that).
  *  - Once per opening: sessionStorage, so a refresh in the same window does
  *    not replay it; a fresh launch does.
+ *  - The phone app also plays it each time it is brought back from the
+ *    phone's recent apps (`{ onReturn: true }`, owner, 7 Dec 2026): opening
+ *    VG always looks the same, whether it was closed or only put aside.
+ *    The console does not: on a computer, switching windows is not opening.
  *  - Sound plays by itself, no prompt: an app added to the home screen (and
  *    an installed console) may play sound on open. It goes through the Web
  *    Audio engine, decoded before the landing so it starts exactly on it.
@@ -159,15 +163,31 @@ function appReady(): boolean {
   return document.readyState === 'complete' && !!root && root.childElementCount > 0;
 }
 
-/** Plays the intro over the app once per opening. Returns at once. */
-export function playIntro(): void {
+const BACK_AFTER_MS = 1000; // a blink of the screen is not an opening
+let showing = false;
+
+/** Plays the intro over the app once per opening and, with `onReturn`,
+ *  again whenever the app comes back to the screen. Returns at once. */
+export function playIntro(options: { onReturn?: boolean } = {}): void {
   if (typeof document === 'undefined') return;
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  if (alreadyPlayed()) document.getElementById('vg-pre')?.remove();
+  else show();
+  if (!options.onReturn) return;
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      hiddenAt = Date.now();
+      return;
+    }
+    if (hiddenAt && Date.now() - hiddenAt >= BACK_AFTER_MS) show();
+  });
+}
+
+function show(): void {
+  if (showing) return;
+  showing = true;
   const pre = document.getElementById('vg-pre');
-  if (alreadyPlayed()) {
-    pre?.remove();
-    return;
-  }
 
   const base = import.meta.env.BASE_URL;
   const style = document.createElement('style');
@@ -230,6 +250,7 @@ export function playIntro(): void {
     window.setTimeout(() => {
       root.remove();
       style.remove();
+      showing = false;
       if (app) {
         app.style.removeProperty('transition');
         app.style.removeProperty('opacity');

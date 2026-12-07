@@ -8,7 +8,7 @@
  *  So each time the app comes back to the screen after being away a while,
  *  it asks for the page and compares the script it names with the one running.
  *  Different: a new version is out, and the app reloads at once, before
- *  anything is touched. The intro does not replay (it plays once per opening).
+ *  anything is touched, and the new version opens with the intro again.
  *  Same, offline, or in development: nothing happens.
  *  Identical copy in the console (`web/src/app/autoUpdate.ts`). */
 
@@ -40,7 +40,15 @@ export function watchForUpdates(): void {
     if (checking || !hiddenAt || Date.now() - hiddenAt < AWAY_MS) return;
     checking = true;
     newVersionOut(running)
-      .then((yes) => { if (yes) location.reload(); })
+      .then((yes) => {
+        if (!yes) return;
+        try {
+          sessionStorage.removeItem('vg.intro.played'); // app/intro.ts
+        } catch {
+          /* storage blocked: the intro plays anyway */
+        }
+        location.reload();
+      })
       .catch(() => { /* offline: keep the version that is running */ })
       .finally(() => { checking = false; });
   });
