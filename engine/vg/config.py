@@ -1602,6 +1602,108 @@ class WebsiteConfig:
         return cls(report_every_s=float(every))
 
 
+@dataclass(frozen=True)
+class CloudLimit:
+    """The real free limits for one model, read from our own project (gate G1)."""
+
+    per_day: int
+    per_minute: int | None = None
+    tokens_per_minute: int | None = None
+
+
+@dataclass(frozen=True)
+class CloudConfig:
+    """The free cloud trial (spec 037). Off unless switched on.
+
+    `limits` starts empty on purpose: the provider does not publish its free
+    limits, our own project once got 20 a day, and the trial refuses to sweep
+    until the real numbers are entered (state `waiting_for_limits`). The API
+    key is `GEMINI_API_KEY` in `.env`, as for Ask - never here.
+
+    Pictures leave the site unblurred (owner decision, 8 Dec 2026).
+    """
+
+    enabled: bool = False
+    #: Nursery hours, site-local. Nothing is sent outside them.
+    hours_from: dtime = dtime(7, 0)
+    hours_to: dtime = dtime(19, 0)
+    sweep_every_min: int = 10
+    #: Sweeps and alert frames. Confirm the id against the live model list.
+    model: str = "gemini-3.5-flash-lite"
+    #: A second Gemini pool: sweeps AND alerts once the main one is used. "" = none.
+    second_model: str = "gemini-3.1-flash-lite"
+    #: The last overflow: sweeps only, never alerts. "" = none.
+    #: Confirm the ids against the live model list before switching on.
+    overflow_model: str = "gemma-4-26b-it"
+    limits: dict[str, CloudLimit] = field(default_factory=dict)
+    #: Requests on the main model that sweeps leave for alert frames.
+    alert_reserve: int = 40
+    #: Cameras in the trial. Empty = every switched-on camera.
+    cameras: tuple[str, ...] = ()
+
+    KEYS = frozenset({"enabled", "hours", "sweep_every_min", "model", "second_model",
+                      "overflow_model",
+                      "limits", "alert_reserve", "cameras"})
+
+    @classmethod
+    def parse(cls, raw: dict[str, Any] | None, where: str) -> "CloudConfig":
+        raw = raw or {}
+        unknown = sorted(set(raw) - cls.KEYS)
+        if unknown:
+            raise ConfigError(f"{where}: unknown key(s) {unknown}")
+        enabled = raw.get("enabled", False)
+        if not isinstance(enabled, bool):
+            raise ConfigError(f"{where}.enabled: expected true or false, got {enabled!r}")
+        hours = raw.get("hours") or {}
+        if not isinstance(hours, dict) or sorted(set(hours) - {"from", "to"}):
+            raise ConfigError(f"{where}.hours: expected from and to, as HH:MM")
+        start = _parse_time(hours.get("from"), f"{where}.hours.from") or cls.hours_from
+        end = _parse_time(hours.get("to"), f"{where}.hours.to") or cls.hours_to
+        if not start < end:
+            raise ConfigError(f"{where}.hours: from ({start}) must be before to ({end})")
+        every = _positive(raw, "sweep_every_min", 10, where, int)
+        if every > 24 * 60:
+            raise ConfigError(f"{where}.sweep_every_min: at most 1440, got {every}")
+        model = str(raw.get("model") or cls.model).strip()
+        second = str(raw.get("second_model", cls.second_model) or "").strip()
+        overflow = str(raw.get("overflow_model", cls.overflow_model) or "").strip()
+        named = [m for m in (model, second, overflow) if m]
+        if len(set(named)) != len(named):
+            raise ConfigError(f"{where}: model, second_model and overflow_model must differ")
+        limits: dict[str, CloudLimit] = {}
+        raw_limits = raw.get("limits") or {}
+        if not isinstance(raw_limits, dict):
+            raise ConfigError(f"{where}.limits: expected model: {{per_day, per_minute}}")
+        for name, spec in raw_limits.items():
+            here = f"{where}.limits.{name}"
+            if not isinstance(spec, dict) or sorted(
+                    set(spec) - {"per_day", "per_minute", "tokens_per_minute"}):
+                raise ConfigError(f"{here}: expected per_day, and optionally per_minute "
+                                  f"and tokens_per_minute")
+            per_day = _positive(spec, "per_day", 0, here, int) if "per_day" in spec else None
+            if per_day is None:
+                raise ConfigError(f"{here}.per_day: the real daily limit is required")
+            per_minute = (_positive(spec, "per_minute", 0, here, int)
+                          if spec.get("per_minute") is not None else None)
+            tokens = (_positive(spec, "tokens_per_minute", 0, here, int)
+                      if spec.get("tokens_per_minute") is not None else None)
+            limits[str(name)] = CloudLimit(per_day, per_minute, tokens)
+        reserve = raw.get("alert_reserve", cls.alert_reserve)
+        if not isinstance(reserve, int) or isinstance(reserve, bool) or reserve < 0:
+            raise ConfigError(f"{where}.alert_reserve: a whole number, 0 or more")
+        if any(m in limits and reserve >= limits[m].per_day for m in (model, second) if m):
+            raise ConfigError(
+                f"{where}.alert_reserve: {reserve} leaves nothing for sweeps on a "
+                f"model that also describes alerts")
+        cameras = raw.get("cameras") or []
+        if not isinstance(cameras, list):
+            raise ConfigError(f"{where}.cameras: expected a list of camera ids")
+        return cls(enabled=enabled, hours_from=start, hours_to=end, sweep_every_min=every,
+                   model=model, second_model=second, overflow_model=overflow,
+                   limits=limits,
+                   alert_reserve=reserve, cameras=tuple(str(c) for c in cameras))
+
+
 #: The browsers' own push services. A phone's subscription address must be on
 #: one of these, or the workstation could be made to call into the factory.
 DEFAULT_PUSH_HOSTS = ("fcm.googleapis.com", "*.push.services.mozilla.com",
@@ -1687,6 +1789,8 @@ class EngineConfig:
     push: PushConfig = field(default_factory=PushConfig)
     # The status report to the website (spec 033).
     website: WebsiteConfig = field(default_factory=WebsiteConfig)
+    # The free cloud trial (spec 037). Off unless switched on.
+    cloud: CloudConfig = field(default_factory=CloudConfig)
 
     def camera(self, camera_id: str) -> CameraConfig | None:
         return next((c for c in self.cameras if c.id == camera_id), None)
@@ -1793,6 +1897,14 @@ def load(path: Path | str | None = None) -> EngineConfig:
                 f"defined. Known cameras: {sorted(defined) or 'none'}"
             )
 
+    cloud = CloudConfig.parse(raw.get("cloud"), "cloud")
+    for camera_id in cloud.cameras:
+        if camera_id not in defined:
+            raise ConfigError(
+                f"cloud.cameras names camera {camera_id!r}, which is not "
+                f"defined. Known cameras: {sorted(defined) or 'none'}"
+            )
+
     api_raw = raw.get("api") or {}
     store_raw = raw.get("storage") or {}
 
@@ -1837,6 +1949,7 @@ def load(path: Path | str | None = None) -> EngineConfig:
         auth=AuthConfig.parse(raw.get("auth"), "auth"),
         push=PushConfig.parse(raw.get("push"), "push"),
         website=WebsiteConfig.parse(raw.get("website"), "website"),
+        cloud=cloud,
     )
 
 

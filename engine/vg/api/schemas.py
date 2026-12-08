@@ -1007,6 +1007,28 @@ class WorkerLoad(Wire):
     behind: bool | None = None
 
 
+class CloudStatus(Wire):
+    """The free cloud trial's state (spec 037, contracts/cloud.md).
+
+    Counts are the main model's, on the provider's own (Pacific) day. A count
+    or limit that is not known is absent, never 0.
+    """
+
+    state: Literal["off", "waiting_for_limits", "on", "paused_quota", "cloud_unreachable"]
+    reason: str
+    #: cloud_unreachable: since when.
+    since: Instant | None = None
+    #: When today's allowance comes back: 00:00 Pacific.
+    resets_at: Instant | None = None
+    used_today: int | None = None
+    limit_today: int | None = None
+    #: The sweep interval in use, and whether it was stretched to fit the limit.
+    every_min: int | None = None
+    reduced: bool = False
+    #: Alert frames waiting on the box to be described.
+    waiting_alerts: int = 0
+
+
 class PipelineStage(Wire):
     """A running piece of the engine, plus honest degradation.
 
@@ -1025,6 +1047,8 @@ class PipelineStage(Wire):
     model_version: str | None = None
     #: Only the workers stage fills this. Empty everywhere else.
     workers: list[WorkerLoad] = Field(default_factory=list)
+    #: Only the cloud stage fills this (spec 037).
+    cloud: CloudStatus | None = None
 
 
 class DataState(str, Enum):

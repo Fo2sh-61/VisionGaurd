@@ -266,8 +266,12 @@ class LiveStore(MockStore):
         stations=None,
         station_store=None,
         licence=None,
+        cloud_trial=None,
     ) -> None:
         super().__init__()
+        # The free cloud trial (spec 037): a `vg.cloud.uploader.CloudTrial`, or
+        # None when it is not running. Its health stage says which.
+        self.cloud_trial = cloud_trial
         # Free or Pro (spec 028). `app.py` always builds one — a box with no
         # key is Free — so None only happens when a test builds the store by
         # hand; then nothing is narrowed and `licence()` says it is not running.
@@ -4757,6 +4761,61 @@ class LiveStore(MockStore):
                     "even though the cameras are being checked.")
         return S.DataState.LIVE, None
 
+    def _cloud_stage(self) -> S.PipelineStage:
+        """The free cloud trial (spec 037, P37-FR-013), in plain words.
+
+        Off is healthy: it is the default and nothing is missing. Waiting for
+        the real limits, paused on quota and unreachable are each a state an
+        owner should see, so they raise the summary - but every edge alert
+        works the same in all of them, and the detail says so.
+        """
+        def stage(detail: str, healthy: bool, cloud: S.CloudStatus | None
+                  ) -> S.PipelineStage:
+            return S.PipelineStage(
+                key="cloud", name="Cloud description", detail=detail, healthy=healthy,
+                severity=S.Severity.INFO if healthy else S.Severity.WARN,
+                restartable=False, cloud=cloud)
+
+        trial = getattr(self, "cloud_trial", None)
+        if trial is None:
+            if not self.config.cloud.enabled:
+                return stage("Switched off.", True,
+                             S.CloudStatus(state="off", reason="Switched off."))
+            reason = ("Switched on in engine.yaml, but the cloud trial is not "
+                      "running on this engine. Edge alerts are not affected.")
+            return stage(reason, False, S.CloudStatus(state="off", reason=reason))
+        try:
+            status = trial.status()
+        except Exception as exc:                            # noqa: BLE001 - rule 7
+            log.exception("cloud: the status could not be read")
+            reason = f"The cloud trial could not report its state ({type(exc).__name__})."
+            return stage(reason, False, S.CloudStatus(state="off", reason=reason))
+        wire = S.CloudStatus(
+            state=status.state, reason=status.reason,
+            since=_instant(status.since, self.clock),
+            resets_at=_instant(status.resets_at, self.clock),
+            used_today=status.used_today, limit_today=status.limit_today,
+            every_min=status.every_min, reduced=status.reduced,
+            waiting_alerts=status.waiting_alerts)
+        detail = status.reason
+        if status.state == "paused_quota" and status.resets_at is not None:
+            back = self.clock.local(status.resets_at).strftime("%H:%M")
+            detail = f"Cloud description paused: free quota used. Back at {back}."
+        elif status.state == "cloud_unreachable" and status.since is not None:
+            since = self.clock.local(status.since).strftime("%H:%M")
+            detail = f"Cloud unreachable since {since}. Alert frames wait on the box."
+        elif status.state == "on" and status.limit_today is not None:
+            detail = (f"{detail} {status.used_today} of {status.limit_today} used today; "
+                      f"a sweep every {status.every_min} min"
+                      + (" (reduced to fit the free limit)." if status.reduced else "."))
+        problem = getattr(trial, "problem", None)
+        if problem:
+            detail = f"{detail} {problem}"
+        healthy = status.state in ("off", "on") and not problem
+        if status.state != "off":
+            detail = f"{detail} Edge alerts are not affected."
+        return stage(detail, healthy, wire)
+
     def _clock_stage(self) -> S.PipelineStage:
         """Rule 8: a subsystem that failed to start says so in the UI.
 
@@ -5229,6 +5288,7 @@ class LiveStore(MockStore):
             self._stations_stage(),
             self._lost_stage(),
             self._alerts_stage(),
+            self._cloud_stage(),
             self._workers_stage(),
         ]
 

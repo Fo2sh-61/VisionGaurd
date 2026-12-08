@@ -682,3 +682,26 @@ push:
     - "*.push.services.mozilla.com"
     - "*.notify.windows.com"
     - web.push.apple.com
+
+
+# The free cloud trial (spec 037): a one-line AI description of each room every
+# 10 minutes, and of the 3 frames behind an alert. OFF until switched on.
+# Pictures leave the site UNBLURRED (owner decision, 8 Dec 2026) - the nursery's
+# written consent comes first. The key is GEMINI_API_KEY in engine/.env.
+# Without `limits` nothing is sent (gate G1); the code holds no defaults.
+cloud:
+  enabled: false
+  hours: {from: "07:00", to: "19:00"}   # site time; nothing is sent outside
+  sweep_every_min: 10
+  model: gemini-3.5-flash-lite          # sweeps and alert frames
+  second_model: gemini-3.1-flash-lite   # second pool: sweeps AND alerts; "" for none
+  overflow_model: gemma-4-26b-it        # last overflow: sweeps only; "" for none
+  alert_reserve: 40                     # requests sweeps leave for alert frames, per pool
+  cameras: []                           # empty = every switched-on camera
+  # The real free limits, read by the owner in AI Studio on our own project,
+  # 8 Dec 2026 (specs/037-free-cloud-trial/research.md). Confirm the model ids
+  # against the live model list before switching on.
+  limits:
+    gemini-3.5-flash-lite: {per_day: 500, per_minute: 15, tokens_per_minute: 250000}
+    gemini-3.1-flash-lite: {per_day: 500, per_minute: 15, tokens_per_minute: 250000}
+    gemma-4-26b-it: {per_day: 14400, per_minute: 30, tokens_per_minute: 16000}
