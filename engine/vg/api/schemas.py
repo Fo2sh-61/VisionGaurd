@@ -457,6 +457,8 @@ class Recording(Wire):
     #: The safety limit, so the UI can say "stops itself after 10 minutes"
     #: rather than surprising somebody.
     max_seconds: float = 600.0
+    #: Held by a person: nothing is written until it carries on.
+    paused: bool = False
 
 
 class RecordingResult(Wire):
@@ -3178,3 +3180,40 @@ class AskRequest(Wire):
 
     question: str = Field(min_length=1, max_length=500)
     history: list[AskTurn] = Field(default_factory=list, max_length=10)
+
+
+class RecordingStorage(Wire):
+    """The disk recordings land on. Bytes, so the UI does the wording."""
+
+    free_bytes: int
+    total_bytes: int
+    recordings_bytes: int
+    #: Always left free: Record is refused below it.
+    reserve_bytes: int
+
+
+class SavedRecording(Wire):
+    """One recording file on this box."""
+
+    name: str
+    camera_id: str
+    camera_name: str | None = None
+    started_at: Instant
+    #: None for a file saved before lengths were written down.
+    seconds: float | None = None
+    bytes: int
+    title: str | None = None
+    note: str | None = None
+    started_by: str | None = None
+
+
+class RecordingList(Wire):
+    ok: bool
+    reason: str | None = None
+    storage: RecordingStorage | None = None
+    items: list[SavedRecording] = []
+
+
+class RecordingEdit(Wire):
+    title: str | None = None
+    note: str | None = None

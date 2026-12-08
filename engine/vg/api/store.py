@@ -202,6 +202,11 @@ class Store(Protocol):
     def recording(self, camera_id: str) -> S.RecordingResult: ...
     def start_recording(self, camera_id: str, actor: str) -> S.RecordingResult: ...
     def stop_recording(self, camera_id: str, actor: str) -> S.RecordingResult: ...
+    def pause_recording(self, camera_id: str, actor: str, paused: bool) -> S.RecordingResult: ...
+    def recordings(self) -> S.RecordingList: ...
+    def recording_file(self, name: str): ...
+    def edit_recording(self, name: str, edit: S.RecordingEdit, actor: str) -> S.SavedRecording: ...
+    def delete_recording(self, name: str, actor: str) -> None: ...
 
     def health(self) -> S.SystemHealth: ...
     def sources(self) -> list[S.CameraSource]: ...
@@ -1283,6 +1288,21 @@ class MockStore:
 
     def stop_recording(self, camera_id: str, actor: str) -> S.RecordingResult:
         return S.RecordingResult(ok=False, reason=self.NO_CAMERAS)
+
+    def pause_recording(self, camera_id: str, actor: str, paused: bool) -> S.RecordingResult:
+        return S.RecordingResult(ok=False, reason=self.NO_CAMERAS)
+
+    def recordings(self) -> S.RecordingList:
+        return S.RecordingList(ok=False, reason=self.NO_CAMERAS)
+
+    def recording_file(self, name: str):
+        raise SubsystemUnavailable(self.NO_CAMERAS)
+
+    def edit_recording(self, name: str, edit: S.RecordingEdit, actor: str) -> S.SavedRecording:
+        raise SubsystemUnavailable(self.NO_CAMERAS)
+
+    def delete_recording(self, name: str, actor: str) -> None:
+        raise SubsystemUnavailable(self.NO_CAMERAS)
 
     def test_connection(self, req: S.TestConnectionRequest) -> S.TestConnectionResult:
         return S.TestConnectionResult(

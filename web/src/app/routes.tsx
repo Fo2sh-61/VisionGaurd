@@ -20,6 +20,7 @@ import { People } from '@/pages/People';
 import { Enrol } from '@/pages/Enrol';
 import { Cameras } from '@/pages/Cameras';
 import { CameraWall } from '@/pages/CameraWall';
+import { Recordings } from '@/pages/Recordings';
 import { useT } from './LanguageContext';
 import { Settings } from '@/pages/Settings';
 import { Plan } from '@/pages/Plan';
@@ -160,6 +161,7 @@ export function AppRoutes() {
         <Route path="people/history/:name" element={<RequireRole role="admin"><PersonHistoryRedirect /></RequireRole>} />
         <Route path="cameras" element={<Cameras />} />
         <Route path="cameras/wall" element={<CameraWall />} />
+        <Route path="cameras/recordings" element={<Recordings />} />
         <Route path="settings" element={<Settings />} />
         {/* The plan: administrators only (spec 029). The engine refuses activation to IT. */}
         <Route path="plan" element={<RequireRole role="admin"><Plan /></RequireRole>} />

@@ -115,6 +115,8 @@ ADMIN_PREFIXES: tuple[str, ...] = (
 #: ADMIN_PREFIXES. Removing somebody still takes an administrator, as before.
 ADMIN_WRITE_PREFIXES: tuple[str, ...] = (
     "/cameras",
+    # Renaming or deleting a saved recording (8 Dec 2026). Watching is open.
+    "/recordings",
     "/zones",
     # Drawing, editing and removing a work station is a setup change like a
     # zone. Reading is open; acknowledging an absence is the one narrow write
@@ -159,7 +161,7 @@ OPERATOR_WRITE_PREFIXES: tuple[str, ...] = (
 #: is audited under their account name. POST and DELETE only, and anchored, so `/cameras/x/recording/y`
 #: or `/cameras/x` (a setup change) never matches (spec 022, P14-FR-110).
 OPERATOR_WRITE_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"^/cameras/[^/]+/recording/?$"),
+    re.compile(r"^/cameras/[^/]+/recording(/pause|/resume)?/?$"),
     # "This car has gone": the person on duty saying what they can see, not a
     # change to the register. POST only, anchored (spec 024).
     re.compile(r"^/vehicles/visits/[^/]+/gone/?$"),
