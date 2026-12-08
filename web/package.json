@@ -11,7 +11,8 @@
     "typecheck": "tsc -b --noEmit",
     "check:format": "esbuild scripts/check-format.ts --bundle --alias:@=./src --platform=node --format=esm --outfile=node_modules/.cache/check-format.mjs --define:import.meta.env={} --log-level=error && node node_modules/.cache/check-format.mjs",
     "check:api": "esbuild scripts/check-api.ts --bundle --alias:@=./src --platform=node --format=esm --outfile=node_modules/.cache/check-api.mjs --define:import.meta.env={} --log-level=error && node node_modules/.cache/check-api.mjs",
-    "check:relay": "esbuild scripts/check-relay.ts --bundle --alias:@=./src --platform=node --format=esm --outfile=node_modules/.cache/check-relay.mjs --define:import.meta.env={} --log-level=error && node node_modules/.cache/check-relay.mjs"
+    "check:relay": "esbuild scripts/check-relay.ts --bundle --alias:@=./src --platform=node --format=esm --outfile=node_modules/.cache/check-relay.mjs --define:import.meta.env={} --log-level=error && node node_modules/.cache/check-relay.mjs",
+    "check:zoom": "esbuild scripts/check-zoom.ts --bundle --alias:@=./src --platform=node --format=esm --outfile=node_modules/.cache/check-zoom.mjs --define:import.meta.env={} --log-level=error && node node_modules/.cache/check-zoom.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",
