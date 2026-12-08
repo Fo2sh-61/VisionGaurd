@@ -13,7 +13,7 @@ import type { BoxColor, Camera, DetectionBox } from '@/types';
 import { DetectBoxes, isBodyBox, useBodyColours } from './DetectBoxes';
 import { PlateGlow, isPlateBox } from './PlateGlow';
 import { useSmoothBoxes, type SmoothBox } from './smoothBoxes';
-import { ZoomBar, ZoomMap, useZoomPan } from './ZoomPan';
+import { useZoomPan } from './ZoomPan';
 import { zoomedRect } from '@/services/zoom';
 
 const BOX_COLOR: Record<BoxColor, string> = {
@@ -378,7 +378,8 @@ export function CameraFrame({
    *  alone. Off by default; ignored without `glow`. */
   nameCards?: boolean;
   /** Digital zoom and pan (ZoomPan.tsx): wheel, double-click, + / - / 0,
-   *  drag, pinch, a mini-map and a reset. For a view somebody opened to look
+   *  drag and pinch. Silent: nothing is drawn over the picture for it (the
+   *  owner found buttons and a mini-map distracting, 8 Dec 2026). For a view somebody opened to look
    *  at one camera. Off by default: a grid tile is too small to zoom, and a
    *  page whose own clicks and drags mean something (drawing an area,
    *  picking a person to follow) must not have them turned into pans.
@@ -890,7 +891,7 @@ export function CameraFrame({
               // zoomed, every touch belongs to the picture.
               touchAction: zoomPan.zoomed ? 'none' : 'pan-y',
               userSelect: 'none',
-              cursor: zoomPan.zoomed ? (zoomPan.dragging ? 'grabbing' : 'grab') : 'zoom-in',
+              cursor: zoomPan.zoomed ? (zoomPan.dragging ? 'grabbing' : 'grab') : undefined,
             }
           : {}),
       }}
@@ -1129,26 +1130,6 @@ export function CameraFrame({
                     : t('v2.scene.picturePending')}
           </span>
         </div>
-      )}
-
-      {zoomOn && pictureShown && (
-        <ZoomBar
-          zoom={zoomPan}
-          top={chrome && timestamp ? s.inset + s.chrome + 14 : s.inset}
-          right={s.insetX}
-        />
-      )}
-      {zoomOn && pictureShown && zoomPan.zoomed && aspect !== null && (
-        <ZoomMap
-          zoom={zoomPan}
-          base={fitted}
-          frameWidth={frameSize.width}
-          frameHeight={frameSize.height}
-          aspect={aspect}
-          getImage={getImage}
-          left={s.insetX}
-          bottom={s.inset}
-        />
       )}
 
       {chrome && timestamp && (
