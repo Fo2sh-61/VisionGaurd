@@ -5,7 +5,7 @@
  *  Every call carries `X-VG-Console: 1`, which the server requires so that
  *  no other web page can drive it. */
 
-import type { AccountsView, Box, EngineLog, FileOffer, KeyFile, LogEntry, Machine, ModelsView, PlanView, RoleRow, SiteView, Via, Whoami } from './types';
+import type { AccountsView, Box, CloudSettings, CloudView, EngineLog, FileOffer, KeyFile, LogEntry, Machine, ModelsView, PlanView, RoleRow, SiteView, Via, Whoami } from './types';
 
 export class ConsoleError extends Error {
   constructor(
@@ -145,6 +145,8 @@ export function box(id: string) {
     measure: () => call<{ message: string }>('POST', `${base}/measure`),
     saveAsk: (device: string, dailyTokens: number) => call<ModelsView>('POST', `${base}/ask`, { device, dailyTokens }),
     restartAsk: () => call<{ message: string }>('POST', `${base}/ask/restart`),
+    cloud: () => call<CloudView>('GET', `${base}/cloud`),
+    saveCloud: (settings: CloudSettings) => call<CloudView>('POST', `${base}/cloud`, settings),
     clear: () => call<{ rows: number; removed: Record<string, number>; note: string }>('POST', `${base}/clear`, { confirm: 'CLEAR' }),
 
     /** Fetch a file the box offers, part by part, check it, and save it. */

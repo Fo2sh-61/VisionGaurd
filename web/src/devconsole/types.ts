@@ -170,3 +170,44 @@ export interface AccountsView {
   accounts?: SharedAccount[];
   sites?: SharedSite[];
 }
+
+/** The free cloud trial (spec 037): developer only. `settings` is the shape
+ *  `engine.yaml`'s `cloud:` block uses (snake_case), sent back as it is. */
+export type CloudState = 'off' | 'waiting_for_limits' | 'on' | 'paused_quota' | 'cloud_unreachable';
+
+export interface CloudLimit {
+  per_day: number;
+  per_minute?: number;
+  tokens_per_minute?: number;
+}
+
+export interface CloudSettings {
+  enabled: boolean;
+  hours: { from: string; to: string };
+  sweep_every_min: number;
+  model: string;
+  second_model: string;
+  overflow_model: string;
+  alert_reserve: number;
+  cameras: string[];
+  limits: Record<string, CloudLimit>;
+}
+
+export interface CloudView {
+  settings: CloudSettings;
+  status: {
+    state: CloudState;
+    reason: string;
+    problem: string | null;
+    since: string | null;
+    resetsAt: string | null;
+    usedToday: number | null;
+    limitToday: number | null;
+    everyMin: number | null;
+    reduced: boolean;
+    waitingAlerts: number;
+  };
+  keySet: boolean;
+  cameras: { id: string; name: string; enabled: boolean }[];
+  notes: { camera: string; at: string; source: 'sweep' | 'alert'; model: string | null; text: string | null; reason: string | null }[];
+}

@@ -353,6 +353,7 @@ async def lifespan(app: FastAPI):
     app.state.licence_stop = None
     app.state.developer = None
     app.state.developer_error = "the engine runs without its database (demo mode)"
+    app.state.cloud = None
 
     if cfg is not None and os.getenv("VG_MOCK") != "1":
         from pathlib import Path
@@ -700,6 +701,20 @@ async def lifespan(app: FastAPI):
         except Exception:                              # noqa: BLE001
             log.exception("website link failed to start")
             app.state.website = None
+        # Spec 037: the free cloud trial. The developer's alone - switched on
+        # and given its limits from the developer console, never by the site.
+        # Off unless saved on; needs nothing else switched on (rule 9).
+        try:
+            from vg.cloud.runtime import CloudRuntime, effective
+
+            saved = (app.state.developer.get("cloud")
+                     if app.state.developer is not None else None)
+            app.state.cloud = CloudRuntime(database, registry.bus, registry, cfg.timezone)
+            app.state.cloud.apply(effective(cfg.cloud, saved))
+            store.cloud_trial = app.state.cloud
+        except Exception:                              # noqa: BLE001
+            log.exception("cloud trial failed to start")
+            app.state.cloud = None
         # Spec 032: what the developer console applied to this box reaches the
         # licence (plan, camera limit, feature switches), Ask and the alerts.
         developer = app.state.developer
@@ -781,6 +796,9 @@ async def lifespan(app: FastAPI):
         website = getattr(app.state, "website", None)
         if website is not None:
             website.stop()
+        cloud = getattr(app.state, "cloud", None)
+        if cloud is not None:
+            cloud.stop()
 
         # Before the cameras go: an mp4 whose writer was never released is an
         # unplayable one, and it would be the file somebody went looking for.

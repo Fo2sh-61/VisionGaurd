@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { box as boxApi } from './api';
+import { CloudTrial } from './sections/CloudTrial';
 import { DataAccounts } from './sections/DataAccounts';
 import { DevLog } from './sections/DevLog';
 import { Machine } from './sections/Machine';
@@ -11,15 +12,16 @@ import { Roles } from './sections/Roles';
 import type { Box } from './types';
 import { useLoad } from './useLoad';
 
-type SectionId = 'plan' | 'machine' | 'version' | 'models' | 'data' | 'setup' | 'roles' | 'log';
+type SectionId = 'plan' | 'machine' | 'version' | 'models' | 'cloud' | 'data' | 'setup' | 'roles' | 'log';
 
-/** The design's eight sections. `built: false` ones are listed so the shape is
+/** The design's eight sections, plus the cloud trial (spec 037). `built: false` ones are listed so the shape is
  *  honest about what is coming, and cannot be opened (spec 032 build order). */
 const SECTIONS: { id: SectionId; label: string; lead: string; built: boolean }[] = [
   { id: 'plan', label: 'Plan & features', lead: 'Plan, features per box and per camera, and what IT may see.', built: true },
   { id: 'machine', label: 'Machine', lead: 'Live readings from this box, its log, and restarts.', built: true },
   { id: 'version', label: 'Version', lead: 'What is installed, updates and rolling back.', built: true },
   { id: 'models', label: 'Models & speed', lead: 'How each model runs, tuning, load per camera, and Ask.', built: true },
+  { id: 'cloud', label: 'Cloud trial', lead: 'Room descriptions from the free AI service. Never shown to the site.', built: true },
   { id: 'data', label: 'Data & accounts', lead: 'Passwords, backups, storage and clearing test data.', built: true },
   { id: 'setup', label: 'Site setup', lead: 'Site basics and the email alert sender.', built: true },
   { id: 'roles', label: 'Roles', lead: 'What each role can do. Only a developer sees the Developer column.', built: true },
@@ -90,6 +92,7 @@ export function Shell({ box, onBack }: { box: Box; onBack: () => void }) {
           {section === 'machine' && <Machine boxId={box.id} />}
           {section === 'version' && <Version boxId={box.id} />}
           {section === 'models' && <ModelsSpeed boxId={box.id} />}
+          {section === 'cloud' && <CloudTrial boxId={box.id} />}
           {section === 'data' && <DataAccounts boxId={box.id} />}
           {section === 'setup' && <SiteSetup boxId={box.id} />}
           {section === 'roles' && <Roles boxId={box.id} />}

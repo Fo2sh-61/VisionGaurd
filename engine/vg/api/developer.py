@@ -869,6 +869,86 @@ def restart_ask(request: Request) -> dict:
                        "(under a minute on the graphics chip)."}
 
 
+# ------------------------------------------------- Cloud trial (spec 037)
+#
+# The developer's alone (owner, 8 Dec 2026): a site's staff never see that an
+# outside AI service exists, so the switch, the limits and the state live
+# here and nowhere on the site's own pages. Saved in the developer settings,
+# laid over engine.yaml's `cloud:` seed, applied at once.
+
+def _cloud_runtime(request: Request):
+    runtime = getattr(request.app.state, "cloud", None)
+    if runtime is None:
+        raise HTTPException(503, detail="The cloud trial is not available on this engine "
+                                        "(it runs without its database, or failed to load).")
+    return runtime
+
+
+def _iso(when) -> str | None:
+    return when.isoformat() if when is not None else None
+
+
+def cloud_view(request: Request) -> dict:
+    import os
+
+    from vg.cloud.runtime import KEY_ENV, effective, to_raw
+
+    runtime = _cloud_runtime(request)
+    cfg = _config(request)
+    current = runtime.config or effective(cfg.cloud, store_of(request).get("cloud"))
+    status = runtime.status()
+    problem = runtime.problem
+    registry = getattr(request.app.state, "registry", None)
+    cameras = [{"id": c.id, "name": c.name or c.id, "enabled": c.enabled}
+               for c in (registry.configs() if registry is not None else [])]
+    trial = runtime.trial
+    notes = []
+    if trial is not None:
+        notes = [{"camera": n.camera_id, "at": _iso(n.at), "source": n.source,
+                  "model": n.model, "text": n.text, "reason": n.reason}
+                 for n in trial.notes.recent(20)]
+    return {
+        "settings": to_raw(current),
+        "status": {"state": status.state, "reason": status.reason, "problem": problem,
+                   "since": _iso(status.since), "resetsAt": _iso(status.resets_at),
+                   "usedToday": status.used_today, "limitToday": status.limit_today,
+                   "everyMin": status.every_min, "reduced": status.reduced,
+                   "waitingAlerts": status.waiting_alerts},
+        "keySet": bool(os.getenv(KEY_ENV, "").strip()),
+        "cameras": cameras,
+        "notes": notes,
+    }
+
+
+@router.get("/cloud")
+def get_cloud(request: Request) -> dict:
+    return cloud_view(request)
+
+
+@router.post("/cloud")
+def save_cloud(request: Request, body: dict) -> dict:
+    from vg.config import CloudConfig, ConfigError
+
+    runtime = _cloud_runtime(request)
+    try:
+        cloud = CloudConfig.parse(body, "cloud")
+    except ConfigError as exc:
+        raise HTTPException(422, detail=str(exc)) from None
+    registry = getattr(request.app.state, "registry", None)
+    known = {c.id for c in registry.configs()} if registry is not None else set()
+    unknown = [c for c in cloud.cameras if c not in known]
+    if unknown:
+        raise HTTPException(422, detail=f"No such camera on this box: {', '.join(unknown)}")
+    detail = ("on" if cloud.enabled else "off") + (
+        f", cameras {', '.join(cloud.cameras)}" if cloud.cameras else ", every camera") + (
+        f", limits for {', '.join(sorted(cloud.limits))}" if cloud.limits else ", no limits")
+    entry = logged(request, "cloud", detail)
+    store_of(request).put("cloud", body)
+    runtime.apply(cloud)
+    store_of(request).finish(entry, runtime.problem or "saved and applied")
+    return cloud_view(request)
+
+
 # ------------------------------------------------------------ Machine (US2)
 
 def parts_of(request: Request):

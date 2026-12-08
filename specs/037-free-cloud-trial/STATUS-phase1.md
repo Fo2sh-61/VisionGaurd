@@ -2,6 +2,8 @@
 
 **8 Dec 2026.** Branch `037-free-cloud-trial`.
 
+> **Changed in phase 2:** the "Cloud description" line is no longer on the site's System Health. The owner decided the site must not know about the outside AI service; it is shown in the developer console only. See `STATUS-phase2.md`.
+
 ## What works (tested with a fake Gemini and a fake clock)
 
 - **Mosaic** (`engine/vg/cloud/mosaic.py`): up to 9 cameras in one 3×3 picture, each tile numbered and named. 30 cameras make 4 pictures (9, 9, 9, 3). A camera with no fresh frame (older than 2 minutes) is a grey OFFLINE tile, and nothing the AI says about it is kept. No blur.

@@ -65,7 +65,8 @@ Stories, from the spec's primary story and acceptance scenarios:
 
 ## Later (not started — plan phases 2–5)
 
-- [ ] T022 Gate G1: Settings page to enter the real limits (database, not only `engine.yaml`); start the subsystem from `api/app.py`
+- [x] T022 Gate G1 (owner, 8 Dec 2026: developer only, never on the site's pages): `CloudRuntime` started from `api/app.py`, `GET/POST /developer/cloud` in `engine/vg/api/developer.py`, developer console section `web/src/devconsole/sections/CloudTrial.tsx`; the cloud stage removed from the site's System Health
+- [ ] T022b First real run on the Jetson with the corridor camera (owner; steps in `STATUS-phase2.md`)
 - [ ] T023 Hook alert producers (`alerts/events.py` intrusion/station/weapon opened) to `CloudTrial.alert` with the 3 frames
 - [ ] T024 [US5] Supabase migration (`cloud/supabase/migrations/001_notes.sql`), note + frame upload, `ask` and `sweep-old` functions, embeddings counted by the guard
 - [ ] T025 Console/phone: status line, AI badge, `GET /cloud/notes?camera=`, summary and question box

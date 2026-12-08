@@ -108,6 +108,14 @@ class CloudNoteStore:
                 " LIMIT ?", (camera_id, int(limit))).fetchall()
         return [self._note(r) for r in rows]
 
+    def recent(self, limit: int = 20) -> list[CloudNote]:
+        """Newest first, every camera."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM cloud_note ORDER BY at DESC, rowid DESC LIMIT ?",
+                (int(limit),)).fetchall()
+        return [self._note(r) for r in rows]
+
     def for_alert(self, alert_id: str) -> list[CloudNote]:
         with self._lock:
             rows = self._conn.execute(

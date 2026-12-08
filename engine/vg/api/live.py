@@ -4764,6 +4764,10 @@ class LiveStore(MockStore):
     def _cloud_stage(self) -> S.PipelineStage:
         """The free cloud trial (spec 037, P37-FR-013), in plain words.
 
+        **Not on the site's System Health.** The trial is the developer's
+        alone (owner, 8 Dec 2026): a site's staff never learn that an outside
+        AI service exists. Only `/developer/cloud` shows this stage.
+
         Off is healthy: it is the default and nothing is missing. Waiting for
         the real limits, paused on quota and unreachable are each a state an
         owner should see, so they raise the summary - but every edge alert
@@ -5288,7 +5292,6 @@ class LiveStore(MockStore):
             self._stations_stage(),
             self._lost_stage(),
             self._alerts_stage(),
-            self._cloud_stage(),
             self._workers_stage(),
         ]
 

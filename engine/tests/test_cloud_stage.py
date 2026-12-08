@@ -1,4 +1,4 @@
-"""Spec 037: config, the System Health stage, and the frame tray.
+"""Spec 037: config, the developer's health stage, and the frame tray.
 
 The stage must say the trial's state in plain words (P37-FR-013) and never
 turn a broken trial into a 5xx (rule 7).
@@ -94,9 +94,9 @@ class FakeTrial:
 
 
 def cloud_stage(store):
-    stages = [s for s in store.health().pipeline if s.key == "cloud"]
-    assert len(stages) == 1
-    return stages[0]
+    # The developer console's view; the site's System Health does not carry it
+    # (test_cloud_runtime.py::test_not_on_the_sites_system_health).
+    return store._cloud_stage()
 
 
 def test_off_is_healthy_and_says_so(bare_live_store):
