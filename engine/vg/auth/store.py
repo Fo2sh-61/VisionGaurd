@@ -53,6 +53,10 @@ SELF_SIGNUP_ROLE = "it"
 #: operator is not signing in during an incident.
 SESSION_HOURS = 12
 
+#: How long a session lasts when the person ticked "Remember me" at sign-in.
+#: Signing out, or an admin disabling the account, still ends it at once.
+REMEMBER_HOURS = 7 * 24
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS app_user (
     id            TEXT PRIMARY KEY,
@@ -391,14 +395,17 @@ class UserStore:
 
     # -- sessions -----------------------------------------------------------
 
-    def start_session(self, user: User) -> tuple[str, datetime]:
+    def start_session(self, user: User, lifetime_s: float | None = None) -> tuple[str, datetime]:
         """Issue a token. Returned once, in plaintext, and never again.
+
+        ``lifetime_s`` overrides the usual SESSION_HOURS ("Remember me").
 
         The row keeps only the hash, so a copy of the database cannot be
         turned back into a working session.
         """
         token = secrets.token_urlsafe(32)
-        expires = _now() + timedelta(hours=SESSION_HOURS)
+        expires = _now() + (timedelta(seconds=lifetime_s) if lifetime_s is not None
+                            else timedelta(hours=SESSION_HOURS))
         with self._lock:
             self._conn.execute(
                 "INSERT INTO session (token_hash, user_id, created_at, expires_at)"

@@ -7,6 +7,9 @@
  *    so we show the two taps (Share, then Add to Home Screen).
  *  - `ios-other`: an iPhone in another browser or an app's own browser. We say
  *    to open the page in Safari and offer to copy the address.
+ *  - `android-menu`: Android, sent here by the website's Download button, but
+ *    Chrome has not handed us its question (yet). We point to Chrome's own
+ *    menu, so the Download button never lands on a page with nothing to do.
  *  Anything else (a PC, the installed app itself, the site's own computer, a
  *  browser that cannot install) gets `null`: no offer, no link, nothing that
  *  does nothing (P36-FR-004).
@@ -16,7 +19,7 @@
 
 import { useSyncExternalStore } from 'react';
 
-export type InstallWay = 'prompt' | 'ios-safari' | 'ios-other';
+export type InstallWay = 'prompt' | 'android-menu' | 'ios-safari' | 'ios-other';
 
 interface PromptEvent extends Event {
   prompt(): Promise<void>;
@@ -30,6 +33,8 @@ const ASKED_KEY = 'vg.install.ask';
 
 let deferred: PromptEvent | null = null;
 let installed = false;
+/** Reached from the website's Download button (`?install` in the address). */
+let fromDownload = false;
 let version = 0;
 const listeners = new Set<() => void>();
 
@@ -41,6 +46,17 @@ function emit(): void {
 /** Called once at start-up, before React: Chrome may fire its event early. */
 export function watchInstallPrompt(): void {
   if (typeof window === 'undefined') return;
+  // The website's Download button opens `./app/?install`: show the install
+  // card even if it was offered before, then take the word out of the address.
+  try {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('install')) {
+      fromDownload = true;
+      window.sessionStorage.setItem(ASKED_KEY, '1');
+      url.searchParams.delete('install');
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    }
+  } catch { /* storage blocked: the app still opens */ }
   // Opened from its icon: it is installed. On Android the browser shares this
   // storage with the app, so the browser will not offer it again either.
   if (isStandalone()) markOffered();
@@ -91,7 +107,8 @@ export function installWay(): InstallWay | null {
   if (installed || isStandalone() || !isTouchDevice()) return null;
   const ua = navigator.userAgent;
   if (isIos(ua)) return IOS_NOT_SAFARI.test(ua) ? 'ios-other' : 'ios-safari';
-  return deferred ? 'prompt' : null;
+  if (deferred) return 'prompt';
+  return fromDownload && /Android/.test(ua) ? 'android-menu' : null;
 }
 
 function storage(): Storage | null {

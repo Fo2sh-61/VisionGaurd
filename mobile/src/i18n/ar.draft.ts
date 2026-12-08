@@ -525,6 +525,9 @@ export const arDraft: Partial<Record<MessageKey, string>> = {
   'login.limitedAccess': 'الحسابات الجديدة تحصل على صلاحيات محدودة. تسجيل الوجوه وإضافة الكاميرات وإدارة الحسابات تبقى للمسؤول.',
   'login.haveAccount': 'لديك حساب بالفعل؟',
   'login.noAccount': 'ليس لديك حساب؟',
+  'login.rememberMe': 'تذكرني',
+  'login.recentEmails': 'بريد إلكتروني استُخدم على هذا الجهاز',
+  'login.forgetEmail': 'إزالة {email} من هذه القائمة',
   'login.createOne': 'أنشئ واحدًا',
 
   // -- system health --------------------------------------------------------

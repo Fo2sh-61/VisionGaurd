@@ -17,6 +17,7 @@ This is not the licence signing key, and must never be the same file.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 from pathlib import Path
@@ -175,6 +176,28 @@ def package_update(sha: str, line: str | None, dist: Path | None, out_dir: Path,
     return 0
 
 
+def sign_console(dist: Path, sha: str, key_file: Path) -> int:
+    """Sign a built box console in place: writes manifest.json + manifest.sig
+    into `dist`, which is then published at www.vision-guard.org/box/."""
+    from datetime import datetime, timezone
+
+    from vg.developer import console_update
+
+    private = load(key_file)
+    if private is None:
+        print(f"No developer key at {key_file}. Run new-signing-key first.")
+        return 2
+    if not (dist / "index.html").is_file():
+        print(f"{dist} is not a built console (no index.html).")
+        return 2
+    raw, sig = console_update.build_manifest(
+        dist, sha, datetime.now(timezone.utc).isoformat(timespec="seconds"), private)
+    (dist / "manifest.json").write_bytes(raw)
+    (dist / "manifest.sig").write_bytes(sig)
+    print(f"Signed the console {sha} in {dist} ({len(json.loads(raw)['files'])} files).")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -189,9 +212,15 @@ def main(argv: list[str] | None = None) -> int:
                                              "(default: build it in a temporary worktree)")
     pk.add_argument("--out", type=Path, default=Path.home() / "Downloads")
     pk.add_argument("--key-file", type=Path, default=DEFAULT_KEY)
+    sc = sub.add_parser("sign-console", help="sign a built box console for www.vision-guard.org/box/")
+    sc.add_argument("dist", type=Path, help="the console built with base / (web/dist)")
+    sc.add_argument("sha", help="the commit it was built from")
+    sc.add_argument("--key-file", type=Path, default=DEFAULT_KEY)
     args = parser.parse_args(argv)
     if args.command == "new-signing-key":
         return new_signing_key(args.out)
+    if args.command == "sign-console":
+        return sign_console(args.dist, args.sha, args.key_file)
     if args.command == "package-update":
         line = args.line
         if line is None:

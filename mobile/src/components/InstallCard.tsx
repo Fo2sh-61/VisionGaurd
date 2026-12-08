@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useT } from '@/app/LanguageContext';
-import { askToInstall, type InstallWay } from '@/app/install';
+import { askToInstall, markOffered, takeAskedFromWebsite, useInstallWay, wasOffered, type InstallWay } from '@/app/install';
 
 /** The install card (spec 036, design "VisionGuard phone app — install card").
  *
@@ -13,9 +13,10 @@ export function InstallCard({ way, onClose }: { way: InstallWay; onClose: () => 
   const [copied, setCopied] = useState<'no' | 'yes' | 'failed'>('no');
   const address = `${window.location.origin}${import.meta.env.BASE_URL}`;
 
-  const title = way === 'prompt' ? t('v2.phone.installTitle')
+  const title = way === 'prompt' || way === 'android-menu' ? t('v2.phone.installTitle')
     : way === 'ios-safari' ? t('v2.phone.installIosTitle') : t('v2.phone.installOtherTitle');
   const body = way === 'prompt' ? t('v2.phone.installBody')
+    : way === 'android-menu' ? t('v2.phone.installMenuBody')
     : way === 'ios-safari' ? t('v2.phone.installIosBody') : t('v2.phone.installOtherBody');
 
   async function install() {
@@ -60,7 +61,11 @@ export function InstallCard({ way, onClose }: { way: InstallWay; onClose: () => 
         </>
       )}
 
-      {way !== 'ios-safari' && (
+      {way === 'android-menu' && (
+        <button type="button" className="installcard__btn" onClick={onClose}>{t('v2.phone.installGotIt')}</button>
+      )}
+
+      {way !== 'ios-safari' && way !== 'android-menu' && (
         <div className="installcard__btns">
           <button type="button" className="installcard__btn" onClick={onClose}>{t('v2.phone.installNotNow')}</button>
           {way === 'prompt' ? (
@@ -113,4 +118,23 @@ function AddIcon() {
       <rect x="4" y="4" width="16" height="16" rx="4" /><path d="M12 8v8M8 12h8" />
     </svg>
   );
+}
+
+/** The one-time install offer (spec 036, P36-FR-001). The first time this phone
+ *  can install the app, the card shows once. It is marked as offered the moment
+ *  it shows, so closing it, ignoring it or leaving all count as the one answer.
+ *  The website (its Download button, its Console page) can ask for it again on
+ *  purpose. Used by the app's frame and by the sign-in page, so the Download
+ *  button shows it whichever page the app opens on. */
+export function useInstallOffer() {
+  const way = useInstallWay();
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!way || open) return;
+    if (takeAskedFromWebsite() || !wasOffered()) {
+      markOffered();
+      setOpen(true);
+    }
+  }, [way, open]);
+  return { way, open, close: () => setOpen(false) };
 }

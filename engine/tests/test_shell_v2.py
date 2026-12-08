@@ -569,6 +569,10 @@ def console_dir(tmp_path):
     (folder / "index.html").write_text("<!doctype html><div id=root></div>")
     (folder / "assets" / "index-abc123.js").write_text("console.log(1)")
     (folder / "favicon.svg").write_text("<svg/>")
+    (folder / "intro").mkdir()
+    (folder / "intro" / "vg-intro.mp3").write_bytes(b"ID3")
+    (folder / "deeper").mkdir()
+    (folder / "deeper" / "private.txt").write_text("not a console file")
     (tmp_path / "secret.txt").write_text("outside the folder")
     return folder
 
@@ -601,6 +605,14 @@ class TestConsole:
         client = TestClient(console_app)
         assert client.get("/assets/index-abc123.js").status_code == 200
         assert client.get("/favicon.svg").status_code == 200
+
+    def test_the_intro_sound_needs_no_session(self, console_app):
+        """It plays before anyone has signed in; a 401 made the intro silent
+        on the Jetson's own console."""
+        assert TestClient(console_app).get("/intro/vg-intro.mp3").status_code == 200
+
+    def test_other_folders_still_need_one(self, console_app):
+        assert TestClient(console_app).get("/deeper/private.txt").status_code == 401
 
     def test_a_reload_on_a_console_route_gets_the_page(self, console_app):
         response = TestClient(console_app).get("/cameras", headers=NAVIGATE)

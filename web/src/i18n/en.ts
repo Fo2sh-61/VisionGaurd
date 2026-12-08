@@ -516,6 +516,9 @@ export const en: Record<MessageKey, string> = {
   'login.limitedAccess': 'New accounts get limited access. Enrolling faces, adding cameras and managing accounts stay with an administrator.',
   'login.haveAccount': 'Already have an account?',
   'login.noAccount': 'Don’t have an account?',
+  'login.rememberMe': 'Remember me',
+  'login.recentEmails': 'Emails used on this device',
+  'login.forgetEmail': 'Remove {email} from this list',
   'login.createOne': 'Create one',
 
   // -- system health --------------------------------------------------------

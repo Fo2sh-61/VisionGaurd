@@ -4,6 +4,6 @@
 depend on. Nothing outside this package may decide who somebody is.
 """
 
-from vg.auth.store import ROLES, SESSION_HOURS, User, UserStore
+from vg.auth.store import REMEMBER_HOURS, ROLES, SESSION_HOURS, User, UserStore
 
-__all__ = ["ROLES", "SESSION_HOURS", "User", "UserStore"]
+__all__ = ["REMEMBER_HOURS", "ROLES", "SESSION_HOURS", "User", "UserStore"]

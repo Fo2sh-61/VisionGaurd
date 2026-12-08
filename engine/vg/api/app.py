@@ -53,7 +53,7 @@ from vg.api.store import (
     SubsystemUnavailable,
 )
 from vg.auth.passwords import WeakPassword
-from vg.auth.store import SELF_SIGNUP_ROLE, EmailTaken, LastAdmin, email_key
+from vg.auth.store import REMEMBER_HOURS, SELF_SIGNUP_ROLE, EmailTaken, LastAdmin, email_key
 
 log = logging.getLogger(__name__)
 
@@ -746,6 +746,21 @@ async def lifespan(app: FastAPI):
     else:
         log.info("serving mock fixtures (VG_MOCK=1 or no config)")
 
+    # A box that serves its console keeps it current from the website by
+    # itself (owner, 7 Dec 2026). Signed, checked, swapped whole; never the
+    # engine's own code. Off with VG_CONSOLE_UPDATES=0.
+    app.state.console_updater = None
+    console_folder = _console_dir()
+    if console_folder is not None and os.getenv("VG_CONSOLE_UPDATES", "1").strip() != "0":
+        from vg.developer import console_update
+
+        updater = console_update.ConsoleUpdater(
+            console_folder,
+            os.getenv("VG_CONSOLE_UPDATE_URL", "").strip() or console_update.DEFAULT_URL)
+        updater.start()
+        console_update.current = updater
+        app.state.console_updater = updater
+
     try:
         yield
     finally:
@@ -754,6 +769,9 @@ async def lifespan(app: FastAPI):
         # shutdown actually complete instead of waiting on a browser tab.
         SHUTTING_DOWN.set()
 
+        updater = getattr(app.state, "console_updater", None)
+        if updater is not None:
+            updater.stop()
         stop_counts = getattr(app.state, "counts_stop", None)
         if stop_counts is not None:
             stop_counts.set()
@@ -2126,7 +2144,8 @@ def _serve_console(app: FastAPI, folder: Path | None) -> None:
     None and this adds nothing.
 
     What is served without a session is only what is in the folder: `/`, the
-    hashed `/assets/*`, and the other top-level files. Everything else still
+    hashed `/assets/*`, the start-up intro's `/intro/*` (its sound plays
+    before anyone signs in), and the other top-level files. Everything else still
     goes through `authenticate`. A browser *navigation* - a reload on
     `/cameras`, a typed address - gets `index.html`, because the console's
     routes share paths with the API and the API's answer to a reload would be
@@ -2159,9 +2178,9 @@ def _serve_console(app: FastAPI, folder: Path | None) -> None:
             return None
         if candidate == index:
             return None
-        # Top-level files and anything under assets/, nothing deeper.
+        # Top-level files and anything under assets/ or intro/, nothing deeper.
         relative = candidate.relative_to(root).parts
-        if len(relative) == 1 or relative[0] == "assets":
+        if len(relative) == 1 or relative[0] in ("assets", "intro"):
             return candidate
         return None
 
@@ -2682,8 +2701,9 @@ def _mount(app: FastAPI) -> None:
             if user is not None:
                 store.clear_failures(body.email)
                 audit.log_access(user.name, "signin", user.email, where)
-                log.info("%s signed in", user.email)
-                return _issue_session(store, user, response)
+                log.info("%s signed in%s", user.email, " (remember me)" if body.remember else "")
+                return _issue_session(store, user, response,
+                                      lifetime_s=REMEMBER_HOURS * 3600 if body.remember else None)
 
             log.warning("failed sign-in for %r %s", body.email, where)
             failures.fail(address, limits.address_attempts, window, lock_for)

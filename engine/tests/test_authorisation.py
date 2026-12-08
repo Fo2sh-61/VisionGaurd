@@ -23,6 +23,7 @@ day it is written, without anybody remembering to come back here.
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -529,7 +530,8 @@ class TestTheConsoleStoresNoRole:
         """`signIn('admin')` was the bug. It must take an email and password."""
         source = (WEB / "app" / "AuthContext.tsx").read_text(encoding="utf-8")
 
-        assert "signIn: (email: string, password: string)" in source, (
+        # Email and password first; optional settings may follow ("Remember me").
+        assert re.search(r"signIn: \(email: string, password: string[,)]", source), (
             "AuthContext.signIn must take credentials, not a role"
         )
 

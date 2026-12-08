@@ -1689,8 +1689,19 @@ export const restoreDeliveries = (ids: string[]) =>
  *  engine also sets an HttpOnly cookie, which is what the MJPEG streams and a
  *  page refresh rely on. Nothing is written to localStorage: the old build
  *  kept the role there and believed it. */
-export async function signIn(email: string, password: string): Promise<Account> {
-  const result = await post<W.LoginResult>('/auth/login', { email, password });
+export async function signIn(email: string, password: string, remember = false): Promise<Account> {
+  // remember: "Remember me" - the engine keeps this session 7 days, not 12 hours.
+  // Sent only when ticked: an engine older than the tick refuses fields it
+  // does not know (422), and must still let people in - for 12 hours, as it
+  // always did - until the site is updated.
+  let result: W.LoginResult;
+  try {
+    result = await post<W.LoginResult>('/auth/login',
+      remember ? { email, password, remember } : { email, password });
+  } catch (caught) {
+    if (!remember || !(caught instanceof ApiError) || caught.status !== 422) throw caught;
+    result = await post<W.LoginResult>('/auth/login', { email, password });
+  }
   setSessionToken(result.token);
   return toAccount(result.user);
 }

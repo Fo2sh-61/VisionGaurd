@@ -9,6 +9,8 @@ import { LanguageProvider } from '@/app/LanguageContext';
 import { SiteProvider } from '@/app/SiteContext';
 import { ThemeProvider } from '@/app/ThemeContext';
 import { AppRoutes } from '@/app/routes';
+import { playIntro } from '@/app/intro';
+import { watchForUpdates } from '@/app/autoUpdate';
 import '@/styles/app.css';
 import '@/styles/v2/shell.css';
 import '@/styles/v2/home.css';
@@ -90,6 +92,12 @@ function Root() {
 const router = createBrowserRouter([{ path: '*', element: <Root /> }], {
   basename: import.meta.env.BASE_URL.replace(/\/$/, '') || '/',
 });
+
+// The VG start-up intro, once per opening (app/intro.ts). It lays over the
+// app and never holds it up: React starts underneath at the same moment.
+playIntro();
+// A new version on the website reaches an app left open in the background.
+watchForUpdates();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

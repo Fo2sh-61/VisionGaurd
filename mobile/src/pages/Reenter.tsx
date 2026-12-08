@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '@/app/LanguageContext';
 import { useInstallWay } from '@/app/install';
-import { InstallCard } from '@/components/InstallCard';
+import { InstallCard, useInstallOffer } from '@/components/InstallCard';
 import { Logo } from '@/components/Logo';
 import { Badge, Card, Empty } from '@/components/ui';
 import { loadPairing } from '@/services/relay';
@@ -61,6 +61,8 @@ export function Reenter() {
   const navigate = useNavigate();
   const [step, setStep] = useState<Step>({ state: 'opening' });
   // Reached from the website's "Download for Android" button too: installing is one tap away.
+  // Opened by that button (or never offered here before): the card opens by itself.
+  const offer = useInstallOffer();
   const installWay = useInstallWay();
   const [installing, setInstalling] = useState(false);
   const account = useRef<WebsiteAccount | null>(null);
@@ -206,7 +208,9 @@ export function Reenter() {
           </button>
         )}
       </div>
-      {installWay && installing && <InstallCard way={installWay} onClose={() => setInstalling(false)} />}
+      {installWay && (installing || offer.open) && (
+        <InstallCard way={installWay} onClose={() => { setInstalling(false); offer.close(); }} />
+      )}
     </div>
   );
 }

@@ -523,6 +523,9 @@ export type UiKey =
   | 'login.haveAccount'
   | 'login.noAccount'
   | 'login.createOne'
+  | 'login.rememberMe'
+  | 'login.recentEmails'
+  | 'login.forgetEmail'
 
   // -- system health --------------------------------------------------------
   | 'health.title'
