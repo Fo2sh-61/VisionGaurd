@@ -29,7 +29,7 @@
 
 ## Digital zoom on an opened camera (7 Dec 2026)
 
-- **Real, both apps.** An opened camera (the console's camera view on Cameras and the wall, the console's and the phone's camera pop-up, the phone's camera screen) zooms and pans: mouse wheel toward the pointer, double-click or double-tap to 2.5x and back, the - / + buttons and keys up to 8x, 0 or Reset to go back, drag (or one finger) to pan when zoomed, two-finger pinch, and a mini-map with the visible part outlined that moves the view when clicked. A different camera starts whole.
+- **Real, both apps.** An opened camera (the console's camera view on Cameras and the wall, the console's and the phone's camera pop-up, the phone's camera screen) zooms and pans: mouse wheel toward the pointer, double-click or double-tap to 2.5x and back, the - / + keys up to 8x, 0 to go back, drag (or one finger) to pan when zoomed, and two-finger pinch. A different camera starts whole. **Silent since 8 Dec 2026**: no buttons or mini-map over the picture, at the owner's request (he found them distracting).
 - **Purely in the browser.** The picture already on screen is drawn bigger; the engine is asked for nothing new (a polled picture is asked for larger, at most the camera's own size). It cannot show detail the camera did not send.
 - **Overlays stay on their people**: boxes, name cards, zones and plates are drawn against the zoomed picture, measured to within a pixel. The arithmetic is `services/zoom.ts` (on the parity list), checked by `npm run check:zoom` in `web/`.
 - **Not on** the Track page, enrolment, the area editor or work stations: there a click or a drag already means something (follow, draw). Grid tiles do not zoom either.

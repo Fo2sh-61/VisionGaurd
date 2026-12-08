@@ -261,7 +261,3 @@
   .cx-cam:not(.cx-cam--fs) .cx-top { padding-inline-end: 14px; }
   .cx-cam:not(.cx-cam--fs) .cx-ctl { padding-inline-end: 14px; }
 }
-
-/* The zoom mini-map sits bottom-left of the picture, where the full-screen
-   button already is: lift it clear. Inline position, hence !important. */
-.cx-pic__frame .camzoom__map { bottom: 52px !important; }

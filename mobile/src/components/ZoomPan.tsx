@@ -1,16 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CSSProperties, PointerEvent as ReactPointerEvent, RefObject } from 'react';
-import { useT } from '@/app/LanguageContext';
+import type { RefObject } from 'react';
 import type { PictureRect } from '@/services/frame';
 import {
   ZOOM_DOUBLE,
-  ZOOM_MAX,
   ZOOM_NONE,
   ZOOM_STEP,
   centreOn,
   isZoomed,
   panBy,
-  visiblePart,
   wheelFactor,
   zoomAt,
   type ZoomView,
@@ -19,8 +16,9 @@ import {
 /** Digital zoom and pan on an opened camera view (CameraFrame's `zoom`).
  *
  *  Wheel zooms toward the pointer, a double-click (or double-tap) goes to
- *  2.5x and back, the buttons and the + / - keys step, 0 resets, and a drag
- *  slides the picture once it is zoomed. Two fingers pinch. All of it is the
+ *  2.5x and back, the + / - keys step, 0 resets, and a drag slides the
+ *  picture once it is zoomed. Two fingers pinch. Nothing is drawn for it: no
+ *  buttons, no mini-map (the owner found them distracting, 8 Dec 2026). All of it is the
  *  browser drawing the picture it already has bigger: the engine is asked for
  *  nothing extra. The arithmetic is in services/zoom.ts. */
 
@@ -30,8 +28,8 @@ const DRAG_SLOP_PX = 5;
 const DOUBLE_TAP_MS = 300;
 const DOUBLE_TAP_PX = 30;
 
-/** Elements the zoom controls own. A press there is a button press, never the
- *  start of a pan. */
+/** Elements that opt out of zoom gestures: a press there is never the start
+ *  of a pan. Nothing carries it today; kept so a control laid over a frame can. */
 const UI_ATTR = 'data-zoom-ui';
 
 function isOwnUi(target: EventTarget | null): boolean {
@@ -290,186 +288,4 @@ export function useZoomPan(
   }, [enabled, frameRef, apply]);
 
   return { view, zoomed: isZoomed(view), dragging, zoomIn, zoomOut, reset, jump };
-}
-
-const PANEL: CSSProperties = {
-  position: 'absolute',
-  zIndex: 2,
-  background: 'rgba(10, 14, 12, 0.62)',
-  border: '1px solid rgba(255, 255, 255, 0.14)',
-  borderRadius: 10,
-  color: '#e6ece8',
-  boxShadow: '0 2px 10px rgba(0, 0, 0, 0.35)',
-};
-
-const BUTTON: CSSProperties = {
-  width: 30,
-  height: 30,
-  border: 0,
-  borderRadius: 7,
-  background: 'transparent',
-  color: 'inherit',
-  cursor: 'pointer',
-  font: 'inherit',
-  fontSize: 18,
-  fontWeight: 700,
-  lineHeight: 1,
-  display: 'grid',
-  placeItems: 'center',
-  padding: 0,
-};
-
-/** The − / zoom / + / reset bar, top right of the picture. `top` moves it
- *  below the frame's clock when the clock is shown. */
-export function ZoomBar({ zoom, top, right }: { zoom: ZoomPan; top: number; right: number }) {
-  const t = useT();
-  const level = zoom.view.zoom;
-  return (
-    <div
-      className="camzoom__bar"
-      {...{ [UI_ATTR]: '' }}
-      dir="ltr"
-      style={{ ...PANEL, top, right, display: 'flex', alignItems: 'center', gap: 2, padding: 3 }}
-    >
-      <button
-        type="button"
-        style={{ ...BUTTON, opacity: zoom.zoomed ? 1 : 0.45 }}
-        onClick={zoom.zoomOut}
-        disabled={!zoom.zoomed}
-        title={t('v2.scene.zoomOut')}
-        aria-label={t('v2.scene.zoomOut')}
-      >
-        −
-      </button>
-      <span
-        aria-live="polite"
-        style={{ minWidth: 38, textAlign: 'center', fontSize: 12, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}
-      >
-        {level < 1.01 ? '1×' : `${level.toFixed(1)}×`}
-      </span>
-      <button
-        type="button"
-        style={{ ...BUTTON, opacity: level < ZOOM_MAX - 0.01 ? 1 : 0.45 }}
-        onClick={zoom.zoomIn}
-        disabled={level >= ZOOM_MAX - 0.01}
-        title={t('v2.scene.zoomIn')}
-        aria-label={t('v2.scene.zoomIn')}
-      >
-        +
-      </button>
-      {zoom.zoomed && (
-        <button
-          type="button"
-          style={{ ...BUTTON, width: 'auto', padding: '0 8px', fontSize: 12 }}
-          onClick={zoom.reset}
-          title={t('v2.scene.zoomReset')}
-        >
-          {t('v2.scene.zoomReset')}
-        </button>
-      )}
-    </div>
-  );
-}
-
-/** How often the mini-map copies the picture it shows. It is a thumbnail for
- *  finding your place, not a second live view. */
-const MAP_REDRAW_MS = 500;
-
-/** The whole picture, small, with the part on screen outlined. A click or a
- *  drag on it moves the view there. Drawn from the picture already on screen
- *  (`getImage`), never from a second request to the camera. */
-export function ZoomMap({
-  zoom,
-  base,
-  frameWidth,
-  frameHeight,
-  aspect,
-  getImage,
-  left,
-  bottom,
-}: {
-  zoom: ZoomPan;
-  base: PictureRect;
-  frameWidth: number;
-  frameHeight: number;
-  aspect: number;
-  getImage: () => HTMLImageElement | null;
-  left: number;
-  bottom: number;
-}) {
-  const t = useT();
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const width = 132;
-  const height = Math.round(width / aspect);
-
-  useEffect(() => {
-    const draw = () => {
-      const canvas = canvasRef.current;
-      const img = getImage();
-      const ctx = canvas?.getContext('2d');
-      if (!canvas || !ctx) return;
-      ctx.fillStyle = '#141b18';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      if (img && img.complete && img.naturalWidth > 0) {
-        try {
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        } catch {
-          // A picture that cannot be copied leaves the map plain; the box
-          // still says where you are.
-        }
-      }
-    };
-    draw();
-    const timer = setInterval(draw, MAP_REDRAW_MS);
-    return () => clearInterval(timer);
-  }, [getImage, width, height]);
-
-  const seen = visiblePart(base, zoom.view, frameWidth, frameHeight);
-
-  const moveTo = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const box = e.currentTarget.getBoundingClientRect();
-    zoom.jump((e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height);
-  };
-
-  return (
-    <div
-      className="camzoom__map"
-      {...{ [UI_ATTR]: '' }}
-      dir="ltr"
-      role="presentation"
-      title={t('v2.scene.zoomMap')}
-      style={{ ...PANEL, left, bottom, padding: 3, cursor: 'pointer', touchAction: 'none' }}
-      onPointerDown={(e) => {
-        e.currentTarget.setPointerCapture?.(e.pointerId);
-        moveTo(e);
-      }}
-      onPointerMove={(e) => {
-        if (e.buttons & 1 || e.pointerType === 'touch') {
-          if (e.currentTarget.hasPointerCapture?.(e.pointerId)) moveTo(e);
-        }
-      }}
-    >
-      <div style={{ position: 'relative', width, height }}>
-        <canvas
-          ref={canvasRef}
-          width={width}
-          height={height}
-          style={{ display: 'block', width, height, borderRadius: 6, opacity: 0.85 }}
-        />
-        <div
-          style={{
-            position: 'absolute',
-            left: `${seen.x * 100}%`,
-            top: `${seen.y * 100}%`,
-            width: `${seen.w * 100}%`,
-            height: `${seen.h * 100}%`,
-            border: '2px solid #fff',
-            borderRadius: 3,
-            boxShadow: '0 0 0 1px rgba(0, 0, 0, 0.6)',
-            pointerEvents: 'none',
-          }}
-        />
-      </div>
-    </div>
-  );
 }
