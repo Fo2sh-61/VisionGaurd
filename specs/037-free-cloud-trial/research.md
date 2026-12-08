@@ -16,3 +16,15 @@ Full source table: `docs/research/2026-12-08-free-cloud-trial.md`.
 | No blur | Owner decision 8 Dec 2026; accepts the free tier's terms | Faces or faces+heads blur (dropped) |
 
 **Daily token estimate (E):** 288 × ~600 + 160 × ~3,400 ≈ 0.7 M tokens; far below any per-minute token limit if spread evenly.
+
+## Real free limits on our own project (read by the owner in AI Studio, 8 Dec 2026)
+
+| Model | Per minute | Tokens/min | Per day | Use in the trial |
+|---|---|---|---|---|
+| Gemini 3.5 Flash-Lite | 15 | 250K | **500** | sweeps (288) + alerts (≤160) = 448 |
+| Gemini 3.1 Flash-Lite | 15 | 250K | **500** | second pool: overflow for sweeps **and** alerts (a Gemini model, not Gemma) |
+| Gemma 4 26B / 31B | 30 | **16K** | 14,400 each | last overflow, sweeps only |
+| Gemini 4 Hydrogen | 5 | 250K | **20** | daily summary (1) + up to 19 questions; then Gemma 4 31B answers, labelled |
+| Gemini Embedding 1 / 2 | 100 | 30K | **1,000** each | **one vector per sweep picture or alert (≤448/day)**, not per room (30 cameras × 72 sweeps = 2,160 would not fit). Never mix the two models' vectors |
+
+So the owner's 500/day was right for Flash-Lite. The tight ones are Hydrogen (20/day) and embeddings (1,000/day).
