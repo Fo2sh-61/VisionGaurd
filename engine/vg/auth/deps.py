@@ -124,6 +124,9 @@ ADMIN_WRITE_PREFIXES: tuple[str, ...] = (
     # zone. Reading is open; acknowledging an absence is the one narrow write
     # below, in OPERATOR_WRITE_PATTERNS.
     "/stations",
+    # Rooms (spec 038): drawing, pausing and measuring a room is setup. The
+    # teacher's own number is the one narrow write, in OPERATOR_WRITE_PATTERNS.
+    "/rooms",
     # A guard has to read the vehicle register to do their job — that is the
     # whole point of the gate log. A guard must not be able to un-blacklist a
     # car. One line decides both.
@@ -170,6 +173,9 @@ OPERATOR_WRITE_PATTERNS: tuple[re.Pattern[str], ...] = (
     # "I have seen this empty-station alert." Anchored, so `/stations/x` (a
     # setup change) and `/stations/x/acknowledge/extra` never match (spec 025).
     re.compile(r"^/stations/[^/]+/acknowledge/?$"),
+    # "There are 9 children in here": the teacher's own count, a number and
+    # who typed it. Anchored, so `/rooms/x` and `/rooms/x/count/y` never match.
+    re.compile(r"^/rooms/[^/]+/count/?$"),
 )
 
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})

@@ -74,6 +74,8 @@ export interface Box {
   /** Face boxes only: found, but too small to name, so nobody was compared
    *  with it. Absent on every other box. */
   tooFar?: boolean | null;
+  /** Rooms overlay only: how big the engine measured this body. No name, ever. */
+  sizeClass?: SizeClass | null;
 }
 
 export interface Point {
@@ -852,7 +854,7 @@ export interface Timesheet {
  *  or a plate), `detail` is empty, and `note` says what happened, worded here. */
 export interface AttentionItem {
   id: string;
-  kind: 'weapon' | 'intrusion' | 'vehicles' | 'camera' | 'attendance' | 'station' | 'system';
+  kind: 'weapon' | 'intrusion' | 'vehicles' | 'camera' | 'attendance' | 'station' | 'room' | 'system';
   at: Instant;
   severity: Severity;
   title: string;
@@ -935,7 +937,8 @@ export interface SiteSettingsUpdate {
  * sentences only for the messages themselves, which never cross this API. */
 
 export type AlertKind =
-  | 'weapon' | 'intrusion' | 'vehicles' | 'camera' | 'attendance' | 'station';
+  | 'weapon' | 'intrusion' | 'vehicles' | 'camera' | 'attendance' | 'station'
+  | 'roomAlone' | 'roomUnconfirmed' | 'roomRatio';
 export type AlertChannel = 'email' | 'push';
 export type AlertLanguage = 'en' | 'ar';
 export type DeliveryOutcome = 'queued' | 'sent' | 'failed' | 'skipped';
@@ -1894,7 +1897,7 @@ export interface LicenceActivation {
  *  One read for every camera. It has no field for a name, an attendance value
  *  or an identity-based count, so an IT account may read it. */
 
-export type WallFeature = 'attendance' | 'counting' | 'vehicles' | 'intrusion' | 'stations' | 'pickup';
+export type WallFeature = 'attendance' | 'counting' | 'rooms' | 'vehicles' | 'intrusion' | 'stations' | 'pickup';
 export type WallSignal = 'ok' | 'down' | 'off';
 
 export interface WallPlate {
@@ -1905,12 +1908,16 @@ export interface WallPlate {
 
 export interface WallReading {
   feature: WallFeature;
-  kind: 'count' | 'plate' | 'zone' | 'station' | 'unavailable';
+  kind: 'count' | 'plate' | 'zone' | 'station' | 'room' | 'unavailable';
   count?: number | null;
   plate?: WallPlate | null;
   zoneActive?: boolean | null;
   inZone?: number | null;
   stationState?: 'on' | 'away' | 'absent' | 'notStarted' | 'closed' | null;
+  /** Rooms: the worst state among the room's watched places on this camera. */
+  roomState?: 'withTeacher' | 'alone' | 'cantConfirm' | 'noOneSeen' | null;
+  /** Rooms: children in view as a range, or null when not measured. */
+  roomChildren?: { lo: number; hi: number } | null;
   /** Why there is no reading; a code, worded in the console. */
   /** over_limit / not_in_plan / paused come from the licence (spec 028). */
   reason?: 'camera_down' | 'subsystem_off' | 'not_measured' | 'none_today' | 'not_watched'
@@ -1979,4 +1986,149 @@ export interface RemoteLink {
   fingerprint: string | null;
   configured: boolean;
   reason: string | null;
+}
+
+/* ---------- rooms (spec 038 slice 2; contracts/rooms-api.md) ---------- */
+
+export type RoomState = 'withTeacher' | 'alone' | 'cantConfirm' | 'noOneSeen' | 'notWatched';
+export type RoomWhyNot = 'paused' | 'outsideHours' | 'cameraOffline' | 'featureOff' | 'detectorStopped' | 'starting';
+/** What size the engine measured a body to be. Never a name, never an age. */
+export type SizeClass = 'child' | 'adult' | 'unsure';
+
+/** A count as a range, inclusive, lo <= hi. */
+export interface RoomRange {
+  lo: number;
+  hi: number;
+}
+
+/** One standing person measured on the picture, for the floor ruler. */
+export interface RulerMark {
+  footY: number;
+  height: number;
+  cm: number;
+}
+
+export interface Ruler {
+  marks: RulerMark[];
+  setBy: string;
+  setAt: Instant;
+}
+
+/** Source 1: the number a person typed. */
+export interface TeacherCount {
+  children: number;
+  by: string;
+  at: Instant;
+  /** True after 90 minutes. */
+  stale: boolean;
+}
+
+/** The four child-count sources, kept apart. None corrects another. */
+export interface RoomSources {
+  teacherSaid: TeacherCount | null;
+  peopleInView: RoomRange | null;
+  byHeight: RoomRange | null;
+  byHeightNote: 'noRuler' | 'rulerRefused' | 'fewWalking' | null;
+  staffByFace: number | null;
+  adultsUnconfirmed: number | null;
+  agreement: 'agree' | 'differ' | 'oneSource' | 'none';
+}
+
+export interface RoomSegment {
+  state: RoomState;
+  start: Instant;
+  /** Null while the segment is still open. */
+  end: Instant | null;
+}
+
+export interface Room {
+  id: string;
+  name: string;
+  cameraId: string;
+  polygon: Point[];
+  places: number;
+  targetRatio: number;
+  watched: WatchedHours;
+  alertAfterSeconds: number;
+  notifyInApp: boolean;
+  notifyEmail: boolean;
+  paused: boolean;
+  pauseReason: string | null;
+  pausedBy: string | null;
+  pausedAt: Instant | null;
+  ruler: Ruler | null;
+  state: RoomState;
+  whyNot: RoomWhyNot | null;
+  since: Instant | null;
+  children: RoomRange | null;
+  sources: RoomSources;
+  /** Information only: the room stays OK. */
+  belowTarget: boolean;
+  /** True until the alone rule has passed a real-room test. */
+  aloneUntested: boolean;
+  openAlertId: string | null;
+  today: RoomSegment[];
+  supervisedToday: number | null;
+}
+
+export interface RoomBody {
+  name: string;
+  cameraId: string;
+  polygon: Point[];
+  places?: number;
+  targetRatio?: number;
+  watched?: WatchedHours;
+  alertAfterSeconds?: number;
+  notifyInApp?: boolean;
+  notifyEmail?: boolean;
+}
+
+export interface RoomDay {
+  date: string;
+  supervised: number | null;
+  aloneSeconds: number;
+  aloneEpisodes: number;
+  cantConfirmSeconds: number;
+  notWatchedSeconds: number;
+}
+
+export interface RoomsSummary {
+  rooms: number;
+  okNow: number;
+  attentionNow: number;
+  aloneTodaySeconds: number;
+  aloneTodayEpisodes: number;
+  aloneTodayRooms: string[];
+  supervisionWeek: number | null;
+  supervisionDays: RoomDay[];
+}
+
+/** The engine is built in parallel: fill what an older or partial answer
+ *  leaves out with "nobody said", never with a made-up number. */
+export function parseRoom(r: Room): Room {
+  return {
+    ...r,
+    polygon: r.polygon ?? [],
+    children: r.children ?? null,
+    pauseReason: r.pauseReason ?? null,
+    pausedBy: r.pausedBy ?? null,
+    pausedAt: r.pausedAt ?? null,
+    ruler: r.ruler ?? null,
+    whyNot: r.whyNot ?? null,
+    since: r.since ?? null,
+    openAlertId: r.openAlertId ?? null,
+    supervisedToday: r.supervisedToday ?? null,
+    today: r.today ?? [],
+    belowTarget: !!r.belowTarget,
+    aloneUntested: r.aloneUntested !== false,
+    sources: {
+      teacherSaid: r.sources?.teacherSaid ?? null,
+      peopleInView: r.sources?.peopleInView ?? null,
+      byHeight: r.sources?.byHeight ?? null,
+      byHeightNote: r.sources?.byHeightNote ?? null,
+      staffByFace: r.sources?.staffByFace ?? null,
+      adultsUnconfirmed: r.sources?.adultsUnconfirmed ?? null,
+      agreement: r.sources?.agreement ?? 'none',
+    },
+  };
 }

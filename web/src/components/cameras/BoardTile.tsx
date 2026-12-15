@@ -124,7 +124,7 @@ export function BoardTile({
               tileOverlay={overlay !== null}
               detections={overlay !== null}
               glow
-              nameCards={overlay !== 'counting'}
+              nameCards={overlay !== 'counting' && overlay !== 'rooms'}
               // A camera with no signal has the one last picture it was asked
               // for; nothing new is coming, so the tile stops asking.
               paused={kind === 'noSignal' && picture === 'shown'}
@@ -175,6 +175,9 @@ export function BoardTile({
               {read.text}
             </span>
           )
+        )}
+        {read && wall && read.badge && (
+          <span className="cb-tile__feat">{read.badge}</span>
         )}
         {read && !wall && (
           <span

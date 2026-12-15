@@ -118,6 +118,13 @@ CODES: frozenset[str] = frozenset({
     #: A work station has been empty past its limit of `minutes`.
     "attention.station",
 
+    #: Children are in a room with no adult (`alone`), no teacher could be
+    #: confirmed for a while (`unconfirmed`), or there are more children than
+    #: the target for each teacher (`ratio`, information only).
+    "attention.room.alone",
+    "attention.room.unconfirmed",
+    "attention.room.ratio",
+
     #: A blacklisted car came through `gate` (the gate's name).
     "attention.vehicles.blacklist",
 

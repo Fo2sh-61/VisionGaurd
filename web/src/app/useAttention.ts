@@ -24,6 +24,7 @@ const TARGET: Record<WireAttentionItem['kind'], ToolId> = {
   weapon: 'weapons',
   intrusion: 'intrusion',
   station: 'stations',
+  room: 'rooms',
   vehicles: 'vehicles',
   camera: 'cameras',
   attendance: 'attendance',
@@ -34,6 +35,7 @@ const ACTION: Record<WireAttentionItem['kind'], MessageKey> = {
   weapon: 'attention.action.weapon',
   intrusion: 'attention.action.intrusion',
   station: 'attention.action.station',
+  room: 'attention.action.room',
   vehicles: 'attention.action.vehicles',
   camera: 'attention.action.camera',
   attendance: 'attention.action.attendance',
@@ -49,6 +51,7 @@ const LINK_PARAM: Partial<Record<WireAttentionItem['kind'], string>> = {
   weapon: 'entry',
   intrusion: 'scene',
   station: 'station',
+  room: 'room',
   vehicles: 'pass',
   camera: 'camera',
 };
@@ -89,6 +92,7 @@ export function toAttentionItem(item: WireAttentionItem, t: Translate, language:
     action: t(ACTION[item.kind] ?? 'attention.action.open'),
     to: TARGET[item.kind] ?? 'system',
     link: attentionLink(item),
+    bellOnly: item.note?.code === 'attention.room.ratio' || undefined,
   };
 }
 

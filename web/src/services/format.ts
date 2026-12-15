@@ -657,6 +657,7 @@ export function toDetectionBox(box: WireBox): DetectionBox {
         ? box.confidence
         : undefined,
     tooFar: box.tooFar ? true : undefined,
+    sizeClass: box.sizeClass ?? undefined,
   };
 }
 

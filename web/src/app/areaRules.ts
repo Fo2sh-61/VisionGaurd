@@ -80,8 +80,9 @@ export function pointFromTap(
 }
 
 /** Are the custom hours complete? A zone may run past midnight (from and to
- *  only have to differ); a station is timed inside one day (from before to). */
-export function customHoursOk(kind: 'zone' | 'station', watched: WatchedHours): boolean {
+ *  only have to differ); a station or a room is timed inside one day (from
+ *  before to). */
+export function customHoursOk(kind: 'zone' | 'station' | 'room', watched: WatchedHours): boolean {
   return watched.mode !== 'custom'
     || (!!watched.from && !!watched.to
       && (kind === 'zone' ? watched.from !== watched.to : watched.from < watched.to));
@@ -101,7 +102,7 @@ export function clock12(hhmm: string, language: string): string {
  *  fixes things: picture, name, points, shape, hours, the page's own fields.
  *  Null means it can be saved. */
 export function areaMissingKey(input: {
-  kind: 'zone' | 'station';
+  kind: 'zone' | 'station' | 'room';
   hasPicture: boolean;
   name: string;
   problem: AreaShapeProblem | null;

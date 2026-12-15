@@ -10,6 +10,7 @@
 
 import type { Translate } from '@/app/LanguageContext';
 import type { Language, MessageKey } from '@/i18n';
+import { rangeText } from '@/app/roomsView';
 import { formatCount } from '@/services/format';
 import { assetUrl } from '@/services/http';
 import type { CameraFeature } from '@/services/api';
@@ -42,7 +43,7 @@ export function parseFilter(value: string | null | undefined): BoardFilter {
 
 /** The engine feature a chip stands for. */
 const CHIP_FEATURE: Partial<Record<BoardFilter, string>> = {
-  rooms: 'counting', danger: 'intrusion', pickup: 'pickup', staff: 'attendance',
+  rooms: 'rooms', danger: 'intrusion', pickup: 'pickup', staff: 'attendance',
 };
 
 /** The feature names on a camera. The engine's list is typed for the features
@@ -57,9 +58,9 @@ export type CameraKind = 'pickup' | 'staff' | 'danger' | 'rooms';
 export function kindOf(e: CameraWallEntry): CameraKind | null {
   const f = featuresOf(e);
   if (f.includes('pickup')) return 'pickup';
-  if (f.includes('attendance') && !f.includes('counting') && !f.includes('intrusion')) return 'staff';
+  if (f.includes('attendance') && !f.includes('rooms') && !f.includes('intrusion')) return 'staff';
   if (f.includes('intrusion')) return 'danger';
-  if (f.includes('counting')) return 'rooms';
+  if (f.includes('rooms')) return 'rooms';
   return null;
 }
 
@@ -87,7 +88,7 @@ export function countIn(entries: CameraWallEntry[], f: BoardFilter): number {
 }
 
 const KIND_FEATURE: Record<CameraKind, string> = {
-  pickup: 'pickup', staff: 'attendance', danger: 'intrusion', rooms: 'counting',
+  pickup: 'pickup', staff: 'attendance', danger: 'intrusion', rooms: 'rooms',
 };
 
 /** The feature a tile is shown for: the one the chosen chip stands for, else
@@ -106,7 +107,7 @@ export function tileFeature(e: CameraWallEntry, f: BoardFilter | WallFeature): W
  *  that is a kind of camera it is the kind; an older office feature keeps its
  *  own name. */
 const FEATURE_WORD: Record<string, MessageKey> = {
-  counting: 'v2.cameras.kindRoom',
+  rooms: 'v2.cameras.kindRoom',
   intrusion: 'v2.cameras.kindDanger',
   pickup: 'v2.cameras.kindPickup',
   attendance: 'v2.cameras.kindStaff',
@@ -197,6 +198,8 @@ export interface Read {
   tone: ReadTone;
   /** A plate, which the wall draws as a plate chip. */
   plate?: { text: string; amber: boolean };
+  /** A second line under the reading (rooms: the children range). */
+  badge?: string;
   /** Why there is no reading, when the engine knows more than the sentence. */
   detail?: string;
 }
@@ -210,11 +213,6 @@ export function readOf(
   if (!feature || feature === 'attendance') return null;
   if (e.signal !== 'ok') return null;
   const name = feature as string;
-  // Rooms: today's count is every person in the picture, staff included, not
-  // the children the design reads. Until rooms are built it says so.
-  if (name === 'counting') {
-    return { text: t('v2.cameras.notRunningYet'), tone: 'dim', detail: t('v2.cameras.roomsNotYet') };
-  }
   const r: WallReading | undefined = e.readings.find((x) => (x.feature as string) === name);
   if (name === 'pickup' && (!r || (r.kind === 'unavailable' && r.reason === 'subsystem_off'))) {
     return { text: t('v2.cameras.notRunningYet'), tone: 'dim', detail: r?.detail ?? undefined };
@@ -263,6 +261,21 @@ export function readOf(
               : 'v2.cameras.stClosed';
     return { text: t(key), tone: s === 'absent' ? 'red' : s === 'away' ? 'amber' : 'normal' };
   }
+
+  if (r.kind === 'room' && r.roomState) {
+    const s = r.roomState;
+    const key: MessageKey =
+      s === 'withTeacher' ? 'v2.rooms.stateWith'
+        : s === 'alone' ? 'v2.rooms.stateAloneBare'
+          : s === 'cantConfirm' ? 'v2.rooms.stateCant'
+            : 'v2.rooms.stateNoOne';
+    const range = rangeText(r.roomChildren, language);
+    return {
+      text: t(key),
+      tone: s === 'alone' ? 'red' : s === 'cantConfirm' ? 'amber' : 'normal',
+      badge: range ? t('v2.rooms.wallBadge', { n: range }) : undefined,
+    };
+  }
   return null;
 }
 
@@ -298,6 +311,7 @@ export const STATUS_COLOUR: Record<PictureKind, string> = {
 export function overlayFor(feature: WallFeature | null, admin: boolean): CameraFeature | null {
   switch (feature) {
     case 'attendance': return admin ? 'attendance' : null;
+    case 'rooms': return 'rooms';
     case 'counting': return 'counting';
     case 'vehicles': return 'vehicles';
     default: return null;

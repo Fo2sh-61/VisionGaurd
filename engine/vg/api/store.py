@@ -103,6 +103,11 @@ class SubsystemUnavailable(RuntimeError):
     """
 
 
+class RoomRefused(RuntimeError):
+    """The room cannot do that right now (409). The message is the reason, in
+    words a person can act on: "2 people in view", "feet not visible"."""
+
+
 class NothingThere(LookupError):
     """What was asked for is not there — 404, and usually retryable.
 
@@ -163,6 +168,24 @@ class Store(Protocol):
                             event_id: str | None = None,
                             names: bool = True) -> S.StationDetail | None: ...
     def face_reach(self, camera_id: str) -> S.FaceReach: ...
+    def rooms(self) -> list[S.Room]: ...
+    def room(self, room_id: str) -> S.Room | None: ...
+    def rooms_summary(self) -> S.RoomsSummary: ...
+    def room_history(self, room_id: str, days: int = 7) -> list[S.RoomDay] | None: ...
+    def room_timeline(self, room_id: str,
+                      day: str = "") -> list[S.RoomSegment] | None: ...
+    def create_room(self, req: S.RoomCreate, actor: str = "unknown") -> S.Room: ...
+    def update_room(self, room_id: str, req: S.RoomUpdate,
+                    actor: str = "unknown") -> S.Room | None: ...
+    def delete_room(self, room_id: str, actor: str = "unknown") -> bool: ...
+    def pause_room(self, room_id: str, req: S.RoomPause,
+                   actor: str = "unknown") -> S.Room | None: ...
+    def resume_room(self, room_id: str, actor: str = "unknown") -> S.Room | None: ...
+    def set_room_ruler(self, room_id: str, req: S.RulerSet,
+                       actor: str = "unknown") -> S.Room | None: ...
+    def room_ruler_mark(self, room_id: str) -> S.RulerMark | None: ...
+    def set_room_count(self, room_id: str, req: S.RoomCountSet,
+                       actor: str = "unknown") -> S.Room | None: ...
 
     def weapons(
         self, since: datetime | None, until: datetime | None = None
@@ -718,6 +741,59 @@ class MockStore:
 
     def face_reach(self, camera_id: str) -> S.FaceReach:
         return S.FaceReach(face_px=None, needed=80)
+
+    # -- rooms: demo mode has none (rule 4: no sample rooms, no fake saves).
+    # Reading says "nothing"; writing says why it cannot.
+
+    def rooms(self) -> list[S.Room]:
+        return []
+
+    def room(self, room_id: str) -> S.Room | None:
+        return None
+
+    def rooms_summary(self) -> S.RoomsSummary:
+        return S.RoomsSummary()
+
+    def room_history(self, room_id: str, days: int = 7) -> list[S.RoomDay] | None:
+        return None
+
+    def room_timeline(self, room_id: str,
+                      day: str = "") -> list[S.RoomSegment] | None:
+        return None
+
+    @staticmethod
+    def _no_rooms():
+        return SubsystemUnavailable(
+            "Rooms need the live engine; demo mode has no rooms, so nothing "
+            "can be drawn or changed here.")
+
+    def create_room(self, req: S.RoomCreate, actor: str = "unknown") -> S.Room:
+        raise self._no_rooms()
+
+    def update_room(self, room_id: str, req: S.RoomUpdate,
+                    actor: str = "unknown") -> S.Room | None:
+        raise self._no_rooms()
+
+    def delete_room(self, room_id: str, actor: str = "unknown") -> bool:
+        raise self._no_rooms()
+
+    def pause_room(self, room_id: str, req: S.RoomPause,
+                   actor: str = "unknown") -> S.Room | None:
+        raise self._no_rooms()
+
+    def resume_room(self, room_id: str, actor: str = "unknown") -> S.Room | None:
+        raise self._no_rooms()
+
+    def set_room_ruler(self, room_id: str, req: S.RulerSet,
+                       actor: str = "unknown") -> S.Room | None:
+        raise self._no_rooms()
+
+    def room_ruler_mark(self, room_id: str) -> S.RulerMark | None:
+        raise self._no_rooms()
+
+    def set_room_count(self, room_id: str, req: S.RoomCountSet,
+                       actor: str = "unknown") -> S.Room | None:
+        raise self._no_rooms()
 
     def breaches(self, since_days: int,
                  zone_id: str | None = None) -> list[S.Breach]:

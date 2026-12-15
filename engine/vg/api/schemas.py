@@ -216,6 +216,9 @@ class Box(Wire):
     #: cannot answer that without the capture resolution — which the console
     #: does not have and should not have to learn.
     plate_width_px: int | None = None
+    #: Rooms overlay only: how big the engine measured this body. Never a name,
+    #: never an age.
+    size_class: Literal["child", "adult", "unsure"] | None = None
     #: The drawn areas this body is inside right now, for the feature asked:
     #: restricted zones (feet inside, only zones being watched at this moment:
     #: a paused zone, or one outside its hours, never appears) or work stations
@@ -303,7 +306,7 @@ class CameraView(Wire):
 #: checks that, by reading `_boxes` itself.
 OVERLAY_FEATURES = (
     "attendance", "track", "counting", "intrusion", "weapons", "lost",
-    "vehicles", "stations",
+    "vehicles", "stations", "rooms",
 )
 
 OVERLAY_FEATURE_PATTERN = f"^({'|'.join(OVERLAY_FEATURES)})$"
@@ -317,7 +320,7 @@ OVERLAY_FEATURE_PATTERN = f"^({'|'.join(OVERLAY_FEATURES)})$"
 # the read is safe for an IT account by construction.
 
 WallFeature = Literal["attendance", "counting", "vehicles", "intrusion", "stations",
-                      "pickup"]
+                      "pickup", "rooms"]
 WallSignal = Literal["ok", "down", "off"]
 
 
@@ -337,7 +340,7 @@ class WallReading(Wire):
     """
 
     feature: WallFeature
-    kind: Literal["count", "plate", "zone", "station", "unavailable"]
+    kind: Literal["count", "plate", "zone", "station", "room", "unavailable"]
     #: kind == "count": bodies in frame now (the person detector).
     count: int | None = None
     plate: WallPlate | None = None
@@ -346,6 +349,10 @@ class WallReading(Wire):
     #: kind == "zone": how many bodies have their feet inside.
     in_zone: int | None = None
     station_state: Literal["on", "away", "absent", "notStarted", "closed"] | None = None
+    #: kind == "room": the room's state now (the worst of the camera's watched
+    #: rooms) and its children range. Never a name, never a last known state.
+    room_state: Literal["withTeacher", "alone", "cantConfirm", "noOneSeen"] | None = None
+    room_children: "Range | None" = None
     #: over_limit / not_in_plan / paused: the licence (spec 028) — over the
     #: Free plan's camera places, a Pro feature on Free, or a Pro feature
     #: whose licence ended.
@@ -1639,6 +1646,153 @@ class PersonHistory(Wire):
 
 
 # ---------------------------------------------------------------------------
+# rooms (spec 038, slice 2) - contracts/rooms-api.md
+#
+# A room is a floor drawn on one camera. Nothing here can hold a child's name,
+# face or picture: only staff are ever recognised, and only counted.
+# ---------------------------------------------------------------------------
+
+RoomState = Literal["withTeacher", "alone", "cantConfirm", "noOneSeen", "notWatched"]
+RoomWhyNot = Literal["paused", "outsideHours", "cameraOffline", "featureOff",
+                     "detectorStopped", "starting"]
+
+
+class Range(Wire):
+    """An inclusive count range, `lo <= hi`, both at least 0."""
+
+    lo: int
+    hi: int
+
+
+class RulerMark(Wire):
+    """One standing person, as measured on the picture."""
+
+    foot_y: Fraction
+    height: Fraction
+    cm: int
+
+
+class Ruler(Wire):
+    marks: list[RulerMark]
+    set_by: str
+    set_at: Instant
+
+
+class TeacherCount(Wire):
+    """Source 1: the number a person typed."""
+
+    children: int
+    by: str
+    at: Instant
+    stale: bool
+
+
+class RoomSources(Wire):
+    teacher_said: TeacherCount | None = None
+    people_in_view: Range | None = None
+    by_height: Range | None = None
+    by_height_note: Literal["noRuler", "rulerRefused", "fewWalking"] | None = None
+    staff_by_face: int | None = None
+    adults_unconfirmed: int | None = None
+    agreement: Literal["agree", "differ", "oneSource", "none"] = "none"
+
+
+class RoomSegment(Wire):
+    state: RoomState
+    start: Instant
+    end: Instant | None = None
+
+
+class Room(Wire):
+    id: str
+    name: str
+    camera_id: str
+    polygon: list[Point] = Field(min_length=3)
+    places: int
+    target_ratio: int
+    watched: WatchedHours
+    alert_after_seconds: float
+    notify_in_app: bool
+    notify_email: bool
+    paused: bool
+    pause_reason: str | None = None
+    paused_by: str | None = None
+    paused_at: Instant | None = None
+    ruler: Ruler | None = None
+    state: RoomState
+    why_not: RoomWhyNot | None = None
+    since: Instant | None = None
+    children: Range | None = None
+    sources: RoomSources
+    below_target: bool = False
+    #: True until the alone rule passes a real-room test (always, in slice 2).
+    alone_untested: bool = True
+    open_alert_id: str | None = None
+    today: list[RoomSegment] = Field(default_factory=list)
+    supervised_today: float | None = None
+
+
+class RoomCreate(Wire):
+    name: str
+    camera_id: str
+    polygon: list[RawPoint]
+    places: int = 12
+    target_ratio: int = 6
+    watched: WatchedHours
+    alert_after_seconds: float = 30
+    notify_in_app: bool | None = None
+    notify_email: bool | None = None
+
+
+class RoomUpdate(Wire):
+    """Every field optional."""
+
+    name: str | None = None
+    camera_id: str | None = None
+    polygon: list[RawPoint] | None = None
+    places: int | None = None
+    target_ratio: int | None = None
+    watched: WatchedHours | None = None
+    alert_after_seconds: float | None = None
+    notify_in_app: bool | None = None
+    notify_email: bool | None = None
+
+
+class RoomPause(Wire):
+    reason: str
+
+
+class RoomCountSet(Wire):
+    children: int
+
+
+class RulerSet(Wire):
+    """Two marks make a ruler; an empty list clears it."""
+
+    marks: list[RulerMark]
+
+
+class RoomDay(Wire):
+    date: str
+    supervised: float | None = None
+    alone_seconds: int = 0
+    alone_episodes: int = 0
+    cant_confirm_seconds: int = 0
+    not_watched_seconds: int = 0
+
+
+class RoomsSummary(Wire):
+    rooms: int = 0
+    ok_now: int = 0
+    attention_now: int = 0
+    alone_today_seconds: int = 0
+    alone_today_episodes: int = 0
+    alone_today_rooms: list[str] = Field(default_factory=list)
+    supervision_week: float | None = None
+    supervision_days: list[RoomDay] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
 # attention feed — what the WebSocket pushes
 # ---------------------------------------------------------------------------
 
@@ -1652,7 +1806,7 @@ class AttentionItem(Wire):
 
     id: str
     kind: Literal["weapon", "intrusion", "vehicles", "camera", "attendance",
-                  "station", "system"]
+                  "station", "room", "system"]
     at: Instant
     severity: Severity
     title: str
@@ -1774,7 +1928,7 @@ class SiteSettingsUpdate(Wire):
 # ---------------------------------------------------------------------------
 
 AlertKind = Literal["weapon", "intrusion", "vehicles", "camera", "attendance",
-                    "station"]
+                    "station", "roomAlone", "roomUnconfirmed", "roomRatio"]
 AlertChannel = Literal["email", "push"]
 AlertLanguage = Literal["en", "ar"]
 DeliveryOutcome = Literal["queued", "sent", "failed", "skipped"]
@@ -1933,7 +2087,7 @@ class DeliveryRow(Wire):
     id: str
     at: Instant
     kind: Literal["weapon", "intrusion", "vehicles", "camera", "attendance",
-                  "station", "test"]
+                  "station", "roomAlone", "roomUnconfirmed", "roomRatio", "test"]
     channel: AlertChannel | None = None
     #: Which recipient, so the history can be filtered by person (spec 029).
     recipient_id: str | None = None

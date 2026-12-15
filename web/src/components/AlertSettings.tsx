@@ -131,10 +131,12 @@ const ROW_PLAN: readonly {
   name: MessageKey;
   sub: MessageKey;
   arrives?: MessageKey;
+  /** A line the rule must carry: it has not been checked on a real room. */
+  untested?: MessageKey;
 }[] = [
-  { id: 'alone', name: 'v2.settings.ruleAlone', sub: 'v2.settings.ruleAloneSub', arrives: 'v2.settings.arrivesRooms' },
-  { id: 'unconf', name: 'v2.settings.ruleUnconf', sub: 'v2.settings.ruleUnconfSub', arrives: 'v2.settings.arrivesRooms' },
-  { id: 'ratio', name: 'v2.settings.ruleRatio', sub: 'v2.settings.ruleRatioSub', arrives: 'v2.settings.arrivesRooms' },
+  { id: 'alone', kind: 'roomAlone', name: 'v2.settings.ruleAlone', sub: 'v2.settings.ruleAloneSub', untested: 'v2.rooms.untested' },
+  { id: 'unconf', kind: 'roomUnconfirmed', name: 'v2.settings.ruleUnconf', sub: 'v2.settings.ruleUnconfSub' },
+  { id: 'ratio', kind: 'roomRatio', name: 'v2.settings.ruleRatio', sub: 'v2.settings.ruleRatioSub' },
   { id: 'danger', kind: 'intrusion', name: 'v2.settings.ruleDanger', sub: 'v2.settings.ruleDangerSub' },
   { id: 'unknown', name: 'v2.settings.ruleUnknown', sub: 'v2.settings.ruleUnknownSub', arrives: 'v2.settings.arrivesPickup' },
   { id: 'notauth', name: 'v2.settings.ruleNotauth', sub: 'v2.settings.ruleNotauthSub', arrives: 'v2.settings.arrivesPickup' },
@@ -289,6 +291,7 @@ export function AlertSettingsCards({
                   <div style={small}>
                     {t(plan.sub, { minutes: s?.cameraOfflineMinutes ?? '' })}
                   </div>
+                  {plan.untested && <div style={small}>{t(plan.untested)}</div>}
                 </div>
                 {plan.arrives && <Badge tone="neutral">{t(plan.arrives)}</Badge>}
                 {rule && (

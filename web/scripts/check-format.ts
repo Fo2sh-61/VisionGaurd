@@ -19,6 +19,7 @@ import {
   parseOpenHash, websiteLinkView, looksLikeLinkCode,
 } from '../src/services/format';
 import { pictureRect, tileBoxRefreshMs, tileRefreshMs } from '../src/services/frame';
+import { startRows } from '../src/components/rooms/rulerRows';
 import type { CapacityRowItem } from '../src/types';
 
 let pass = 0, fail = 0;
@@ -350,6 +351,11 @@ eq('website link: cannot reach is a warning, with its time',
 eq('website link: connected without a time never invents one',
   plain(websiteLinkView({ ...none, state: 'connected' }, 'en').headline), 'Connected to the website');
 eq('website link: an empty reason is no reason', websiteLinkView({ ...none, state: 'not_set', reason: '  ' }, 'en').reason, null);
+
+const engineRuler = { marks: [{ footY: 0.4, height: 0.2, cm: 90 }, { footY: 0.8, height: 0.5, cm: 170 }] } as never;
+eq('ruler rows: engine order (far first) loads Near first',
+  startRows(engineRuler).map((r) => [r.mark?.footY, r.cm]), [[0.8, '170'], [0.4, '90']]);
+eq('ruler rows: none saved is two empty rows', startRows(null).map((r) => r.mark), [null, null]);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

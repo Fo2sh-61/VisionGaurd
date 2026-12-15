@@ -195,7 +195,8 @@ PLATE_WAKE: frozenset[str] = FACE_WAKE
 #: Features that already run the shared person pass. A camera carrying
 #: one of these has person boxes going spare; a camera carrying none
 #: would have to start the person model just to gate faces.
-PERSON_FEATURES: frozenset[str] = frozenset({"counting", "intrusion", "track"})
+PERSON_FEATURES: frozenset[str] = frozenset({"counting", "intrusion", "track",
+                                             "rooms"})
 
 #: Everything a camera can be watched for. A closed set, because an unknown
 #: name used to be accepted and then silently do nothing: `weapon` instead of
@@ -216,6 +217,7 @@ FEATURES: frozenset[str] = frozenset({
     "lostitems",    # bag search on demand
     "stations",     # a work station that must stay staffed
     "pickup",       # faces at the pickup door (no worker yet, spec 038)
+    "rooms",        # is a teacher with the children (spec 038, slice 2)
 })
 
 

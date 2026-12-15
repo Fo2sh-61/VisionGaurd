@@ -2,13 +2,14 @@
 
 **Updated:** 24 Aug 2026 · **Commit:** `e9ba8dd` · Plan: `docs/PLAN.md` · Rules: `.specify/memory/constitution.md`
 
-## Nursery console (spec 038) — slice 1, 15 Dec 2026
+## Nursery console (spec 038) — slices 1–2, 15 Dec 2026
 
-VisionGuard is a **nursery-only** product from here on. Slice 1 is on branch `038-nursery-console`, not on `main` or the Jetson yet.
+VisionGuard is a **nursery-only** product from here on. Slices 1 and 2 are on branch `038-nursery-console`, not on `main` or the Jetson yet.
 
 - **Real:** the nursery navigation; the Manager and Teacher roles (`admin` / `it` on the wire); the new Home with its Quality of service strip; Danger areas; Staff attendance, with a timesheet; People (staff only); Cameras; System health; Settings; Arabic.
 - **Ask:** it is switched on and off **only from the developer app** (`Licence.askOn`). Off removes every way into Ask, in the console and in the phone app.
-- **Not running yet, and the pages say so:** Rooms, Pickup log, Incidents, Insights, children and authorised adults, WhatsApp.
+- **Rooms (slice 2, 15 Dec 2026):** real. Each room is a floor drawn on one camera. A teacher is established only by a **staff face** in the last 60 s; children are counted as a **range** from four sources kept apart (teacher's typed number, people in view, height while walking after a two-person floor ruler, staff by face), with "sources agree / differ". States: with a teacher, children alone, can't confirm a teacher, no one seen, not watched. "Children alone" alerts are **on for testing** and say everywhere that the rule is **not yet checked on a real room video**. Below the target ratio is information only. An **adult-or-child engine slot** exists, switched off, until the owner supplies a model. Checked on the recorded clip only: no real child, no real ruler, no real alone episode yet.
+- **Not running yet, and the pages say so:** Pickup log, Incidents, Insights, children and authorised adults, WhatsApp.
 - **Removed:** the office pages (counting, plates, stations, track, weapons, lost items, sign-up). Their engines stay.
 - **The phone app** still has its old office Home. A nursery phone spec comes later.
 

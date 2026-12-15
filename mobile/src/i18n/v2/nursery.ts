@@ -27,7 +27,6 @@ export const en = {
   // says a manager can switch the feature on, which is not true yet.
   'v2.nursery.rooms.title': 'Rooms',
   'v2.nursery.rooms.lead': 'Is every room safe right now? A room is OK when a teacher is with the children.',
-  'v2.nursery.rooms.notRunning': 'Rooms isn’t running yet.',
   'v2.nursery.incidents.title': 'Incidents',
   'v2.nursery.incidents.lead': 'Everything that needed attention, with what was done.',
   'v2.nursery.incidents.notRunning': 'Incidents isn’t running yet.',
@@ -83,7 +82,6 @@ export const ar: Partial<Record<Key, string>> = {
 
   'v2.nursery.rooms.title': 'الغرف',
   'v2.nursery.rooms.lead': 'هل كل غرفة آمنة الآن؟ تكون الغرفة بخير عندما تكون معلمة مع الأطفال.',
-  'v2.nursery.rooms.notRunning': 'ميزة الغرف لا تعمل بعد.',
   'v2.nursery.incidents.title': 'الحوادث',
   'v2.nursery.incidents.lead': 'كل ما احتاج انتباهًا، وما الذي فُعل.',
   'v2.nursery.incidents.notRunning': 'الحوادث لا تعمل بعد.',

@@ -1,0 +1,623 @@
+/* Console v2 look for Rooms (spec 038, slice 2). The page, cards and panel
+   reuse the zones classes (zn__, zcard__, zdet__, zev__, zsw) and the editor's
+   .ed__field; only what rooms add is here. */
+
+/* ---------- the floor drawn on a picture ---------- */
+
+.rm__floor {
+  position: absolute;
+  inset: 0;
+  --rm-c: #3ec776;
+  --rm-f: rgba(62, 199, 118, 0.12);
+}
+
+.rm__floor--alone {
+  --rm-c: #e5564a;
+  --rm-f: rgba(229, 86, 74, 0.16);
+}
+
+.rm__floor--cantConfirm {
+  --rm-c: #dfa23f;
+  --rm-f: rgba(223, 162, 63, 0.14);
+}
+
+.rm__floor--noOneSeen {
+  --rm-c: #8a968e;
+  --rm-f: rgba(138, 150, 142, 0.1);
+}
+
+.rm__floor--notWatched {
+  --rm-c: #8a968e;
+  --rm-f: transparent;
+}
+
+.rm__fill {
+  position: absolute;
+  inset: 0;
+  background: var(--rm-f);
+}
+
+.rm__edge {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.rm__edge polygon {
+  fill: none;
+  stroke: var(--rm-c);
+  stroke-width: 2;
+  stroke-dasharray: 7 5;
+}
+
+.rm__size {
+  position: absolute;
+  top: -16px;
+  left: 0;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  white-space: nowrap;
+}
+
+/* ---------- page ---------- */
+
+.rm__chips {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.rm__chip {
+  border: none;
+  padding: 6px 13px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--chip);
+  color: var(--ac2);
+}
+
+.rm__chip--on {
+  background: var(--ac);
+  color: var(--on-ac);
+}
+
+.rm__search {
+  flex: 1;
+  min-width: 220px;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 0 12px;
+  font-size: 13px;
+  background: var(--card);
+  color: var(--tx);
+  outline: none;
+}
+
+.rm__search:focus {
+  border-color: var(--ac);
+}
+
+.rm__legend {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--tx2);
+}
+
+.rm__legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rm__sw {
+  width: 12px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--tx3);
+}
+
+.rm__sw--withTeacher { background: var(--ac); }
+.rm__sw--alone { background: var(--rd); }
+.rm__sw--cantConfirm { background: var(--am); }
+.rm__sw--noOneSeen { background: color-mix(in srgb, var(--tx3) 55%, transparent); }
+
+/* Not watched: the diagonal hatch, so an outage is visible in the colour. */
+.rm__sw--notWatched,
+.rm__bar--notWatched {
+  background: repeating-linear-gradient(
+    45deg, color-mix(in srgb, var(--tx3) 45%, transparent) 0 2px, transparent 2px 6px);
+}
+
+/* ---------- a card ---------- */
+
+.rm__card {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: start;
+  cursor: pointer;
+  color: var(--tx);
+  font: inherit;
+}
+
+.rm__cardbody {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rm__namerow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rm__name {
+  font-weight: 700;
+  font-size: 14.5px;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rm__sup,
+.rm__state {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rm__state {
+  font-size: 11.5px;
+}
+
+.rm__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: rm-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes rm-pulse {
+  50% { opacity: 0.3; }
+}
+
+.rm__line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--tx2);
+}
+
+.rm__over {
+  color: var(--rd);
+  font-weight: 700;
+}
+
+.rm__hot {
+  color: var(--rd);
+}
+
+.rm__warn {
+  color: var(--am);
+}
+
+.rm__strong {
+  font-weight: 700;
+}
+
+.rm__cap {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--line);
+  position: relative;
+  overflow: hidden;
+}
+
+.rm__cap i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-start: 0;
+  display: block;
+  background: var(--ac);
+}
+
+.rm__cap i.is-range {
+  opacity: 0.4;
+}
+
+.rm__cap--am i { background: var(--am); }
+.rm__cap--rd i { background: var(--rd); }
+
+.rm__why {
+  font-size: 11.5px;
+  color: var(--tx3);
+}
+
+.rm__note {
+  font-size: 12.5px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: var(--am-bg);
+  color: var(--tx);
+  line-height: 1.45;
+}
+
+.rm__strip {
+  position: relative;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.rm__strip--tall {
+  height: 12px;
+}
+
+.rm__bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.rm__bar--withTeacher { background: var(--ac); }
+.rm__bar--alone { background: var(--rd); }
+.rm__bar--cantConfirm { background: var(--am); }
+.rm__bar--noOneSeen { background: color-mix(in srgb, var(--tx3) 55%, transparent); }
+.rm__bar--later,
+.rm__bar--none { background: transparent; }
+
+.rm__ticks {
+  position: relative;
+  height: 14px;
+  font-size: 10.5px;
+  color: var(--tx3);
+  font-variant-numeric: tabular-nums;
+}
+
+.rm__ticks span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.rm__ticks span:first-child { transform: none; }
+.rm__ticks span:last-child { transform: translateX(-100%); }
+
+/* ---------- panel ---------- */
+
+.rm__status {
+  align-self: flex-start;
+  font-size: 13.5px;
+  font-weight: 700;
+  padding: 5px 12px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.rm__figs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.rm__fig {
+  background: var(--card);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rm__fig > span:first-child {
+  font-size: 12px;
+  color: var(--tx2);
+}
+
+.rm__fig > b {
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.rm__fig > small {
+  font-size: 12px;
+  color: var(--tx3);
+}
+
+.rm__fig--old > b {
+  color: var(--tx3);
+}
+
+.rm__head {
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.rm__agree {
+  margin-top: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 6px 11px;
+  border-radius: 8px;
+  display: inline-block;
+}
+
+.rm__link {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--ac);
+  font-weight: 600;
+  font-size: 12.5px;
+  cursor: pointer;
+  align-self: flex-start;
+}
+
+.rm__set {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.rm__setrow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.rm__btn {
+  padding: 8px 14px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--tx);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.rm__btn--ac {
+  border: none;
+  background: var(--ac);
+  color: var(--on-ac);
+  font-weight: 700;
+}
+
+.rm__btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.rm__tabs {
+  align-self: flex-start;
+}
+
+.rm__legend--panel {
+  margin-top: 6px;
+}
+
+.rm__bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 90px;
+}
+
+.rm__col {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
+}
+
+.rm__colbar {
+  background: var(--rd);
+  border-radius: 3px 3px 0 0;
+  min-height: 2px;
+}
+
+.rm__colbar--none {
+  height: 100%;
+  background: repeating-linear-gradient(
+    45deg, color-mix(in srgb, var(--tx3) 45%, transparent) 0 2px, transparent 2px 6px);
+  border-radius: 3px;
+}
+
+.rm__collabel {
+  font-size: 10.5px;
+  color: var(--tx3);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.rm__big {
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.rm__take {
+  font-size: 13px;
+  color: var(--tx2);
+}
+
+.rm__histcard {
+  background: var(--card);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rm__reason {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rm__foot {
+  font-size: 12.5px;
+  color: var(--tx3);
+  line-height: 1.5;
+}
+
+.ed__ratio {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+}
+
+.ed__ruler {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+
+.ed__ruler-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--tx);
+}
+
+.ed__ruler-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ed__ruler-name {
+  min-width: 130px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--tx2);
+}
+
+.ed__ruler-row > input {
+  width: 90px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0 10px;
+  background: var(--card);
+  color: var(--tx);
+}
+
+.ed__ruler-note {
+  flex-basis: 100%;
+}
+
+/* Event log */
+.rm__log {
+  list-style: none;
+  margin: 8px 0 6px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.rm__log li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rm__logtime {
+  min-width: 38px;
+  color: var(--tx3);
+  font-variant-numeric: tabular-nums;
+}
+
+.rm__logdot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+
+/* Enlarge button on the panel picture, and the full-size view */
+.rm__enlarge {
+  position: absolute;
+  top: 8px;
+  inset-inline-end: 8px;
+  border: 0;
+  border-radius: 8px;
+  padding: 4px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+}
+
+.rm__bighead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.rm__bigname {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.rm__bigcam {
+  flex: 1;
+  font-size: 13px;
+  color: var(--tx2);
+}
+
+.rm__bigpic {
+  width: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rm__dot { animation: none; }
+}

@@ -46,6 +46,9 @@ PAGES: dict[str, str] = {
     "camera": "system",
     "attendance": "attendance",
     "station": "stations",
+    "roomAlone": "rooms",
+    "roomUnconfirmed": "rooms",
+    "roomRatio": "rooms",
     "test": "",
 }
 
@@ -56,6 +59,9 @@ LABELS: dict[str, dict[str, str]] = {
     "camera": {"en": "Camera", "ar": "الكاميرات"},
     "attendance": {"en": "Attendance", "ar": "الحضور"},
     "station": {"en": "Work station", "ar": "محطة عمل"},
+    "roomAlone": {"en": "Children alone", "ar": "أطفال بلا معلمة"},
+    "roomUnconfirmed": {"en": "No teacher confirmed", "ar": "لا تأكيد لوجود معلمة"},
+    "roomRatio": {"en": "Many children per teacher", "ar": "أطفال كثيرون لكل معلمة"},
     "test": {"en": "Test message", "ar": "رسالة تجريبية"},
 }
 
@@ -87,6 +93,22 @@ TEMPLATES: dict[str, dict[str, str]] = {
                "{limit} min, as at {time}."),
         "ar": ("{station}{assignee} عند {camera} فارغة لأكثر من {limit} دقيقة، "
                "حتى الساعة {time}."),
+    },
+    # Arabic is a draft until `ARABIC_REVIEWED`. "Alone" says its rule has not
+    # been checked on a real room video (spec 038, N2-FR-011).
+    "room.alone": {
+        "en": ("{room} seems to have children and no teacher, as at {time}. "
+               "This rule is not yet checked on a real room video."),
+        "ar": ("{room} يبدو أن فيها أطفالًا بلا معلمة، حتى الساعة {time}. "
+               "لم تُختبر هذه القاعدة بعد على فيديو حقيقي لغرفة."),
+    },
+    "room.unconfirmed": {
+        "en": "No teacher could be confirmed in {room} for 5 minutes, as at {time}.",
+        "ar": "لم يمكن تأكيد وجود معلمة في {room} لمدة 5 دقائق، حتى الساعة {time}.",
+    },
+    "room.ratio": {
+        "en": "{room} has more children than the target for each teacher, as at {time}.",
+        "ar": "في {room} أطفال أكثر من الهدف لكل معلمة، حتى الساعة {time}.",
     },
     "vehicles.blacklist": {
         "en": ("Blacklisted car {plate} at gate {gate}, {camera}, {time}. "
@@ -150,6 +172,9 @@ PUSH_TITLES: dict[str, dict[str, str]] = {
     "weapon.dismissed": {"en": "False alarm", "ar": "إنذار كاذب"},
     "intrusion.opened": {"en": "Restricted area entered", "ar": "دخول منطقة محظورة"},
     "station.absent": {"en": "Work station is empty", "ar": "محطة العمل فارغة"},
+    "room.alone": {"en": "Children may be alone", "ar": "قد يكون الأطفال بلا معلمة"},
+    "room.unconfirmed": {"en": "No teacher confirmed", "ar": "لا تأكيد لوجود معلمة"},
+    "room.ratio": {"en": "Many children per teacher", "ar": "أطفال كثيرون لكل معلمة"},
     "vehicles.blacklist": {"en": "Gate: blacklisted car", "ar": "البوابة: سيارة محظورة"},
     "vehicles.unknown": {"en": "Gate: car not on the register",
                          "ar": "البوابة: سيارة غير مسجلة"},
@@ -209,6 +234,7 @@ def _fields(event: AlertEvent, clock) -> dict[str, Any]:
         "plate": _short(facts.get("plate", "")),
         "gate": facts.get("gate", ""),
         "station": _short(facts.get("station", "")),
+        "room": _short(facts.get("room", "")),
         "assignee": (f" ({_short(facts['assignee'])})"
                      if facts.get("assignee") else ""),
         "limit": facts.get("limit", ""),

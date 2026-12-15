@@ -225,7 +225,7 @@ def test_health_has_the_four_nursery_rows_and_stays_200(manager, live):
     for key in ("rooms", "intrusion", "attendance", "pickup"):
         assert key in rows
     # Not built yet is not a fault: it must not colour the box amber.
-    for key in ("rooms", "pickup"):
+    for key in ("pickup",):
         assert rows[key]["healthy"] is True and rows[key]["severity"] == "info"
         assert "Not running yet" in rows[key]["detail"]
     assert "recognition" not in rows

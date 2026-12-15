@@ -20,6 +20,7 @@ import * as sent from './sent';
 import * as phone from './phone';
 import * as remote from './remote';
 import * as nursery from './nursery';
+import * as rooms from './rooms';
 import * as settings from './settings';
 
 export type V2Key =
@@ -41,6 +42,7 @@ export type V2Key =
   | phone.Key
   | remote.Key
   | nursery.Key
+  | rooms.Key
   | settings.Key;
 
 export const v2En: Record<V2Key, string> = {
@@ -62,6 +64,7 @@ export const v2En: Record<V2Key, string> = {
   ...phone.en,
   ...remote.en,
   ...nursery.en,
+  ...rooms.en,
   ...settings.en,
 };
 
@@ -84,5 +87,6 @@ export const v2Ar: Partial<Record<V2Key, string>> = {
   ...phone.ar,
   ...remote.ar,
   ...nursery.ar,
+  ...rooms.ar,
   ...settings.ar,
 };

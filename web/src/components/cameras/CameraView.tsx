@@ -177,7 +177,7 @@ export function CameraView({
       ? t('v2.scene.recNote')
       : kind === 'stale'
         ? t('v2.cameras.stalePicture', { age: ageText(t, entry.ageSeconds ?? 0, language) })
-        : feature === 'counting'
+        : feature === 'rooms'
           ? `${liveViewNote(t)} ${t('v2.cameras.roomsNote')}`
         : feature === 'attendance'
           ? admin
@@ -245,7 +245,7 @@ export function CameraView({
                   feature={overlay ?? undefined}
                   detections={overlay !== null && !down}
                   glow
-                  nameCards={overlay !== 'counting'}
+                  nameCards={overlay !== 'counting' && overlay !== 'rooms'}
                 />
               )}
             </div>

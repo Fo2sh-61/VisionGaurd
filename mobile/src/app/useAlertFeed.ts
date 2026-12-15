@@ -137,6 +137,9 @@ export interface AlertFeed {
   capability: Capability | null;
   /** Every open item, worded in the reader's language. Empty unless `ready`. */
   items: AttentionItem[];
+  /** The same without the bell-only information items: what Home's list and
+   *  the sidebar count, so a room below target ratio never reads as a task. */
+  homeItems: AttentionItem[];
   /** Open items this person has not seen yet. */
   unread: AttentionItem[];
   /** A number while the bell knows; "!" while it cannot, because a quiet bell
@@ -228,6 +231,7 @@ export function useAlertFeed(open: boolean): AlertFeed {
     line,
     capability,
     items,
+    homeItems: items.filter((i) => !i.bellOnly),
     unread,
     marker,
     label,

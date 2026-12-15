@@ -25,9 +25,12 @@ from datetime import date, datetime, timezone
 from types import MappingProxyType
 from typing import Any, Mapping
 
-#: The six kinds an administrator can switch a channel on for.
+#: The nine kinds an administrator can switch a channel on for. The last three
+#: are the nursery rooms (spec 038): children alone, no teacher confirmed, and
+#: more children than the target per teacher.
 KINDS: tuple[str, ...] = ("weapon", "intrusion", "vehicles", "camera",
-                          "attendance", "station")
+                          "attendance", "station", "roomAlone",
+                          "roomUnconfirmed", "roomRatio")
 
 #: The channels that leave the building. In-app is not one: it is Home's list.
 #: WhatsApp and SMS were removed on 11 Sep 2026. Push - a notification on a
@@ -52,6 +55,7 @@ ALLOWED_FACTS: frozenset[str] = frozenset({
     "assignee",     # the person a station is assigned to - an assignment, never
                     # a recognition; absent when the station has none
     "limit",        # minutes a station may be left empty
+    "room",         # a room's name (a place, never a child)
 })
 
 #: What a phone notification may say (spec 020, P9-FR-102), narrower than
@@ -178,6 +182,24 @@ def station_absent(station_id: str, camera_id: str, at: datetime,
         kind="station", template="station.absent",
         event_key=f"station:{station_id}:{stamp(away_since)}", at=at,
         camera_id=camera_id, facts=facts, channels=channels,
+    )
+
+
+def room_alert(kind: str, room_id: str, camera_id: str, at: datetime,
+               started: datetime, room: str,
+               channels: frozenset[str] | None = None) -> AlertEvent:
+    """A room episode: `alone`, `unconfirmed` or `ratio`.
+
+    The only fact that leaves the box is the room's name. One key per episode,
+    so a repeat attempt sends nothing.
+    """
+    if kind not in ("alone", "unconfirmed", "ratio"):
+        raise ValueError(f"a room alert is alone, unconfirmed or ratio, not {kind!r}")
+    name = "room" + kind.capitalize()
+    return AlertEvent(
+        kind=name, template=f"room.{kind}",
+        event_key=f"room:{room_id}:{kind}:{stamp(started)}", at=at,
+        camera_id=camera_id, facts={"room": room}, channels=channels,
     )
 
 

@@ -70,6 +70,8 @@ export interface DetectionBox {
    *  name, so it was never compared with anybody. Says "too far to
    *  recognise", never "no match". */
   tooFar?: boolean;
+  /** Rooms overlay only: child-sized, adult-sized or unsure. Never a name. */
+  sizeClass?: 'child' | 'adult' | 'unsure';
   /** Drawing only: the engine has stopped sending this box and it is fading
    *  out where it last was (see components/smoothBoxes.ts). Never set on a
    *  box the engine sent. */
@@ -738,6 +740,9 @@ export interface AttentionItem {
    *  named one - `/weapons?entry=…`. `to` alone opens the page and leaves the
    *  reader to find the item. */
   link: string;
+  /** Information for the bell only: Home's list and the sidebar leave it out
+   *  (a room below its target ratio stays OK). */
+  bellOnly?: boolean;
 }
 
 /* ---------- people directory ---------- */
@@ -948,3 +953,23 @@ export interface ScanResult {
 }
 
 export type SourceMode = 'scan' | 'dvr' | 'ip' | 'rtsp';
+
+/* ---------- rooms (spec 038 slice 2) ---------- */
+
+export type {
+  Room, RoomBody, RoomDay, RoomRange, RoomSegment, RoomSources, RoomState, RoomWhyNot, RoomsSummary,
+  Ruler, RulerMark, SizeClass, TeacherCount,
+} from '@/services/wire';
+
+/** What the room editor sends: everything a new room needs. */
+export interface RoomDraft {
+  name: string;
+  cameraId: string;
+  polygon: AreaPoint[];
+  places: number;
+  targetRatio: number;
+  watched: WatchedHours;
+  alertAfterSeconds: number;
+  notifyInApp: boolean;
+  notifyEmail: boolean;
+}

@@ -1213,12 +1213,20 @@ export const en: Record<MessageKey, string> = {
   'nav.stations.label': 'Work stations',
   'nav.stations.blurb': 'Places that must stay staffed',
   'nav.badge.zones': '{count} in a danger area now',
+  'nav.badge.rooms': '{count} rooms need attention',
   'nav.badge.stations': '{count} stations empty past the limit',
   'source.feature.stations': 'Work stations',
   'source.feature.stations.cost': 'shares the person detector',
   'settings.alerts.kind.station': 'Work station left empty',
   'settings.alerts.kind.station.sub': 'Once, when a station has been empty longer than its limit.',
+  'settings.alerts.kind.roomAlone': 'Children may be alone',
+  'settings.alerts.kind.roomAlone.sub': 'Once per episode, when no teacher face has been seen in a room with children. Not yet checked on a real room video.',
+  'settings.alerts.kind.roomUnconfirmed': 'Cannot confirm a teacher',
+  'settings.alerts.kind.roomUnconfirmed.sub': 'Once per episode, when someone is in a room but no face is close enough to confirm a teacher.',
+  'settings.alerts.kind.roomRatio': 'More children than the target',
+  'settings.alerts.kind.roomRatio.sub': 'For your information only. The room stays OK.',
   'attention.action.station': 'See the station',
+  'attention.action.room': 'See the room',
   'zones.title': 'Restricted zones',
   'zones.lead': 'Draw an area on a camera where nobody should be. Someone is inside when their feet are.',
   'zones.tile.inNow': 'In a zone now',
@@ -1368,4 +1376,10 @@ export const en: Record<MessageKey, string> = {
   'time.minutesShort': '{n} min',
   'note.attention.station':
     'Empty for more than {minutes} min.',
+  'note.attention.room.alone':
+    'Children may be alone: no teacher face seen. Not yet checked on a real room video.',
+  'note.attention.room.unconfirmed':
+    'Someone is there, but no face is close enough to confirm a teacher.',
+  'note.attention.room.ratio':
+    'More children than the target for each teacher. For your information.',
 };

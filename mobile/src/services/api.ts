@@ -24,6 +24,7 @@ import type {
   Camera,
   FaceReachResult,
   StationCard,
+  RoomDraft,
   StationDraft,
   ZoneCard,
   ZoneDraft,
@@ -54,7 +55,7 @@ import type {
 import * as W from './wire';
 
 /** Which overlay a page wants on a camera. One camera, different questions. */
-export type CameraFeature = 'attendance' | 'track' | 'counting' | 'intrusion' | 'weapons' | 'lost' | 'vehicles' | 'stations';
+export type CameraFeature = 'attendance' | 'track' | 'counting' | 'intrusion' | 'weapons' | 'lost' | 'vehicles' | 'stations' | 'rooms';
 import { ApiError, assetUrl, del, download, get, patch, post, postFile, put, request, setSessionToken } from './http';
 import type { Account } from '@/app/AuthContext';
 import type { OpenCredential } from './format';
@@ -1880,3 +1881,72 @@ export const getWebsiteLink = () => get<W.WebsiteLink>('/remote/website');
 export const saveWebsiteLink = (code: string) => put<W.WebsiteLink>('/remote/website', { code });
 
 export const removeWebsiteLink = () => del<W.WebsiteLink>('/remote/website');
+
+/* ---------- rooms (spec 038 slice 2) ---------- */
+
+const roomPath = (id: string) => `/rooms/${encodeURIComponent(id)}`;
+
+export async function getRooms(): Promise<W.Room[]> {
+  return (await get<W.Room[]>('/rooms')).map(W.parseRoom);
+}
+
+export async function getRoom(id: string): Promise<W.Room> {
+  return W.parseRoom(await get<W.Room>(roomPath(id)));
+}
+
+export const getRoomsSummary = () => get<W.RoomsSummary>('/rooms/summary');
+
+export const getRoomHistory = (id: string, days = 7) =>
+  get<W.RoomDay[]>(`${roomPath(id)}/history`, { days });
+
+export const getRoomTimeline = (id: string, date: string) =>
+  get<W.RoomSegment[]>(`${roomPath(id)}/timeline`, { date });
+
+function roomBody(draft: RoomDraft): W.RoomBody {
+  return {
+    name: draft.name.trim(),
+    cameraId: draft.cameraId,
+    polygon: draft.polygon,
+    places: draft.places,
+    targetRatio: draft.targetRatio,
+    watched: draft.watched,
+    alertAfterSeconds: draft.alertAfterSeconds,
+    notifyInApp: draft.notifyInApp,
+    notifyEmail: draft.notifyEmail,
+  };
+}
+
+export async function createRoom(draft: RoomDraft): Promise<W.Room> {
+  return W.parseRoom(await post<W.Room>('/rooms', roomBody(draft)));
+}
+
+export async function updateRoom(id: string, draft: RoomDraft): Promise<W.Room> {
+  return W.parseRoom(await patch<W.Room>(roomPath(id), roomBody(draft)));
+}
+
+/** Soft delete: the room's history stays. */
+export async function deleteRoom(id: string): Promise<void> {
+  await del<void>(roomPath(id));
+}
+
+/** A reason is required: a paused room reads "Not watched" and says why. */
+export async function pauseRoom(id: string, reason: string): Promise<W.Room> {
+  return W.parseRoom(await post<W.Room>(`${roomPath(id)}/pause`, { reason: reason.trim() }));
+}
+
+export async function resumeRoom(id: string): Promise<W.Room> {
+  return W.parseRoom(await post<W.Room>(`${roomPath(id)}/resume`));
+}
+
+/** The number a teacher says. Both roles may set it. */
+export async function setRoomCount(id: string, children: number): Promise<W.Room> {
+  return W.parseRoom(await post<W.Room>(`${roomPath(id)}/count`, { children }));
+}
+
+/** Two marks make a floor ruler; an empty list clears it. */
+export async function setRoomRuler(id: string, marks: W.RulerMark[]): Promise<W.Room> {
+  return W.parseRoom(await post<W.Room>(`${roomPath(id)}/ruler`, { marks }));
+}
+
+/** One standing person measured on the camera now (the engine says why not). */
+export const markRoomRuler = (id: string) => post<W.RulerMark>(`${roomPath(id)}/ruler/mark`);

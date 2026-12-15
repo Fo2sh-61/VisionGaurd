@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAccount } from '@/app/AuthContext';
 import { useCameras } from '@/app/CameraContext';
-import { useLanguage, useT } from '@/app/LanguageContext';
+import { useLanguage, useT, type Translate } from '@/app/LanguageContext';
 import { useLicence } from '@/app/LicenceContext';
 import { pathFor } from '@/app/navigation';
 import { useSite, useToday } from '@/app/SiteContext';
@@ -14,13 +14,16 @@ import { useCameraBoard } from '@/app/useCameraBoard';
 import { overlayFor } from '@/components/cameras/CameraView';
 import { tileFeature } from '@/components/cameras/board';
 import { AskPanel } from '@/components/v2/AskPanel';
+import { DayLegend, DayStrip } from '@/components/rooms/DayStrip';
 import { LiveStrip } from '@/components/v2/LiveStrip';
-import { getBreaches, getSchoolProfile, getZoneCards } from '@/services/api';
-import { formatCount, lateCutoffPassed } from '@/services/format';
+import { getBreaches, getRooms, getRoomsSummary, getSchoolProfile, getZoneCards } from '@/services/api';
+import { formatCount, formatPercent, formatTime, lateCutoffPassed } from '@/services/format';
+import { CHIP } from '@/app/zonesView';
+import { chipText, daySpan, roomTone, todayTotals } from '@/app/roomsView';
 import { insideSince } from '@/app/zonesView';
 import { getAttendanceToday } from '@/services/homeSummary';
-import type { MessageKey } from '@/i18n';
-import type { Camera } from '@/types';
+import type { Language, MessageKey } from '@/i18n';
+import type { Camera, Room, RoomsSummary } from '@/types';
 
 /** Good morning until noon, afternoon until 6pm, evening after. */
 function greetingKey(hour: number): MessageKey {
@@ -51,6 +54,11 @@ export function Home() {
   // Ask is switched on and off only from the developer app.
   const { askOn } = useLicence();
   const nurseryName = site?.name?.trim() ?? '';
+  // One read of the rooms for the tiles, today's strips and the Rooms card, so
+  // the three can never disagree. Both calls are open to a Teacher.
+  const rooms = useAsync<Room[] | null>(() => getRooms(), [], null, 15_000);
+  const summary = useAsync<RoomsSummary | null>(() => getRoomsSummary(), [], null, 15_000);
+  const roomsView = { rooms: rooms.data, summary: summary.data, failed: !!(rooms.error || summary.error) };
 
   return (
     <div className="hm">
@@ -68,12 +76,12 @@ export function Home() {
         </div>
       </div>
 
-      <QualityStrip isManager={isManager} />
-      <RoomsToday />
+      <QualityStrip isManager={isManager} rooms={roomsView} />
+      <RoomsToday rooms={roomsView} />
 
       <div className="hm__cards">
         {isManager ? <StaffCard /> : <DangerCard />}
-        <NoticeCard name={t('v2.home.roomsCard')} />
+        <RoomsCard rooms={roomsView} />
         <NoticeCard name={t('v2.home.pickupCard')} />
       </div>
 
@@ -82,7 +90,7 @@ export function Home() {
 
       {askOn && (
         <AskPanel
-          brief={alerts.items}
+          brief={alerts.homeItems}
           briefReady={alerts.feed === 'ready'}
           briefLine={alerts.line.title}
         />
@@ -101,10 +109,65 @@ function CardHead({ name, open = true }: { name: string; open?: boolean }) {
   );
 }
 
-/** The five measures. Only "Staff on time" has a source today (the staff
- *  register); the others say so plainly rather than show a number. A Teacher
- *  cannot read the register, so that tile makes no call for them. */
-function QualityStrip({ isManager }: { isManager: boolean }) {
+/** What the rooms said, read once for Home. `rooms` is null until the first
+ *  answer; `failed` when the latest read did not come back. */
+interface RoomsData {
+  rooms: Room[] | null;
+  summary: RoomsSummary | null;
+  failed: boolean;
+}
+
+/** Supervision this week: the engine's average over the days it watched.
+ *  "—" with the reason when no day was watched; never a made-up 100 %. The
+ *  change chip ("better than last week") needs a week before this one, which
+ *  the summary does not carry, so there is none. */
+function supervisionTile(data: RoomsData, t: Translate, language: Language) {
+  const { summary, failed } = data;
+  if (summary === null) return { number: '—', sub: failed ? t('home.card.unavailable') : t('v2.home.loading') };
+  if (summary.rooms === 0) return { number: '—', sub: t('v2.home.roomsNone') };
+  if (summary.supervisionWeek === null) return { number: '—', sub: t('v2.home.qosSupNone') };
+  return {
+    number: formatPercent(summary.supervisionWeek, language, 1),
+    sub: t('v2.home.qosSupSub'),
+  };
+}
+
+/** Alone today: minutes, how many times and where. The "usual" line needs at
+ *  least five earlier watched days; with fewer it is left out. */
+function aloneTile(data: RoomsData, t: Translate, language: Language, today: string) {
+  const { summary, rooms, failed } = data;
+  if (summary === null || rooms === null) {
+    return { number: '—', sub: failed ? t('home.card.unavailable') : t('v2.home.loading') };
+  }
+  if (summary.rooms === 0) return { number: '—', sub: t('v2.home.roomsNone') };
+  if (!rooms.some((r) => r.today.some((s) => s.state !== 'notWatched'))) {
+    return { number: '—', sub: t('v2.home.roomsTakeNone') };
+  }
+  const seconds = summary.aloneTodaySeconds;
+  const number = seconds < 60 && seconds > 0
+    ? t('v2.home.qosAloneSec', { s: formatCount(Math.round(seconds), language) })
+    : t('v2.rooms.minOnly', { m: formatCount(Math.round(seconds / 60), language) });
+  const n = summary.aloneTodayEpisodes;
+  let sub = t('v2.home.qosAloneNever');
+  if (n > 0) {
+    const where = summary.aloneTodayRooms;
+    sub = where.length === 1
+      ? t(n === 1 ? 'v2.home.qosAloneOne' : 'v2.home.qosAloneN', { n: formatCount(n, language), room: where[0] })
+      : t('v2.home.qosAloneMany', { n: formatCount(n, language), k: formatCount(where.length, language) });
+  }
+  const earlier = summary.supervisionDays.filter((d) => d.date !== today && d.supervised !== null);
+  if (earlier.length >= 5) {
+    const usual = Math.round(earlier.reduce((sum, d) => sum + d.aloneSeconds, 0) / earlier.length / 60);
+    sub = `${sub} · ${t('v2.home.qosAloneUsual', { m: formatCount(usual, language) })}`;
+  }
+  return { number, sub };
+}
+
+/** The five measures. "Supervision" and "Alone today" come from the rooms,
+ *  "Staff on time" from the staff register; the others say so plainly rather
+ *  than show a number. A Teacher cannot read the register, so that tile makes
+ *  no call for them. */
+function QualityStrip({ isManager, rooms }: { isManager: boolean; rooms: RoomsData }) {
   const t = useT();
   const { language } = useLanguage();
   const navigate = useNavigate();
@@ -140,9 +203,14 @@ function QualityStrip({ isManager }: { isManager: boolean }) {
     staffSub = t('home.card.unavailable');
   }
 
-  const tiles: { key: string; label: string; number: string; sub: string; tip?: string; open?: () => void }[] = [
-    { key: 'sup', label: t('v2.home.qosSup'), number: '—', sub: t('v2.home.qosNeedsRooms') },
-    { key: 'alone', label: t('v2.home.qosAlone'), number: '—', sub: t('v2.home.qosNeedsRooms') },
+  const openRooms = () => navigate(pathFor('rooms'));
+  const tiles: { key: string; label: string; number: string; sub: string; tip?: string; note?: string; open?: () => void }[] = [
+    { key: 'sup', label: t('v2.home.qosSup'), ...supervisionTile(rooms, t, language), open: openRooms },
+    {
+      key: 'alone', label: t('v2.home.qosAlone'), ...aloneTile(rooms, t, language, today),
+      note: rooms.rooms !== null && rooms.rooms.length > 0 ? t('v2.rooms.untested') : undefined,
+      tip: t('v2.rooms.untested'), open: openRooms,
+    },
     {
       key: 'staff', label: t('v2.home.qosStaff'), number: staffNumber, sub: staffSub,
       tip: t('v2.home.qosStaffTip'),
@@ -165,6 +233,7 @@ function QualityStrip({ isManager }: { isManager: boolean }) {
               <span className="hm__qoslabel">{k.label}</span>
               <span className="hm__qosnum">{k.number}</span>
               <span className="hm__qossub">{k.sub}</span>
+              {k.note && <span className="hm__qossub">{k.note}</span>}
             </>
           );
           return k.open ? (
@@ -180,17 +249,134 @@ function QualityStrip({ isManager }: { isManager: boolean }) {
   );
 }
 
-/** Today across rooms. Room watching is not built yet, so this is the card
- *  and one plain notice: no rows, no take line, no legend. */
-function RoomsToday() {
+/** The time now, redrawn every 10 seconds, so "alone for 0:45" and the tick
+ *  on today's strip keep moving between two reads of the rooms. */
+function useNowMs(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 10_000);
+    return () => clearInterval(id);
+  }, []);
+  return now;
+}
+
+/** The sentence above the strips, built from today's segments: what happened
+ *  and what is true now. Nothing here is a constant. */
+function roomsTake(rooms: Room[], t: Translate, language: Language, nowMs: number): string {
+  if (!rooms.some((r) => r.today.some((s) => s.state !== 'notWatched'))) return t('v2.home.roomsTakeNone');
+  const list = (names: string[]) => names.join(language === 'ar' ? '، ' : ', ');
+  const parts: string[] = [];
+  const aloneIn = rooms.filter((r) => todayTotals(r, nowMs).aloneEpisodes > 0);
+  const times = aloneIn.reduce((n, r) => n + todayTotals(r, nowMs).aloneEpisodes, 0);
+  // "Every room had a teacher" only when every watched minute was with a
+  // teacher; minutes where a teacher could not be confirmed do not count.
+  const allWith = rooms.every((r) => r.today.every((s) => s.state === 'withTeacher'
+    || s.state === 'notWatched' || s.state === 'noOneSeen'));
+  parts.push(times === 0
+    ? t(allWith ? 'v2.home.roomsTakeClear' : 'v2.home.roomsTakeNoAlone')
+    : t(times === 1 ? 'v2.home.roomsTakeAloneOne' : 'v2.home.roomsTakeAloneN',
+      { n: formatCount(times, language), rooms: list(aloneIn.map((r) => r.name)) }));
+  for (const r of rooms) {
+    if (r.state === 'alone') parts.push(t('v2.home.roomsTakeNowAlone', { room: r.name }));
+    else if (r.state === 'cantConfirm') {
+      parts.push(t('v2.home.roomsTakeNowCant', { room: r.name, at: r.since ? formatTime(r.since, language) : '—' }));
+    }
+  }
+  return parts.join(' ');
+}
+
+/** Today across rooms: one strip per room, with a tick at "now". A room opens
+ *  on a click. When the rooms cannot be read, no old strip is drawn as today's. */
+function RoomsToday({ rooms: data }: { rooms: RoomsData }) {
   const t = useT();
+  const { language } = useLanguage();
+  const navigate = useNavigate();
+  const nowMs = useNowMs();
+  const school = useAsync(() => getSchoolProfile(), [], null);
+  const hours = school.data?.hoursFrom ? { from: school.data.hoursFrom, to: school.data.hoursTo } : null;
+  const { rooms, failed } = data;
+
   return (
     <div className="hm__rooms">
       <div className="hm__roomshead">
         <b>{t('v2.home.roomsTitle')}</b>
       </div>
-      <div className="hm__empty hm__empty--warn">{t('v2.home.roomsNone')}</div>
+      {rooms === null || failed ? (
+        <div className="hm__empty hm__empty--warn">
+          {failed ? t('home.card.unavailable') : t('v2.home.loading')}
+        </div>
+      ) : rooms.length === 0 ? (
+        <div className="hm__empty hm__empty--warn">{t('v2.home.roomsNone')}</div>
+      ) : (
+        <>
+          <div className="hm__take">{roomsTake(rooms, t, language, nowMs)}</div>
+          {rooms.some((r) => r.state === 'alone' && r.aloneUntested) && (
+            <div className="hm__sub">{t('v2.rooms.untested')}</div>
+          )}
+          {rooms.map((room) => {
+            const span = daySpan(room, hours, nowMs);
+            const f = span ? (nowMs - span.start) / (span.end - span.start) : null;
+            const chip = room.state === 'noOneSeen' || room.state === 'notWatched'
+              ? CHIP.neutral : CHIP[roomTone(room.state)];
+            return (
+              <button type="button" key={room.id} className="hm__roomrow"
+                aria-label={t('v2.rooms.openRoom', { name: room.name })}
+                onClick={() => navigate(`${pathFor('rooms')}?room=${encodeURIComponent(room.id)}`)}>
+                <span className="hm__roomname">{room.name}</span>
+                <span className="hm__roomchip" style={chip}>{chipText(room, t, nowMs)}</span>
+                <span className="hm__daybar">
+                  <DayStrip room={room} hours={hours} nowMs={nowMs} hint={t('v2.home.roomsOpenHint')} />
+                  {f !== null && f > 0 && f < 1 && <i className="hm__now" style={{ left: `${f * 100}%` }} />}
+                </span>
+              </button>
+            );
+          })}
+          <DayLegend />
+        </>
+      )}
     </div>
+  );
+}
+
+/** "{n} of {total} rooms OK", and one line for each room that needs a person.
+ *  A room below its target ratio is still OK (information only). */
+function RoomsCard({ rooms: data }: { rooms: RoomsData }) {
+  const t = useT();
+  const { language } = useLanguage();
+  const navigate = useNavigate();
+  const { rooms, summary, failed } = data;
+  const needs = (rooms ?? []).filter((r) => r.state === 'alone' || r.state === 'cantConfirm');
+  const notWatched = (rooms ?? []).filter((r) => r.state === 'notWatched').length;
+
+  return (
+    <button type="button" className="hm__card" onClick={() => navigate(pathFor('rooms'))}>
+      <CardHead name={t('v2.home.roomsCard')} />
+      {summary === null || rooms === null ? (
+        <div className="hm__sub">{failed ? t('home.card.unavailable') : t('v2.home.loading')}</div>
+      ) : summary.rooms === 0 ? (
+        <div className="hm__sub">{t('v2.home.roomsCardNone')}</div>
+      ) : (
+        <>
+          <div className="hm__big">
+            <b className={needs.length > 0 ? 'hm__red' : undefined}>{formatCount(summary.okNow, language)}</b>
+            <span>{t('v2.home.roomsOkOf', { total: formatCount(summary.rooms, language) })}</span>
+          </div>
+          <div className="hm__facts">
+            {needs.map((r) => (
+              <span key={r.id} className={r.state === 'alone' ? 'hm__red' : 'hm__amber'}>
+                {r.name} · {t(r.state === 'alone' ? 'v2.rooms.stateAloneBare' : 'v2.rooms.stateCant')}
+              </span>
+            ))}
+            {needs.some((r) => r.state === 'alone' && r.aloneUntested) && (
+              <span className="hm__grey">{t('v2.rooms.untested')}</span>
+            )}
+            {notWatched > 0 && (
+              <span className="hm__grey">{t('v2.home.roomsCardNotWatched', { n: formatCount(notWatched, language) })}</span>
+            )}
+          </div>
+        </>
+      )}
+    </button>
   );
 }
 
@@ -328,7 +514,7 @@ function Attention({ alerts }: { alerts: AlertFeed }) {
   // One list: the feed that decides "ready" also supplies the items. An item
   // acknowledged here leaves at once, so the count and the all-clear follow
   // the list rather than the next poll.
-  const { feed, line, items: feedItems } = alerts;
+  const { feed, line, homeItems: feedItems } = alerts;
   const { acknowledge } = useAttention();
   const [gone, setGone] = useState<string[]>([]);
   const items = feedItems.filter((i) => !gone.includes(i.id));

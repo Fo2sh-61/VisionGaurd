@@ -133,8 +133,8 @@ def test_the_view_shows_plan_features_cameras_and_it_pages(app, dev):
     view = dev.get("/developer/plan").json()
     assert view["plan"] == "free" and view["placesAllowed"] == 10
     assert [f["id"] for f in view["features"]] == [
-        "attendance", "counting", "vehicles", "intrusion", "stations", "pickup", "alerts",
-        "ask"]
+        "attendance", "counting", "vehicles", "intrusion", "stations", "pickup", "rooms",
+        "alerts", "ask"]
     vehicles = next(f for f in view["features"] if f["id"] == "vehicles")
     assert vehicles["inPlan"] is False and vehicles["on"] is False
     assert [c["id"] for c in view["cameras"]] == ["cam-1", "cam-2"]

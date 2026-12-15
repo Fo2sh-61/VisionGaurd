@@ -146,6 +146,7 @@ FEATURES: tuple[tuple[str, str, bool], ...] = (
     ("intrusion", "Restricted zones", True),
     ("stations", "Work stations", True),
     ("pickup", "Pickup door", True),
+    ("rooms", "Rooms", True),
     ("alerts", "Alerts", False),
     ("ask", "Ask", False),
 )

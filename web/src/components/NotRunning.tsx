@@ -7,24 +7,21 @@ import { PageHead } from '@/components/v2/PageHead';
  *  button that does nothing (AGENTS.md rule 4). The title and the one-line lead
  *  are the design's; the card is the design's "feature not running" card. */
 
-export type NotRunningPage = 'rooms' | 'incidents' | 'pickup' | 'insights';
+export type NotRunningPage = 'incidents' | 'pickup' | 'insights';
 
 export function NotRunning({ page }: { page: NotRunningPage }) {
   const { t } = useLanguage();
   const title = {
-    rooms: t('v2.nursery.rooms.title'),
     incidents: t('v2.nursery.incidents.title'),
     pickup: t('v2.nursery.pickup.title'),
     insights: t('v2.nursery.insights.title'),
   }[page];
   const lead = {
-    rooms: t('v2.nursery.rooms.lead'),
     incidents: t('v2.nursery.incidents.lead'),
     pickup: t('v2.nursery.pickup.lead'),
     insights: t('v2.nursery.insights.lead'),
   }[page];
   const message = {
-    rooms: t('v2.nursery.rooms.notRunning'),
     incidents: t('v2.nursery.incidents.notRunning'),
     pickup: t('v2.nursery.pickup.notRunning'),
     insights: t('v2.nursery.insights.notRunning'),

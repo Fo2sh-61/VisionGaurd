@@ -49,6 +49,7 @@ from vg.api.store import (
     MockStore,
     NotAffordable,
     NothingThere,
+    RoomRefused,
     Store,
     SubsystemUnavailable,
 )
@@ -338,6 +339,9 @@ async def lifespan(app: FastAPI):
     app.state.stations_error: str | None = None
     app.state.stations = None
     app.state.stations_store = None
+    app.state.rooms_error: str | None = None
+    app.state.rooms = None
+    app.state.rooms_store = None
     app.state.weapons_error: str | None = None
     app.state.weapons = None
     app.state.weapon_scenes = None
@@ -513,6 +517,17 @@ async def lifespan(app: FastAPI):
         if (app.state.alerts is not None
                 and app.state.stations_store is not None):
             app.state.stations_store.on_alert = app.state.alerts.on_station_absent
+        # Rooms (spec 038). On the same person detector and the same face
+        # pipeline; only staff are ever recognised there.
+        (
+            app.state.rooms,
+            app.state.rooms_store,
+            app.state.rooms_error,
+        ) = _start_rooms(
+            cfg, registry, roster, getattr(people, "detector", None),
+            (face_pipeline, face_gallery),
+        )
+        _licence_trim(app.state.licence, roster, app.state.rooms, "rooms")
         # Knife detection. Shares the same person detector, needs no other
         # feature switched on, and every enabled camera is checked.
         (
@@ -626,6 +641,8 @@ async def lifespan(app: FastAPI):
             area_store=app.state.areas,
             stations=app.state.stations,
             station_store=app.state.stations_store,
+            rooms=app.state.rooms,
+            room_store=app.state.rooms_store,
             licence=app.state.licence,
         )
         if app.state.zones is not None:
@@ -634,6 +651,14 @@ async def lifespan(app: FastAPI):
         if app.state.stations is not None:
             app.state.stations.set_hours(store.hours)
         store.stations_error = app.state.stations_error
+        store.rooms_error = app.state.rooms_error
+        if app.state.rooms is not None:
+            app.state.rooms.set_hours(store.hours)
+            app.state.rooms.teacher_said = store._teacher_number
+            store._push_rooms()
+        if app.state.rooms_store is not None and app.state.alerts is not None:
+            app.state.rooms_store.on_alert = _room_alert_hook(
+                app.state.rooms_store, app.state.alerts, store)
         store.site_settings_error = site_settings_error
         # Ask's daily token count, in the database so a restart does not hand
         # the day's allowance back. In memory if the file will not open:
@@ -805,6 +830,7 @@ async def lifespan(app: FastAPI):
             getattr(app.state, "weapons", None),
             # Stations, then zones: each closes what it holds on stopping.
             getattr(app.state, "stations", None),
+            getattr(app.state, "rooms", None),
             getattr(app.state, "zones", None),
             getattr(app.state, "people", None),
             getattr(app.state, "recogniser", None),
@@ -828,6 +854,9 @@ async def lifespan(app: FastAPI):
         anchor_store = getattr(app.state, "anchors", None)
         if anchor_store is not None:
             anchor_store.close()
+        rooms_store = getattr(app.state, "rooms_store", None)
+        if rooms_store is not None:
+            rooms_store.close_db()
         # After the worker that writes into it, for the same reason.
         vehicle_store = getattr(app.state, "vehicle_store", None)
         if vehicle_store is not None:
@@ -863,7 +892,7 @@ async def lifespan(app: FastAPI):
 
 # Features that need to know where bodies are. Face recognition is
 # deliberately absent: it identifies people, it does not locate or count them.
-BODY_FEATURES = {"counting", "intrusion", "track"}
+BODY_FEATURES = {"counting", "intrusion", "track", "rooms"}
 
 
 # Which cameras each feature runs on.
@@ -1636,6 +1665,75 @@ def _start_stations(cfg, registry, roster, detector, areas, face):
         log.exception("work stations failed to start")
         _reraise_if_strict(exc, "work stations")
         return None, None, _reason(exc)
+
+
+def _start_rooms(cfg, registry, roster, detector, face):
+    """Rooms: is a teacher with the children, room by room.
+
+    Serves the cameras with `rooms` in their features, on the person detector
+    `_start_people` built (never a second one), and the one face pipeline and
+    gallery, used only to find *staff*. Needs no other feature switched on.
+    The rooms themselves come from the store; `LiveStore` hands them over once
+    it exists.
+
+    Returns `(worker, store, error)`.
+    """
+    watched = _feature_cameras(roster, "rooms")
+    store = None
+    try:
+        from vg.events.rooms import RoomStore
+        from vg.features.rooms import RoomsWorker, spec_from_row
+
+        store = RoomStore(_database(cfg))
+        # An open state left by a killed process would otherwise show a
+        # teacher in the room for the whole of the outage.
+        store.close_orphans()
+        if detector is None:
+            # The drawn rooms and their history still read; each shows as not
+            # watched (detector stopped) rather than vanishing (rule 4).
+            return None, store, (
+                "person detection is not running, so nothing can watch the rooms"
+            )
+        pipeline, gallery = face if face else (None, None)
+        rate = min((c.fps for c in roster if c.id in watched), default=2.0)
+
+        def on_state(room_id, old, new, at):
+            row = store.get(room_id)
+            if row is None or row.deleted or new is None:
+                # Deleted, or outside its watched hours: no segment.
+                store.close_open(room_id, at)
+            else:
+                store.change_state(room_id, new, at)
+
+        worker = RoomsWorker(
+            registry.bus, detector, watched,
+            rooms=[spec_from_row(r) for r in store.list()],
+            pipeline=pipeline, gallery=gallery, rate_hz=rate, boost_hz=12.0,
+            clock=clock_for(cfg.timezone), hours=lambda: cfg.hours,
+            on_state=on_state, on_beat=store.touch,
+            on_alert=lambda room_id, kind, started, at:
+                store.raise_alert(room_id, kind, started, at),
+            on_alert_end=store.end_alert,
+        )
+        worker.start()
+        log.info("rooms on %d camera(s) - %.0f Hz idle", len(watched), rate)
+        return worker, store, None
+    except Exception as exc:
+        log.exception("rooms failed to start")
+        _reraise_if_strict(exc, "rooms")
+        return None, store, _reason(exc)
+
+
+def _room_alert_hook(rooms_store, alerts, store):
+    """`RoomStore.on_alert`: one message per episode, carrying only the
+    room's name. The room's own Notify tick says whether email goes."""
+    def hook(room_id, kind, started_at, at):
+        row = rooms_store.get(room_id)
+        if row is None:
+            return
+        alerts.on_room_alert(room_id, row.camera_id, at, started_at, kind,
+                             row.name, store.room_channels(room_id))
+    return hook
 
 
 def _start_zones(cfg, registry, roster, detector, cameras_store, areas=None):
@@ -3530,6 +3628,111 @@ def _mount(app: FastAPI) -> None:
             raise HTTPException(
                 404, f"station {station_id!r} has no alert to acknowledge")
         return done
+
+    # ----------------------------------------------------------------- rooms
+    # Spec 038, slice 2. Reads are open to both roles; every write is
+    # Manager-only by path, except the teacher's own number (`auth/deps.py`).
+    # No answer here carries a child's name, face or picture.
+    def _room_call(call, *args):
+        """Run a rooms write and turn its refusals into the honest status."""
+        try:
+            return call(*args)
+        except AreaError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except RoomRefused as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except SubsystemUnavailable as exc:
+            raise HTTPException(503, str(exc)) from exc
+
+    def _room_or_404(room, room_id: str):
+        if room is None:
+            raise HTTPException(404, f"no room {room_id!r}")
+        return room
+
+    @app.get("/rooms", response_model=list[S.Room], tags=["rooms"])
+    async def get_rooms(store: StoreDep) -> list[S.Room]:
+        """Every room, paused ones too, each with its state and why it is not
+        watched when it is not."""
+        return _room_call(store.rooms)
+
+    # Declared BEFORE `/rooms/{room_id}`, or "summary" is read as an id.
+    @app.get("/rooms/summary", response_model=S.RoomsSummary, tags=["rooms"])
+    async def get_rooms_summary(store: StoreDep) -> S.RoomsSummary:
+        return _room_call(store.rooms_summary)
+
+    @app.post("/rooms", response_model=S.Room, status_code=201, tags=["rooms"])
+    async def post_room(body: S.RoomCreate, store: StoreDep,
+                        user: auth_deps.CurrentUser) -> S.Room:
+        return _room_call(store.create_room, body, user.name)
+
+    @app.get("/rooms/{room_id}", response_model=S.Room, tags=["rooms"])
+    async def get_room(room_id: str, store: StoreDep) -> S.Room:
+        return _room_or_404(_room_call(store.room, room_id), room_id)
+
+    @app.get("/rooms/{room_id}/history", response_model=list[S.RoomDay],
+             tags=["rooms"])
+    async def get_room_history(
+        room_id: str, store: StoreDep,
+        days: Annotated[int, Query(ge=1, le=31)] = 7,
+    ) -> list[S.RoomDay]:
+        return _room_or_404(_room_call(store.room_history, room_id, days),
+                            room_id)
+
+    @app.get("/rooms/{room_id}/timeline", response_model=list[S.RoomSegment],
+             tags=["rooms"])
+    async def get_room_timeline(room_id: str, store: StoreDep,
+                                date: str = "") -> list[S.RoomSegment]:
+        try:
+            found = _room_call(store.room_timeline, room_id, date)
+        except ValueError as exc:
+            raise HTTPException(422, "date must be written YYYY-MM-DD") from exc
+        return _room_or_404(found, room_id)
+
+    @app.patch("/rooms/{room_id}", response_model=S.Room, tags=["rooms"])
+    async def patch_room(room_id: str, update: S.RoomUpdate, store: StoreDep,
+                         user: auth_deps.CurrentUser) -> S.Room:
+        return _room_or_404(
+            _room_call(store.update_room, room_id, update, user.name), room_id)
+
+    @app.delete("/rooms/{room_id}", status_code=204, tags=["rooms"])
+    async def delete_room(room_id: str, store: StoreDep,
+                          user: auth_deps.CurrentUser) -> Response:
+        """Soft delete: the history stays."""
+        if not _room_call(store.delete_room, room_id, user.name):
+            raise HTTPException(404, f"no room {room_id!r}")
+        return Response(status_code=204)
+
+    @app.post("/rooms/{room_id}/pause", response_model=S.Room, tags=["rooms"])
+    async def pause_room(room_id: str, body: S.RoomPause, store: StoreDep,
+                         user: auth_deps.CurrentUser) -> S.Room:
+        return _room_or_404(
+            _room_call(store.pause_room, room_id, body, user.name), room_id)
+
+    @app.post("/rooms/{room_id}/resume", response_model=S.Room, tags=["rooms"])
+    async def resume_room(room_id: str, store: StoreDep,
+                          user: auth_deps.CurrentUser) -> S.Room:
+        return _room_or_404(
+            _room_call(store.resume_room, room_id, user.name), room_id)
+
+    @app.post("/rooms/{room_id}/ruler", response_model=S.Room, tags=["rooms"])
+    async def post_room_ruler(room_id: str, body: S.RulerSet, store: StoreDep,
+                              user: auth_deps.CurrentUser) -> S.Room:
+        return _room_or_404(
+            _room_call(store.set_room_ruler, room_id, body, user.name), room_id)
+
+    @app.post("/rooms/{room_id}/ruler/mark", response_model=S.RulerMark,
+              tags=["rooms"])
+    async def post_room_ruler_mark(room_id: str, store: StoreDep) -> S.RulerMark:
+        """One whole standing person on the floor, measured now. 409 with the
+        reason when there is not exactly one."""
+        return _room_or_404(_room_call(store.room_ruler_mark, room_id), room_id)
+
+    @app.post("/rooms/{room_id}/count", response_model=S.Room, tags=["rooms"])
+    async def post_room_count(room_id: str, body: S.RoomCountSet, store: StoreDep,
+                              user: auth_deps.CurrentUser) -> S.Room:
+        """The teacher's number. Manager and Teacher, by path."""
+        return _room_or_404(
+            _room_call(store.set_room_count, room_id, body, user.name), room_id)
 
     @app.get("/breaches", response_model=list[S.Breach], tags=["intrusion"])
     async def get_breaches(

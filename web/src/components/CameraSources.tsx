@@ -97,7 +97,7 @@ const EMPTY_FORM: ConnectForm = {
   rtspUrl: '',
   streamPath: '',
   area: '',
-  features: ['counting'],
+  features: ['rooms'],
   faces: false,
   gate: '',
   direction: 'entry',
@@ -146,7 +146,7 @@ const FEATURES: {
   short: MessageKey;
   cost: MessageKey;
 }[] = [
-  { key: 'counting', label: 'v2.cameras.swRooms', short: 'v2.cameras.fRooms', cost: 'v2.cameras.swRoomsCost' },
+  { key: 'rooms', label: 'v2.cameras.swRooms', short: 'v2.cameras.fRooms', cost: 'v2.cameras.swRoomsCost' },
   { key: 'intrusion', label: 'v2.cameras.swDanger', short: 'v2.cameras.fDanger', cost: 'v2.cameras.swDangerCost' },
   { key: 'attendance', label: 'v2.cameras.swStaff', short: 'v2.cameras.swStaffShort', cost: 'v2.cameras.swFacesCost' },
   { key: 'pickup', label: 'v2.cameras.swPickup', short: 'v2.cameras.fPickup', cost: 'v2.cameras.swFacesCost' },
@@ -354,7 +354,7 @@ export function CameraSources({ openId }: {
           source,
           kind: 'IP camera',
           area: form.area,
-          features: ['counting'],
+          features: ['rooms'],
           username: pick.username || undefined,
           password: pick.password || undefined,
         }).then(() => {

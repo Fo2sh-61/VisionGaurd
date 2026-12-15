@@ -201,6 +201,22 @@ people, adults and incidents.
   recorded test. Until then the room shows "with a teacher" or "can't confirm a teacher"
   (research.md R1).
 
+- **N2-FR-009** (owner, 15 Dec 2026): The child count MUST NOT depend on one method. Four
+  sources are kept apart, each shown with its own number, and none corrects or hides another:
+  (1) the number a teacher taps for the room, with its age; (2) people in view, smoothed over a few
+  seconds; (3) height while walking, from a one-time floor ruler per room camera (child-sized
+  under 125 cm, adult-sized from 140 cm, unsure otherwise, and anyone sitting is unsure);
+  (4) staff recognised by face in the room in the last minute, used only as a room-level number.
+  The children figure is a range ("4–6 children"). The page says "sources agree" or "sources
+  differ: not sure". Before the floor ruler is set, it says children are not measured yet
+  (research.md R2).
+- **N2-FR-010** (owner, 15 Dec 2026): A fifth source, "adult or child engine", MUST exist as a
+  switched-off slot. It is filled later by a model the owner supplies, and is used only after it
+  passes the room-video test. Until then the page never mentions it as working.
+- **N2-FR-011** (owner, 15 Dec 2026): "Children alone" alerts are switched on now for testing,
+  overriding N2-FR-008's wait for the recorded test. Every "children alone" alert and the room
+  card MUST say the rule has not yet been checked on a real room video, until it passes SC-004.
+
 ### Slice 3 — People and Pickup
 
 - **N3-FR-001**: People MUST hold three kinds: staff (role and team), children (room, family) and

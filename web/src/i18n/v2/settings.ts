@@ -22,7 +22,6 @@ export const en = {
 
   'v2.settings.alertsTitle': 'Alerts',
   'v2.settings.alertsLead': 'Who hears about what, and how. Each kind can go in-app, by email and to phones.',
-  'v2.settings.arrivesRooms': 'Arrives with Rooms. Not running yet.',
   'v2.settings.arrivesPickup': 'Arrives with the pickup door. Not running yet.',
   'v2.settings.ruleAlone': 'Children alone in a room',
   'v2.settings.ruleAloneSub': 'When no teacher is seen for longer than the room allows',
@@ -81,7 +80,6 @@ export const ar: Partial<Record<Key, string>> = {
 
   'v2.settings.alertsTitle': 'التنبيهات',
   'v2.settings.alertsLead': 'من يعلم بماذا، وكيف. كل نوع يمكن أن يصل داخل التطبيق وبالبريد وإلى الهواتف.',
-  'v2.settings.arrivesRooms': 'يصل مع الغرف. لا يعمل بعد.',
   'v2.settings.arrivesPickup': 'يصل مع باب الاستلام. لا يعمل بعد.',
   'v2.settings.ruleAlone': 'أطفال بمفردهم في غرفة',
   'v2.settings.ruleAloneSub': 'عندما لا تُرى معلمة لأكثر مما تسمح به الغرفة',

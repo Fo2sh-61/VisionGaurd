@@ -305,6 +305,23 @@ class AlertService:
             station_id, camera_id, at, away_since, station, limit_minutes,
             assignee, channels))
 
+    def on_room_alert(self, room_id: str, camera_id: str, at: datetime,
+                      started: datetime, kind: str, room: str,
+                      channels: frozenset[str] | None = None) -> None:
+        """`RoomStore.on_alert`. One message per episode; only the room's name."""
+        if kind == "ratio":
+            channels = frozenset()      # the bell only, never email or phone
+        else:
+            # Email needs the room's own tick AND the Settings row; the phone
+            # follows the Settings row alone (a room has no phone tick).
+            rule = self.store.rules().get("room" + kind.capitalize())
+            room_email = channels is None or "email" in channels
+            channels = frozenset() if rule is None else frozenset(
+                c for c in events.CHANNELS
+                if rule.channel_on(c) and (c != "email" or room_email))
+        self.enqueue(events.room_alert(
+            kind, room_id, camera_id, at, started, room, channels))
+
     def on_pass(self, record) -> None:
         """`VehicleStore.on_pass`, once the reader is done with the pass."""
         event = self._gate_event(record)
@@ -559,7 +576,7 @@ class AlertService:
     def _urgent(event: AlertEvent) -> bool:
         """Never held for quiet hours and never cut by the repeat window: a
         knife, somebody in a restricted zone, a blacklisted car, a test."""
-        return (event.kind in ("weapon", "intrusion", "test")
+        return (event.kind in ("weapon", "intrusion", "test", "roomAlone")
                 or (event.kind == "vehicles" and event.facts.get("reason") == "blacklist"))
 
     def _repeat_key(self, event: AlertEvent) -> tuple | None:
@@ -570,7 +587,8 @@ class AlertService:
         if self._urgent(event) or not event.camera_id:
             return None
         return (event.kind, event.template, event.camera_id,
-                event.facts.get("station"), event.facts.get("plate"))
+                event.facts.get("station"), event.facts.get("plate"),
+                event.facts.get("room"))
 
     def _after_quiet(self, event: AlertEvent, now: datetime) -> datetime:
         """When a queued message may go: now, or when the quiet hours end."""

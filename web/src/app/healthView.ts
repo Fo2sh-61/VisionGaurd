@@ -270,7 +270,11 @@ export function healthBoard(
   const peak = read.length ? Math.max(...read) : undefined;
   const lt: BoardTone = peak == null ? 'neutral' : loadTone(peak);
 
-  const stages: BoardStage[] = health.pipeline.map((p) => (notRunning(p)
+  const stages: BoardStage[] = health.pipeline.map((p) => (p.key === 'roomAgeEngine'
+    // The adult-or-child engine: no model is supplied, so the row says "Off"
+    // in its own words. Neutral, never "running" and never a fault.
+    ? { name: p.name, sub: p.detail, tone: 'neutral' as const, status: t('v2.health.off') }
+    : notRunning(p)
     ? {
       name: p.name, sub: p.detail.slice(NOT_RUNNING_PREFIX.length).replace(/^[.\s]+/, ''),
       tone: 'neutral' as const, status: t('v2.health.notRunningYet'),
@@ -352,14 +356,14 @@ export function supportReport(health: SystemHealth, serial: string | null | unde
 
 /* ---------- Settings › AI analysis: how much the person detector is asked ----------
  *
- * The one shared person pass serves counting, restricted zones, tracking and
+ * The one shared person pass serves counting, rooms, restricted zones, tracking and
  * work stations. Each camera that carries one of them asks it for `fps`
  * frames a second; the sum is the load. What the server can take is worked
  * out from the pass's own measured cost per frame - and only when it HAS been
  * measured. Before that the page says so, rather than inventing a ceiling. */
 
 /** The features that read the shared person pass. */
-export const PERSON_PASS: readonly string[] = ['counting', 'intrusion', 'track', 'stations'];
+export const PERSON_PASS: readonly string[] = ['counting', 'rooms', 'intrusion', 'track', 'stations'];
 /** The rates Settings offers for a camera, frames a second. */
 export const RATE_OPTIONS: readonly number[] = [1, 2, 3, 5];
 

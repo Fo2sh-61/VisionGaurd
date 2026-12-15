@@ -31,6 +31,7 @@ from vg import platetext
 from vg.developer import machine as _machine
 from vg.areas import Area, AreaError, AreaStore, watching_at
 from vg.clock import Clock, clock_for
+from vg.events import rooms as room_events
 from vg.events import vehicles as vehicle_events
 from vg.events.attendance import AttendanceLedger
 from vg.events.sightings import DailyRegister
@@ -47,6 +48,7 @@ from vg.api.store import (
     NotAffordable,
     NothingThere,
     NotInPlan,
+    RoomRefused,
     SubsystemUnavailable,
     _recount,
 )
@@ -266,6 +268,8 @@ class LiveStore(MockStore):
         area_store=None,
         stations=None,
         station_store=None,
+        rooms=None,
+        room_store=None,
         licence=None,
     ) -> None:
         super().__init__()
@@ -286,6 +290,11 @@ class LiveStore(MockStore):
         self.stations_worker = stations
         self.station_store = station_store
         self.stations_error: str | None = None
+        # Rooms (spec 038): `room_store` is the drawn rooms and their history,
+        # `rooms_worker` is what watches. Either can be absent; the page says which.
+        self.rooms_worker = rooms
+        self.room_store = room_store
+        self.rooms_error: str | None = None
         # What Settings saves over engine.yaml's school name, hours and
         # working days. None when its database could not be opened: the seed
         # still applies, and a save says so instead of pretending.
@@ -414,8 +423,8 @@ class LiveStore(MockStore):
     #: rate to set on it.
     def _rated_workers(self) -> tuple:
         return (self.people_worker, self.recogniser, self.patrol,
-                self.zones_worker, self.stations_worker, self.tracking,
-                self.vehicles_worker, self.weapons_worker)
+                self.zones_worker, self.stations_worker, self.rooms_worker,
+                self.tracking, self.vehicles_worker, self.weapons_worker)
 
     def _seed_rates(self) -> None:
         """Give every camera in the roster its configured rate, at startup."""
@@ -540,6 +549,10 @@ class LiveStore(MockStore):
             # The work-stations feature's own bodies, and the assignee's name
             # only on the body whose face it read on this frame.
             return self._station_boxes(camera_id)
+        if feature == "rooms":
+            # Above the face default: falling through would draw a child's
+            # NAME. A room's boxes carry a size class and nothing else.
+            return self._room_boxes(camera_id, boost)
         if feature == "intrusion":
             # The zones feature's own decision per body, so the picture can
             # mark who is inside. Same rule as below: bodies, never names.
@@ -657,6 +670,28 @@ class LiveStore(MockStore):
                         entered_at=_instant(body.entered_at, self.clock)))
                 return boxes
         return self._person_boxes(camera_id)
+
+    def _room_boxes(self, camera_id: str, boost: bool = True) -> list[S.Box]:
+        """Bodies on a room's floor, each with its size class. Never a name.
+
+        The rooms feature's own overlay (rule 3). Nothing running, or nothing
+        fresh, is an empty list: "not looked at" is not "nobody there".
+        """
+        worker = self.rooms_worker
+        if worker is None:
+            return []
+        if boost:
+            worker.note_interest(camera_id)
+        seen = worker.payload(camera_id)
+        if seen is None:
+            return []
+        boxes = []
+        for reading in seen.rooms:
+            for body in reading.bodies:
+                x, y, w, h = _inside_frame(body.x, body.y, body.w, body.h)
+                boxes.append(S.Box(x=x, y=y, w=w, h=h, kind="person",
+                                   size_class=body.size))
+        return boxes
 
     def _station_boxes(self, camera_id: str) -> list[S.Box]:
         """Bodies the work-stations feature saw on its last frame.
@@ -1145,6 +1180,7 @@ class LiveStore(MockStore):
             ("intrusion", self.zones_worker, "intrusion" in wanted, self.zones_error),
             ("stations", self.stations_worker, "stations" in wanted,
              self.stations_error),
+            ("rooms", self.rooms_worker, "rooms" in wanted, self.rooms_error),
             ("track", self.tracking, "track" in wanted, self.tracking_error),
             ("attendance", self.recogniser, "attendance" in wanted,
              self.recognition_error),
@@ -1182,7 +1218,8 @@ class LiveStore(MockStore):
         camera on that camera's own thread.
         """
         for worker in (self.people_worker, self.recogniser, self.patrol,
-                       self.zones_worker, self.stations_worker, self.tracking,
+                       self.zones_worker, self.stations_worker,
+                       self.rooms_worker, self.tracking,
                        self.vehicles_worker, self.weapons_worker,
                        self.lost_watch):
             self._set_watch(worker, camera_id, False)
@@ -1218,7 +1255,7 @@ class LiveStore(MockStore):
         "intrusion": "Restricted zones", "vehicles": "Car plates",
         "stations": "Work stations", "track": "Tracking",
         "weapons": "Knife detection", "lostitems": "Lost bag",
-        "pickup": "Pickup door",
+        "pickup": "Pickup door", "rooms": "Rooms",
     }
 
     def _licence_now(self):
@@ -1485,7 +1522,7 @@ class LiveStore(MockStore):
     #: The features a tile has a meaning for. Knife, lost items and track have
     #: no tile (console v2 scope).
     WALL_FEATURES = ("attendance", "counting", "vehicles", "intrusion",
-                     "stations", "pickup")
+                     "stations", "pickup", "rooms")
 
     #: How long the database-backed part of the wall (plates, zones, stations)
     #: is reused. Every viewer polls, and a read of the register per viewer per
@@ -1549,8 +1586,20 @@ class LiveStore(MockStore):
             log.exception("the wall could not read zones and stations")
             zones, stations = {}, {}
 
+        rooms: dict[str, list[tuple[str, tuple[int, int] | None]]] = {}
+        try:
+            if self.room_store is not None:
+                for row in self.room_store.list():
+                    state, _why, status = self._room_reading(row, local, hours)
+                    kids = status.children if status is not None else None
+                    rooms.setdefault(row.camera_id, []).append(
+                        (state, (kids.lo, kids.hi) if kids is not None else None))
+        except Exception:  # noqa: BLE001
+            log.exception("the wall could not read the rooms")
+            rooms = {}
+
         extras = {"plates": plates, "unknown": unknown, "zones": zones,
-                  "stations": stations,
+                  "stations": stations, "rooms": rooms,
                   # One licence read per refresh, shared by every tile.
                   "licence": self._licence_now()}
         self._wall_extras_cache = (_time.monotonic(), extras)
@@ -1641,6 +1690,26 @@ class LiveStore(MockStore):
             elif feature == "pickup":
                 readings.append(unavailable(
                     feature, "subsystem_off", "Pickup door recognition is not running yet."))
+
+            elif feature == "rooms":
+                found = extras.get("rooms", {}).get(config.id, [])
+                if self.rooms_worker is None:
+                    readings.append(unavailable(
+                        feature, "subsystem_off", self.rooms_error))
+                    continue
+                order = ("alone", "cantConfirm", "noOneSeen", "withTeacher")
+                watched = [(s, k) for s, k in found if s in order]
+                if not watched:
+                    readings.append(unavailable(feature, "not_watched"))
+                    continue
+                worst = min((s for s, _ in watched), key=order.index)
+                known = [k for _, k in watched if k is not None]
+                span = (S.Range(lo=sum(k[0] for k in known),
+                                hi=sum(k[1] for k in known))
+                        if known and len(known) == len(watched) else None)
+                readings.append(S.WallReading(
+                    feature=feature, kind="room", room_state=worst,
+                    room_children=span))
 
             elif feature == "stations":
                 found = extras["stations"].get(config.id, [])
@@ -2010,6 +2079,435 @@ class LiveStore(MockStore):
         if area is None:
             return None
         return frozenset({"email"}) if area.notify_email else frozenset()
+
+    # -- rooms (spec 038, slice 2) ---------------------------------------------
+    #
+    # A room is a floor drawn on one camera. `room_store` keeps the drawn rooms
+    # and what happened in them; `rooms_worker` is what watches. Every write
+    # checks first (a refusal writes and logs nothing), logs to the audit
+    # trail, then writes, then tells the worker with one assignment. Nothing
+    # here can carry a child's name: only staff are recognised, and only as a
+    # count.
+
+    #: A typed number greys after this long (the wire `stale` flag).
+    COUNT_STALE = timedelta(minutes=room_events.COUNT_STALE_MINUTES)
+
+    def _need_rooms(self):
+        if self.room_store is None:
+            raise SubsystemUnavailable(
+                self.rooms_error
+                or "The list of rooms is not available, so rooms cannot be "
+                   "drawn or changed. Detection is unaffected.")
+        return self.room_store
+
+    def _push_rooms(self) -> None:
+        """Hand the worker the current rooms. One assignment on its side."""
+        if self.rooms_worker is not None and self.room_store is not None:
+            from vg.features.rooms import spec_from_row
+
+            self.rooms_worker.set_rooms(
+                spec_from_row(r) for r in self.room_store.list())
+
+    def _teacher_number(self, room_id: str) -> int | None:
+        """The typed number as the worker's agreement rule may use it: today's
+        and not stale. None otherwise."""
+        if self.room_store is None:
+            return None
+        found = self.room_store.latest_count(room_id, self._start_of_today())
+        if found is None or datetime.now(timezone.utc) - found.at > self.COUNT_STALE:
+            return None
+        return found.children
+
+    def _room_reading(self, row, local: datetime, hours: HoursConfig):
+        """`(state, why_not, status)` for one room, from the worker's last
+        check. Never the last known state of a camera that went away."""
+        if row.paused:
+            return "notWatched", "paused", None
+        if not watching_at(row, local, hours):
+            return "notWatched", "outsideHours", None
+        camera = self.registry.worker(row.camera_id)
+        if camera is None or camera.status != "ok":
+            return "notWatched", "cameraOffline", None
+        worker = self.rooms_worker
+        if worker is None:
+            return "notWatched", "detectorStopped", None
+        if row.camera_id not in worker.cameras:
+            return "notWatched", "featureOff", None
+        status = worker.status(row.id)
+        if status is None:
+            return "notWatched", "starting", None
+        if worker.payload(row.camera_id) is None:
+            return "notWatched", "detectorStopped", None
+        return status.state, status.why_not, status
+
+    def _room_alerts(self, since: datetime, acked) -> dict[str, list]:
+        """Today's episodes by room, each with its attention id."""
+        if self.room_store is None:
+            return {}
+        out: dict[str, list] = {}
+        for a in self.room_store.alerts_since(since):
+            item_id = f"room:{a.room_id}:{a.kind}:{int(a.started_at.timestamp())}"
+            out.setdefault(a.room_id, []).append((a, item_id, item_id in acked))
+        return out
+
+    def _wire_ruler(self, row) -> S.Ruler | None:
+        if not row.ruler:
+            return None
+        return S.Ruler(
+            marks=[S.RulerMark(foot_y=min(max(y, 0.0), 1.0),
+                               height=min(max(h, 0.0), 1.0), cm=cm)
+                   for y, h, cm in row.ruler],
+            set_by=row.ruler_by or "", set_at=_instant(row.ruler_at, self.clock))
+
+    def _wire_segments(self, room_id: str, start: datetime, end: datetime,
+                       until: datetime) -> list[S.RoomSegment]:
+        out = []
+        for seg in self.room_store.segments(room_id, start, min(end, until)):
+            stop = self.room_store.effective_end(seg, until)
+            still_open = seg.ended_at is None and stop == until
+            if stop <= start:
+                continue
+            out.append(S.RoomSegment(
+                state=seg.state, start=_instant(max(seg.started_at, start), self.clock),
+                end=None if still_open else _instant(min(stop, end), self.clock)))
+        return out
+
+    def _wire_room(self, row, local: datetime, hours: HoursConfig,
+                   alerts: dict, now: datetime) -> S.Room:
+        from vg.features.rooms import RoomSources, sources_agreement
+
+        state, why, status = self._room_reading(row, local, hours)
+        said_row = self.room_store.latest_count(row.id, self._start_of_today())
+        teacher = None
+        if said_row is not None:
+            teacher = S.TeacherCount(
+                children=said_row.children, by=said_row.by_who,
+                at=_instant(said_row.at, self.clock),
+                stale=now - said_row.at > self.COUNT_STALE)
+        fresh = None if teacher is None or teacher.stale else teacher.children
+        if status is not None:
+            got = status.sources
+            sources = RoomSources(
+                got.people_in_view, got.by_height, got.by_height_note,
+                got.staff_by_face, got.adults_unconfirmed, "none")
+        else:
+            sources = RoomSources(by_height_note=None if row.ruler else "noRuler")
+        agreement = sources_agreement(fresh, sources)
+
+        def span(r):
+            return None if r is None else S.Range(lo=r.lo, hi=r.hi)
+
+        children = status.children if status is not None else None
+        today_start, today_end = self._start_of_today(), self._start_of_today() + timedelta(days=1)
+        figures = self.room_store.figures(row.id, today_start, today_end, now)
+        mine = alerts.get(row.id, [])
+        # The same rule as `attention()`: a room whose In-app tick is off has
+        # no item to answer, so it names none.
+        open_alert = next((i for a, i, done in mine
+                           if a.kind != "ratio" and not done), None
+                          ) if row.notify_in_app else None
+        return S.Room(
+            id=row.id, name=row.name, camera_id=row.camera_id,
+            polygon=[S.Point(x=min(max(x, 0.0), 1.0), y=min(max(y, 0.0), 1.0))
+                     for x, y in row.polygon],
+            places=row.places, target_ratio=row.target_ratio,
+            watched=self._wire_hours(row), alert_after_seconds=row.alert_after_seconds,
+            notify_in_app=row.notify_in_app, notify_email=row.notify_email,
+            paused=row.paused, pause_reason=row.pause_reason if row.paused else None,
+            paused_by=row.paused_by if row.paused else None,
+            paused_at=_instant(row.paused_at, self.clock) if row.paused else None,
+            ruler=self._wire_ruler(row), state=state, why_not=why,
+            since=_instant(status.since, self.clock) if status is not None else None,
+            children=span(children),
+            sources=S.RoomSources(
+                teacher_said=teacher, people_in_view=span(sources.people_in_view),
+                by_height=span(sources.by_height),
+                by_height_note=sources.by_height_note,
+                staff_by_face=sources.staff_by_face,
+                adults_unconfirmed=sources.adults_unconfirmed,
+                agreement=agreement),
+            below_target=bool(status.below_target) if status is not None else False,
+            alone_untested=True, open_alert_id=open_alert,
+            today=self._wire_segments(row.id, today_start, today_end, now),
+            supervised_today=figures.supervised)
+
+    def rooms(self) -> list[S.Room]:
+        """Every room, paused ones too, each with what the worker saw.
+
+        A room nobody is watching says so and why (`state: notWatched` and
+        `whyNot`), never its last known state (rule 4).
+        """
+        if self.room_store is None:
+            # Not "no rooms drawn": the list could not be opened (rule 4, 8).
+            self._need_rooms()
+        now = datetime.now(timezone.utc)
+        local, hours = self.clock.local(now), self.hours()
+        alerts = self._room_alerts(self._start_of_today(), self._acked_ids())
+        return [self._wire_room(r, local, hours, alerts, now)
+                for r in self.room_store.list()]
+
+    def _acked_ids(self) -> set[str]:
+        if self.alerts_store is None:
+            return set()
+        try:
+            return set(self.alerts_store.acked())
+        except sqlite3.Error:
+            return set()
+
+    def room(self, room_id: str) -> S.Room | None:
+        row = self._need_rooms().get(room_id)
+        if row is None or row.deleted:
+            return None
+        now = datetime.now(timezone.utc)
+        alerts = self._room_alerts(self._start_of_today(), self._acked_ids())
+        return self._wire_room(row, self.clock.local(now), self.hours(), alerts, now)
+
+    def room_timeline(self, room_id: str,
+                      day: str = "") -> list[S.RoomSegment] | None:
+        """One local day's segments, oldest first. ValueError on a bad date."""
+        row = self._need_rooms().get(room_id)
+        if row is None:
+            return None
+        start, end = self._day_bounds(day)
+        return self._wire_segments(room_id, start, end, datetime.now(timezone.utc))
+
+    def _room_days(self, room_ids: list[str], days: int) -> list[tuple[str, list]]:
+        """`(date, [figures per room])` for the last `days` site days, oldest
+        first."""
+        today = self._site_today()
+        now = datetime.now(timezone.utc)
+        out = []
+        for back in range(days - 1, -1, -1):
+            stamp = (today - timedelta(days=back)).isoformat()
+            start, end = self._day_bounds(stamp)
+            out.append((stamp, [self.room_store.figures(r, start, end, now)
+                                for r in room_ids]))
+        return out
+
+    @staticmethod
+    def _wire_day(stamp: str, figures: list) -> S.RoomDay:
+        with_t = sum(f.with_teacher for f in figures)
+        alone = sum(f.alone for f in figures)
+        cant = sum(f.cant_confirm for f in figures)
+        base = with_t + alone + cant
+        return S.RoomDay(
+            date=stamp, supervised=(with_t / base) if base > 0 else None,
+            alone_seconds=int(alone), alone_episodes=sum(f.alone_episodes for f in figures),
+            cant_confirm_seconds=int(cant),
+            not_watched_seconds=int(sum(f.not_watched for f in figures)))
+
+    def room_history(self, room_id: str, days: int = 7) -> list[S.RoomDay] | None:
+        row = self._need_rooms().get(room_id)
+        if row is None:
+            return None
+        return [self._wire_day(stamp, found)
+                for stamp, found in self._room_days([room_id], days)]
+
+    def rooms_summary(self) -> S.RoomsSummary:
+        """Home's numbers over every live room. Empty when there are none;
+        unavailable (503) when the list of rooms could not be opened."""
+        self._need_rooms()
+        rows = self.room_store.list()
+        if not rows:
+            return S.RoomsSummary()
+        wired = self.rooms()
+        ids = [r.id for r in rows]
+        days = [self._wire_day(s, f) for s, f in self._room_days(ids, 7)]
+        today = days[-1]
+        names = [r.name for r, f in zip(rows, self._room_days(ids, 1)[0][1])
+                 if f.alone > 0]
+        graded = [d.supervised for d in days if d.supervised is not None]
+        acked = self._acked_ids()
+        mine = self._room_alerts(self._start_of_today(), acked)
+
+        def answered(room: S.Room) -> bool:
+            # Only the room's newest episode of this kind counts (newest first).
+            kind = "alone" if room.state == "alone" else "unconfirmed"
+            same = [done for a, _, done in mine.get(room.id, []) if a.kind == kind]
+            return bool(same) and same[0]
+
+        return S.RoomsSummary(
+            rooms=len(wired),
+            ok_now=sum(1 for r in wired if r.state == "withTeacher"),
+            attention_now=sum(1 for r in wired
+                              if r.state in ("alone", "cantConfirm")
+                              and not answered(r)),
+            alone_today_seconds=today.alone_seconds,
+            alone_today_episodes=today.alone_episodes,
+            alone_today_rooms=names,
+            supervision_week=(sum(graded) / len(graded)) if graded else None,
+            supervision_days=days)
+
+    # -- drawing, editing and removing rooms ----------------------------------
+
+    @staticmethod
+    def _room_hours(watched: S.WatchedHours) -> dict:
+        if watched.mode not in ("working", "custom"):
+            raise AreaError(
+                "Watched hours for a room are the working day or a window of "
+                "your own.")
+        return {"hours_mode": watched.mode, "hours_from": watched.from_,
+                "hours_to": watched.to}
+
+    def create_room(self, req: S.RoomCreate, actor: str = "unknown") -> S.Room:
+        from vg.events.rooms import RoomRow
+
+        store = self._need_rooms()
+        self._check_camera(req.camera_id)
+        in_app, email = self._rule_defaults("roomAlone")
+        candidate = store.check(RoomRow(
+            id="new", name=req.name, camera_id=req.camera_id,
+            polygon=tuple((p.x, p.y) for p in req.polygon),
+            places=req.places, target_ratio=req.target_ratio,
+            alert_after_seconds=req.alert_after_seconds,
+            notify_in_app=in_app if req.notify_in_app is None else req.notify_in_app,
+            notify_email=email if req.notify_email is None else req.notify_email,
+            **self._room_hours(req.watched)))
+        self._log(actor, "room.create", candidate.name,
+                  f"on {candidate.camera_id}, {len(candidate.polygon)} points")
+        self._ensure_feature(candidate.camera_id, "rooms", actor)
+        row = store.create(candidate, actor)
+        self._push_rooms()
+        return self.room(row.id)
+
+    def update_room(self, room_id: str, req: S.RoomUpdate,
+                    actor: str = "unknown") -> S.Room | None:
+        store = self._need_rooms()
+        row = store.get(room_id)
+        if row is None or row.deleted:
+            return None
+        sent = req.model_fields_set
+        changes: dict = {}
+        for name in ("name", "camera_id", "places", "target_ratio",
+                     "alert_after_seconds", "notify_in_app", "notify_email"):
+            if name in sent and getattr(req, name) is not None:
+                changes[name] = getattr(req, name)
+        if "polygon" in sent and req.polygon is not None:
+            changes["polygon"] = tuple((p.x, p.y) for p in req.polygon)
+        if "watched" in sent and req.watched is not None:
+            changes.update(self._room_hours(req.watched))
+        if "camera_id" in changes:
+            self._check_camera(changes["camera_id"])
+        if changes:
+            checked = store.check(_replace(row, **changes))
+            keep = set(changes) | ({"hours_from", "hours_to"}
+                                   if "hours_mode" in changes else set())
+            changes = {k: getattr(checked, k) for k in keep}
+            self._log(actor, "room.edit", row.name,
+                      "changed " + ", ".join(sorted(changes)))
+            if "camera_id" in changes:
+                self._ensure_feature(changes["camera_id"], "rooms", actor)
+            moved = "camera_id" in changes and changes["camera_id"] != row.camera_id
+            store.update(room_id, **changes)
+            if moved and row.ruler:
+                # A ruler is only true on the picture it was measured on.
+                self._log(actor, "room.ruler", row.name,
+                          "cleared: camera changed")
+                store.set_ruler(room_id, None, actor)
+            self._push_rooms()
+        return self.room(room_id)
+
+    def delete_room(self, room_id: str, actor: str = "unknown") -> bool:
+        """Soft delete. History stays; the worker drops the room on its next
+        frame. False when there is no such live room."""
+        store = self._need_rooms()
+        row = store.get(room_id)
+        if row is None or row.deleted:
+            return False
+        self._log(actor, "room.delete", row.name, None)
+        now = datetime.now(timezone.utc)
+        store.soft_delete(room_id, actor, now)
+        store.close_open(room_id, now)
+        self._push_rooms()
+        return True
+
+    def pause_room(self, room_id: str, req: S.RoomPause,
+                   actor: str = "unknown") -> S.Room | None:
+        store = self._need_rooms()
+        row = store.get(room_id)
+        if row is None or row.deleted:
+            return None
+        reason = (req.reason or "").strip()
+        if not reason:
+            raise AreaError("Say why the room is paused.")
+        if len(reason) > room_events.PAUSE_REASON_MAX:
+            raise AreaError(
+                f"The reason can be at most {room_events.PAUSE_REASON_MAX} characters.")
+        self._log(actor, "room.pause", row.name, reason)
+        store.set_paused(room_id, True, actor, reason)
+        self._push_rooms()
+        return self.room(room_id)
+
+    def resume_room(self, room_id: str, actor: str = "unknown") -> S.Room | None:
+        store = self._need_rooms()
+        row = store.get(room_id)
+        if row is None or row.deleted:
+            return None
+        self._log(actor, "room.resume", row.name, None)
+        store.set_paused(room_id, False, actor)
+        self._push_rooms()
+        return self.room(room_id)
+
+    def set_room_ruler(self, room_id: str, req: S.RulerSet,
+                       actor: str = "unknown") -> S.Room | None:
+        from vg import floor
+
+        store = self._need_rooms()
+        row = store.get(room_id)
+        if row is None or row.deleted:
+            return None
+        marks = None
+        if req.marks:
+            try:
+                ruler = floor.build_ruler(
+                    floor.Mark(m.foot_y, m.height, m.cm) for m in req.marks)
+            except floor.RulerError as exc:
+                raise AreaError(str(exc)) from exc
+            marks = tuple((m.foot_y, m.height, m.cm) for m in ruler.marks)
+        self._log(actor, "room.ruler", row.name,
+                  "set" if marks else "cleared")
+        store.set_ruler(room_id, marks, actor)
+        self._push_rooms()
+        return self.room(room_id)
+
+    def room_ruler_mark(self, room_id: str) -> S.RulerMark | None:
+        """One standing person measured on the camera right now. `cm` is 0:
+        the person typing it says how tall they are."""
+        store = self._need_rooms()
+        row = store.get(room_id)
+        if row is None or row.deleted:
+            return None
+        if self.rooms_worker is None:
+            raise SubsystemUnavailable(
+                self.rooms_error or "Room watching is not running.")
+        found = self.rooms_worker.mark_for(room_id)
+        if isinstance(found, str):
+            raise RoomRefused(found)
+        foot_y, height = found
+        return S.RulerMark(foot_y=min(max(foot_y, 0.0), 1.0),
+                           height=min(max(height, 0.0), 1.0), cm=0)
+
+    def set_room_count(self, room_id: str, req: S.RoomCountSet,
+                       actor: str = "unknown") -> S.Room | None:
+        """The number a person counted. A number and who typed it."""
+        store = self._need_rooms()
+        row = store.get(room_id)
+        if row is None or row.deleted:
+            return None
+        if not 0 <= req.children <= room_events.COUNT_MAX:
+            raise AreaError(
+                f"The number of children is from 0 to {room_events.COUNT_MAX}.")
+        self._log(actor, "room.count", row.name, str(req.children))
+        store.add_count(room_id, req.children, actor, datetime.now(timezone.utc))
+        return self.room(room_id)
+
+    def room_channels(self, room_id: str) -> frozenset[str] | None:
+        """The courier channels one room asked for, for the alert sender."""
+        row = (self.room_store.get(room_id)
+               if self.room_store is not None else None)
+        if row is None:
+            return None
+        return frozenset({"email"}) if row.notify_email else frozenset()
 
     # -- work stations (spec 025) ----------------------------------------------
     #
@@ -4086,6 +4584,33 @@ class LiveStore(MockStore):
                               minutes=alert.limit_minutes or 0),
                 ))
 
+        if self.room_store is not None:
+            rooms = {r.id: r for r in self.room_store.list(include_deleted=True)}
+            severity = {"alone": S.Severity.CRITICAL,
+                        "unconfirmed": S.Severity.WARN,
+                        "ratio": S.Severity.INFO}
+            # Literal codes, so the notes registry can see each one is used.
+            room_note = {"alone": note("attention.room.alone"),
+                         "unconfirmed": note("attention.room.unconfirmed"),
+                         "ratio": note("attention.room.ratio")}
+            for alert in self.room_store.alerts_since(self._start_of_day()):
+                room = rooms.get(alert.room_id)
+                # The room's own In-app tick decides; Settings' row is only
+                # what a new room started with. A ratio note lives while it
+                # holds; the other two stay until somebody answers.
+                if room is None or room.deleted or not room.notify_in_app:
+                    continue
+                if alert.kind == "ratio" and alert.ended_at is not None:
+                    continue
+                items.append(S.AttentionItem(
+                    id=(f"room:{alert.room_id}:{alert.kind}:"
+                        f"{int(alert.started_at.timestamp())}"),
+                    kind="room", at=_instant(alert.raised_at, self.clock),
+                    severity=severity[alert.kind], title=room.name, detail="",
+                    target="rooms", target_id=alert.room_id,
+                    note=room_note[alert.kind],
+                ))
+
         items = [item for item in items if item.id not in acked]
         items.sort(key=lambda item: item.at.utc, reverse=True)
         return items
@@ -5163,7 +5688,7 @@ class LiveStore(MockStore):
         those cameras are not charged for it.
         """
         readers = [w for w in (self.people_worker, self.zones_worker,
-                               self.stations_worker,
+                               self.stations_worker, self.rooms_worker,
                                self.tracking, self.weapons_worker)
                    if w is not None]
         detector = next(
@@ -5238,6 +5763,7 @@ class LiveStore(MockStore):
         # Work stations are not nursery features and have no row here.
         pipeline = [
             self._rooms_stage(),
+            self._room_age_stage(),
             self._intrusion_stage(),
             self._attendance_stage(),
             self._pickup_stage(),
@@ -5315,9 +5841,41 @@ class LiveStore(MockStore):
         )
 
     def _rooms_stage(self) -> S.PipelineStage:
-        """Rooms are not built yet (spec 038, slice 2): never "keeping up"."""
+        """Rule 8: the room watcher says so when it did not start."""
+        licensed_out = self._licensed_out_stage("rooms", "rooms", "Rooms")
+        if licensed_out is not None:
+            return licensed_out
+        if self.rooms_error:
+            return S.PipelineStage(
+                key="rooms", name="Rooms",
+                detail=f"Failed to start - {self.rooms_error}.",
+                healthy=False, severity=S.Severity.CRITICAL, restartable=False)
+        if self.rooms_worker is None:
+            return S.PipelineStage(
+                key="rooms", name="Rooms",
+                detail="Not running - no camera is set to watch rooms.",
+                healthy=False, severity=S.Severity.WARN, restartable=False)
+        stats = self._stats_of(self.rooms_worker)
+        if stats is None:
+            return S.PipelineStage(
+                key="rooms", name="Rooms",
+                detail="Running, but it could not report its counters.",
+                healthy=False, severity=S.Severity.WARN, restartable=False)
+        stopped = self._stopped_stage("rooms", "Rooms", stats,
+                                      "no room is being watched")
+        if stopped is not None:
+            return stopped
         return S.PipelineStage(
-            key="rooms", name="Rooms", detail="Not running yet. Room watching is not built yet.",
+            key="rooms", name="Rooms",
+            detail=f"{stats.get('cameras', 0)} camera(s) watching",
+            healthy=True, severity=S.Severity.INFO, restartable=False)
+
+    def _room_age_stage(self) -> S.PipelineStage:
+        """The adult-or-child model is not supplied (N2-FR-010): said plainly,
+        and never red - the rooms work without it."""
+        return S.PipelineStage(
+            key="roomAgeEngine", name="Adult or child engine",
+            detail="Off · no model supplied",
             healthy=True, severity=S.Severity.INFO, restartable=False)
 
     def _pickup_stage(self) -> S.PipelineStage:

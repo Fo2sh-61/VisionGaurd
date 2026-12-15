@@ -25,13 +25,14 @@ export function Sidebar() {
   const navigate = useNavigate();
   const { language, t } = useLanguage();
   const badges = useNavBadges();
-  const { feed, line, items } = useAlertFeed(false);
+  const { feed, line, homeItems: items } = useAlertFeed(false);
 
   // The number says how many; the tooltip and screen readers say of what.
   const badgeTitle = (id: ToolId, count: number) =>
     id === 'attendance' ? t('nav.badge.attendance', { count: formatCount(count, language) })
       : id === 'intrusion' ? t('nav.badge.zones', { count: formatCount(count, language) })
-        : undefined;
+        : id === 'rooms' ? t('nav.badge.rooms', { count: formatCount(count, language) })
+          : undefined;
 
   // System health carries the design's longer name here; its page keeps its own.
   const labelOf = (id: ToolId) => (id === 'system' ? t('v2.shell.healthNav') : t(`nav.${id}.label`));

@@ -117,6 +117,9 @@ DEFAULT_RULES = (
     ("camera", 1, 0, 0, None, None, None),
     ("attendance", None, 0, 0, None, None, None),
     ("station", 1, 0, 0, None, None, None),
+    ("roomAlone", 1, 0, 0, None, None, None),
+    ("roomUnconfirmed", 1, 0, 0, None, None, None),
+    ("roomRatio", 1, 0, 0, None, None, None),
 )
 
 RULE_FLAGS = ("in_app", "email", "push",

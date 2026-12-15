@@ -1221,12 +1221,20 @@ export const arDraft: Partial<Record<MessageKey, string>> = {
   'nav.stations.label': 'محطات العمل',
   'nav.stations.blurb': 'أماكن يجب أن تبقى مشغولة',
   'nav.badge.zones': '{count} في منطقة خطر الآن',
+  'nav.badge.rooms': '{count} غرف تحتاج انتباهًا',
   'nav.badge.stations': '{count} محطات فارغة بعد الحد المسموح',
   'source.feature.stations': 'محطات العمل',
   'source.feature.stations.cost': 'يشارك كاشف الأشخاص',
   'settings.alerts.kind.station': 'محطة عمل تُركت فارغة',
   'settings.alerts.kind.station.sub': 'مرة واحدة عندما تبقى المحطة فارغة أطول من الحد المسموح.',
+  'settings.alerts.kind.roomAlone': 'قد يكون الأطفال بمفردهم',
+  'settings.alerts.kind.roomAlone.sub': 'مرة لكل حالة، عندما لا يُرى وجه معلمة في غرفة بها أطفال. لم يُتحقَّق منه على فيديو غرفة حقيقية.',
+  'settings.alerts.kind.roomUnconfirmed': 'لا يمكن تأكيد وجود معلمة',
+  'settings.alerts.kind.roomUnconfirmed.sub': 'مرة لكل حالة، عندما يكون شخص في الغرفة ولا يوجد وجه قريب بما يكفي لتأكيد معلمة.',
+  'settings.alerts.kind.roomRatio': 'أطفال أكثر من الهدف',
+  'settings.alerts.kind.roomRatio.sub': 'للعلم فقط. تبقى الغرفة بخير.',
   'attention.action.station': 'اعرض المحطة',
+  'attention.action.room': 'اعرض الغرفة',
   'zones.title': 'المناطق المحظورة',
   'zones.lead': 'ارسم منطقة على الكاميرا لا يجب أن يكون فيها أحد. يُعدّ الشخص داخلها عندما تكون قدماه داخلها.',
   'zones.tile.inNow': 'داخل منطقة الآن',
@@ -1376,4 +1384,10 @@ export const arDraft: Partial<Record<MessageKey, string>> = {
   'time.minutesShort': '{n} دقيقة',
   'note.attention.station':
     'فارغة لأكثر من {minutes} دقيقة.',
+  'note.attention.room.alone':
+    'قد يكون الأطفال بمفردهم: لم يُرَ وجه معلمة. لم يُجرَّب بعد على فيديو غرفة حقيقية.',
+  'note.attention.room.unconfirmed':
+    'يوجد شخص هناك، لكن لا وجه قريب بما يكفي لتأكيد وجود معلمة.',
+  'note.attention.room.ratio':
+    'عدد الأطفال أكبر من المستهدف لكل معلمة. للعلم فقط.',
 };
