@@ -17,7 +17,7 @@ import type { DetectionBox } from '@/types';
 import type { Instant } from './wire';
 import { toDetectionBox } from './format';
 import { ApiError, authHeaders, getBytes } from './http';
-import { KIND_DATA, KIND_END, KIND_HEAD, stream as relayStream } from './relay';
+import { KIND_DATA, KIND_END, KIND_HEAD, relayQueueLength, stream as relayStream } from './relay';
 
 /** The fastest the tile poller ever asks. The relay allows five calls a second
  *  in all; this leaves the rest for everything else the page does. */
@@ -180,7 +180,22 @@ async function askOnce(ids: string[], feature: string | undefined): Promise<void
   }
 }
 
-async function cycle(): Promise<void> {
+/** How often a waiting tile poll looks again for a free turn. */
+const SPARE_TURN_CHECK_MS = 100;
+
+/** Wait until nothing else is queued for the relay. Pictures use only the
+ *  turns the page's own data leaves over: with the two competing equally, the
+ *  pictures kept the five-a-second relay full and the page's data waited
+ *  until it timed out (2 Dec 2026). Gives up with false once nobody watches. */
+async function spareTurn(mine: number): Promise<boolean> {
+  while (relayQueueLength() > 0) {
+    if (subscribers.size === 0 || mine !== generation) return false;
+    await new Promise((resolve) => setTimeout(resolve, SPARE_TURN_CHECK_MS));
+  }
+  return subscribers.size > 0 && mine === generation;
+}
+
+async function cycle(mine: number): Promise<void> {
   const byFeature = new Map<string | undefined, Set<string>>();
   for (const sub of subscribers) {
     const set = byFeature.get(sub.feature) ?? new Set<string>();
@@ -190,6 +205,7 @@ async function cycle(): Promise<void> {
   for (const [feature, set] of byFeature) {
     const ids = [...set];
     for (let i = 0; i < ids.length; i += MAX_TILES_PER_CALL) {
+      if (!(await spareTurn(mine))) return;
       await askOnce(ids.slice(i, i + MAX_TILES_PER_CALL), feature);
     }
   }
@@ -200,7 +216,7 @@ async function loop(mine: number): Promise<void> {
   try {
     while (subscribers.size > 0 && mine === generation) {
       const started = performance.now();
-      await cycle();
+      await cycle(mine);
       const wait = TILE_MIN_INTERVAL_MS - (performance.now() - started);
       if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
     }

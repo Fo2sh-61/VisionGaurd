@@ -58,6 +58,7 @@ ROLES: tuple[tuple[str, bool, bool, tuple[str, str] | None], ...] = (
     ("Attendance and people", True, False, ("GET", "/attendance")),
     ("Enrol faces", True, False, ("POST", "/enrolment")),
     ("Accounts", True, False, ("GET", "/users")),
+    ("System health and the audit log", True, False, ("GET", "/system/health")),
     ("Paste a Pro key", True, False, ("POST", "/licence/activate")),
     ("Set Free or Pro, end date", False, False, None),
     ("Features per box and per camera", False, False, None),
@@ -144,6 +145,7 @@ FEATURES: tuple[tuple[str, str, bool], ...] = (
     ("vehicles", "Car plates", True),
     ("intrusion", "Restricted zones", True),
     ("stations", "Work stations", True),
+    ("pickup", "Pickup door", True),
     ("alerts", "Alerts", False),
     ("ask", "Ask", False),
 )

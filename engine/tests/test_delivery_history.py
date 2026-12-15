@@ -261,12 +261,13 @@ class TestEndpoints:
     def test_it_account_is_refused_and_nothing_changes(self, wired, authed):
         store, db = wired
         _, _, ids = fill(db)
+        manager = client_for(store, authed)
         client = client_for(store, authed, role="it")
         for path, body in [("delete", {"ids": [ids[0]]}), ("clear", {}),
                            ("restore", {"ids": [ids[0]]})]:
             assert client.post(f"/settings/alerts/deliveries/{path}",
                                json=body).status_code == 403
-        assert client.get("/settings/alerts/deliveries").json()["total"] == 8
+        assert manager.get("/settings/alerts/deliveries").json()["total"] == 8
 
     def test_the_audit_entry_is_written_before_the_rows_change(self, wired, authed):
         store, db = wired

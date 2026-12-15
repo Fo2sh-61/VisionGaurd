@@ -299,8 +299,9 @@ class TestNonAdminRefused:
         store, _, _ = wired
         person = store.alerts_store.add_recipient("email", "a@school.example", "A")
         client = client_for(store, authed, role="it")
-        assert client.get("/settings/alerts").status_code == 200
-        assert client.get("/settings/alerts/deliveries").status_code == 200
+        # Spec 038: a Teacher cannot even read the alert settings.
+        assert client.get("/settings/alerts").status_code == 403
+        assert client.get("/settings/alerts/deliveries").status_code == 403
         assert client.post("/settings/alerts/recipients", json={
             "channel": "email", "destination": "b@school.example", "name": "B"}).status_code == 403
         assert client.patch(f"/settings/alerts/recipients/{person.id}",

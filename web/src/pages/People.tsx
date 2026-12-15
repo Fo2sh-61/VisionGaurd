@@ -30,7 +30,7 @@ export function People() {
   // non-administrator whatever this console decides to draw.
 
   const [view, setView] = useState<View>('list');
-  const [type, setType] = useState<TypeFilter>('All');
+  const [type, setType] = useState<TypeFilter>('Staff');
   // Ask lands here with the question resolved, and a group card leads here
   // with `?group=`. A link nothing reads is decoration.
   const [params, setParams] = useSearchParams();
@@ -53,8 +53,10 @@ export function People() {
   const [removeError, setRemoveError] = useState<string | null>(null);
 
   const {
-    data: people, error: peopleError, loading: peopleLoading, reload: reloadPeople,
+    data: allPeople, error: peopleError, loading: peopleLoading, reload: reloadPeople,
   } = useAsync(() => getPeople(language), [language], NO_PEOPLE);
+  // Slice 1 is staff only: children and adults arrive with the Pickup log.
+  const people = useMemo(() => allPeople.filter((p) => p.type !== 'Visitor'), [allPeople]);
   const {
     data: groups, error: groupsError, loading: groupsLoading, reload: reloadGroups,
   } = useAsync(() => getGroups(language), [language], NO_GROUPS);
@@ -96,9 +98,7 @@ export function People() {
   const known = !peopleLoading && !peopleError;
 
   const chips = [
-    { value: 'All' as const, label: t('v2.people.typeAll'), count: counts.All },
     { value: 'Staff' as const, label: t('v2.people.typeStaff'), count: counts.Staff },
-    { value: 'Visitor' as const, label: t('v2.people.typeVisitor'), count: counts.Visitor },
   ];
 
   return (
@@ -109,7 +109,14 @@ export function People() {
 
       <PageHead
         title={t('people.title')}
-        lead={t('v2.people.lead')}
+        lead={(
+          <>
+            {t('v2.people.lead')}
+            <div className="v2p-sub" style={{ color: 'var(--tx3)', fontSize: 12.5, marginTop: 4 }}>
+              {t('v2.people.sub')}
+            </div>
+          </>
+        )}
         actions={(
           <button
             type="button"
@@ -120,6 +127,10 @@ export function People() {
           </button>
         )}
       />
+
+      <div className="v2p-lead" role="note">
+        <b>{t('v2.people.notRunningTitle')}.</b> {t('v2.people.notRunning')}
+      </div>
 
       <Segmented<View>
         tabs
@@ -194,11 +205,9 @@ export function People() {
                       )}
                     </span>
                     <span className="v2p-actions">
-                      {p.type !== 'Visitor' && (
-                        <button type="button" className="v2p-link" onClick={() => openHistory(p)}>
-                          {t('v2.people.history')}
-                        </button>
-                      )}
+                      <button type="button" className="v2p-link" onClick={() => openHistory(p)}>
+                        {t('v2.people.history')}
+                      </button>
                       {/* Two steps, with the consequence written out; no undo. */}
                       <button
                           type="button"
@@ -296,7 +305,7 @@ export function People() {
                     className="v2p-link"
                     onClick={() => {
                       setView('list');
-                      setType('All');
+                      setType('Staff');
                       setQuery('');
                       setConfirming(null);
                       chooseGroup(everyone ? '' : g.name);

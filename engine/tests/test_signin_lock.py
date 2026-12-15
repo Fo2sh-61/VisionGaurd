@@ -341,28 +341,6 @@ class TestSignInThroughTheRelay:
         assert answer.status_code == 200 and answer.json()["token"]
 
 
-# --- sign-up -----------------------------------------------------------------------
-
-REGISTER = {"name": "New Person", "email": "new@x.com", "password": PASSWORD}
-
-
-class TestSignUp:
-    def test_through_the_relay_it_is_refused_and_nothing_is_made(self, outside, users, live):
-        answer = outside.post("/auth/register", REGISTER)
-        assert answer.status_code == 403
-        assert answer.json()["detail"] == "Sign up on the site network."
-        assert users.count() == 0
-        [entry] = audit(live, "signup.refused")
-        assert (entry.actor, entry.subject) == ("new@x.com", "new@x.com")
-        assert entry.detail == "through the relay"
-
-    def test_on_the_site_network_it_still_works(self, app, users):
-        answer = TestClient(app, client=LAN).post("/auth/register", json=REGISTER)
-        assert answer.status_code == 200
-        assert answer.json()["user"]["role"] == "it"
-        assert users.count() == 1
-
-
 # --- the workstation tool ------------------------------------------------------------
 
 class TestUnlockTool:

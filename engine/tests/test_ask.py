@@ -233,14 +233,16 @@ class TestMenu:
         reads: dict[str, tuple[str, ...]] = {
             "/track": ("pages/TrackPerson.tsx",),
             "/attendance": ("pages/Attendance.tsx",),
-            "/counting": ("pages/Counting.tsx",),
             "/intrusion": ("pages/Intrusion.tsx",),
             "/weapons": ("pages/Weapons.tsx",),
-            "/vehicles": ("pages/VehicleGate.tsx",
-                          "components/VehicleMovements.tsx"),
             "/people": ("pages/People.tsx",),
             "/lost-items": ("pages/LostItems.tsx",),
             "/system": ("pages/SystemHealth.tsx",),
+            # /counting, /vehicles and /stations are not here on purpose: the
+            # nursery console (spec 038) has no such pages, so no page reads
+            # these links, and nothing can be checked against a file that is
+            # gone. The Ask menu still words them; the switch that hides Ask
+            # is the developer app's (feature "ask"), not this test's.
         }
         from urllib.parse import parse_qs, urlparse
 

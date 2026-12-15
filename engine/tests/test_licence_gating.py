@@ -295,8 +295,12 @@ def stages(store):
 def test_health_on_free_is_calm_about_what_was_never_bought(free):
     rows = stages(free.store)
     assert rows["licence"].healthy and "Free plan" in rows["licence"].detail
-    assert rows["vehicles"].healthy and "not in the Free plan" in rows["vehicles"].detail
-    assert rows["stations"].healthy
+    # The nursery's Health list has no Plate reading or Work stations row
+    # (spec 038); the stage methods still explain the licence.
+    assert "vehicles" not in rows and "stations" not in rows
+    vehicles = free.store._vehicles_stage()
+    assert vehicles.healthy and "not in the Free plan" in vehicles.detail
+    assert free.store._stations_stage().healthy
 
 
 def test_health_warns_when_pro_has_ended(pro):
@@ -305,7 +309,8 @@ def test_health_warns_when_pro_has_ended(pro):
     pro.expire()
     rows = stages(pro.store)
     assert not rows["licence"].healthy and "1 camera beyond" in rows["licence"].detail
-    assert not rows["stations"].healthy and "paused" in rows["stations"].detail
+    stations = pro.store._stations_stage()
+    assert not stations.healthy and "paused" in stations.detail
     capabilities = {c.key: c for c in pro.store.capabilities()}
     assert "paused" in (capabilities["vehicles"].reason or "")
 

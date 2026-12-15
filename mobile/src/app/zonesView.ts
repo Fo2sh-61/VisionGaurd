@@ -28,13 +28,31 @@ export const CHIP: Record<Tone, { color: string; background: string }> = {
 
 export const chipOf = (zone: ZoneCard) => CHIP[zoneStatusTone(zone.status)];
 
-export function statusText(zone: ZoneCard, language: Language, t: Translate): string {
+export function statusText(
+  zone: ZoneCard, language: Language, t: Translate, hours?: { from: string; to: string } | null,
+): string {
   switch (zone.status) {
     case 'personInZone': return t('v2.zones.inside');
     case 'clear': return t('v2.zones.clear');
-    case 'paused': return t('v2.zones.paused');
+    case 'paused':
+      // "Paused by Dina · 14:02" when the engine says who and when; never a guess.
+      return zone.pausedBy
+        ? t('v2.zones.pausedShort', { who: zone.pausedAt ? `${zone.pausedBy} · ${zone.pausedAt}` : zone.pausedBy })
+        : t('v2.zones.paused');
+    case 'outsideHours':
+      // Outside its hours means it starts watching at closing time.
+      return hours && zone.watched.mode === 'outsideWorking'
+        ? t('v2.zones.watchingFrom', { from: hours.to })
+        : zoneStatusLabel(zone.status, language);
     default: return zoneStatusLabel(zone.status, language);
   }
+}
+
+/** The time of the newest entry that is still going on in a zone that is
+ *  being watched, or null: "Someone inside since 15:17". */
+export function insideSince(zone: ZoneCard, breaches: Breach[]): string | null {
+  if (zone.status !== 'personInZone') return null;
+  return breaches.find((b) => b.open === true)?.time ?? null;
 }
 
 /** The design's short form: "40 s", "3 min", "1 h 05 min". */

@@ -413,7 +413,8 @@ class TestCapabilityAndHealth:
         store.station_store = None
         assert "log is not available" in self.state(store)[1]
 
-    def test_the_health_stage_is_there_and_says_why(self, parts):
+    def test_the_health_stage_is_gone_with_the_page(self, parts):
+        # Spec 038: Work stations left the console; "rooms" says "not running yet".
         stages = {s.key: s for s in parts[0].health().pipeline}
-        assert "stations" in stages and stages["stations"].healthy is False
-        assert stages["stations"].detail
+        assert "stations" not in stages
+        assert stages["rooms"].healthy is True and "Not running yet" in stages["rooms"].detail

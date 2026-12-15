@@ -3,6 +3,7 @@ import { AppShell } from './AppShell';
 import { useAuth } from './AuthContext';
 import { needsSiteLink } from './useConnection';
 import { useT } from './LanguageContext';
+import { useLicence } from './LicenceContext';
 import { Login } from '@/pages/Login';
 import { Reenter } from '@/pages/Reenter';
 import { servedFromWebsite } from '@/services/websiteAccount';
@@ -183,8 +184,8 @@ export function AppRoutes() {
         <Route index element={<Home />} />
         <Route path="alerts" element={<Alerts />} />
         {/* Ask, full screen (spec 030). Every role; the engine answers within
-            what each account may see. */}
-        <Route path="ask" element={<Ask />} />
+            what each account may see. Gone when the owner switches Ask off. */}
+        <Route path="ask" element={<AskIfOn />} />
 
         {/* The Cameras tab: the roster, and one camera at a time. */}
         <Route path="cameras" element={<Cameras />} />
@@ -195,7 +196,7 @@ export function AppRoutes() {
         {/* The Tools tab, and the seven screens behind it. */}
         <Route path="tools" element={<Tools />} />
         <Route path="attendance" element={<RequireRole role="admin"><Attendance /></RequireRole>} />
-        <Route path="counting" element={<Counting />} />
+        <Route path="counting" element={<RequireRole role="admin"><Counting /></RequireRole>} />
         <Route path="intrusion" element={<Intrusion />} />
         <Route path="weapons" element={<Weapons />} />
         {/* Car plates and Work stations are Pro (spec 028): a paused one keeps
@@ -219,7 +220,7 @@ export function AppRoutes() {
         {/* The More tab. Camera setup is inside System health, not beside it. */}
         <Route path="more" element={<More />} />
         <Route path="account" element={<Navigate to="/more" replace />} />
-        <Route path="system" element={<SystemHealth />} />
+        <Route path="system" element={<RequireRole role="admin"><SystemHealth /></RequireRole>} />
         <Route path="settings" element={<Settings />} />
         <Route path="settings/sent" element={<SentLog />} />
         <Route path="plan" element={<RequireRole role="admin"><Plan /></RequireRole>} />
@@ -232,4 +233,13 @@ export function AppRoutes() {
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
+}
+
+/** The Ask page only while the owner has Ask switched on. Switched off, an old
+ *  link or bookmark lands on Home; while the licence is still loading, nothing
+ *  draws yet rather than Ask for a moment and then Home. */
+function AskIfOn() {
+  const { licence, askOn } = useLicence();
+  if (askOn) return <Ask />;
+  return licence ? <Navigate to="/" replace /> : null;
 }

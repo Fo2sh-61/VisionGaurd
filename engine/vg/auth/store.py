@@ -43,11 +43,6 @@ ROLES = ("admin", "it")
 #: permission system hiding behind an appearance control.
 LANGUAGES = ("en", "ar")
 
-#: The role an account gets when nobody chose one for it - self-registration
-#: through `POST /auth/register`. Never taken from the request body: a
-#: sign-up form that accepts a role is a sign-up form that hands out admin.
-SELF_SIGNUP_ROLE = "it"
-
 #: How long a session lasts without use. Short enough that an unattended
 #: console in a school office is not a standing door; long enough that an
 #: operator is not signing in during an incident.

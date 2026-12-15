@@ -9,12 +9,13 @@
 
 export const en = {
   // page
-  'v2.cameras.lead': 'Live view of every camera behind the tools.',
+  'v2.cameras.lead': 'Every camera. Click one to watch it live.',
+  'v2.cameras.leadNamed': 'Every camera at {name}. Click one to watch it live.',
   'v2.cameras.gridSize': 'Grid size',
   'v2.cameras.wallBtn': 'Full screen',
   'v2.cameras.wallBtnT': 'Open these cameras as a full-screen wall',
-  'v2.cameras.filters': 'Show cameras by what they watch',
-  'v2.cameras.find': 'Find a camera or area',
+  'v2.cameras.filters': 'Show cameras by kind',
+  'v2.cameras.find': 'Find a camera or room',
   'v2.cameras.noMatch': 'No camera or area matches that.',
   'v2.cameras.clearFilter': 'Clear the filter and search',
   'v2.cameras.noneSetUp': 'No cameras are set up yet. Cameras are added in Settings, under Cameras & recorders.',
@@ -26,12 +27,29 @@ export const en = {
 
   // chips
   'v2.cameras.fAll': 'All',
-  'v2.cameras.fAttendance': 'Attendance',
-  'v2.cameras.fCounting': 'Population',
+  'v2.cameras.fRooms': 'Rooms',
+  'v2.cameras.fDanger': 'Danger areas',
+  'v2.cameras.fPickup': 'Pickup door',
+  'v2.cameras.fStaff': 'Staff entrance',
   'v2.cameras.fVehicles': 'Car plates',
-  'v2.cameras.fIntrusion': 'Restricted zones',
   'v2.cameras.fStations': 'Work stations',
-  'v2.cameras.fOffline': 'Offline',
+  'v2.cameras.fOffline': 'No signal',
+
+  // per-camera switches (Settings > Cameras)
+  'v2.cameras.swRooms': 'Rooms',
+  'v2.cameras.swDanger': 'Danger areas',
+  'v2.cameras.swStaff': 'Staff attendance (faces)',
+  'v2.cameras.swStaffShort': 'Staff attendance',
+  'v2.cameras.swPickup': 'Pickup door (faces)',
+  'v2.cameras.swRoomsCost': 'person detector',
+  'v2.cameras.swDangerCost': 'shares the person detector',
+  'v2.cameras.swFacesCost': 'needs faces ~80px wide',
+
+  // the kind word on a tile's pill
+  'v2.cameras.kindRoom': 'Room',
+  'v2.cameras.kindDanger': 'Danger area',
+  'v2.cameras.kindPickup': 'Pickup door',
+  'v2.cameras.kindStaff': 'Staff entrance',
 
   // tile state, beside the design's Live / Offline
   'v2.cameras.stale': 'Stale · {age}',
@@ -60,6 +78,8 @@ export const en = {
   'v2.cameras.stNotStarted': 'Not started',
   'v2.cameras.stClosed': 'Outside hours',
   'v2.cameras.notRunning': 'Not running',
+  'v2.cameras.notRunningYet': 'Not running yet',
+  'v2.cameras.roomsNotYet': 'Counting children in rooms is not running yet. The old count included staff, so it is not shown.',
   'v2.cameras.notMeasured': 'Not measured yet',
   'v2.cameras.noPlateToday': 'No plate yet today',
   'v2.cameras.notWatched': 'Not watched now',
@@ -77,7 +97,9 @@ export const en = {
   'v2.cameras.ringStationAbsent': 'Station absent',
 
   // the wall
-  'v2.cameras.wallTitle': 'Cameras · {filter}',
+  'v2.cameras.wallTitle': '{filter} · full screen',
+  'v2.cameras.wallTitleAll': '{name} · all cameras',
+  'v2.cameras.wallTitleAllNoName': 'All cameras · full screen',
   'v2.cameras.wallAlert': '1 alert waiting',
   'v2.cameras.viewFull': 'Show this camera in full screen',
   'v2.cameras.viewExitFull': 'Leave full screen',
@@ -102,6 +124,7 @@ export const en = {
   'v2.cameras.recordSaved': 'Saved to {file}',
   'v2.cameras.recordUnavailable': 'Recording is not available.',
   'v2.cameras.entranceNote': 'Face recognition runs on the doorway cameras only. Green box = recognised, red = not enrolled.',
+  'v2.cameras.roomsNote': 'People are counted on this camera, not named. Room watching is not running yet.',
   'v2.cameras.itNoNames': 'This account sees pictures and counts, never names.',
   'v2.cameras.address': 'Stream address',
   'v2.cameras.strip': 'Other cameras',
@@ -112,12 +135,13 @@ export const en = {
 export type Key = keyof typeof en;
 
 export const ar: Partial<Record<Key, string>> = {
-  'v2.cameras.lead': 'عرض مباشر لكل الكاميرات التي تغذي الأدوات.',
+  'v2.cameras.lead': 'كل الكاميرات. اضغط أي كاميرا لمشاهدتها مباشرة.',
+  'v2.cameras.leadNamed': 'كل كاميرات {name}. اضغط أي كاميرا لمشاهدتها مباشرة.',
   'v2.cameras.gridSize': 'حجم الشبكة',
   'v2.cameras.wallBtn': 'ملء الشاشة',
   'v2.cameras.wallBtnT': 'فتح هذه الكاميرات كجدار بملء الشاشة',
-  'v2.cameras.filters': 'عرض الكاميرات حسب ما تراقبه',
-  'v2.cameras.find': 'ابحث عن كاميرا أو منطقة',
+  'v2.cameras.filters': 'عرض الكاميرات حسب النوع',
+  'v2.cameras.find': 'ابحث عن كاميرا أو غرفة',
   'v2.cameras.noMatch': 'لا كاميرا أو منطقة تطابق ذلك.',
   'v2.cameras.clearFilter': 'مسح التصفية والبحث',
   'v2.cameras.noneSetUp': 'لم تُضف أي كاميرا بعد. تُضاف الكاميرات من الإعدادات، في الكاميرات والمسجلات.',
@@ -128,12 +152,27 @@ export const ar: Partial<Record<Key, string>> = {
   'v2.cameras.retry': 'حاول مرة أخرى',
 
   'v2.cameras.fAll': 'الكل',
-  'v2.cameras.fAttendance': 'الحضور',
-  'v2.cameras.fCounting': 'الكثافة',
+  'v2.cameras.fRooms': 'الغرف',
+  'v2.cameras.fDanger': 'مناطق الخطر',
+  'v2.cameras.fPickup': 'باب الاستلام',
+  'v2.cameras.fStaff': 'مدخل العاملين',
   'v2.cameras.fVehicles': 'لوحات السيارات',
-  'v2.cameras.fIntrusion': 'المناطق المحظورة',
   'v2.cameras.fStations': 'محطات العمل',
-  'v2.cameras.fOffline': 'متوقفة',
+  'v2.cameras.fOffline': 'لا إشارة',
+
+  'v2.cameras.swRooms': 'الغرف',
+  'v2.cameras.swDanger': 'مناطق الخطر',
+  'v2.cameras.swStaff': 'حضور العاملين (الوجوه)',
+  'v2.cameras.swStaffShort': 'حضور العاملين',
+  'v2.cameras.swPickup': 'باب الاستلام (الوجوه)',
+  'v2.cameras.swRoomsCost': 'كاشف الأشخاص',
+  'v2.cameras.swDangerCost': 'يشارك كاشف الأشخاص',
+  'v2.cameras.swFacesCost': 'يحتاج وجوهًا بعرض ~80 بكسل',
+
+  'v2.cameras.kindRoom': 'غرفة',
+  'v2.cameras.kindDanger': 'منطقة خطر',
+  'v2.cameras.kindPickup': 'باب الاستلام',
+  'v2.cameras.kindStaff': 'مدخل العاملين',
 
   'v2.cameras.stale': 'متأخرة · {age}',
   'v2.cameras.switchedOff': 'مُطفأة',
@@ -160,6 +199,8 @@ export const ar: Partial<Record<Key, string>> = {
   'v2.cameras.stNotStarted': 'لم تبدأ',
   'v2.cameras.stClosed': 'خارج الساعات',
   'v2.cameras.notRunning': 'لا تعمل',
+  'v2.cameras.notRunningYet': 'لا تعمل بعد',
+  'v2.cameras.roomsNotYet': 'عدّ الأطفال في الغرف لا يعمل بعد. العدّ القديم كان يشمل العاملين، لذلك لا يُعرض.',
   'v2.cameras.notMeasured': 'لم يُقَس بعد',
   'v2.cameras.noPlateToday': 'لا لوحة حتى الآن اليوم',
   'v2.cameras.notWatched': 'غير مراقَبة الآن',
@@ -175,7 +216,9 @@ export const ar: Partial<Record<Key, string>> = {
   'v2.cameras.ringStationAway': 'المحطة بعيدة',
   'v2.cameras.ringStationAbsent': 'المحطة غائبة',
 
-  'v2.cameras.wallTitle': 'الكاميرات · {filter}',
+  'v2.cameras.wallTitle': '{filter} · ملء الشاشة',
+  'v2.cameras.wallTitleAll': '{name} · كل الكاميرات',
+  'v2.cameras.wallTitleAllNoName': 'كل الكاميرات · ملء الشاشة',
   'v2.cameras.wallAlert': 'تنبيه واحد بانتظارك',
   'v2.cameras.viewFull': 'عرض هذه الكاميرا بملء الشاشة',
   'v2.cameras.viewExitFull': 'الخروج من ملء الشاشة',
@@ -199,6 +242,7 @@ export const ar: Partial<Record<Key, string>> = {
   'v2.cameras.recordSaved': 'حُفظ في {file}',
   'v2.cameras.recordUnavailable': 'التسجيل غير متاح.',
   'v2.cameras.entranceNote': 'يعمل التعرف على الوجوه على كاميرات المداخل فقط. المربع الأخضر = تم التعرف، الأحمر = غير مسجل.',
+  'v2.cameras.roomsNote': 'يُعدّ الأشخاص على هذه الكاميرا ولا تُذكر أسماؤهم. مراقبة الغرف لا تعمل بعد.',
   'v2.cameras.itNoNames': 'يرى هذا الحساب الصور والأعداد، ولا يرى الأسماء أبدًا.',
   'v2.cameras.address': 'عنوان البث',
   'v2.cameras.strip': 'كاميرات أخرى',

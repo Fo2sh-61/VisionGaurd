@@ -17,13 +17,19 @@ export interface AttendanceToday {
   present: number;
   late: number;
   absent: number;
+  /** Did not come, and a person has accounted for it. */
+  excused: number;
 }
 
-/** Today's register for everyone. Not recorded (recognition off, no day yet)
- *  and nobody expected both come back as reasons, not as zeroes. */
-export async function getAttendanceToday(today: string): Promise<AttendanceToday | Unavailable> {
+/** Today's register. Not recorded (recognition off, no day yet)
+ *  and nobody expected both come back as reasons, not as zeroes.
+ *  `type` narrows it to one kind of person ("Staff" in the nursery console). */
+export async function getAttendanceToday(
+  today: string,
+  type?: 'Student' | 'Staff' | 'Visitor',
+): Promise<AttendanceToday | Unavailable> {
   const result = await get<AttendanceResult>('/attendance', {
-    mode: 'group', subject: 'Everyone', date: today,
+    mode: 'group', subject: 'Everyone', date: today, type,
   });
   if (!result.recorded) return { kind: 'unavailable', why: 'notRecorded' };
   if (result.expected <= 0) return { kind: 'unavailable', why: 'nobodyExpected' };
@@ -33,6 +39,7 @@ export async function getAttendanceToday(today: string): Promise<AttendanceToday
     present: result.present,
     late: result.late,
     absent: result.absent,
+    excused: result.excused,
   };
 }
 

@@ -78,6 +78,21 @@ def poly(x, y, w, h) -> list[S.Point]:
     ]
 
 
+def _recount(records: list[S.AttendanceRecord]) -> dict:
+    """The register's counts, worked out again from the rows that are left.
+
+    Used when a register is narrowed (by kind of person): the engine's own
+    totals count everyone, and would not match the rows under them.
+    """
+    st = S.AttendanceStatus
+    late = sum(1 for r in records if r.status == st.LATE)
+    on_time = sum(1 for r in records if r.status == st.ON_TIME)
+    absent = sum(1 for r in records if r.status == st.ABSENT)
+    excused = sum(1 for r in records if r.status == st.EXCUSED)
+    return {"expected": len(records), "present": on_time + late, "late": late,
+            "absent": absent, "excused": excused}
+
+
 class SubsystemUnavailable(RuntimeError):
     """The subsystem this call needs is not running.
 
@@ -161,9 +176,12 @@ class Store(Protocol):
 
 
     def attendance(
-        self, mode: str, subject: str, on: str
+        self, mode: str, subject: str, on: str, type: str | None = None
     ) -> S.AttendanceResult: ...
-    def excuse(self, person_id: str, on: str, actor: str) -> S.AttendanceRecord: ...
+    def excuse(self, person_id: str, on: str, actor: str,
+               reason: str | None = None) -> S.AttendanceRecord: ...
+    def timesheet(self, start: str, end: str, type: str | None = None,
+                  group: str | None = None) -> S.Timesheet: ...
     def week(self, person_id: str, on: str) -> list[S.AttendanceDay]: ...
     def note_enrolment(self, actor: str, name: str, group: str | None,
                        photos: int) -> None: ...
@@ -220,6 +238,8 @@ class Store(Protocol):
     def group(self, name: str) -> S.GroupDetail | None: ...
     def history(self, person: str) -> S.PersonHistory | None: ...
     def users(self) -> list[S.User]: ...
+    def create_user(self, actor: str, *, name: str, email: str, role: str,
+                    password: str) -> S.User: ...
     def push_key(self) -> S.PushKey: ...
     def register_push_device(self, user, body: S.PushSubscription) -> S.PushDevice: ...
     def push_devices(self, user) -> list[S.PushDevice]: ...
@@ -817,7 +837,16 @@ class MockStore:
 
     # -- attendance ---------------------------------------------------------
 
-    def attendance(self, mode: str, subject: str, on: str) -> S.AttendanceResult:
+    def attendance(self, mode: str, subject: str, on: str,
+                   type: str | None = None) -> S.AttendanceResult:
+        result = self._attendance_all(mode, subject, on)
+        if type is None or mode == "person":
+            return result
+        # Narrow to one kind of person and count again from what is left.
+        records = [r for r in result.records if r.person.type.value == type]
+        return result.model_copy(update=_recount(records) | {"records": records})
+
+    def _attendance_all(self, mode: str, subject: str, on: str) -> S.AttendanceResult:
         if mode == "person":
             days = [
                 S.AttendanceDay(date=str(TODAY - timedelta(days=d)),
@@ -1340,10 +1369,16 @@ class MockStore:
         self._people = [p for p in self._people if p.id != person_id]
         return True
 
-    def excuse(self, person_id: str, on: str, actor: str) -> S.AttendanceRecord:
+    def excuse(self, person_id: str, on: str, actor: str,
+               reason: str | None = None) -> S.AttendanceRecord:
         # Demo mode keeps no ledger. Saying so beats a fake save (rule 4).
         raise SubsystemUnavailable(
             "demo mode keeps no attendance records, so nobody can be excused")
+
+    def timesheet(self, start: str, end: str, type: str | None = None,
+                  group: str | None = None) -> S.Timesheet:
+        # Demo mode keeps no days to add up. An empty sheet, not an invented one.
+        return S.Timesheet(from_=start, to=end)
 
     def week(self, person_id: str, on: str) -> list[S.AttendanceDay]:
         return []
@@ -1433,6 +1468,10 @@ class MockStore:
     def set_user_role(self, actor: str, user_id: str, role: str) -> S.User:
         raise SubsystemUnavailable("Accounts are not available in demo mode.")
 
+    def create_user(self, actor: str, *, name: str, email: str, role: str,
+                    password: str) -> S.User:
+        raise SubsystemUnavailable("Accounts are not available in demo mode.")
+
     # -- attention / settings / audit ---------------------------------------
 
     def _build_attention(self) -> list[S.AttentionItem]:
@@ -1502,6 +1541,7 @@ class MockStore:
 
         return S.Licence(
             plan="free", places_allowed=FREE_PLACES,
+            ask_on=self._developer_mode("ask") != "off",
             features=[S.LicenceFeature(feature=f, status="included" if f in FREE_FEATURES
                                        else "not_in_plan", free=f in FREE_FEATURES)
                       for f in sorted(FEATURES)],

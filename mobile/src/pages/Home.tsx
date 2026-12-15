@@ -60,8 +60,8 @@ export function Home() {
   // One feed for "Needs your attention" and the bell, polled once.
   const alerts = useAlertFeed(false);
   // Car plates is a Pro feature: the card goes when the plan does not run it
-  // (an unknown plan hides nothing).
-  const { runs } = useLicence();
+  // (an unknown plan hides nothing). Ask goes when the owner switches it off.
+  const { runs, askOn } = useLicence();
 
   return (
     <div className="hm">
@@ -71,7 +71,7 @@ export function Home() {
       </div>
 
       <LiveStrip />
-      <AskCard />
+      {askOn && <AskCard />}
 
       <div className="hm__cards">
         {isAdmin && <AttendanceCard />}

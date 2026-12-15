@@ -177,6 +177,8 @@ export function CameraView({
       ? t('v2.scene.recNote')
       : kind === 'stale'
         ? t('v2.cameras.stalePicture', { age: ageText(t, entry.ageSeconds ?? 0, language) })
+        : feature === 'counting'
+          ? `${liveViewNote(t)} ${t('v2.cameras.roomsNote')}`
         : feature === 'attendance'
           ? admin
             ? `${liveViewNote(t)} ${t('v2.cameras.entranceNote')}`

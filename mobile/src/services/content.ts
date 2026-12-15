@@ -15,8 +15,8 @@ import type { MessageKey } from '@/i18n';
  *  lives in `web/src/i18n/` so the examples can be asked in Arabic too. */
 export const SUGGESTED_QUESTIONS: MessageKey[] = [
   'ask.q.absent',
-  'ask.q.cafeteria',
-  'ask.q.lab',
+  'ask.q.late',
+  'ask.q.danger',
   'ask.q.carsInside',
   'ask.q.carsToday',
 ];

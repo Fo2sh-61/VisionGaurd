@@ -316,7 +316,8 @@ OVERLAY_FEATURE_PATTERN = f"^({'|'.join(OVERLAY_FEATURES)})$"
 # an identity-based count** - a test walks the model to keep it that way - so
 # the read is safe for an IT account by construction.
 
-WallFeature = Literal["attendance", "counting", "vehicles", "intrusion", "stations"]
+WallFeature = Literal["attendance", "counting", "vehicles", "intrusion", "stations",
+                      "pickup"]
 WallSignal = Literal["ok", "down", "off"]
 
 
@@ -778,6 +779,8 @@ class ExcuseRequest(Wire):
 
     person_id: str
     date: str  # ISO date
+    #: Optional, up to 200 characters. Goes into the audit entry; no table.
+    reason: str | None = Field(default=None, max_length=200)
 
 
 class AttendanceDay(Wire):
@@ -816,6 +819,42 @@ class AttendanceResult(Wire):
     #: Cameras that identify people but are not doorways. They add arrivals the
     #: strip does not show, and the page says so.
     recognition_elsewhere: int = 0
+
+
+class TimesheetDay(Wire):
+    """One working day for one person on a timesheet.
+
+    `not_recorded` is a day nothing was watching, or one the person was not yet
+    on the register for. It is never read as absent (rule 4).
+    """
+
+    date: str
+    status: Literal["onTime", "late", "absent", "excused", "notRecorded"]
+    first_seen: Instant | None = None
+    last_seen: Instant | None = None
+
+
+class TimesheetPerson(Wire):
+    person_id: str
+    name: str
+    group: str
+    days: list[TimesheetDay] = Field(default_factory=list)
+    #: First to last time the face was seen each day, summed, one decimal. Not
+    #: hours worked.
+    seen_hours: float = 0.0
+    late: int = 0
+    absent: int = 0
+    excused: int = 0
+
+
+class Timesheet(Wire):
+    """`GET /attendance/timesheet`. Built from each working day's register."""
+
+    # `from` is a keyword: the wire name is set by the alias.
+    from_: str = Field(alias="from")
+    to: str
+    working_days: list[str] = Field(default_factory=list)
+    people: list[TimesheetPerson] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -1660,6 +1699,15 @@ class User(Wire):
     last_active: Instant | None = None
 
 
+class UserCreate(Wire):
+    """`POST /users`: a manager makes an account. The role is explicit."""
+
+    name: str
+    email: str
+    role: Role
+    password: str
+
+
 class UserRoleUpdate(Wire):
     """`PATCH /users/{id}`: the new role. Nothing else about an account changes here."""
 
@@ -2459,20 +2507,6 @@ class LoginResult(Wire):
     user: Account
 
 
-class RegisterRequest(Wire):
-    """What the sign-up form sends.
-
-    There is no `role` field, and `extra="forbid"` means adding one is a 422
-    rather than a promotion. The role is decided by the server
-    (`SELF_SIGNUP_ROLE`), because the alternative is a public form that hands
-    out administrator of a system holding face data for children.
-    """
-
-    name: str
-    email: str
-    password: str
-
-
 # ---------------------------------------------------------------------------
 # vehicle gate
 # ---------------------------------------------------------------------------
@@ -2949,6 +2983,9 @@ class Licence(Wire):
     places_over: int = 0
     #: Ask's daily token allowance when Ask is limited; None = no daily limit.
     ask_daily_tokens: int | None = None
+    #: False only when the developer app has switched Ask off for this box
+    #: (feature mode "ask" = "off"). The console hides every Ask entry point.
+    ask_on: bool = True
     features: list[LicenceFeature] = Field(default_factory=list)
     problem: str | None = None
 

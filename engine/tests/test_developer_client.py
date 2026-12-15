@@ -162,7 +162,7 @@ def test_the_console_adds_a_box_and_forwards_a_command(console):
     assert r.status_code == 201, r.text
     box_id = r.json()["id"]
     r = console.get(f"/local/boxes/{box_id}/developer/roles", headers=HEADERS)
-    assert r.status_code == 200 and len(r.json()) == 15
+    assert r.status_code == 200 and len(r.json()) == 16
     assert r.headers["x-vg-via"] == "relay"
 
 

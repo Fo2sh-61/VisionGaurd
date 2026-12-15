@@ -23,6 +23,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAccount } from '@/app/AuthContext';
 import { useLicence } from '@/app/LicenceContext';
 import { useSite } from '@/app/SiteContext';
+import { isConsolePath } from '@/app/navigation';
 import { useLanguage, type Translate } from '@/app/LanguageContext';
 import {
   type ChatMessage, acceptClosing, refreshUsage, send, upsell, useAskChat,
@@ -74,7 +75,7 @@ export function AskPanel({ brief, briefReady, briefLine }: {
   const slot = useContext(DetailSlotContext);
   const chat = useAskChat();
   const { site } = useSite();
-  const { runs } = useLicence();
+  const { runs, askOn } = useLicence();
   const [folded, setFolded] = useState(readFolded);
   const [question, setQuestion] = useState('');
   const [chatsOpen, setChatsOpen] = useState(false);
@@ -332,6 +333,8 @@ export function AskPanel({ brief, briefReady, briefLine }: {
     </aside>
   );
 
+  // The owner switched Ask off in the developer app: no entry point at all.
+  if (!askOn) return null;
   return slot ? createPortal(panel, slot) : panel;
 }
 
@@ -412,7 +415,8 @@ function Message({ message, t, language, allowance, onOpen, onYes, onAsk, live }
         {w.spans.map((span) => (
           <FullVideo key={`${span.cameraId}${span.start.utc}`} span={span} t={t} language={language} />
         ))}
-        {w.open && (
+        {/* No button for a page this console does not have. */}
+        {w.open && isConsolePath(w.open) && (
           <button type="button" className="ask__openbtn" onClick={() => onOpen(w.open!)}>
             {page ? t('v2.home.askOpenIn', { screen: page }) : t('v2.home.askOpen')}
           </button>

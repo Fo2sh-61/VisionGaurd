@@ -287,20 +287,18 @@ class TestRolesAreServerSide:
 class TestPublicListIsTight:
     """The allowlist is the whole attack surface. It should be hard to widen."""
 
-    def test_only_the_four_agreed_paths_are_public(self):
-        """Four, and each one was argued for.
+    def test_only_the_three_agreed_paths_are_public(self):
+        """Three, and each one was argued for.
 
         `/healthz` a load balancer cannot authenticate. `/auth/login` is how
-        a token is obtained. `/auth/register` is open sign-up - a product
-        decision taken knowingly, covered by `test_registration.py`, and the
-        only one here that could be removed without breaking anything
-        structural. `/auth/website` (spec 033) opens a site from the website:
+        a token is obtained. Open sign-up (`/auth/register`) was closed in
+        spec 038: a manager makes accounts with `POST /users`. `/auth/website` (spec 033) opens a site from the website:
         its only credential is a ticket signed by the website's directory, it
         takes no password, and the dev sign-in never applies to it
         (`test_website_ticket.py`).
         """
         assert auth_deps.PUBLIC_PATHS == frozenset({
-            "/healthz", "/auth/login", "/auth/register", "/auth/website",
+            "/healthz", "/auth/login", "/auth/website",
         }), (
             "adding a public path is a security decision - if it is deliberate, "
             "update this test and say why in the commit"
@@ -355,13 +353,19 @@ class TestAdminOnlyEndpoints:
         # Recording left this list in spec 022: an IT account may start and
         # stop one. Changing the camera itself is still refused:
         ("patch", "/cameras/c1"),
+        # Spec 038: a Teacher has no health, audit, alert-delivery settings,
+        # path search or count, and cannot make accounts.
+        ("get", "/system/health"),
+        ("get", "/audit"),
+        ("get", "/settings/alerts"),
+        ("post", "/users"),
     ])
     def test_it_support_is_refused(self, it_client, method, path):
         """403, not 401. They are signed in; this is simply not theirs."""
         # DELETE takes no body in httpx's client, and none of these need one:
         # the gate answers before the handler ever reads the request.
         call = getattr(it_client, method)
-        response = call(path) if method == "delete" else call(path, json={})
+        response = call(path, json={}) if method in ("post", "patch") else call(path)
 
         assert response.status_code == 403, (
             f"{method.upper()} {path} let an IT account through "
@@ -369,7 +373,7 @@ class TestAdminOnlyEndpoints:
         )
 
     @pytest.mark.parametrize("path", [
-        "/site", "/system/health", "/cameras", "/zones",
+        "/site", "/cameras", "/zones",
     ])
     def test_it_support_can_still_read(self, it_client, path):
         """Read access is the job. Locking it out would make the role useless."""
@@ -422,10 +426,13 @@ class TestAdminPathRule:
         """Spec 029: reading the log is open, every change to it is not."""
         assert auth_deps.requires_admin("POST", path)
 
-    @pytest.mark.parametrize("path", ["/settings/alerts", "/settings/alerts/deliveries",
-                                      "/settings/school"])
+    @pytest.mark.parametrize("path", ["/settings/school"])
     def test_reading_the_settings_is_open_to_any_signed_in_user(self, path):
         assert not auth_deps.requires_admin("GET", path)
+
+    @pytest.mark.parametrize("path", ["/settings/alerts", "/settings/alerts/deliveries"])
+    def test_alert_delivery_settings_are_a_managers_since_spec_038(self, path):
+        assert auth_deps.requires_admin("GET", path)
 
     def test_acknowledging_a_home_item_is_anybodys(self):
         """The one alert write a guard makes, as clearing a gate alert is."""

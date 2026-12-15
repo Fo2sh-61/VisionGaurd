@@ -173,8 +173,10 @@ export function AlertSettingsCards() {
   const admin = useAccount().role === 'admin';
   const toast = useToast();
 
-  const settings = useAsync<AlertSettings | null>(getAlertSettings, [], null);
-  const log = useAsync<DeliveryLog | null>(() => getDeliveries(CARD_ROWS), [], null, 10_000);
+  const settings = useAsync<AlertSettings | null>(
+    () => (admin ? getAlertSettings() : Promise.resolve(null)), [admin], null);
+  const log = useAsync<DeliveryLog | null>(
+    () => (admin ? getDeliveries(CARD_ROWS) : Promise.resolve(null)), [admin], null, 10_000);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [testNote, setTestNote] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState({

@@ -37,7 +37,7 @@ export const LOW_SHARE = 0.15;
  *  item's own page instead — an answer to a different question is not one. */
 export const BRIEF_QUESTION: Partial<Record<ToolId, MessageKey>> = {
   attendance: 'ask.q.absent',
-  intrusion: 'ask.q.lab',
+  intrusion: 'ask.q.danger',
   cameras: 'v2.home.askQCameras',
   // Not vehicles or system: a blacklisted car, an expired permit and a full
   // disk each need their own answer, and "how many cars came in" is not it.
@@ -230,7 +230,7 @@ export function askStarters(shownBrief: AttentionItem[], isAdmin: boolean, runsV
     .map((b) => BRIEF_QUESTION[b.to])
     .filter((q): q is MessageKey => Boolean(q));
   return SUGGESTED_QUESTIONS
-    .filter((q) => isAdmin || q !== 'ask.q.absent')
+    .filter((q) => isAdmin || (q !== 'ask.q.absent' && q !== 'ask.q.late'))
     .filter((q) => runsVehicles || !PLATE_STARTERS.includes(q))
     .filter((q) => !briefQuestions.includes(q))
     .slice(0, 3);

@@ -123,11 +123,13 @@ export function Users() {
 
 function Capability({ label, admin, it }: (typeof CAPS)[number]) {
   const t = useT();
+  // true is a tick, false a dash, and a key is a limit said in words.
+  const show = (c: typeof admin) => (c === true ? t('v2.health.capYes') : c === false ? t('v2.health.capNo') : t(c));
   return (
     <>
       <span className="acc__cap">{t(label)}</span>
-      <span className={admin ? 'acc__cap acc__yes' : 'acc__cap acc__no'}>{t(admin ? 'common.yes' : 'common.no')}</span>
-      <span className={it ? 'acc__cap acc__yes' : 'acc__cap acc__no'}>{t(it ? 'common.yes' : 'common.no')}</span>
+      <span className={admin ? 'acc__cap acc__yes' : 'acc__cap acc__no'}>{show(admin)}</span>
+      <span className={it ? 'acc__cap acc__yes' : 'acc__cap acc__no'}>{show(it)}</span>
     </>
   );
 }

@@ -14,6 +14,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '@/app/LanguageContext';
+import { useSiteName } from '@/app/SiteContext';
 import { useCameraBoard } from '@/app/useCameraBoard';
 import { BoardTile } from '@/components/cameras/BoardTile';
 import { CameraView } from '@/components/cameras/CameraView';
@@ -30,6 +31,7 @@ export function Cameras() {
   const { t, language } = useLanguage();
   const navigate = useNavigate();
   const board = useCameraBoard();
+  const siteName = useSiteName();
   const params = useBoardParams();
   const { filter, q, n, camera } = params;
 
@@ -61,7 +63,7 @@ export function Cameras() {
     <div className="cb-page">
       <PageHead
         title={t('nav.cameras.label')}
-        lead={t('v2.cameras.lead')}
+        lead={siteName ? t('v2.cameras.leadNamed', { name: siteName }) : t('v2.cameras.lead')}
         actions={(
           <>
             <Segmented

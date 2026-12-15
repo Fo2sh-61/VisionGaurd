@@ -16,7 +16,9 @@ import type {
   AttendanceQuery,
   AttendanceResult,
   AttendanceRow,
+  PersonKind,
   Register,
+  Timesheet,
   WeekDay,
   Breach,
   Camera,
@@ -259,7 +261,7 @@ export async function exportAttendance(query: AttendanceQuery): Promise<void> {
   // to be sent neither the token nor the cookie, so once the engine required a
   // sign-in the export was refused for everyone.
   await download('/attendance/export', {
-    query: { mode: query.mode, subject: subject ?? 'Everyone', date: query.date },
+    query: { mode: query.mode, subject: subject ?? 'Everyone', date: query.date, type: query.type },
     fallbackName: `attendance-${query.date}.csv`,
   });
 }
@@ -274,9 +276,10 @@ export async function getRegister(
   date: string,
   group: string,
   lang: Language,
+  type?: PersonKind,
 ): Promise<Register> {
   const result = await get<W.AttendanceResult>('/attendance', {
-    mode: 'group', subject: group || 'Everyone', date,
+    mode: 'group', subject: group || 'Everyone', date, type,
   });
   return {
     date: result.date,
@@ -298,8 +301,42 @@ export async function getRegister(
       lastSeen: r.lastSeenAt ? formatTime(r.lastSeenAt, lang) : '',
       camera: r.location ?? '',
       minutesLate: r.minutesLate ?? null,
+      type: r.person.type ?? null,
     })),
     cameras: toCameras(result.cameras, lang),
+  };
+}
+
+/** Each person's days from `from` to `to` (31 days at most), typed for the
+ *  Timesheet. Hours are first to last sighting, never hours worked. */
+export async function getTimesheet(
+  from: string,
+  to: string,
+  lang: Language,
+  filter: { type?: PersonKind; group?: string } = {},
+): Promise<Timesheet> {
+  const result = await get<W.Timesheet>('/attendance/timesheet', {
+    from, to, type: filter.type, group: filter.group,
+  });
+  return {
+    from: result.from,
+    to: result.to,
+    workingDays: result.workingDays,
+    people: result.people.map((p) => ({
+      personId: p.personId,
+      name: p.name,
+      group: p.group,
+      seenHours: p.seenHours,
+      late: p.late,
+      absent: p.absent,
+      excused: p.excused,
+      days: p.days.map((d) => ({
+        date: d.date,
+        status: d.status,
+        firstSeen: d.firstSeen ? formatTime(d.firstSeen, lang) : '',
+        lastSeen: d.lastSeen ? formatTime(d.lastSeen, lang) : '',
+      })),
+    })),
   };
 }
 
@@ -324,8 +361,11 @@ export async function getWeek(
 /** Mark one absence excused. Administrators only; the engine writes the audit
  *  entry before it saves, and refuses with a plain reason (already arrived,
  *  nothing recorded that day, a day that has not happened). */
-export async function excusePerson(personId: string, date: string): Promise<void> {
-  await post<W.AttendanceRecord>('/attendance/excused', { personId, date });
+export async function excusePerson(
+  personId: string, date: string, reason?: string,
+): Promise<void> {
+  const why = reason?.trim();
+  await post<W.AttendanceRecord>('/attendance/excused', why ? { personId, date, reason: why } : { personId, date });
 }
 
 /* ---------- people counting ---------- */
@@ -1045,6 +1085,19 @@ export async function getUsers(lang: Language): Promise<User[]> {
   }));
 }
 
+/** Add an account (Manager only). The engine writes the audit entry first and
+ *  answers 409 for an address already used and 422 for a short password. */
+export async function createUser(body: W.UserCreate, lang: Language): Promise<User> {
+  const u = await post<W.User>('/users', body);
+  return {
+    id: u.id,
+    name: u.name,
+    role: u.role,
+    email: u.email,
+    lastActive: u.lastActive ? formatEventTime(u.lastActive, lang) : '—',
+  };
+}
+
 /** Change an account's role. The engine writes the audit entry first and
  *  refuses (409, with the reason) to leave the site with no administrator. */
 export async function updateUserRole(id: string, role: W.User['role']): Promise<void> {
@@ -1727,21 +1780,6 @@ export async function signInWithWebsite(credential: OpenCredential): Promise<Tic
 }
 
 export const signInWithTicket = (ticket: string) => signInWithWebsite({ ticket });
-
-/** Create an account and sign it straight in.
- *
- *  Sign-up is open — anyone who can reach the console can do this. The engine
- *  fixes the role at `it`; this file does not send one and could not raise it
- *  if it tried, because the wire type forbids the field. The response is the
- *  same shape as a sign-in, cookie included, so nothing downstream has to
- *  know which door the session came through. */
-export async function register(
-  name: string, email: string, password: string,
-): Promise<Account> {
-  const result = await post<W.LoginResult>('/auth/register', { name, email, password });
-  setSessionToken(result.token);
-  return toAccount(result.user);
-}
 
 export async function signOut(): Promise<void> {
   try {

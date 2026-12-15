@@ -34,7 +34,7 @@ export function TopBar() {
   const account = useAccount();
   const navigate = useNavigate();
   const { site, error } = useSite();
-  const { licence } = useLicence();
+  const { licence, askOn } = useLicence();
   const { marker, label, rings, line, unread } = useAlertFeed(false);
   // A chime when the number of unread alerts goes UP, if this phone has
   // sound on (Settings › Appearance). Not on the first reading.
@@ -50,7 +50,9 @@ export function TopBar() {
 
   // Which machine the engine runs on, exactly as the engine says it. Quiet
   // while unknown, and while the engine cannot be reached.
-  const { data: health } = useAsync(() => getSystemHealth(language), [language], null, 30_000);
+  const { data: health } = useAsync(
+    () => (isAdmin ? getSystemHealth(language) : Promise.resolve(null)),
+    [language, isAdmin], null, 30_000);
   const hostNote = error || !health ? null : formatEngineHost(health.engineHost, language);
 
   const online = site?.camerasOnline ?? 0;
@@ -114,16 +116,19 @@ export function TopBar() {
         </div>
       </div>
 
-      {/* Ask is in every plan (spec 028): the orb is always there. */}
-      <button
-        type="button"
-        className="orbbtn"
-        aria-label={t('v2.home.askTitle')}
-        title={t('v2.home.askTitle')}
-        onClick={() => navigate('/ask')}
-      >
-        <span aria-hidden="true" className="vg-orb vg-orb-live" style={{ width: 28, height: 28 }} />
-      </button>
+      {/* Ask is in every plan (spec 028), but the owner can switch it off in
+          the developer app: then the orb goes too. */}
+      {askOn && (
+        <button
+          type="button"
+          className="orbbtn"
+          aria-label={t('v2.home.askTitle')}
+          title={t('v2.home.askTitle')}
+          onClick={() => navigate('/ask')}
+        >
+          <span aria-hidden="true" className="vg-orb vg-orb-live" style={{ width: 28, height: 28 }} />
+        </button>
+      )}
 
       <button
         type="button"

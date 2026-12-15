@@ -5,8 +5,11 @@
 
 export const en = {
   // Directory and groups
-  'v2.people.lead': 'Everyone the cameras can recognise — staff and registered visitors. Attendance answers for any of them.',
-  'v2.people.enrolFace': 'Enrol a face',
+  'v2.people.lead': 'Everyone the cameras know by face: staff, children, and the adults allowed to pick them up. Open anyone to see their profile.',
+  'v2.people.enrolFace': 'Add a person',
+  'v2.people.sub': 'Children are recognised at the entrance and the pickup door only.',
+  'v2.people.notRunningTitle': 'Children and authorised adults are not running yet',
+  'v2.people.notRunning': 'They come with the Pickup log. The staff list works now.',
   'v2.people.tabDirectory': 'Directory',
   'v2.people.tabGroups': 'Groups',
   'v2.people.typeAll': 'All',
@@ -97,8 +100,11 @@ export const en = {
 export type Key = keyof typeof en;
 
 export const ar: Partial<Record<Key, string>> = {
-  'v2.people.lead': 'كل من تستطيع الكاميرات التعرف عليه — الموظفون والزوار المسجلون. يجيب الحضور عن أي منهم.',
-  'v2.people.enrolFace': 'تسجيل وجه',
+  'v2.people.lead': 'كل من تعرفه الكاميرات بالوجه: العاملون والأطفال والبالغون المسموح لهم باستلامهم. افتح أي شخص لرؤية ملفه.',
+  'v2.people.enrolFace': 'إضافة شخص',
+  'v2.people.sub': 'يتم التعرّف على الأطفال عند المدخل وباب الاستلام فقط.',
+  'v2.people.notRunningTitle': 'الأطفال والبالغون المصرّح لهم غير مفعّلين بعد',
+  'v2.people.notRunning': 'يُضافون مع سجل الاستلام. قائمة العاملين تعمل الآن.',
   'v2.people.tabDirectory': 'الدليل',
   'v2.people.tabGroups': 'المجموعات',
   'v2.people.typeAll': 'الكل',

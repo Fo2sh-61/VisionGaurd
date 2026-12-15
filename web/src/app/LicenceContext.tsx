@@ -25,6 +25,12 @@ interface LicenceState {
   status: (feature: string) => FeatureStatus;
   /** True only when the engine says the plan includes it — or nobody knows. */
   runs: (feature: string) => boolean;
+  /** Ask is shown only when the engine says it is on. The owner switches it
+   *  off in the developer app, and then every way into Ask goes: the panel,
+   *  the card, the button, the page. Unknown hides it too, so it never
+   *  flashes in and then out while the licence loads. Within 30 s of the
+   *  switch (the poll below), with no reload. */
+  askOn: boolean;
   /** The last key that switched the box on, for the one-time success banner;
    *  null once dismissed. */
   justActivated: LicenceActivation | null;
@@ -149,6 +155,7 @@ export function LicenceProvider({ children }: { children: ReactNode }) {
         const s = status(feature);
         return s === 'included' || s === 'unknown';
       },
+      askOn: licence?.askOn === true,
       justActivated,
       activated,
       dismissActivated: () => setJustActivated(null),

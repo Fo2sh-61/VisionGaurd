@@ -17,7 +17,9 @@ export function AiAnalysis() {
   const admin = useAccount().role === 'admin';
   const { refresh: refreshRoster } = useCameras();
   const sources = useAsync(() => (admin ? getCameraSources() : Promise.resolve([])), [admin], [], 10_000);
-  const health = useAsync(() => getSystemHealth(language), [language], null, 10_000);
+  const health = useAsync(
+    () => (admin ? getSystemHealth(language) : Promise.resolve(null)),
+    [language, admin], null, 10_000);
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
 

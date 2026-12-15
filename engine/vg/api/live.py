@@ -48,6 +48,7 @@ from vg.api.store import (
     NothingThere,
     NotInPlan,
     SubsystemUnavailable,
+    _recount,
 )
 from vg.features.vehicles import MIN_VOTES
 from vg.ingest.archive import ArchiveUnavailable, QueueFull
@@ -1152,6 +1153,10 @@ class LiveStore(MockStore):
              self.vehicles_error),
             ("weapons", self.weapons_worker, "weapons" in wanted, self.weapons_error),
             ("lostitems", self.lost_watch, "lostitems" in wanted, self.lost_error),
+            # No pickup worker exists yet (spec 038, slice 3): saying so is the
+            # truth, and the switch still saves.
+            ("pickup", None, "pickup" in wanted,
+             "Pickup door recognition is not running yet."),
         ):
             if feature not in ("counting", "attendance"):
                 # counting and attendance are served by workers already set
@@ -1213,6 +1218,7 @@ class LiveStore(MockStore):
         "intrusion": "Restricted zones", "vehicles": "Car plates",
         "stations": "Work stations", "track": "Tracking",
         "weapons": "Knife detection", "lostitems": "Lost bag",
+        "pickup": "Pickup door",
     }
 
     def _licence_now(self):
@@ -1338,7 +1344,8 @@ class LiveStore(MockStore):
         snap = self._licence_now()
         if snap is None:
             return S.Licence(
-                plan="free", problem="The licence is not running on this engine.")
+                plan="free", ask_on=self._developer_mode("ask") != "off",
+                problem="The licence is not running on this engine.")
         allowed = snap.places_allowed
         in_use = len(self.registry.workers)
         return S.Licence(
@@ -1348,6 +1355,7 @@ class LiveStore(MockStore):
             days_left=snap.days_left, places_allowed=allowed, places_in_use=in_use,
             places_over=0 if allowed is None else max(0, in_use - allowed),
             ask_daily_tokens=None if snap.ask_unlimited else self.config.ask.daily_tokens,
+            ask_on=self._developer_mode("ask") != "off",
             features=[S.LicenceFeature(feature=f, status=snap.status(f),
                                        free=f in FREE_FEATURES)
                       for f in sorted(FEATURES)],
@@ -1477,7 +1485,7 @@ class LiveStore(MockStore):
     #: The features a tile has a meaning for. Knife, lost items and track have
     #: no tile (console v2 scope).
     WALL_FEATURES = ("attendance", "counting", "vehicles", "intrusion",
-                     "stations")
+                     "stations", "pickup")
 
     #: How long the database-backed part of the wall (plates, zones, stations)
     #: is reused. Every viewer polls, and a read of the register per viewer per
@@ -1629,6 +1637,10 @@ class LiveStore(MockStore):
                     zone_active=inside > 0, in_zone=inside))
                 if inside > 0:
                     ring = S.WallRing(level="red", cause="zone_breach")
+
+            elif feature == "pickup":
+                readings.append(unavailable(
+                    feature, "subsystem_off", "Pickup door recognition is not running yet."))
 
             elif feature == "stations":
                 found = extras["stations"].get(config.id, [])
@@ -3913,6 +3925,17 @@ class LiveStore(MockStore):
         self._log(actor, "user.role", user_id, f"role -> {role}")
         return self._user_wire(self.users_store.set_role(user_id, role))
 
+    def create_user(self, actor: str, *, name: str, email: str, role: str,
+                    password: str) -> S.User:
+        """Make an account. The audit entry is written first; the password is
+        never in it. `EmailTaken` and `WeakPassword` pass up to the route."""
+        if self.users_store is None:
+            raise SubsystemUnavailable(
+                "Accounts are not available, so an account cannot be made.")
+        self._log(actor, "user.create", email, f"role {role}")
+        return self._user_wire(self.users_store.create_user(
+            email=email, name=name, role=role, password=password))
+
     def audit(self, limit: int) -> list[S.AuditEntry]:
         # Real entries, from this process. They are lost on restart and
         # `capabilities()` says so, but what is here actually happened.
@@ -5211,7 +5234,13 @@ class LiveStore(MockStore):
         # recorder that is down.
         sources = [s for s in self.sources() if s.enabled]
 
+        # The nursery's four rows come first (spec 038). Plate reading and
+        # Work stations are not nursery features and have no row here.
         pipeline = [
+            self._rooms_stage(),
+            self._intrusion_stage(),
+            self._attendance_stage(),
+            self._pickup_stage(),
             S.PipelineStage(
                 key="ingest", name="Camera ingest",
                 detail=(f"{online} of {total} streams decoding"
@@ -5220,13 +5249,10 @@ class LiveStore(MockStore):
                 severity=S.Severity.INFO if online == total else S.Severity.WARN,
                 restartable=False,
             ),
-            self._recognition_stage(),
             self._people_stage(),
             self._clock_stage(),
             self._licence_stage(),
             *([self._weapons_stage()] if self._weapons_wanted() else []),
-            self._vehicles_stage(),
-            self._stations_stage(),
             self._lost_stage(),
             self._alerts_stage(),
             self._workers_stage(),
@@ -5288,6 +5314,54 @@ class LiveStore(MockStore):
             cameras=self.live_cameras(),
         )
 
+    def _rooms_stage(self) -> S.PipelineStage:
+        """Rooms are not built yet (spec 038, slice 2): never "keeping up"."""
+        return S.PipelineStage(
+            key="rooms", name="Rooms", detail="Not running yet. Room watching is not built yet.",
+            healthy=True, severity=S.Severity.INFO, restartable=False)
+
+    def _pickup_stage(self) -> S.PipelineStage:
+        """Pickup door recognition is not built yet (spec 038, slice 3)."""
+        return S.PipelineStage(
+            key="pickup", name="Pickup log",
+            detail="Not running yet. Pickup door recognition is not built yet.",
+            healthy=True, severity=S.Severity.INFO, restartable=False)
+
+    def _attendance_stage(self) -> S.PipelineStage:
+        """The face recognition row, shown under the nursery's name for it."""
+        return self._recognition_stage().model_copy(
+            update={"key": "attendance", "name": "Staff attendance"})
+
+    def _intrusion_stage(self) -> S.PipelineStage:
+        """Rule 8: the danger-area watcher says so when it did not start."""
+        licensed_out = self._licensed_out_stage("intrusion", "intrusion", "Danger areas")
+        if licensed_out is not None:
+            return licensed_out
+        if self.zones_error:
+            return S.PipelineStage(
+                key="intrusion", name="Danger areas",
+                detail=f"Failed to start - {self.zones_error}.",
+                healthy=False, severity=S.Severity.CRITICAL, restartable=False)
+        if self.zones_worker is None:
+            return S.PipelineStage(
+                key="intrusion", name="Danger areas",
+                detail="Not running - no camera is set to watch danger areas.",
+                healthy=False, severity=S.Severity.WARN, restartable=False)
+        stats = self._stats_of(self.zones_worker)
+        if stats is None:
+            return S.PipelineStage(
+                key="intrusion", name="Danger areas",
+                detail="Running, but it could not report its counters.",
+                healthy=False, severity=S.Severity.WARN, restartable=False)
+        stopped = self._stopped_stage("intrusion", "Danger areas", stats,
+                                      "nobody entering is noticed")
+        if stopped is not None:
+            return stopped
+        return S.PipelineStage(
+            key="intrusion", name="Danger areas",
+            detail=f"{stats.get('cameras', 0)} camera(s) watching",
+            healthy=True, severity=S.Severity.INFO, restartable=False)
+
     def _recognition_stage(self) -> S.PipelineStage:
         """What face recognition is actually doing, in the operator's words.
 
@@ -5299,7 +5373,7 @@ class LiveStore(MockStore):
             return S.PipelineStage(
                 key="recognition", name="Face recognition",
                 detail=f"Failed to start - {self.recognition_error}. "
-                       f"Attendance is showing DEMO DATA.",
+                       f"Staff attendance is not being recorded.",
                 healthy=False, severity=S.Severity.CRITICAL, restartable=False,
             )
 
@@ -5307,7 +5381,7 @@ class LiveStore(MockStore):
             return S.PipelineStage(
                 key="recognition", name="Face recognition",
                 detail="Off - no camera has the 'attendance' feature. "
-                       "Attendance is showing DEMO DATA.",
+                       "Staff attendance is not being recorded.",
                 healthy=False, severity=S.Severity.WARN, restartable=False,
             )
 
@@ -5900,7 +5974,8 @@ class LiveStore(MockStore):
             )],
         )
 
-    def attendance(self, mode: str, subject: str, on: str) -> S.AttendanceResult:
+    def attendance(self, mode: str, subject: str, on: str,
+                   type: str | None = None) -> S.AttendanceResult:
         if not self.recognition_live:
             # An invented register marks real children present or absent.
             # Empty, with the reason on /system/capabilities, is the only
@@ -5961,18 +6036,27 @@ class LiveStore(MockStore):
             person = people.get(entry.person_id)
             if person is None:
                 continue
+            if type is not None and person.type != type:
+                continue
             records.append(self._attendance_record(entry, person))
+
+        # Narrowed to one kind of person: the register's own totals count
+        # everyone, so the counts are worked out again from the rows kept.
+        counts = (_recount(records) if type is not None else
+                  {"expected": register.expected, "present": register.present,
+                   "late": register.late, "absent": register.absent,
+                   "excused": register.excused})
 
         # Say how many cameras were up. A register produced while half the
         # cameras were down is not the same claim as one produced with all of
         # them up, and the difference must not be invisible.
         online, total = self.registry.online, self.registry.total
         metrics = [
-            S.Metric(key="present", label="Here", value=register.present,
-                     total=register.expected),
-            S.Metric(key="late", label="Late", value=register.late),
-            S.Metric(key="absent", label="Absent", value=register.absent),
-            S.Metric(key="excused", label="Excused", value=register.excused),
+            S.Metric(key="present", label="Here", value=counts["present"],
+                     total=counts["expected"]),
+            S.Metric(key="late", label="Late", value=counts["late"]),
+            S.Metric(key="absent", label="Absent", value=counts["absent"]),
+            S.Metric(key="excused", label="Excused", value=counts["excused"]),
             S.Metric(key="cameras", label="Cameras up", value=online, total=total,
                      severity=S.Severity.INFO if online == total else S.Severity.WARN),
         ]
@@ -5986,9 +6070,9 @@ class LiveStore(MockStore):
 
         return S.AttendanceResult(
             mode="group", date=on, subject=subject or "Everyone",
-            expected=register.expected, present=register.present,
-            late=register.late, absent=register.absent,
-            excused=register.excused,
+            expected=counts["expected"], present=counts["present"],
+            late=counts["late"], absent=counts["absent"],
+            excused=counts["excused"],
             recorded=self._day_recorded(on),
             recognition_elsewhere=elsewhere,
             metrics=metrics, records=records,
@@ -6017,8 +6101,12 @@ class LiveStore(MockStore):
 
     # -- excused, and the week ---------------------------------------------
 
-    def excuse(self, person_id: str, on: str, actor: str) -> S.AttendanceRecord:
+    def excuse(self, person_id: str, on: str, actor: str,
+               reason: str | None = None) -> S.AttendanceRecord:
         """Account for one person's absence on one day.
+
+        `reason` is optional free text (200 characters at most, held by the
+        request). It goes into the audit detail and nowhere else.
 
         Refusals say plainly why: `ValueError` (422) for a day that has not
         happened, `NothingThere` (404) for somebody not on that day's roll,
@@ -6051,12 +6139,91 @@ class LiveStore(MockStore):
             arrived = self.clock.local_time(entry.first_seen).strftime("%H:%M")
             raise AlreadyBusy(f"already arrived at {arrived}")
 
-        self._log(actor, "attendance.excuse", person.name, on)
+        why = (reason or "").strip()
+        self._log(actor, "attendance.excuse", person.name,
+                  f"{on} - {why}" if why else on)
         self.ledger.excuse(person_id, on, actor, datetime.now(timezone.utc))
         self._forget_day(on)
 
         entry = self._register(on).entry(person_id)
         return self._attendance_record(entry, person)
+
+    def timesheet(self, start: str, end: str, type: str | None = None,
+                  group: str | None = None) -> S.Timesheet:
+        """Each person's working days from `start` to `end`, 31 days at most.
+
+        Built from `_register(d)` for every working day, so it cannot disagree
+        with the table. Past days come from the register cache. A day nothing
+        was recorded on, a day still to come, and a day before the person was
+        on the roll are `notRecorded`, never absent. Hours are the sum of last
+        seen minus first seen per day: first to last seen, not hours worked.
+
+        Raises `ValueError` (422) for a bad or too long range and
+        `SubsystemUnavailable` (503) when recognition is not running.
+        """
+        try:
+            first, last = date.fromisoformat(start), date.fromisoformat(end)
+        except ValueError:
+            raise ValueError("from and to must be dates like 2026-12-13") from None
+        if last < first:
+            raise ValueError("the range ends before it starts")
+        if (last - first).days + 1 > 31:
+            raise ValueError("a timesheet covers 31 days at most")
+        if not self.recognition_live:
+            raise SubsystemUnavailable(
+                "a timesheet needs face recognition, and it is not running")
+
+        today = self._today_str()
+        wanted = None if group in (None, "", self.EVERYONE) else group
+        working: list[str] = []
+        names: dict[str, tuple[str, str]] = {}
+        cells: dict[str, dict[str, S.TimesheetDay]] = {}
+        order: list[str] = []
+
+        for back in range((last - first).days + 1):
+            day = first + timedelta(days=back)
+            d = day.isoformat()
+            if day.weekday() not in self.hours_on(d).working_days:
+                continue
+            working.append(d)
+            roll = {r.id: r for r in self._roll_on(d)
+                    if (type is None or r.type == type)
+                    and (wanted is None or r.group == wanted)}
+            # Today may not be over, but it is recorded; a day to come is not.
+            recorded = d <= today and self._day_recorded(d)
+            entries = ({e.person_id: e for e in self._register(d).entries}
+                       if recorded else {})
+            for pid, who in roll.items():
+                if pid not in cells:
+                    cells[pid] = {}
+                    order.append(pid)
+                names[pid] = (who.name, who.group or "")
+                entry = entries.get(pid)
+                if entry is None:
+                    cells[pid][d] = S.TimesheetDay(date=d, status="notRecorded")
+                    continue
+                status = {"on_time": "onTime"}.get(entry.status, entry.status)
+                cells[pid][d] = S.TimesheetDay(
+                    date=d, status=status,
+                    first_seen=_instant(entry.first_seen, self.clock),
+                    last_seen=_instant(entry.last_seen, self.clock))
+
+        people: list[S.TimesheetPerson] = []
+        for pid in order:
+            days = [cells[pid].get(d) or S.TimesheetDay(date=d, status="notRecorded")
+                    for d in working]
+            seconds = sum(
+                max(0.0, (c.last_seen.utc - c.first_seen.utc).total_seconds())
+                for c in days if c.first_seen is not None and c.last_seen is not None)
+            name, grp = names[pid]
+            people.append(S.TimesheetPerson(
+                person_id=pid, name=name, group=grp, days=days,
+                seen_hours=round(seconds / 3600, 1),
+                late=sum(1 for c in days if c.status == "late"),
+                absent=sum(1 for c in days if c.status == "absent"),
+                excused=sum(1 for c in days if c.status == "excused")))
+        people.sort(key=lambda p: p.name.lower())
+        return S.Timesheet(from_=start, to=end, working_days=working, people=people)
 
     def week(self, person_id: str, on: str) -> list[S.AttendanceDay]:
         """Up to seven working days ending on `on`, newest first.

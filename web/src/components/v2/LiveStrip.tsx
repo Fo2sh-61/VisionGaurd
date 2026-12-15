@@ -14,6 +14,7 @@
  *    max       how many tiles to draw. Default 4.
  *    reading   the reading to show on each tile, or nothing.
  *    feature   the feature tag to show on each tile, or nothing.
+ *    title     the header text. Left out: "Live · {up} of {total} cameras up".
  *
  *  A tile opens the full-screen view of that camera: /cameras?camera=<id>,
  *  with the same filter so previous and next stay within it. */
@@ -34,6 +35,7 @@ export function LiveStrip({
   reading,
   feature,
   overlayOf,
+  title,
 }: {
   cameras: Camera[];
   filter?: string;
@@ -44,6 +46,7 @@ export function LiveStrip({
   /** For a strip with no feature of its own (Home): each camera's own
    *  feature overlay, decided by the page. Never carries names. */
   overlayOf?: (camera: Camera) => CameraFeature | undefined;
+  title?: string;
 }) {
   const t = useT();
   const admin = useAccount().role === 'admin';
@@ -77,7 +80,7 @@ export function LiveStrip({
       <div className="vgs__head">
         <span className="vgs__title">
           <i />
-          {t('v2.scene.stripTitle', { up, total: on.length })}
+          {title ?? t('v2.scene.stripTitle', { up, total: on.length })}
         </span>
         <button type="button" className="vgs__all" onClick={() => navigate(query())}>
           {t('v2.scene.allCameras')}

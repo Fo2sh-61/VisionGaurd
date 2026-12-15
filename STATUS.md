@@ -2,6 +2,16 @@
 
 **Updated:** 24 Aug 2026 · **Commit:** `e9ba8dd` · Plan: `docs/PLAN.md` · Rules: `.specify/memory/constitution.md`
 
+## Nursery console (spec 038) — slice 1, 15 Dec 2026
+
+VisionGuard is a **nursery-only** product from here on. Slice 1 is on branch `038-nursery-console`, not on `main` or the Jetson yet.
+
+- **Real:** the nursery navigation; the Manager and Teacher roles (`admin` / `it` on the wire); the new Home with its Quality of service strip; Danger areas; Staff attendance, with a timesheet; People (staff only); Cameras; System health; Settings; Arabic.
+- **Ask:** it is switched on and off **only from the developer app** (`Licence.askOn`). Off removes every way into Ask, in the console and in the phone app.
+- **Not running yet, and the pages say so:** Rooms, Pickup log, Incidents, Insights, children and authorised adults, WhatsApp.
+- **Removed:** the office pages (counting, plates, stations, track, weapons, lost items, sign-up). Their engines stay.
+- **The phone app** still has its old office Home. A nursery phone spec comes later.
+
 ## Feature state
 
 | Feature | State |

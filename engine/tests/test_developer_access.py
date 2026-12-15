@@ -103,7 +103,7 @@ def test_no_store_is_a_plain_503_with_the_reason(app, dev_client):
 
 def test_the_role_table_matches_what_the_server_enforces(app, dev_client):
     rows = dev_client(app).get("/developer/roles").json()
-    assert len(rows) == 15 and all(r["developer"] for r in rows)
+    assert len(rows) == 16 and all(r["developer"] for r in rows)
     for label, admin, it, sample in developer_api.ROLES:
         if sample is None:
             assert not admin and not it, label

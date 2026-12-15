@@ -25,7 +25,7 @@ const TARGET: Record<WireAttentionItem['kind'], ToolId> = {
   intrusion: 'intrusion',
   station: 'stations',
   vehicles: 'vehicles',
-  camera: 'system',
+  camera: 'cameras',
   attendance: 'attendance',
   system: 'system',
 };
@@ -53,9 +53,14 @@ const LINK_PARAM: Partial<Record<WireAttentionItem['kind'], string>> = {
   camera: 'camera',
 };
 
-/** Where an item opens: its page, at the item itself when the engine named it. */
+/** Where an item opens: its page, at the item itself when the engine named it.
+ *  A kind whose page this app no longer has (the nursery console has no
+ *  vehicles or stations page) resolves to Home, with no query on it: `pathFor`
+ *  answers "/" for an id it does not list, and the phone, which still has
+ *  those pages, answers with the real one. */
 export function attentionLink(item: WireAttentionItem): string {
   const page = pathFor(TARGET[item.kind] ?? 'system');
+  if (page === '/') return page;
   const param = LINK_PARAM[item.kind];
   return param && item.targetId
     ? `${page}?${param}=${encodeURIComponent(item.targetId)}`

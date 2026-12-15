@@ -337,29 +337,13 @@ class TestSystemHealthSaysWhetherPlatesAreBeingRead:
     """Rule 8. A subsystem that failed to start says so on the page an
     operator opens to ask exactly that."""
 
-    def test_there_is_a_row_for_plate_reading(self, bare_live_store):
+    def test_plate_reading_is_not_a_system_health_row_any_more(
+            self, bare_live_store):
+        """Spec 038: the car-plate page and its health row are gone; the
+        capability still says why plates are not being read."""
         stages = {s.key for s in bare_live_store.health().pipeline}
 
-        assert "vehicles" in stages
-
-    def test_it_is_unhealthy_and_says_why_when_nothing_is_running(
-            self, bare_live_store):
-        stage = next(s for s in bare_live_store.health().pipeline
-                     if s.key == "vehicles")
-
-        assert stage.healthy is False
-        assert stage.detail and stage.detail != "Not running."
-
-    def test_the_capability_and_the_stage_give_the_same_reason(
-            self, bare_live_store):
-        """Or the page and System Health disagree about whether plates are
-        being read, and an operator cannot tell which to believe."""
-        capability = next(c for c in bare_live_store.capabilities()
-                          if c.key == "vehicles")
-        stage = next(s for s in bare_live_store.health().pipeline
-                     if s.key == "vehicles")
-
-        assert capability.reason == stage.detail
+        assert "vehicles" not in stages
 
     def test_health_is_still_200_with_everything_off(self, bare_app, authed):
         """System Health stays up even when everything it describes is down."""

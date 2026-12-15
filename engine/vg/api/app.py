@@ -53,7 +53,7 @@ from vg.api.store import (
     SubsystemUnavailable,
 )
 from vg.auth.passwords import WeakPassword
-from vg.auth.store import REMEMBER_HOURS, SELF_SIGNUP_ROLE, EmailTaken, LastAdmin, email_key
+from vg.auth.store import REMEMBER_HOURS, EmailTaken, LastAdmin, email_key
 
 log = logging.getLogger(__name__)
 
@@ -2373,49 +2373,12 @@ async def _developer_gate(request: Request) -> JSONResponse | None:
 
 # --------------------------------------------------------------------- sign-up
 #
-# Sign-up is open: anyone who can reach the console can create a working
-# account. That is a deliberate product decision, not an oversight, and these
-# three helpers are what keep it from being worse than it has to be.
+# Accounts are made by a manager (`POST /users`); there is no open sign-up.
+# These bounds keep one request from writing megabytes into the database.
 
-#: Longest values accepted from the sign-up form. Not a validation policy —
-#: a bound, so an unauthenticated endpoint cannot be used to write megabytes
-#: into the database one field at a time.
+#: Longest values accepted for a new account. Not a validation policy, a bound.
 MAX_NAME = 80
 MAX_EMAIL = 254  # RFC 5321's limit on an address
-
-#: New accounts one address can create in `SIGNUP_WINDOW_SECONDS`. Generous
-#: for a real person setting up a colleague, useless for filling the table.
-SIGNUP_LIMIT = 5
-SIGNUP_WINDOW_SECONDS = 3600
-
-
-class _SignupThrottle:
-    """Per-caller cap on account creation. In memory, and that is enough.
-
-    A restart forgets it, and a caller with many addresses walks around it.
-    Both are true, and neither is what this is for: it stops one script from
-    turning an open form into a million rows before anybody notices. Anything
-    stronger belongs in front of the engine, not inside it.
-    """
-
-    def __init__(self) -> None:
-        self._seen: dict[str, list[datetime]] = {}
-        self._lock = threading.Lock()
-
-    def allow(self, caller: str) -> bool:
-        now = datetime.now(timezone.utc)
-        cutoff = now - timedelta(seconds=SIGNUP_WINDOW_SECONDS)
-        with self._lock:
-            recent = [t for t in self._seen.get(caller, []) if t > cutoff]
-            if len(recent) >= SIGNUP_LIMIT:
-                self._seen[caller] = recent
-                return False
-            recent.append(now)
-            self._seen[caller] = recent
-            return True
-
-
-_signups = _SignupThrottle()
 
 
 class _AddressFailures:
@@ -2424,7 +2387,7 @@ class _AddressFailures:
     The per-account lock stops guessing one password. This stops one address
     guessing many: spraying a common password over every staff address, or
     locking out every administrator in turn. In memory, reset on restart, like
-    `_SignupThrottle`, because what it slows down is a script, not a person.
+    the other in-memory throttles, because what it slows down is a script, not a person.
     """
 
     def __init__(self) -> None:
@@ -2829,77 +2792,6 @@ def _mount(app: FastAPI) -> None:
         audit.log_access(user.name, "signin.website", user.email, where)
         log.info("%s signed in from the website", user.email)
         return _issue_session(users, user, response)
-
-    @app.post("/auth/register", tags=["auth"], summary="Create an account")
-    async def register(request: Request, body: S.RegisterRequest, response: Response,
-                       audit: StoreDep):
-        """Open sign-up. Creates a working account and signs it in.
-
-        **This endpoint is reachable without a session, by anyone who can
-        reach the engine.** That is the shape that was asked for, so the
-        limits are what make it survivable:
-
-        * The role is always `SELF_SIGNUP_ROLE` ("it"), fixed here and never
-          read from the body. `RegisterRequest` forbids extra fields, so
-          sending `"role": "admin"` is a 422, not a promotion. Enrolment,
-          sources and user management stay behind `ADMIN_PREFIXES`.
-        * The password goes through the same argon2 path and the same
-          12-character floor as every other account. There is no weaker rule
-          for accounts made this way.
-        * `_SignupThrottle` caps how fast one caller can make accounts.
-
-        **The honest cost.** `/auth/login` refuses to say whether an address
-        exists; this endpoint has to, because telling somebody their sign-up
-        worked when it did not is the thing the constitution forbids outright.
-        So an open form is a way to test which addresses are registered. That
-        is the trade this design makes, and it is why the sign-up page says
-        the same thing in plain words.
-        """
-        store = getattr(request.app.state, "users", None)
-        if store is None:
-            raise HTTPException(
-                status_code=503,
-                detail="Sign-up is unavailable. See System Health.",
-            )
-
-        # Spec 020: only on the site network. Through the relay a stranger
-        # who found the address must still need a real account's password; an
-        # open form would hand them one. Audited before the refusal.
-        if remote.is_remote(request):
-            key = email_key(body.email)
-            audit.log_access(key, "signup.refused", key, remote.where_from(request))
-            raise HTTPException(status_code=403, detail="Sign up on the site network.")
-
-        caller = request.client.host if request.client else "?"
-        if not _signups.allow(caller):
-            log.warning("sign-up rate limit hit from %s", caller)
-            raise HTTPException(
-                status_code=429,
-                detail="Too many accounts created from here. Try again later.",
-            )
-
-        name = body.name.strip()
-        email = body.email.strip()
-        if not name or len(name) > MAX_NAME:
-            raise HTTPException(400, f"Enter a name, up to {MAX_NAME} characters.")
-        if not _looks_like_an_email(email):
-            raise HTTPException(400, "Enter a valid email address.")
-
-        try:
-            user = store.create_user(
-                email=email, name=name, role=SELF_SIGNUP_ROLE,
-                password=body.password,
-            )
-        except WeakPassword as weak:
-            # Its own message carries the length. Inventing one here would
-            # let the two drift apart the day the floor moves.
-            raise HTTPException(400, str(weak)) from weak
-        except EmailTaken as taken:
-            raise HTTPException(409, str(taken)) from taken
-
-        log.info("new %s account registered: %s (from %s)", user.role, user.email,
-                 caller)
-        return _issue_session(store, user, response)
 
     @app.post("/auth/logout", tags=["auth"], summary="Sign out")
     async def logout(request: Request, response: Response) -> dict:
@@ -3750,8 +3642,34 @@ def _mount(app: FastAPI) -> None:
         mode: Annotated[str, Query(pattern="^(group|person)$")] = "group",
         subject: Annotated[str, Query()] = "Grade 8",
         date: Annotated[str, Query(description="ISO date")] = "2026-07-29",
+        type: Annotated[
+            S.PersonType | None,
+            Query(description="Only this kind of person; the counts follow"),
+        ] = None,
     ) -> S.AttendanceResult:
-        return store.attendance(mode, subject, date)
+        return store.attendance(mode, subject, date,
+                                type=type.value if type else None)
+
+    @app.get("/attendance/timesheet", response_model=S.Timesheet,
+             response_model_by_alias=True, tags=["attendance"])
+    async def get_attendance_timesheet(
+        store: StoreDep,
+        from_: Annotated[str, Query(alias="from", description="ISO date")],
+        to: Annotated[str, Query(description="ISO date, 31 days or fewer after from")],
+        type: Annotated[S.PersonType | None, Query()] = None,
+        group: Annotated[str | None, Query()] = None,
+    ) -> S.Timesheet:
+        """Each person's working days in a range. Hours are first to last seen.
+
+        422 for a bad or longer-than-31-day range, 503 when face recognition is
+        not running. Manager only, by path (`/attendance`).
+        """
+        try:
+            return store.timesheet(from_, to, type.value if type else None, group)
+        except SubsystemUnavailable as exc:
+            raise HTTPException(503, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
 
     @app.post("/attendance/excused", response_model=S.AttendanceRecord,
               tags=["attendance"])
@@ -3766,7 +3684,7 @@ def _mount(app: FastAPI) -> None:
         arrived or a day nothing was recorded (409), nothing to save into (503).
         """
         try:
-            return store.excuse(body.person_id, body.date, user.name)
+            return store.excuse(body.person_id, body.date, user.name, body.reason)
         except SubsystemUnavailable as exc:
             raise HTTPException(503, str(exc)) from exc
         except NothingThere as exc:
@@ -3797,6 +3715,7 @@ def _mount(app: FastAPI) -> None:
         mode: Annotated[str, Query(pattern="^(group|person)$")] = "group",
         subject: Annotated[str, Query()] = "Everyone",
         date: Annotated[str, Query(description="ISO date")] = "2026-07-29",
+        type: Annotated[S.PersonType | None, Query()] = None,
     ) -> Response:
         """The register for one day, as a spreadsheet.
 
@@ -3811,7 +3730,8 @@ def _mount(app: FastAPI) -> None:
         import csv
         import io as _io
 
-        result = store.attendance(mode, subject, date)
+        result = store.attendance(mode, subject, date,
+                                  type=type.value if type else None)
 
         buffer = _io.StringIO()
         writer = csv.writer(buffer, lineterminator="\n")
@@ -3976,6 +3896,9 @@ def _mount(app: FastAPI) -> None:
         audit row: it is the same read the matching page polls. The role and
         licence rules are checked inside, as for a question.
         """
+        if store._developer_mode("ask") == "off":
+            raise HTTPException(status_code=503,
+                                detail="Ask is switched off on this box.")
         try:
             return store.ask_refresh(body, role=user.role)
         except PermissionError as exc:
@@ -4006,6 +3929,8 @@ def _mount(app: FastAPI) -> None:
     async def ask_clip(
         req: S.AskClipRequest, store: StoreDep, user: auth_deps.CurrentUser,
     ) -> S.LegJob:
+        if store._developer_mode("ask") == "off":
+            raise HTTPException(503, "Ask is switched off on this box.")
         try:
             return store.ask_clip(req, user.name)
         except SubsystemUnavailable as exc:
@@ -4821,6 +4746,32 @@ def _mount(app: FastAPI) -> None:
     @app.get("/users", response_model=list[S.User], tags=["people"])
     async def get_users(store: StoreDep) -> list[S.User]:
         return store.users()
+
+    @app.post("/users", response_model=S.User, status_code=201, tags=["people"])
+    async def create_user(body: S.UserCreate, store: StoreDep,
+                          user: auth_deps.CurrentUser) -> S.User:
+        """A manager makes an account (spec 038). Replaces open sign-up.
+
+        Admin-only by path (`/users`). The audit entry is written by the
+        store before the account is. 422 for a bad name, email or short
+        password; 409 for an address that already has an account; 503 when
+        accounts are not running.
+        """
+        name = body.name.strip()
+        email = body.email.strip()
+        if not name or len(name) > MAX_NAME:
+            raise HTTPException(422, f"Enter a name, up to {MAX_NAME} characters.")
+        if not _looks_like_an_email(email):
+            raise HTTPException(422, "Enter a valid email address.")
+        try:
+            return store.create_user(user.name, name=name, email=email,
+                                     role=body.role.value, password=body.password)
+        except WeakPassword as weak:
+            raise HTTPException(422, str(weak)) from weak
+        except EmailTaken as taken:
+            raise HTTPException(409, str(taken)) from taken
+        except SubsystemUnavailable as exc:
+            raise HTTPException(503, str(exc)) from exc
 
     @app.patch("/users/{user_id}", response_model=S.User, tags=["people"])
     async def set_user_role(

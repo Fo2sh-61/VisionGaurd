@@ -21,7 +21,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '@/app/LanguageContext';
-import { useSite } from '@/app/SiteContext';
+import { useSite, useSiteName } from '@/app/SiteContext';
 import { useAttention } from '@/app/useAttention';
 import { useCameraBoard } from '@/app/useCameraBoard';
 import { BoardTile } from '@/components/cameras/BoardTile';
@@ -55,6 +55,7 @@ export function CameraWall() {
   const { t, language } = useLanguage();
   const navigate = useNavigate();
   const site = useSite().site;
+  const siteName = useSiteName();
   const board = useCameraBoard();
   const attention = useAttention();
   const params = useBoardParams();
@@ -133,7 +134,11 @@ export function CameraWall() {
     <div className="cb-wall" role="dialog" aria-label={t('v2.cameras.wallBtn')}>
       <div className="cb-wall__bar">
         <span className="cb-wall__title">
-          {t('v2.cameras.wallTitle', { filter: t(filterLabelKey(filter)) })}
+          {filter === 'all'
+            ? (siteName
+              ? t('v2.cameras.wallTitleAll', { name: siteName })
+              : t('v2.cameras.wallTitleAllNoName'))
+            : t('v2.cameras.wallTitle', { filter: t(filterLabelKey(filter)) })}
         </span>
         <span className="cb-wall__up">
           <i />

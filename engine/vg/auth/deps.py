@@ -45,17 +45,11 @@ COOKIE_NAME = "vg_session"
 #:
 #: `/auth/login` is how a token is obtained, so requiring one is circular.
 #:
-#: `/auth/register` is open sign-up, and it is the one entry here that is a
-#: product decision rather than a structural necessity. It creates a working
-#: account for anyone who can reach the console, always at `SELF_SIGNUP_ROLE`
-#: ("it") and never at "admin". Everything an administrator can do stays
-#: behind `ADMIN_PREFIXES`, so the worst a stranger gets is the read-only
-#: half of the product - which on this system still includes camera views.
-#: Closing it again is one line: delete it from this set.
+#: There is no open sign-up any more (spec 038): an account is made by a manager
+#: through `POST /users`, which is admin-only by path.
 PUBLIC_PATHS: frozenset[str] = frozenset({
     "/healthz",
     "/auth/login",
-    "/auth/register",
     # Opening this site from the website (spec 033): a signed ticket in the
     # body is the only credential. It never takes a password, and the dev
     # sign-in does not apply to it.
@@ -104,6 +98,16 @@ ADMIN_PREFIXES: tuple[str, ...] = (
     # secret - without an account it opens only the sign-in page - but handing
     # it out is an administrator's decision.
     "/remote",
+    # A Teacher (role "it") sees Home, Rooms, Danger areas, Pickup and
+    # Cameras. System health, the audit log, alert-delivery settings and the
+    # two office tools below are a manager's (spec 038). `/system/capabilities`
+    # and `/settings/school` stay open: every page needs them to say what is
+    # running and what the nursery is called.
+    "/system/health",
+    "/audit",
+    "/settings/alerts",
+    "/path",
+    "/count",
 )
 
 #: Prefixes where reading is fine but changing anything is administrator-only.

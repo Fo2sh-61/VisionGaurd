@@ -18,20 +18,19 @@ import type { Camera } from '@/types';
 
 /* ---------- filters ---------- */
 
-export type BoardFilter = 'all' | WallFeature | 'offline';
+/** The nursery's chips. Each one is a kind of camera, worked out from the
+ *  features the camera runs (see `kindOf`); "offline" is a state. */
+export type BoardFilter = 'all' | 'rooms' | 'danger' | 'pickup' | 'staff' | 'offline';
 
 /** Order of the chips, as the design draws them. */
-export const FILTERS: BoardFilter[] = [
-  'all', 'attendance', 'counting', 'vehicles', 'intrusion', 'stations', 'offline',
-];
+export const FILTERS: BoardFilter[] = ['all', 'rooms', 'danger', 'pickup', 'staff', 'offline'];
 
 const FILTER_LABEL: Record<BoardFilter, MessageKey> = {
   all: 'v2.cameras.fAll',
-  attendance: 'v2.cameras.fAttendance',
-  counting: 'v2.cameras.fCounting',
-  vehicles: 'v2.cameras.fVehicles',
-  intrusion: 'v2.cameras.fIntrusion',
-  stations: 'v2.cameras.fStations',
+  rooms: 'v2.cameras.fRooms',
+  danger: 'v2.cameras.fDanger',
+  pickup: 'v2.cameras.fPickup',
+  staff: 'v2.cameras.fStaff',
   offline: 'v2.cameras.fOffline',
 };
 
@@ -41,35 +40,95 @@ export function parseFilter(value: string | null | undefined): BoardFilter {
   return (FILTERS as string[]).includes(value ?? '') ? (value as BoardFilter) : 'all';
 }
 
-/** A camera with several features appears under each. "Offline" holds exactly
- *  the cameras that should be up and have no current picture; one switched off
- *  on purpose is not in it. */
+/** The engine feature a chip stands for. */
+const CHIP_FEATURE: Partial<Record<BoardFilter, string>> = {
+  rooms: 'counting', danger: 'intrusion', pickup: 'pickup', staff: 'attendance',
+};
+
+/** The feature names on a camera. The engine's list is typed for the features
+ *  it knew when the console was built; a name it adds later still arrives. */
+const featuresOf = (e: CameraWallEntry): string[] => e.features as string[];
+
+/** What kind of camera this is, from the features it runs. No new field: the
+ *  camera's own list decides, by priority. A camera that runs nothing a chip
+ *  knows (an older office feature only) has no kind and appears under All. */
+export type CameraKind = 'pickup' | 'staff' | 'danger' | 'rooms';
+
+export function kindOf(e: CameraWallEntry): CameraKind | null {
+  const f = featuresOf(e);
+  if (f.includes('pickup')) return 'pickup';
+  if (f.includes('attendance') && !f.includes('counting') && !f.includes('intrusion')) return 'staff';
+  if (f.includes('intrusion')) return 'danger';
+  if (f.includes('counting')) return 'rooms';
+  return null;
+}
+
+const KIND_WORD: Record<CameraKind, MessageKey> = {
+  rooms: 'v2.cameras.kindRoom',
+  danger: 'v2.cameras.kindDanger',
+  pickup: 'v2.cameras.kindPickup',
+  staff: 'v2.cameras.kindStaff',
+};
+
+export const kindLabelKey = (k: CameraKind): MessageKey => KIND_WORD[k];
+
+/** A camera with several features appears under each chip (rule 9). "Offline"
+ *  holds exactly the cameras that should be up and have no current picture;
+ *  one switched off on purpose is not in it. */
 export function inFilter(e: CameraWallEntry, f: BoardFilter): boolean {
   if (f === 'all') return true;
   if (f === 'offline') return e.signal === 'down';
-  return e.features.includes(f);
+  const feature = CHIP_FEATURE[f];
+  return feature !== undefined && featuresOf(e).includes(feature);
 }
 
 export function countIn(entries: CameraWallEntry[], f: BoardFilter): number {
   return entries.filter((e) => inFilter(e, f)).length;
 }
 
-/** The feature a tile is shown for: the chosen one, else the camera's first. */
-export function tileFeature(e: CameraWallEntry, f: BoardFilter): WallFeature | null {
-  if (f !== 'all' && f !== 'offline' && e.features.includes(f)) return f;
+const KIND_FEATURE: Record<CameraKind, string> = {
+  pickup: 'pickup', staff: 'attendance', danger: 'intrusion', rooms: 'counting',
+};
+
+/** The feature a tile is shown for: the one the chosen chip stands for, else
+ *  the one that gives the camera its kind, else its first. */
+export function tileFeature(e: CameraWallEntry, f: BoardFilter | WallFeature): WallFeature | null {
+  // A feature name asks for that feature (the phone's strip does); a chip asks
+  // for the feature it stands for.
+  const chosen = CHIP_FEATURE[f as BoardFilter] ?? (f === 'all' || f === 'offline' ? undefined : f);
+  if (chosen && featuresOf(e).includes(chosen)) return chosen as WallFeature;
+  const kind = kindOf(e);
+  if (kind) return KIND_FEATURE[kind] as WallFeature;
   return e.features[0] ?? null;
 }
 
-export const featureLabelKey = (f: WallFeature): MessageKey => FILTER_LABEL[f];
+/** The word on a tile's pill and in the full view's sub-line. For a feature
+ *  that is a kind of camera it is the kind; an older office feature keeps its
+ *  own name. */
+const FEATURE_WORD: Record<string, MessageKey> = {
+  counting: 'v2.cameras.kindRoom',
+  intrusion: 'v2.cameras.kindDanger',
+  pickup: 'v2.cameras.kindPickup',
+  attendance: 'v2.cameras.kindStaff',
+  vehicles: 'v2.cameras.fVehicles',
+  stations: 'v2.cameras.fStations',
+};
 
-/** Search by camera name, area or the name of a feature it runs, as the design
- *  does. */
+export const featureLabelKey = (f: WallFeature): MessageKey =>
+  FEATURE_WORD[f as string] ?? 'v2.cameras.noAnalysis';
+
+/** Search by camera name, area, its kind or the name of the chip it sits
+ *  under, as the design does. */
 export function matchesSearch(e: CameraWallEntry, query: string, t: Translate): boolean {
   const q = query.toLowerCase().trim();
   if (!q) return true;
-  const hay = [e.name, e.area, ...e.features.map((f) => t(featureLabelKey(f)))]
-    .join(' ')
-    .toLowerCase();
+  const kind = kindOf(e);
+  const hay = [
+    e.name, e.area,
+    ...(kind ? [t(kindLabelKey(kind))] : []),
+    ...FILTERS.filter((f) => f !== 'all' && inFilter(e, f)).map((f) => t(filterLabelKey(f))),
+    ...e.features.map((f) => t(featureLabelKey(f))),
+  ].join(' ').toLowerCase();
   return hay.includes(q);
 }
 
@@ -150,7 +209,16 @@ export function readOf(
 ): Read | null {
   if (!feature || feature === 'attendance') return null;
   if (e.signal !== 'ok') return null;
-  const r: WallReading | undefined = e.readings.find((x) => x.feature === feature);
+  const name = feature as string;
+  // Rooms: today's count is every person in the picture, staff included, not
+  // the children the design reads. Until rooms are built it says so.
+  if (name === 'counting') {
+    return { text: t('v2.cameras.notRunningYet'), tone: 'dim', detail: t('v2.cameras.roomsNotYet') };
+  }
+  const r: WallReading | undefined = e.readings.find((x) => (x.feature as string) === name);
+  if (name === 'pickup' && (!r || (r.kind === 'unavailable' && r.reason === 'subsystem_off'))) {
+    return { text: t('v2.cameras.notRunningYet'), tone: 'dim', detail: r?.detail ?? undefined };
+  }
   if (!r) return null;
 
   if (r.kind === 'unavailable') {

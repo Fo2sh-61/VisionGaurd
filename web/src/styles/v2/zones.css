@@ -435,3 +435,70 @@
   border: 0;
   cursor: zoom-in;
 }
+
+/* Danger areas: wall button, watch switch, skeleton, acknowledge */
+.zn__wall {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 14px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--tx);
+  font-weight: 600;
+  font-size: 13.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.zn__wall:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.zcard__watch {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.zcard--skeleton {
+  pointer-events: none;
+}
+
+.zskel {
+  background: var(--line);
+  animation: zskel 1.2s ease-in-out infinite;
+}
+
+.zskel__bar {
+  height: 12px;
+  border-radius: 6px;
+  background: var(--line);
+  animation: zskel 1.2s ease-in-out infinite;
+}
+
+.zskel__bar--short {
+  width: 50%;
+}
+
+@keyframes zskel {
+  50% { opacity: 0.45; }
+}
+
+.zdet__ack {
+  padding: 11px;
+  border-radius: 10px;
+  border: none;
+  background: var(--rd);
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.zdet__ack:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

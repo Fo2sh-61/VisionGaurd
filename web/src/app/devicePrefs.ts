@@ -6,7 +6,7 @@
 const START = 'vg.startPage';
 const SOUND = 'vg.alertSound';
 
-export const START_PAGES = ['/', '/cameras', '/attendance', '/system'] as const;
+export const START_PAGES = ['/', '/intrusion', '/cameras', '/attendance', '/system'] as const;
 export type StartPage = (typeof START_PAGES)[number];
 
 function read(key: string): string | null {

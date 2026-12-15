@@ -11,7 +11,7 @@ export const en = {
   'nav.cameras.label': 'Cameras',
   'nav.cameras.blurb': 'Every camera, one camera, the wall',
   'v2.shell.healthNav': 'System health',
-  'v2.shell.roleAdmin': 'Admin',
+  'v2.shell.roleAdmin': 'Manager',
   'v2.shell.switchLang': 'العربية',
 
   // Top bar
@@ -37,7 +37,7 @@ export const ar: Partial<Record<Key, string>> = {
   'nav.cameras.label': 'الكاميرات',
   'nav.cameras.blurb': 'كل الكاميرات، كاميرا واحدة، الجدار',
   'v2.shell.healthNav': 'حالة النظام',
-  'v2.shell.roleAdmin': 'مدير',
+  'v2.shell.roleAdmin': 'مديرة',
   'v2.shell.switchLang': 'English',
 
   'v2.shell.camsUp': '{up} من {total} كاميرا تعمل',

@@ -276,11 +276,12 @@ class TestAskRoles:
             parser=_Stub("group_roster", group="Grade 8"))
         assert answer.outcome is S.AskOutcome.ANSWERED
 
-    def test_it_still_gets_a_query_outside_the_records(self):
+    def test_it_is_refused_a_headcount_since_spec_038(self):
+        """`/count` became a manager's path, so a headcount is too."""
         answer = MockStore().ask(
             "q", "guard", role="it",
             parser=_Stub("headcount", place="Yard"))
-        assert answer.note is None or answer.note.code != "ask.adminsOnly"
+        assert answer.note is not None and answer.note.code == "ask.adminsOnly"
 
     def test_the_route_passes_the_session_role(self, authed, monkeypatch):
         seen = []
@@ -772,7 +773,7 @@ class TestMemoryReading:
 
     def test_it_crosses_the_wire_in_camel_case(self, bare_live_store, authed):
         app_module.set_store(bare_live_store)
-        body = authed(create_app(), "it").get("/system/health").json()
+        body = authed(create_app(), "admin").get("/system/health").json()
         assert isinstance(body["memoryUsedMb"], int)
         assert isinstance(body["memoryTotalMb"], int)
 

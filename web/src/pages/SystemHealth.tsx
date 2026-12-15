@@ -6,7 +6,7 @@ import { relayRow } from '@/app/relayHealth';
 import { getCameraSources, getCameraWall, getSystemHealth } from '@/services/api';
 import type { SystemHealth as SystemHealthData } from '@/types';
 import {
-  cameraSince, healthBoard, overLimitText, supportReport, uptimeText,
+  cameraSince, downCameras, healthBoard, overLimitText, settingsLink, supportReport, uptimeText,
   type BoardAction, type BoardSource, type BoardTone,
 } from '@/app/healthView';
 import { useAccount } from '@/app/AuthContext';
@@ -69,7 +69,7 @@ export function SystemHealth() {
   if (!health || !board) {
     return (
       <div className="v2-hpage">
-        <PageHead title={t('health.title')} lead={t('health.lead')} />
+        <PageHead title={t('health.title')} lead={t('v2.health.nLead')} />
         <LoadError error={error} onRetry={reload} what="load.systemHealth" />
         <Card>
           <Empty>{loading ? t('health.checking') : t('health.engineSilent')}</Empty>
@@ -87,6 +87,19 @@ export function SystemHealth() {
     })
     : '';
   const up = uptimeText(t, language, health.uptimeSeconds);
+  const fmt = (v: number) => v.toLocaleString(language === 'ar' ? 'ar-EG' : 'en-GB');
+  // Cameras with no picture, by name, for the line under the big count.
+  const dark = downCameras(health);
+  const darkNames = dark.map((c) => c.name).join(language === 'ar' ? '، ' : ', ');
+  const camsLine = health.camerasTotal === 0
+    ? t('v2.health.camsNone')
+    : t('health.camerasOnline', { online: fmt(health.camerasOnline), total: fmt(health.camerasTotal) });
+  const camsSub = dark.length === 0 ? ''
+    : t(dark.length === 1 ? 'v2.health.camsOfflineOne' : 'v2.health.camsOffline',
+      { n: fmt(dark.length), names: darkNames });
+  // "Engine up" is the engine's own uptime; unknown is a dash, never 0.
+  const upValue = up.replace(/^[^\d]*(?=\d)/, '') || t('v2.health.statUnknown');
+  const capRows = health.capacity?.rows ?? [];
   const about = [
     licence?.serial ? t('v2.health.aboutSerial', { serial: licence.serial }) : t('v2.health.aboutDevice'),
     up,
@@ -108,7 +121,7 @@ export function SystemHealth() {
 
   return (
     <div className="v2-hpage" style={{ gap: 18 }}>
-      <PageHead title={t('health.title')} lead={t('health.lead')} />
+      <PageHead title={t('health.title')} lead={t('v2.health.nLead')} />
       <LoadError error={error} onRetry={reload} what="load.latestSystemHealth" />
       {linkedMissing && (
         <div className="linked-missing" role="status">{t('health.linkedCameraMissing')}</div>
@@ -122,6 +135,24 @@ export function SystemHealth() {
           <div className="hx-verdict__s">{board.verdict.sub}</div>
         </div>
         {checked && <span className="hx-verdict__when">{checked}</span>}
+      </div>
+
+      {/* how many cameras answer, and for how long the engine has been up */}
+      <div className="hx-card hx-card--pad">
+        <div style={{ fontSize: 21, fontWeight: 700 }}>{camsLine}</div>
+        {camsSub && <div className="hx-bar__s">{camsSub}</div>}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10, marginTop: 12 }}>
+          {([
+            [t('v2.health.statOnline'), fmt(health.camerasOnline)],
+            [t('v2.health.statOffline'), fmt(dark.length)],
+            [t('v2.health.statUp'), upValue],
+          ] as const).map(([label, value]) => (
+            <div key={label} style={{ background: 'var(--bg)', borderRadius: 10, padding: '10px 12px' }}>
+              <div className="hx-bar__s">{label}</div>
+              <div style={{ fontSize: 17, fontWeight: 700 }}>{value}</div>
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* cameras, cameras & recorders, AI analysis, server load */}
@@ -181,7 +212,7 @@ export function SystemHealth() {
       {/* the AI analysis, in plain words, and how busy the server is */}
       <div className="hx-two">
         <div className="hx-card">
-          <div className="hx-card__t">{t('v2.health.aiTitle')}</div>
+          <div className="hx-card__t">{t('health.pipeline')}</div>
           {board.stages.length === 0 && (
             <div className="hx-stage"><div className="hx-stage__s">{t('health.noStages')}</div></div>
           )}
@@ -197,9 +228,10 @@ export function SystemHealth() {
         </div>
         <div className="hx-card hx-card--pad" id="load">
           <div className="hx-card__head" data-tone={board.load.tone}>
-            <span>{t('v2.health.serverTitle')}</span>
+            <span>{t('v2.health.capTitle')}</span>
             <span className="hx-chip">{board.load.label}</span>
           </div>
+          <div className="hx-bar__s">{t('v2.health.capNote')}</div>
           {board.load.bars.map((b) => (
             <div key={b.label} className="hx-bar">
               <div className="hx-bar__top">
@@ -216,7 +248,55 @@ export function SystemHealth() {
               <div className="hx-bar__s">{b.sub}</div>
             </div>
           ))}
+          {capRows.length > 0 && (
+            <>
+              <div className="hx-card__t">{t('health.capacityRows')}</div>
+              {capRows.map((r) => (
+                <div key={r.name} className="hx-stage">
+                  <div className="hx-stage__body">
+                    <div className="hx-stage__n">{r.name}</div>
+                    <div className="hx-stage__s">
+                      {t(r.cameras === 1 ? 'health.capacityRowOne' : 'health.capacityRow', {
+                        cameras: fmt(r.cameras), hz: fmt(Math.round(r.analysedPerSecond * 10) / 10),
+                        ms: fmt(Math.round(r.msPerFrame)),
+                      })}
+                    </div>
+                    <div className="hx-stage__s">
+                      {t('health.capacityBusyNow', { ms: fmt(Math.round(r.busyMsPerSecond)) })}
+                      {r.framesPerSecond != null && r.msPerSecond != null && (
+                        <> · {t('health.capacityAsks', {
+                          hz: fmt(Math.round(r.framesPerSecond * 10) / 10),
+                          ms: fmt(Math.round(r.msPerSecond)),
+                        })}</>
+                      )}
+                    </div>
+                  </div>
+                  <span className="hx-chip" data-tone={r.measured ? 'good' : 'neutral'}>
+                    {t(r.measured ? 'health.capacityMeasured' : 'health.capacityEstimate')}
+                  </span>
+                </div>
+              ))}
+              {capRows.some((r) => !r.measured) && (
+                <div className="hx-bar__s">{t('health.capacityEstimateNote')}</div>
+              )}
+            </>
+          )}
         </div>
+      </div>
+
+      {/* Camera sources: the editor lives in Settings; this page says where
+          it is and how many there are, never a copy of it. */}
+      <div className="hx-card hx-card--pad" id="sources">
+        <div className="hx-card__head" data-tone="neutral">
+          <span>{t('source.title')}</span>
+          <Link className="hx-btn" to={settingsLink('cameras')}>{t('v2.health.srcOpen')}</Link>
+        </div>
+        <div className="hx-bar__s">
+          {t('source.subtitle', {
+            cameras: fmt(health.camerasTotal), sources: fmt(health.recorders.length),
+          })}
+        </div>
+        <div className="hx-bar__s">{t('v2.health.srcWhere')}</div>
       </div>
 
       {/* Remote access through the relay: nothing at all when the engine did

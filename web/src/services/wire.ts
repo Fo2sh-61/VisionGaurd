@@ -812,6 +812,40 @@ export interface User {
   lastActive?: Instant | null;
 }
 
+/** `POST /users`. Manager only; the engine writes the audit entry first. */
+export interface UserCreate {
+  email: string;
+  name: string;
+  role: 'admin' | 'it';
+  password: string;
+}
+
+export interface TimesheetDay {
+  date: string;
+  status: 'onTime' | 'late' | 'absent' | 'excused' | 'notRecorded';
+  firstSeen?: Instant | null;
+  lastSeen?: Instant | null;
+}
+
+export interface TimesheetPerson {
+  personId: string;
+  name: string;
+  group: string;
+  days: TimesheetDay[];
+  seenHours: number;
+  late: number;
+  absent: number;
+  excused: number;
+}
+
+/** `GET /attendance/timesheet`. Seen hours are first to last sighting. */
+export interface Timesheet {
+  from: string;
+  to: string;
+  workingDays: string[];
+  people: TimesheetPerson[];
+}
+
 /* ---------- home / live ---------- */
 
 /** One open item on Home. On the live engine `title` is the subject (a camera
@@ -1838,6 +1872,9 @@ export interface Licence {
   placesInUse: number;
   placesOver: number;
   askDailyTokens?: number | null;
+  /** False only when the owner switched Ask off in the developer app.
+   *  Every Ask entry point is hidden then. Absent on an older engine = on. */
+  askOn?: boolean;
   features: LicenceFeature[];
   problem?: string | null;
 }
@@ -1857,7 +1894,7 @@ export interface LicenceActivation {
  *  One read for every camera. It has no field for a name, an attendance value
  *  or an identity-based count, so an IT account may read it. */
 
-export type WallFeature = 'attendance' | 'counting' | 'vehicles' | 'intrusion' | 'stations';
+export type WallFeature = 'attendance' | 'counting' | 'vehicles' | 'intrusion' | 'stations' | 'pickup';
 export type WallSignal = 'ok' | 'down' | 'off';
 
 export interface WallPlate {

@@ -7,10 +7,7 @@ import { Pair } from '@/pages/Pair';
 import { Open } from '@/pages/Open';
 import { Home } from '@/pages/Home';
 import { Attendance } from '@/pages/Attendance';
-import { Counting } from '@/pages/Counting';
 import { Intrusion } from '@/pages/Intrusion';
-import { Stations } from '@/pages/Stations';
-import { VehicleGate } from '@/pages/VehicleGate';
 import { Weapons } from '@/pages/Weapons';
 import { LostItems } from '@/pages/LostItems';
 import { TrackPerson } from '@/pages/TrackPerson';
@@ -21,9 +18,9 @@ import { Enrol } from '@/pages/Enrol';
 import { Cameras } from '@/pages/Cameras';
 import { CameraWall } from '@/pages/CameraWall';
 import { useT } from './LanguageContext';
+import { NotRunning } from '@/components/NotRunning';
 import { Settings } from '@/pages/Settings';
 import { Plan } from '@/pages/Plan';
-import { FeatureGate } from '@/components/v2/LockedFeature';
 import { SentLog } from '@/pages/SentLog';
 import type { Role } from '@/types';
 import type { ReactElement } from 'react';
@@ -56,9 +53,6 @@ function RequireSignIn({ children }: { children: ReactElement }) {
   return children;
 }
 
-/** The person's history and the group's page are not pages of their own any
- *  more: a person opens as the detail panel on Attendance, a group as a filter
- *  on People. An old link or bookmark still lands in the right place. */
 function PersonHistoryRedirect() {
   const { name = '' } = useParams();
   return <Navigate to={`/attendance?person=${encodeURIComponent(name)}`} replace />;
@@ -145,17 +139,21 @@ export function AppRoutes() {
             an IT account on these paths; this only stops it landing on a page
             whose every call would fail. */}
         <Route path="attendance" element={<RequireRole role="admin"><Attendance /></RequireRole>} />
-        <Route path="counting" element={<Counting />} />
+        {/* Rooms, Incidents, Pickup log and Insights are not built yet (spec 038
+            slices 2-4): each says so plainly and shows nothing else. */}
+        <Route path="rooms" element={<NotRunning page="rooms" />} />
+        <Route path="incidents" element={<RequireRole role="admin"><NotRunning page="incidents" /></RequireRole>} />
+        <Route path="pickup" element={<NotRunning page="pickup" />} />
+        <Route path="insights" element={<RequireRole role="admin"><NotRunning page="insights" /></RequireRole>} />
         <Route path="intrusion" element={<Intrusion />} />
-        <Route path="stations" element={<FeatureGate feature="stations"><Stations /></FeatureGate>} />
         {/* Weapons, lost-items and track: out of the navigation (spec 022),
             code kept, still reachable by address. */}
         <Route path="weapons" element={<Weapons />} />
-        <Route path="vehicles" element={<FeatureGate feature="vehicles"><VehicleGate /></FeatureGate>} />
         <Route path="lost-items" element={<LostItems />} />
         <Route path="track" element={<TrackPerson />} />
         <Route path="people" element={<RequireRole role="admin"><People /></RequireRole>} />
         <Route path="people/enrol" element={<RequireRole role="admin"><Enrol /></RequireRole>} />
+        {/* Ask answers still link here: keep both addresses working. */}
         <Route path="people/groups/:name" element={<RequireRole role="admin"><GroupRedirect /></RequireRole>} />
         <Route path="people/history/:name" element={<RequireRole role="admin"><PersonHistoryRedirect /></RequireRole>} />
         <Route path="cameras" element={<Cameras />} />
@@ -163,13 +161,11 @@ export function AppRoutes() {
         <Route path="settings" element={<Settings />} />
         {/* The plan: administrators only (spec 029). The engine refuses activation to IT. */}
         <Route path="plan" element={<RequireRole role="admin"><Plan /></RequireRole>} />
-        <Route path="settings/sent" element={<SentLog />} />
-        {/* System health is open to both roles, matching the design's nav —
-            IT owns it, but an admin needs to be able to see what's down. */}
-        <Route path="system" element={<SystemHealth />} />
+        <Route path="settings/sent" element={<RequireRole role="admin"><SentLog /></RequireRole>} />
+        {/* System health is the Manager's: the engine refuses a Teacher on it. */}
+        <Route path="system" element={<RequireRole role="admin"><SystemHealth /></RequireRole>} />
 
-        {/* Not in the sidebar (the design replaced it with People), but kept
-            reachable by URL so sign-in accounts are still manageable. */}
+        {/* Not in the sidebar: it is "Accounts" in the user menu (Manager). */}
         <Route
           path="users"
           element={

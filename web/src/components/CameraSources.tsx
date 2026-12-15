@@ -135,28 +135,21 @@ const STREAM_PATHS: { label: MessageKey; path: string }[] = [
   { label: 'source.template.onvif', path: '/onvif1' },
 ];
 
-/** What a camera can be watched for, and what each costs to run: the five
- *  v2 offers, in the design's order. Following a person and searching for
- *  bags are not part of v2 for now, and knife detection left the navigation
- *  (spec 022), so none of them can be switched on here. A camera that
- *  already has one keeps it - ticking and un-ticking below only touches the
- *  five. */
+/** What a camera can be watched for, and what each costs to run: the four the
+ *  nursery offers, in the design's order. A camera that already has an older
+ *  feature (plates, work stations, following a person...) keeps it: ticking
+ *  and un-ticking below only touches these four. */
 const FEATURES: {
   key: string;
   label: MessageKey;
+  /** The short name the camera's summary line uses. */
+  short: MessageKey;
   cost: MessageKey;
-  /** Needs the MOMENT rather than the minute, so it has to keep the higher
-   *  rate: a plate is only readable while the car is in front of the camera.
-   *  Counting and zone-watching are the other kind of question - a person
-   *  does not cross a room between two frames a second apart, so those
-   *  cameras can run slower for nothing. */
-  fast?: true;
 }[] = [
-  { key: 'counting', label: 'source.feature.counting', cost: 'source.feature.counting.cost' },
-  { key: 'attendance', label: 'source.feature.attendance', cost: 'source.feature.attendance.cost' },
-  { key: 'vehicles', label: 'source.feature.vehicles', cost: 'source.feature.vehicles.cost', fast: true },
-  { key: 'intrusion', label: 'source.feature.intrusion', cost: 'source.feature.intrusion.cost' },
-  { key: 'stations', label: 'source.feature.stations', cost: 'source.feature.stations.cost' },
+  { key: 'counting', label: 'v2.cameras.swRooms', short: 'v2.cameras.fRooms', cost: 'v2.cameras.swRoomsCost' },
+  { key: 'intrusion', label: 'v2.cameras.swDanger', short: 'v2.cameras.fDanger', cost: 'v2.cameras.swDangerCost' },
+  { key: 'attendance', label: 'v2.cameras.swStaff', short: 'v2.cameras.swStaffShort', cost: 'v2.cameras.swFacesCost' },
+  { key: 'pickup', label: 'v2.cameras.swPickup', short: 'v2.cameras.fPickup', cost: 'v2.cameras.swFacesCost' },
 ];
 
 /** The rate these features actually need, in frames a second.
@@ -172,7 +165,7 @@ const FEATURES: {
  */
 function recommendedRate(features: string[]): number | null {
   if (features.length === 0) return null;
-  return FEATURES.some((f) => f.fast && features.includes(f.key)) ? 5 : 2;
+  return 2;
 }
 
 /** The full URL an IP camera form describes.
@@ -651,7 +644,7 @@ export function CameraSources({ openId }: {
                   {src.features.length > 0 && ` · ${src.features
                     .map((key) => {
                       const known = FEATURES.find((f) => f.key === key);
-                      return known ? t(known.label) : key;
+                      return known ? t(known.short) : key;
                     })
                     .join(language === 'ar' ? '، ' : ', ')}`}
                   {src.faces && ` · ${t('source.identityTier')}`}
@@ -1352,7 +1345,7 @@ function FeaturePicker({
 
       {/* The identity tier. Only worth asking about when this camera is doing
           attendance at all. */}
-      {has('attendance') && (
+      {(has('attendance') || has('pickup')) && (
         <label style={{ display: 'flex', gap: 8, alignItems: 'baseline', fontSize: 13, marginTop: 8 }}>
           <input
             type="checkbox"
@@ -1364,36 +1357,6 @@ function FeaturePicker({
             <span style={{ color: 'var(--tx3)' }}> · {t('source.identityTier.help')}</span>
           </span>
         </label>
-      )}
-
-      {/* A gate camera needs both, and the engine refuses either half on its
-          own — a gate number with nothing reading plates, or plate reading
-          that cannot say which gate a car passed. */}
-      {has('vehicles') && (
-        <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', marginTop: 8 }}>
-          <Labeled label={t('source.field.gate')}>
-            <input
-              className="input"
-              style={{ width: 80 }}
-              value={form.gate}
-              onChange={(e) => setForm((c) => ({ ...c, gate: e.target.value }))}
-            />
-          </Labeled>
-          <Labeled label={t('source.field.direction')}>
-            <select
-              className="input"
-              style={{ width: 120 }}
-              value={form.direction}
-              onChange={(e) => setForm((c) => ({ ...c, direction: e.target.value }))}
-            >
-              <option value="entry">{t('source.direction.entry')}</option>
-              <option value="exit">{t('source.direction.exit')}</option>
-            </select>
-          </Labeled>
-          <span style={{ fontSize: 12, color: 'var(--tx3)', paddingBottom: 8 }}>
-            {t('source.direction.help')}
-          </span>
-        </div>
       )}
 
       {/* The analytics rate, beside the features it multiplies — because it

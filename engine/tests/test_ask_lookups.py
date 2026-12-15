@@ -154,6 +154,11 @@ def test_the_new_lookups_are_open_to_every_role(store):
         def parse(self, masked, history=None):
             return Parsed(kind="lookup", query=self.q)
 
-    for q in ("station_status", "zone_status", "attention_now", "count_trend"):
+    for q in ("station_status", "zone_status", "attention_now"):
         answer = store.ask("x", "it", parser=Route(q), role="it")
         assert answer.outcome is S.AskOutcome.ANSWERED, q
+
+    # Spec 038 D2: /count joined the manager-only paths, so a Teacher's Ask
+    # refuses it as the page does.
+    answer = store.ask("x", "it", parser=Route("count_trend"), role="it")
+    assert answer.outcome is not S.AskOutcome.ANSWERED

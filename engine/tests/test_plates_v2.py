@@ -865,9 +865,8 @@ class TestPlateReaderTrouble:
         response = authed(application).get("/system/health")
 
         assert response.status_code == 200
-        stage = next(s for s in response.json()["pipeline"]
-                     if s["key"] == "vehicles")
-        assert stage["healthy"] is False
+        # Spec 038: no "vehicles" health row any more; the page just stays up.
+        assert all(s["key"] != "vehicles" for s in response.json()["pipeline"])
 
 
 # ---------------------------------------------------------------------------

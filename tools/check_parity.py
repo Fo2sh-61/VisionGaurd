@@ -102,6 +102,8 @@ PARITY_FILES = [
     "i18n/v2/sent.ts",
     "i18n/v2/phone.ts",
     "i18n/v2/remote.ts",
+    "i18n/v2/nursery.ts",
+    "i18n/v2/settings.ts",
 
     # Which tools exist, where each one lives, and which section it belongs
     # to. A data table, not a sidebar: the console renders it down the left,
@@ -110,7 +112,8 @@ PARITY_FILES = [
     # list of six tools until 3 Sep 2026 and had never included the vehicle
     # gate — an entire feature missing because two lists existed and only one
     # was maintained.
-    "app/navigation.ts",
+    # "app/navigation.ts" and "app/useNavBadges.ts" are web-only for now:
+    # console is nursery-only; phone nursery spec pending (038).
 
     # Who is signed in, what exists, what is running, what language, what
     # theme — and the four hooks that decide how a screen loads, fails and
@@ -143,7 +146,6 @@ PARITY_FILES = [
     "app/askWords.ts",
     "app/siteLinks.ts",
     "app/ToastContext.tsx",
-    "app/useNavBadges.ts",
     "app/useCameraBoard.ts",
     # Each camera's state and current reading, as the camera wall and the
     # Home strip show them.
@@ -160,7 +162,6 @@ PARITY_FILES = [
     # (spec 030, slice 2). The pages themselves are drawn twice.
     "app/attendanceView.ts",
     "app/peopleView.ts",
-    "app/populationView.ts",
     "app/enrolGuide.ts",
     # Slice 3: System health, What was sent and Accounts.
     "app/healthView.ts",
@@ -169,7 +170,6 @@ PARITY_FILES = [
     # Slice 4: Restricted zones, Work stations, the area editor's rules, and
     # the plate as drawn (Ask and Home use it too).
     "app/zonesView.ts",
-    "app/stationsView.ts",
     "app/areaRules.ts",
     "components/Plate.tsx",
 

@@ -556,7 +556,7 @@ class TestADeadThreadIsNotIdle:
         store.vehicle_store = object()
         store.vehicles_worker = dead_worker
 
-        stage = _stage(store.health(), "vehicles")
+        stage = store._vehicles_stage()
         assert stage.healthy is False
         assert stage.severity is S.Severity.CRITICAL
         assert '"Gate, north"' in stage.detail
@@ -584,7 +584,7 @@ class TestADeadThreadIsNotIdle:
                               gallery=gallery, sightings=sightings)
             store.recogniser = dead_worker
 
-            stage = _stage(store.health(), "recognition")
+            stage = _stage(store.health(), "attendance")
             assert stage.healthy is False
             assert stage.severity is S.Severity.CRITICAL
             assert "nobody is recognised" in stage.detail

@@ -182,5 +182,36 @@ eq('editCamera body is an object, encoded once',
   globalThis.fetch = realFetch;
 }
 
+// Spec 038: accounts are added by a Manager; there is no self sign-up route.
+{
+  const { createUser, getTimesheet, excusePerson, getRegister } = await import('../src/services/api');
+  sent.length = 0;
+  await createUser({ email: 'a@b.c', name: 'A', role: 'it', password: 'x'.repeat(12) }, 'en').catch(() => undefined);
+  eq('createUser is a POST to /users', [sent[0]?.method, sent[0]?.url], ['POST', 'http://localhost/users']);
+  eq('createUser sends the body once', JSON.parse(String(sent[0]?.body)),
+    { email: 'a@b.c', name: 'A', role: 'it', password: 'x'.repeat(12) });
+
+  sent.length = 0;
+  await getTimesheet('2026-12-01', '2026-12-07', 'en', { type: 'Staff' }).catch(() => undefined);
+  eq('getTimesheet reads /attendance/timesheet with the range and type', sent[0]?.url,
+    'http://localhost/attendance/timesheet?from=2026-12-01&to=2026-12-07&type=Staff');
+
+  sent.length = 0;
+  await getRegister('2026-12-01', 'Everyone', 'en', 'Staff').catch(() => undefined);
+  eq('getRegister passes type', sent[0]?.url?.includes('type=Staff'), true);
+  sent.length = 0;
+  await getRegister('2026-12-01', 'Everyone', 'en').catch(() => undefined);
+  eq('getRegister without type sends none', sent[0]?.url?.includes('type='), false);
+
+  sent.length = 0;
+  await excusePerson('p1', '2026-12-01', '  sick  ').catch(() => undefined);
+  eq('excusePerson sends the trimmed reason', JSON.parse(String(sent[0]?.body)),
+    { personId: 'p1', date: '2026-12-01', reason: 'sick' });
+  sent.length = 0;
+  await excusePerson('p1', '2026-12-01').catch(() => undefined);
+  eq('excusePerson without a reason sends none', JSON.parse(String(sent[0]?.body)),
+    { personId: 'p1', date: '2026-12-01' });
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

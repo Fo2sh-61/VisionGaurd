@@ -1300,13 +1300,12 @@ class TestTheSkeletonEndpoint:
         finally:
             app_module.set_store(MockStore())
 
-    def test_it_is_open_to_the_it_role(self, path_world, authed):
-        # /path joins no admin prefix: looking somebody up is operator work,
-        # and the control is the audit entry, not the role.
+    def test_it_is_refused_the_it_role(self, path_world, authed):
+        # Spec 038 D2: /path is a manager's tool; a Teacher is refused.
         app, anchors, _ = path_world
         anchors.record(anchor())
         on = anchors.local_date(at(0))
-        assert authed(app, role="it").get(f"/path/p-layla?date={on}").status_code == 200
+        assert authed(app, role="it").get(f"/path/p-layla?date={on}").status_code == 403
 
     def test_a_stranger_is_refused(self, path_world):
         from fastapi.testclient import TestClient
@@ -1785,10 +1784,10 @@ class TestTheLegEndpoints:
         # worth recording, and it happened.
         assert any(e["action"] == "path.leg" for e in client.get("/audit").json())
 
-    def test_it_is_open_to_the_it_role(self, leg_app, authed):
+    def test_it_is_refused_the_it_role(self, leg_app, authed):
         app, _, _ = leg_app
         assert authed(app, role="it").post(
-            "/path/legs", json=self.body()).status_code == 200
+            "/path/legs", json=self.body()).status_code == 403
 
     def test_a_stranger_is_refused(self, leg_app):
         from fastapi.testclient import TestClient
@@ -2082,11 +2081,11 @@ class TestSweepsRun:
         ask["person"] = "Nobody At All"
         assert authed(app).post("/path/sweep", json=ask).status_code == 404
 
-    def test_it_is_open_to_the_it_role(self, sweep_app, authed):
+    def test_it_is_refused_the_it_role(self, sweep_app, authed):
         app, anchors, _, _ = sweep_app
         anchors.set_rates(8.0, 60.0)
         assert authed(app, role="it").post(
-            "/path/sweep", json=self.ask(minutes_wide=1)).status_code == 200
+            "/path/sweep", json=self.ask(minutes_wide=1)).status_code == 403
 
 
 class TestASweepNeedsSomethingToLookFor:

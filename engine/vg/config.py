@@ -215,6 +215,7 @@ FEATURES: frozenset[str] = frozenset({
     "weapons",      # knife detection
     "lostitems",    # bag search on demand
     "stations",     # a work station that must stay staffed
+    "pickup",       # faces at the pickup door (no worker yet, spec 038)
 })
 
 

@@ -8,20 +8,21 @@ import { PageHead } from '@/components/v2/PageHead';
 import { Segmented } from '@/components/v2/Segmented';
 import { StatTile, StatTiles } from '@/components/v2/StatTiles';
 import {
-  createZone, deleteZone, getAlertSettings, getBreaches, getCameras, getSchoolProfile,
+  acknowledgeAttention, createZone, deleteZone, getAlertSettings, getAttention, getBreaches, getCameras, getSchoolProfile,
   getZoneCards, setZoneEnabled, updateZone,
 } from '@/services/api';
 import type { Breach, Camera, ZoneCard, ZoneDraft } from '@/types';
 import { useCapability } from '@/app/CapabilityContext';
 import { useAccount } from '@/app/AuthContext';
 import { useAsync } from '@/app/useAsync';
+import { useCameraBoard } from '@/app/useCameraBoard';
 import { useLinkedItem } from '@/app/useLinkedItem';
 import { useLanguage, useT } from '@/app/LanguageContext';
 import { useToast } from '@/app/ToastContext';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { formatCount, zoneStatusTone } from '@/services/format';
 import {
-  CHIP, countText, periodFromWindow, scheduleText, shortDuration, statusText, zoneTotals, type Period,
+  CHIP, countText, insideSince, periodFromWindow, scheduleText, shortDuration, statusText, zoneTotals, type Period,
 } from '@/app/zonesView';
 import type { MessageKey } from '@/i18n';
 
@@ -39,7 +40,8 @@ const NO_ZONES: ZoneCard[] = [];
 const NO_BREACHES: Breach[] = [];
 const NO_CAMERAS: Camera[] = [];
 
-/** Restricted zones: drawn areas on a camera where nobody should be.
+/** Danger areas: drawn places on a camera that children must never reach,
+ *  and the whole building after closing. (Engine and wire still say "zone".)
  *
  *  Inside means feet inside. This page says WHERE somebody is, never who: the
  *  pictures are `ZoneScene`, which draws bodies and zones and no name. */
@@ -48,6 +50,7 @@ export function Intrusion() {
   const capability = useCapability('breaches');
   const t = useT();
   const toast = useToast();
+  const navigate = useNavigate();
   const isAdmin = useAccount().role === 'admin';   // a hint; the server decides
   const [params] = useSearchParams();
   const asked = params.get('window');
@@ -60,9 +63,15 @@ export function Intrusion() {
   } = useAsync(() => getZoneCards(language), [language], NO_ZONES, ZONE_REFRESH_MS);
   const { data: cameras } = useAsync(() => getCameras(language), [language], NO_CAMERAS, 15_000);
   const { data: alertRows } = useAsync(
-    () => getAlertSettings().then((s) => s.rules), [], null as null | { kind: string; inApp: boolean | null; email: boolean }[]);
+    () => (isAdmin ? getAlertSettings().then((s) => s.rules) : Promise.resolve(null)), [isAdmin], null as null | { kind: string; inApp: boolean | null; email: boolean }[]);
   const { data: school } = useAsync(() => getSchoolProfile(), [], null);
+  // What is waiting to be acknowledged; the engine drops an item once it is.
+  const { data: waiting, reload: reloadWaiting } = useAsync(
+    () => getAttention(), [], [] as { id: string; kind: string; acknowledged: boolean }[], ZONE_REFRESH_MS);
 
+  // Which cameras run the danger-area feature (the wall's own list).
+  const board = useCameraBoard();
+  const dangerCameras = board.entries.some((e) => (e.features as string[]).includes('intrusion'));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = zones.find((z) => z.id === selectedId) ?? null;
   // The camera of the selected zone, opened over the page (the panel stays).
@@ -104,6 +113,16 @@ export function Intrusion() {
   const hours = school?.hoursFrom ? { from: school.hoursFrom, to: school.hoursTo } : null;
 
   const { watching, paused, unreadable, inNow, entriesToday } = zoneTotals(zones);
+  // Not one camera is set to watch for danger areas, and none is drawn.
+  const notRunning = !zonesLoading && !zonesError && zones.length === 0
+    && board.status === 'ready' && !dangerCameras;
+  // The scene to acknowledge: the newest open one of the selected area, if
+  // the engine still lists it as waiting. Otherwise there is no button.
+  const openScene = selected && selected.enabled ? breaches.find((b) => b.open === true) : undefined;
+  const ackItem = openScene
+    ? waiting.find((i) => i.kind === 'intrusion' && !i.acknowledged && i.id === `intrusion:${openScene.id}`)
+    : undefined;
+  const since = selected ? insideSince(selected, breaches) : null;
 
   const counted = !breachLoading && !breachError;
   const linkedMissing = linked.id !== null && selected !== null && counted
@@ -130,23 +149,45 @@ export function Intrusion() {
     const draft: ZoneDraft = { ...base, alertAfterSeconds: delaySeconds };
     const ok = await run(
       () => (editingZone ? updateZone(editingZone.id, draft) : createZone(draft)),
-      t(editingZone ? 'zones.saved' : 'zones.created', { name: draft.name }),
+      t('v2.zones.toastSaved'),
       draft.name,
     );
     if (ok) setEditing(null);
   }
 
   async function togglePause(zone: ZoneCard) {
+    if (!isAdmin) return;   // the server refuses too; this keeps the button honest
     // Confirmed from the engine, not assumed: this state is a safety claim.
     await run(
       () => setZoneEnabled(zone.id, !zone.enabled),
-      t(zone.enabled ? 'zones.pausedToast' : 'zones.resumedToast', { name: zone.name }),
+      t(zone.enabled ? 'v2.zones.toastPaused' : 'v2.zones.toastResumed'),
       zone.name,
     );
   }
 
+  async function acknowledge() {
+    if (!ackItem) return;
+    setBusy(true);
+    try {
+      await acknowledgeAttention(ackItem.id);
+      toast.show(t('v2.zones.acked'), 'good');
+      reloadWaiting();
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : t('zones.engineRefused');
+      setFormError(t('v2.zones.ackFailed', { reason }));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openWall() {
+    // Real full screen needs the click itself; if refused the wall still opens.
+    document.documentElement.requestFullscreen?.().catch(() => {});
+    navigate('/cameras/wall?filter=danger');
+  }
+
   async function remove(zone: ZoneCard) {
-    const ok = await run(() => deleteZone(zone.id), t('zones.deletedToast', { name: zone.name }), zone.name);
+    const ok = await run(() => deleteZone(zone.id), t('v2.zones.toastDeleted'), zone.name);
     if (ok) {
       setEditing(null);
       setSelectedId(null);
@@ -154,6 +195,7 @@ export function Intrusion() {
   }
 
   function startEdit(zone: ZoneCard | null) {
+    if (!isAdmin) return;   // a Teacher never reaches the editor
     setEditing(zone ? zone.id : 'new');
     setFormError(null);
     setDelaySeconds(zone?.alertAfterSeconds ?? 0);
@@ -193,15 +235,27 @@ export function Intrusion() {
       <div className="zn">
         <DataNotice capability={capability} />
         <PageHead
-          title={t('zones.title')}
+          title={t('v2.zones.title')}
           lead={t('v2.zones.lead')}
-          actions={isAdmin
-            ? (
-              <button type="button" className="zn__draw" onClick={() => startEdit(null)}>
-                + {t('v2.zones.draw')}
+          actions={(
+            <>
+              {!isAdmin && <span className="zn__readonly">{t('v2.zones.readOnly')}</span>}
+              <button type="button" className="zn__wall" title={t('v2.zones.wallT')}
+                disabled={!dangerCameras}
+                onClick={openWall}>
+                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                  <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+                </svg>
+                {t('v2.zones.wall')}
               </button>
-            )
-            : <span className="zn__readonly">{t('v2.zones.readOnly')}</span>}
+              {isAdmin && (
+                <button type="button" className="zn__draw" onClick={() => startEdit(null)}>
+                  + {t('v2.zones.draw')}
+                </button>
+              )}
+            </>
+          )}
         />
 
         <StatTiles columns={4}>
@@ -236,10 +290,26 @@ export function Intrusion() {
 
         <LoadError error={zonesError} onRetry={reloadZones} what="load.zoneList" />
         <LoadError error={formError} what="load.change" />
-        {zonesLoading && <Empty>{t('zones.loading')}</Empty>}
+        {zonesLoading && zones.length === 0 && (
+          <div className="zn__grid" role="status" aria-label={t('v2.zones.loadingZones')}>
+            {[0, 1, 2, 3, 4, 5].map((n) => (
+              <div key={n} className="zcard zcard--skeleton" aria-hidden="true">
+                <div className="zcard__pic zskel" />
+                <div className="zcard__body"><div className="zskel__bar" /><div className="zskel__bar zskel__bar--short" /></div>
+              </div>
+            ))}
+          </div>
+        )}
         {!zonesLoading && !zonesError && zones.length === 0 && (
-          // Never demo zones. No zone drawn is an empty list.
-          <Empty>{t(isAdmin ? 'zones.none' : 'zones.noneAsk')}</Empty>
+          // Never demo areas. None drawn is an empty list, said plainly.
+          <Empty>
+            <div>{t(notRunning ? 'v2.zones.notRunning' : isAdmin ? 'v2.zones.emptyManager' : 'v2.zones.emptyTeacher')}</div>
+            {isAdmin && !notRunning && (
+              <button type="button" className="zn__draw" onClick={() => startEdit(null)}>
+                + {t('v2.zones.draw')}
+              </button>
+            )}
+          </Empty>
         )}
 
         <div className="zn__grid">
@@ -266,24 +336,12 @@ export function Intrusion() {
                       ? <ZoneScene camera={camera} variant="card" zoneId={zone.id} fill />
                       : <div className="zcard__nopic">{t('zones.cameraGone')}</div>}
                     <span className="zcard__cam">{camera?.name ?? '—'}</span>
-                    <span className="zcard__chip" style={chip}>{statusText(zone, language, t)}</span>
+                    <span className="zcard__chip" style={chip}>{statusText(zone, language, t, hours)}</span>
                   </div>
                 </button>
                 <div className="zcard__body">
                   <div className="zcard__top">
                     <span className="zcard__name" title={zone.name}>{zone.name}</span>
-                    {isAdmin && (
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={zone.enabled}
-                        className={`zsw${zone.enabled ? ' zsw--on' : ''}`}
-                        disabled={busy}
-                        aria-label={t(zone.enabled ? 'v2.zones.pauseNamed' : 'v2.zones.resumeNamed', { name: zone.name })}
-                        title={t(zone.enabled ? 'v2.zones.pauseNamed' : 'v2.zones.resumeNamed', { name: zone.name })}
-                        onClick={() => void togglePause(zone)}
-                      />
-                    )}
                   </div>
                   <div className="zcard__sched">{scheduleText(zone, hours, t)}</div>
                   <div className="zcard__counts">
@@ -294,6 +352,21 @@ export function Intrusion() {
                     <span>
                       {t('v2.zones.entriesToday')} <b>{formatCount(zone.detectionsToday, language)}</b>
                     </span>
+                    {isAdmin && (
+                      <span className="zcard__watch">
+                        {t('v2.zones.watchSwitch')}
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={zone.enabled}
+                          className={`zsw${zone.enabled ? ' zsw--on' : ''}`}
+                          disabled={busy}
+                          aria-label={t(zone.enabled ? 'v2.zones.pauseNamed' : 'v2.zones.resumeNamed', { name: zone.name })}
+                          title={t(zone.enabled ? 'v2.zones.pauseNamed' : 'v2.zones.resumeNamed', { name: zone.name })}
+                          onClick={() => void togglePause(zone)}
+                        />
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -301,7 +374,7 @@ export function Intrusion() {
           })}
         </div>
 
-        <div className="zn__foot">{t('v2.zones.feetNote')} {t('v2.zones.clipsNote')}</div>
+        <div className="zn__foot">{t('v2.zones.footStaff')} {t('v2.zones.feetNote')} {t('v2.zones.clipsNote')}</div>
       </div>
 
       {selected && bigCamera && (
@@ -327,7 +400,7 @@ export function Intrusion() {
           )}
         >
           <span className="zdet__chip" style={CHIP[zoneStatusTone(selected.status)]}>
-            {statusText(selected, language, t)}
+            {since ? t('v2.zones.insideSince', { at: since }) : statusText(selected, language, t, hours)}
           </span>
 
           {cameraOf(selected.cameraId) ? (
@@ -447,7 +520,9 @@ export function Intrusion() {
                 );
               })}
               {counted && events.length === 0 && (
-                <div className="zn__state">{t('v2.zones.noEvents')}</div>
+                <div className="zn__state">
+                  {t(period === 'today' ? 'v2.zones.noEventsToday' : 'v2.zones.noEvents')}
+                </div>
               )}
               {breachLoading && events.length === 0 && (
                 <div className="zn__state">{t('intrusion.loadingDetections')}</div>
@@ -455,7 +530,12 @@ export function Intrusion() {
             </div>
           </div>
 
-          {isAdmin && (
+          {ackItem && (
+            <button type="button" className="zdet__ack" disabled={busy} onClick={() => void acknowledge()}>
+              {t('v2.zones.ack')}
+            </button>
+          )}
+          {isAdmin ? (
             <div className="zdet__actions">
               <button type="button" className="zdet__edit" disabled={busy}
                 onClick={() => startEdit(selected)}>
@@ -463,9 +543,11 @@ export function Intrusion() {
               </button>
               <button type="button" className="zdet__toggle" disabled={busy}
                 onClick={() => void togglePause(selected)}>
-                {t(selected.enabled ? 'zones.pause' : 'zones.resume')}
+                {t(selected.enabled ? 'v2.zones.pause' : 'v2.zones.resume')}
               </button>
             </div>
+          ) : (
+            <div className="zn__readonly">{t('v2.zones.readOnly')}</div>
           )}
         </DetailPanel>
       )}

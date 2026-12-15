@@ -25,7 +25,7 @@ import {
   type ReactNode,
 } from 'react';
 import {
-  getMe, register as apiRegister, signIn as apiSignIn, signInWithWebsite, signOut as apiSignOut,
+  getMe, signIn as apiSignIn, signInWithWebsite, signOut as apiSignOut,
 } from '@/services/api';
 import { clearChat } from '@/app/askChat';
 import { ApiError, setUnauthorisedHandler } from '@/services/http';
@@ -70,9 +70,6 @@ interface AuthValue {
    *  Resolves with the site's own words when it refuses, null once signed in.
    *  The role is whatever the site's account has, never what the page says. */
   signInWithWebsite: (credential: OpenCredential) => Promise<string | null>;
-  /** Create an account and land signed in. The engine decides the role — it
-   *  is always `it`, never `admin`, whatever this page might prefer. */
-  register: (name: string, email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -160,14 +157,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return null;
   }, []);
 
-  const register = useCallback(async (name: string, email: string, password: string) => {
-    // Throws with the engine's own message — too short a password, an address
-    // already registered. The form shows exactly that, so the two cannot
-    // drift apart the day a rule changes on the engine.
-    const me = await apiRegister(name, email, password);
-    setAccount(me);
-  }, []);
-
   const signOut = useCallback(async () => {
     // Clear locally first: if the network call fails, the operator has still
     // left the console, which is what they asked for. The server-side row is
@@ -183,9 +172,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       account, checking, unreachable, retryNow: attempt, signIn,
-      signInWithWebsite: openWithWebsite, register, signOut,
+      signInWithWebsite: openWithWebsite, signOut,
     }),
-    [account, checking, unreachable, attempt, signIn, openWithWebsite, register, signOut],
+    [account, checking, unreachable, attempt, signIn, openWithWebsite, signOut],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

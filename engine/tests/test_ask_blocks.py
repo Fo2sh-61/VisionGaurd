@@ -204,9 +204,12 @@ class TestLive:
 
         app_module.set_store(store())
         client = authed(app_module.create_app(), role="it")
-        ok = client.post("/ask/refresh", json={"query": "headcount",
-                                               "params": {"place": "All"}})
+        ok = client.post("/ask/refresh", json={"query": "attention_now"})
         assert ok.status_code == 200 and "at" in ok.json()
+        # /count is manager-only (spec 038 D2), so a Teacher is refused.
+        denied = client.post("/ask/refresh", json={"query": "headcount",
+                                                   "params": {"place": "All"}})
+        assert denied.status_code == 403
         bad = client.post("/ask/refresh", json={"query": "person_path"})
         assert bad.status_code == 400
 

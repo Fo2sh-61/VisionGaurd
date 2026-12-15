@@ -62,7 +62,9 @@ export function Settings() {
   const goTab = (key: SettingsTab) => setParams(key === 'general' ? {} : { tab: key }, { replace: true });
   // The numbers on the tabs, read from the engine, never guessed.
   const sourcesNow = useAsync(() => (admin ? getCameraSources() : Promise.resolve([])), [admin], [], 15_000);
-  const healthNow = useAsync(() => getSystemHealth(language), [language], null, 15_000);
+  const healthNow = useAsync(
+    () => (admin ? getSystemHealth(language) : Promise.resolve(null)),
+    [language, admin], null, 15_000);
   const badCams = sourcesNow.data.filter((s) => s.enabled && s.status !== 'ok').length;
   const behind = analysisView(t, healthNow.data, sourcesNow.data).tone === 'bad' ? 1 : 0;
   const [start, setStart] = useState<StartPage>(startPage);

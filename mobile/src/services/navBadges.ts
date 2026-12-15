@@ -28,13 +28,14 @@ export async function getNotArrivedCount(today: string): Promise<number | null> 
 export async function getAttendanceBadge(
   today: string,
   tzOffsetMinutes: number,
+  type?: 'Student' | 'Staff' | 'Visitor',
 ): Promise<number | undefined> {
   const profile = await get<SchoolProfile>('/settings/school');
   const passed = lateCutoffPassed(profile.lateCutoff, tzOffsetMinutes);
   // Before the cut-off there is nothing to count: skip the register read.
   if (!passed) return undefined;
   const result = await get<AttendanceResult>('/attendance', {
-    mode: 'group', subject: 'Everyone', date: today,
+    mode: 'group', subject: 'Everyone', date: today, type,
   });
   return attendanceBadgeCount(result, passed);
 }

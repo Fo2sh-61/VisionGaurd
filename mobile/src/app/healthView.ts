@@ -125,6 +125,13 @@ export interface BoardStage {
   status: string;
 }
 
+/** The engine's own opening words for a feature that is not built or not
+ *  started. Such a row is neutral and says "Not running yet": it is not a
+ *  fault to fix, and never "Keeping up". */
+export const NOT_RUNNING_PREFIX = 'Not running yet';
+const notRunning = (p: SystemHealth['pipeline'][number]) =>
+  p.detail.startsWith(NOT_RUNNING_PREFIX);
+
 export interface BoardBar {
   label: string;
   /** Absent when the reading could not be taken: not an empty bar. */
@@ -215,7 +222,7 @@ export function healthBoard(
     });
   }
   for (const stage of health.pipeline) {
-    if (stage.tone === 'good') continue;
+    if (stage.tone === 'good' || notRunning(stage)) continue;
     // Camera intake is unwell exactly when cameras are; the lines above
     // already say which and what to do, so it is not a third line.
     if (stage.key === 'ingest' && (auth.length > 0 || down.length > 0)) continue;
@@ -263,10 +270,16 @@ export function healthBoard(
   const peak = read.length ? Math.max(...read) : undefined;
   const lt: BoardTone = peak == null ? 'neutral' : loadTone(peak);
 
-  const stages: BoardStage[] = health.pipeline.map((p) => ({
-    name: p.name, sub: p.detail, tone: p.tone, status: stageLabel(t, p.tone),
-  }));
-  const stagesOk = stages.filter((s) => s.tone === 'good').length;
+  const stages: BoardStage[] = health.pipeline.map((p) => (notRunning(p)
+    ? {
+      name: p.name, sub: p.detail.slice(NOT_RUNNING_PREFIX.length).replace(/^[.\s]+/, ''),
+      tone: 'neutral' as const, status: t('v2.health.notRunningYet'),
+    }
+    : { name: p.name, sub: p.detail, tone: p.tone, status: stageLabel(t, p.tone) }));
+  // Rows that are not built yet are listed, but they are not "running" and
+  // not "needing attention", so the AI tile does not count them either way.
+  const counted = stages.filter((s) => s.tone !== 'neutral');
+  const stagesOk = counted.filter((s) => s.tone === 'good').length;
   const okSources = sources.filter((s) => s.status === 'ok').length;
   const sourcesDown = sources.filter((s) => s.status === 'down').length;
   // The tile counts every camera with no picture, wrong password included.
@@ -292,12 +305,12 @@ export function healthBoard(
     },
     {
       key: 'ai', label: t('v2.health.tileAi'), to: settingsLink('ai'),
-      value: `${n(stagesOk)} / ${n(stages.length)}`,
-      sub: stagesOk < stages.length
-        ? t('v2.health.nNeedAttention', { n: n(stages.length - stagesOk) })
+      value: `${n(stagesOk)} / ${n(counted.length)}`,
+      sub: stagesOk < counted.length
+        ? t('v2.health.nNeedAttention', { n: n(counted.length - stagesOk) })
         : t('v2.health.allRunning'),
-      tone: stages.length === 0 ? 'neutral' : stages.some((s) => s.tone === 'bad') ? 'bad'
-        : stagesOk < stages.length ? 'warn' : 'good',
+      tone: counted.length === 0 ? 'neutral' : counted.some((s) => s.tone === 'bad') ? 'bad'
+        : stagesOk < counted.length ? 'warn' : 'good',
     },
     {
       key: 'load', label: t('v2.health.tileLoad'), to: '#load',

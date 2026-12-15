@@ -7,20 +7,30 @@ import type { Translate } from '@/app/LanguageContext';
 
 export const ROLES: Role[] = ['admin', 'it'];
 
-/** What each role may do, in the design's order. A description of the policy,
- *  not the policy itself: the engine decides, by path (auth/deps.py). Adding
- *  or removing a camera is an administrator's change there (`/sources` and
- *  `/cameras` writes), so IT reads "No" on that row. */
-export const CAPS: { label: MessageKey; admin: boolean; it: boolean }[] = [
-  { label: 'v2.health.cap1', admin: true, it: true },
-  { label: 'v2.health.cap2', admin: true, it: false },
-  { label: 'v2.health.cap3', admin: true, it: false },
-  { label: 'v2.health.cap4', admin: true, it: false },
-  { label: 'v2.health.cap5', admin: true, it: false },
-  { label: 'v2.health.cap6', admin: true, it: false },
-  { label: 'v2.health.cap8', admin: true, it: false },
-  { label: 'v2.health.cap7', admin: true, it: false },
+/** One cell of the capability table: yes, no, or a short limit in words. */
+export type CapCell = boolean | MessageKey;
+
+/** What each role may do, in the design's order (spec 038). A description of
+ *  the policy, not the policy itself: the engine decides, by path
+ *  (auth/deps.py). A Teacher is wire role `it`. */
+export const CAPS: { label: MessageKey; admin: CapCell; it: CapCell }[] = [
+  { label: 'v2.health.nCap1', admin: true, it: true },
+  { label: 'v2.health.nCap2', admin: true, it: true },
+  { label: 'v2.health.nCap3', admin: true, it: 'v2.health.todayOnly' },
+  { label: 'v2.health.nCap4', admin: true, it: false },
+  { label: 'v2.health.nCap5', admin: true, it: false },
+  { label: 'v2.health.nCap6', admin: true, it: false },
+  { label: 'v2.health.nCap7', admin: true, it: false },
+  { label: 'v2.health.nCap8', admin: true, it: 'v2.health.appearanceLanguage' },
+  { label: 'v2.health.nCap9', admin: true, it: false },
 ];
+
+/** True when this account is the only enabled manager, so its role cannot be
+ *  taken away. The engine refuses it too (409); this only says so before the
+ *  request is sent. */
+export function isLastManager(users: User[], user: User): boolean {
+  return user.role === 'admin' && users.filter((u) => u.role === 'admin').length <= 1;
+}
 
 export const roleWord = (role: Role): MessageKey =>
   role === 'admin' ? 'v2.health.roleAdmin' : 'v2.health.roleIt';

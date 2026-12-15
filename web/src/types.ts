@@ -122,7 +122,12 @@ export interface AttendanceQuery {
   group?: string;
   person?: string;
   date: string;
+  /** Only this kind of person ("Staff" for the nursery console). */
+  type?: PersonKind;
 }
+
+/** What kind of person a record is. Mirrors the engine's person type. */
+export type PersonKind = 'Student' | 'Staff' | 'Visitor';
 
 export interface Stat {
   label: string;
@@ -176,6 +181,8 @@ export interface RegisterRow {
   /** The place the first sighting was, or "". */
   camera: string;
   minutesLate: number | null;
+  /** Staff, Student or Visitor. Absent when the engine did not say. */
+  type?: PersonKind | null;
 }
 
 export interface Register {
@@ -191,6 +198,37 @@ export interface Register {
   recognitionElsewhere: number;
   rows: RegisterRow[];
   cameras: Camera[];
+}
+
+/** One day on a timesheet. `notRecorded` is a day nothing was recorded on,
+ *  which is not the same as absent. Times are formatted, "" when none. */
+export type TimesheetStatus = 'onTime' | 'late' | 'absent' | 'excused' | 'notRecorded';
+
+export interface TimesheetDay {
+  date: string;
+  status: TimesheetStatus;
+  firstSeen: string;
+  lastSeen: string;
+}
+
+export interface TimesheetPerson {
+  personId: string;
+  name: string;
+  group: string;
+  days: TimesheetDay[];
+  /** Hours from first to last sighting, summed over the days. It is not
+   *  hours worked, and nothing may call it payroll. */
+  seenHours: number;
+  late: number;
+  absent: number;
+  excused: number;
+}
+
+export interface Timesheet {
+  from: string;
+  to: string;
+  workingDays: string[];
+  people: TimesheetPerson[];
 }
 
 /** One working day in a person's last-seven strip. */
@@ -664,6 +702,10 @@ export interface SystemHealth {
 
 export type ToolId =
   | 'cameras'
+  | 'rooms'
+  | 'incidents'
+  | 'pickup'
+  | 'insights'
   | 'attendance'
   | 'counting'
   | 'intrusion'

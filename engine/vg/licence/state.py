@@ -33,7 +33,7 @@ from vg.licence import keys as K
 log = logging.getLogger(__name__)
 
 #: Camera features Free includes. Every other camera feature is Pro.
-FREE_FEATURES = frozenset({"attendance", "counting", "intrusion"})
+FREE_FEATURES = frozenset({"attendance", "counting", "intrusion", "pickup"})
 #: Switched-on cameras Free allows. A recorder channel is one camera.
 FREE_PLACES = 10
 #: Days before the end that a Pro licence counts as ending - and the banner

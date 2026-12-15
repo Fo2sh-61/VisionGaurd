@@ -329,3 +329,100 @@
 
 .hm__actions button:first-child { color: var(--ac); }
 .hm__actions button:last-child { color: var(--tx2); }
+
+/* ---------- nursery home ---------- */
+
+.hm__down {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--am-bg);
+  color: var(--am);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.hm__down > i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--am);
+}
+
+.hm__qoshead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin-bottom: 10px;
+}
+
+.hm__qoshead b { font-size: 16px; }
+.hm__qoshead span { color: var(--tx3); font-size: 13px; }
+
+.hm__qosgrid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 900px) {
+  .hm__qosgrid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+}
+
+.hm__kpi {
+  text-align: start;
+  border: none;
+  background: var(--card);
+  color: var(--tx);
+  border-radius: 12px;
+  box-shadow: var(--sh);
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hm__kpi--link { cursor: pointer; }
+.hm__kpi--link:hover { box-shadow: var(--pop); }
+
+.hm__qoslabel {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--tx2);
+  min-height: 29px;
+}
+
+.hm__qosnum {
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.hm__qossub {
+  font-size: 11px;
+  color: var(--tx3);
+  min-height: 28px;
+}
+
+.hm__rooms {
+  background: var(--card);
+  border-radius: 14px;
+  box-shadow: var(--sh);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hm__roomshead b { font-size: 15px; }
+
+.hm__card--static { cursor: default; }
+.hm__card--static:hover { box-shadow: var(--sh); }
+
+.hm__bar > i.hm__bar--late { background: var(--am); }
+.hm__bar > i.hm__bar--absent { background: var(--rd); }
+.hm__bar > i.hm__bar--excused { background: var(--tx3); }
+.hm__grey { color: var(--tx3); }

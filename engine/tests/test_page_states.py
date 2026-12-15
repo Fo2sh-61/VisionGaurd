@@ -48,7 +48,7 @@ NO_DATA = {
 # the i18n keys that say "unavailable" and "nothing here", so deleting those
 # messages trips the test (spec 022: Home's three cards and camera strip).
 PER_FIGURE = {
-    "Home": ("home.card.unavailable", "home.cameras.unavailable", "home.cameras.none"),
+    "Home": ("home.card.unavailable",),
 }
 
 # Pages whose lists live in a component they mount, which must then say

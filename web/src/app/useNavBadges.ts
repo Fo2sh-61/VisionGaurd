@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react';
-import {
-  getAbsentStationCount, getAttendanceBadge, getOpenGateAlertCount, getZonesInNowCount,
-} from '@/services/navBadges';
+import { getAttendanceBadge, getZonesInNowCount } from '@/services/navBadges';
 import type { ToolId } from '@/types';
 import { useAccount } from './AuthContext';
 import { useSite, useToday } from './SiteContext';
@@ -11,9 +9,12 @@ import { useSite, useToday } from './SiteContext';
  *  A tool is **absent from the result** until its call has answered, and again
  *  whenever the latest call failed. Never 0 on failure: a missing badge says
  *  "unknown", a 0 would say "nothing waiting" (spec 022 FR-103, rule 4). The
- *  attendance badge is late plus not arrived and appears only after today's
- *  late cut-off has passed (spec 023); its call is made only for an administrator; the engine would refuse
- *  it for IT, and an IT account has no Attendance link to put a badge on. */
+ *  Staff attendance badge is staff late plus not arrived and appears only after
+ *  today's late cut-off has passed (spec 023); its call is made only for a
+ *  Manager; the engine would refuse it for a Teacher, who has no such link.
+ *  Danger areas shows who is inside now. Rooms, Incidents and Pickup log have
+ *  no number until their slices exist. The vehicle and station numbers are gone
+ *  with those pages. */
 
 const POLL_MS = 15_000;
 
@@ -40,13 +41,11 @@ export function useNavBadges(): NavBadges {
 
     const load = () => {
       if (role === 'admin' && tzOffset !== undefined) {
-        getAttendanceBadge(today, tzOffset).then((n) => set('attendance', n), () => set('attendance', undefined));
+        getAttendanceBadge(today, tzOffset, 'Staff').then((n) => set('attendance', n), () => set('attendance', undefined));
       }
-      getOpenGateAlertCount().then((n) => set('vehicles', n), () => set('vehicles', undefined));
       // No number at 0 or when the call fails: a missing badge says "unknown",
       // and a 0 would say "nobody is anywhere they should not be".
       getZonesInNowCount().then((n) => set('intrusion', n > 0 ? n : undefined), () => set('intrusion', undefined));
-      getAbsentStationCount().then((n) => set('stations', n > 0 ? n : undefined), () => set('stations', undefined));
     };
 
     load();

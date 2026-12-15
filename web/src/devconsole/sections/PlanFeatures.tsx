@@ -106,6 +106,7 @@ export function PlanFeatures({ boxId }: { boxId: string }) {
               <div>
                 <div style={{ fontWeight: 600 }}>{f.label}</div>
                 <div className="dc-faint">{inPlan(f.id) ? 'In' : 'Not in'} the {proChosen ? 'Pro' : 'Free'} plan</div>
+                {f.id === 'ask' && <div className="dc-faint">Off hides Ask everywhere on this box, for every account. Only you switch it here.</div>}
               </div>
               <span className={`dc-chip ${on ? 'dc-chip--soft' : ''}`} style={{ justifySelf: 'start', fontSize: 12, padding: '3px 9px', color: on ? undefined : 'var(--dc-muted)', background: on ? undefined : '#eef2ef' }}>
                 {on ? 'On' : 'Off'}{override ? ', override' : ''}
