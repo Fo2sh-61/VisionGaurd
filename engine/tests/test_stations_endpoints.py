@@ -206,6 +206,16 @@ class TestWrite:
         assert word in r.text.lower()
         assert parts[1].list(kind="station") == [] and audit(parts[0]) == []
 
+    @pytest.mark.parametrize("kind", ["Child", "Adult"])
+    def test_a_child_or_an_authorised_adult_is_never_a_station_assignee(
+            self, admin, parts, kind):
+        gallery = parts[4]
+        gallery.add_person("p-kid", "Test Person", type=kind)
+        gallery.add_embedding("p-kid", np.ones(128, dtype="float32") / 11.3, MODEL)
+        r = admin.post("/stations", json=body(assigneeId="p-kid"))
+        assert r.status_code == 422 and "staff" in r.text.lower()
+        assert parts[1].list(kind="station") == []
+
     def test_only_an_admin_draws_edits_or_removes(self, it, admin):
         made = admin.post("/stations", json=body()).json()
         assert it.post("/stations", json=body()).status_code == 403

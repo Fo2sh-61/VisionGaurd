@@ -157,6 +157,7 @@ function toSource(s: W.CameraSource): CameraSource {
     rotate: s.rotate,
     fromConfig: s.fromConfig,
     overLimit: s.overLimit ?? false,
+    doorKind: s.doorKind ?? undefined,
   };
 }
 
@@ -1294,6 +1295,8 @@ export async function startEnrolment(person: {
   group?: string;
   detail?: string;
   personId?: string;
+  /** Children and authorised adults: saved with the person when the photos are. */
+  profile?: W.EnrolProfile;
 }): Promise<W.EnrolmentSession> {
   return post<W.EnrolmentSession>('/enrolment/sessions', {
     name: person.name,
@@ -1301,6 +1304,7 @@ export async function startEnrolment(person: {
     group: person.group || null,
     detail: person.detail || null,
     personId: person.personId || null,
+    ...(person.profile ? { profile: person.profile } : {}),
   });
 }
 
@@ -1950,3 +1954,60 @@ export async function setRoomRuler(id: string, marks: W.RulerMark[]): Promise<W.
 
 /** One standing person measured on the camera now (the engine says why not). */
 export const markRoomRuler = (id: string) => post<W.RulerMark>(`${roomPath(id)}/ruler/mark`);
+
+/* ---------- people profile and pickup (spec 038 slice 3) ---------- */
+
+const personPath = (id: string) => `/people/${encodeURIComponent(id)}`;
+
+export async function getProfile(id: string): Promise<W.PersonProfile> {
+  return W.parseProfile(await get<W.PersonProfile>(`${personPath(id)}/profile`));
+}
+
+export async function updateProfile(id: string, change: W.PersonProfilePatch): Promise<W.PersonProfile> {
+  return W.parseProfile(await patch<W.PersonProfile>(`${personPath(id)}/profile`, change));
+}
+
+/** Let an adult collect a child, with the last valid day or none. Saving it
+ *  again with another date is how a permission is extended. */
+export async function setChildLink(
+  adultId: string,
+  childId: string,
+  validUntil: string | null,
+): Promise<void> {
+  await put<unknown>(`${personPath(adultId)}/children/${encodeURIComponent(childId)}`, { validUntil });
+}
+
+export async function removeChildLink(adultId: string, childId: string): Promise<void> {
+  await del<void>(`${personPath(adultId)}/children/${encodeURIComponent(childId)}`);
+}
+
+/** Permissions whose last day falls in the next `days` days. */
+export const getEnding = (days = 30) => get<W.EndingSoon[]>('/people/ending', { days });
+
+const pickupPath = (id: string) => `/pickups/${encodeURIComponent(id)}`;
+
+export async function getPickups(
+  q: { date?: string; kind?: W.PickupKind; q?: string },
+): Promise<W.PickupRow[]> {
+  return (await get<W.PickupRow[]>('/pickups', q)).map(W.parsePickup);
+}
+
+export const getPickupSummary = (date?: string) =>
+  get<W.PickupSummary>('/pickups/summary', date ? { date } : undefined);
+
+/** A teacher's check of a not-sure or not-authorised row. Audited first. */
+export async function checkPickup(id: string): Promise<W.PickupRow> {
+  return W.parsePickup(await post<W.PickupRow>(`${pickupPath(id)}/check`));
+}
+
+/** An unknown face's kept picture: a URL for an image tag. Every view is audited. */
+export const pickupPictureUrl = (id: string) => assetUrl(`${pickupPath(id)}/picture`) ?? '';
+
+/** Manager only. */
+export async function exportPickups(date: string): Promise<void> {
+  await download('/pickups/export', { query: { date }, fallbackName: `pickups-${date}.csv` });
+}
+
+/** Mark a camera as an arrival door or a pickup door. */
+export const setCameraDoor = (cameraId: string, kind: W.PickupKind) =>
+  put<unknown>(`/cameras/${encodeURIComponent(cameraId)}/door`, { kind });

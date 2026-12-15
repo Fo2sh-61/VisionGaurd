@@ -270,7 +270,7 @@ export function healthBoard(
   const peak = read.length ? Math.max(...read) : undefined;
   const lt: BoardTone = peak == null ? 'neutral' : loadTone(peak);
 
-  const stages: BoardStage[] = health.pipeline.map((p) => (p.key === 'roomAgeEngine'
+  const stages: BoardStage[] = health.pipeline.map((p) => (p.key === 'roomAgeEngine' || p.key === 'pickupAgeEngine'
     // The adult-or-child engine: no model is supplied, so the row says "Off"
     // in its own words. Neutral, never "running" and never a fault.
     ? { name: p.name, sub: p.detail, tone: 'neutral' as const, status: t('v2.health.off') }

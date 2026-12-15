@@ -70,7 +70,7 @@ class NoMatch:
 
 
 class FakeGallery:
-    def match(self, embedding, model=None):
+    def match(self, embedding, model=None, kinds=None):
         return NoMatch()
 
 

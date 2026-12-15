@@ -413,7 +413,7 @@ class FakeGallery:
         return Person(id=pid, name=self.people[pid],
                       photo_count=self.photos.get(pid, 1))
 
-    def match(self, embedding, model=None):
+    def match(self, embedding, model=None, kinds=None):
         if embedding in self.people:
             return Match(person=Person(id=embedding, name=self.people[embedding]),
                          score=0.9)

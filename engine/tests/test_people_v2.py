@@ -844,6 +844,17 @@ class TestEndpoints:
         assert r.status_code == 200
         assert r.json()[0]["status"] == "on_time" and r.json()[0]["date"] == D
 
+    def test_a_child_or_adult_has_no_attendance_week(self, api, authed):
+        application, world = api
+        world.arrive("p-layla", D, 7, 40)           # a recorded day
+        world.person("c-kid", "Kid One", type="Child")
+        world.person("a-mum", "Mum One", type="Adult")
+        client = authed(application)
+        for who in ("c-kid", "a-mum"):
+            r = client.get("/attendance/week",
+                                        params={"person": who, "date": D})
+            assert r.status_code == 200 and r.json() == []
+
     def test_the_group_figure_is_camel_cased(self, api, authed):
         application, _ = api
         row = authed(application).get("/groups").json()[0]

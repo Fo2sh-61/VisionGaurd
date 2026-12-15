@@ -108,6 +108,16 @@ class RoomRefused(RuntimeError):
     words a person can act on: "2 people in view", "feet not visible"."""
 
 
+class PickupRefused(RuntimeError):
+    """The pickup log cannot do that (409): the row is not one a check applies
+    to, or it was checked already. The message is the reason."""
+
+
+class TodayOnly(PermissionError):
+    """A Teacher asked for a day other than today (403). Enforced here and in
+    the handler, never by the page."""
+
+
 class NothingThere(LookupError):
     """What was asked for is not there — 404, and usually retryable.
 
@@ -168,6 +178,29 @@ class Store(Protocol):
                             event_id: str | None = None,
                             names: bool = True) -> S.StationDetail | None: ...
     def face_reach(self, camera_id: str) -> S.FaceReach: ...
+    def site_today(self) -> str: ...
+    def person_profile(self, person_id: str) -> S.PersonProfile | None: ...
+    def update_profile(self, person_id: str, change: dict,
+                       actor: str) -> S.PersonProfile | None: ...
+    def set_child_link(self, adult_id: str, child_id: str,
+                       valid_until: str | None,
+                       actor: str) -> S.PersonProfile | None: ...
+    def remove_child_link(self, adult_id: str, child_id: str,
+                          actor: str) -> bool: ...
+    def people_ending(self, days: int) -> list[S.EndingSoon]: ...
+    def check_enrolment_profile(self, kind: str, profile: dict | None) -> None: ...
+    def apply_enrolment_profile(self, person_id: str, profile: dict | None,
+                                actor: str) -> None: ...
+    def pickups(self, on: str, kind: str | None = None,
+                q: str | None = None) -> list[S.PickupRow]: ...
+    def pickup_summary(self, on: str) -> S.PickupSummary: ...
+    def check_pickup(self, row_id: str, actor: str,
+                     today_only: bool = False) -> S.PickupRow | None: ...
+    def pickup_picture(self, row_id: str, actor: str,
+                       today_only: bool = False): ...
+    def pickups_csv(self, on: str, actor: str) -> str: ...
+    def set_door(self, camera_id: str, kind: str,
+                 actor: str) -> S.DoorSetResult | None: ...
     def rooms(self) -> list[S.Room]: ...
     def room(self, room_id: str) -> S.Room | None: ...
     def rooms_summary(self) -> S.RoomsSummary: ...
@@ -741,6 +774,65 @@ class MockStore:
 
     def face_reach(self, camera_id: str) -> S.FaceReach:
         return S.FaceReach(face_px=None, needed=80)
+
+    # -- people profile and pickup: demo mode has none (rule 4: no sample
+    # children, no fake saves). Reading says "nothing"; writing says why not.
+
+    @staticmethod
+    def _no_pickup():
+        return SubsystemUnavailable(
+            "People links and the pickup log need the live engine; demo mode "
+            "has none, so nothing can be read or changed here.")
+
+    def site_today(self) -> str:
+        return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    def person_profile(self, person_id: str) -> S.PersonProfile | None:
+        return None
+
+    def update_profile(self, person_id: str, change: dict,
+                       actor: str) -> S.PersonProfile | None:
+        raise self._no_pickup()
+
+    def set_child_link(self, adult_id: str, child_id: str,
+                       valid_until: str | None,
+                       actor: str) -> S.PersonProfile | None:
+        raise self._no_pickup()
+
+    def remove_child_link(self, adult_id: str, child_id: str,
+                          actor: str) -> bool:
+        raise self._no_pickup()
+
+    def people_ending(self, days: int) -> list[S.EndingSoon]:
+        return []
+
+    def check_enrolment_profile(self, kind: str, profile: dict | None) -> None:
+        return None
+
+    def apply_enrolment_profile(self, person_id: str, profile: dict | None,
+                                actor: str) -> None:
+        return None
+
+    def pickups(self, on: str, kind: str | None = None,
+                q: str | None = None) -> list[S.PickupRow]:
+        return []
+
+    def pickup_summary(self, on: str) -> S.PickupSummary:
+        return S.PickupSummary(date=on)
+
+    def check_pickup(self, row_id: str, actor: str,
+                     today_only: bool = False) -> S.PickupRow | None:
+        raise self._no_pickup()
+
+    def pickup_picture(self, row_id: str, actor: str, today_only: bool = False):
+        raise self._no_pickup()
+
+    def pickups_csv(self, on: str, actor: str) -> str:
+        raise self._no_pickup()
+
+    def set_door(self, camera_id: str, kind: str,
+                 actor: str) -> S.DoorSetResult | None:
+        raise self._no_pickup()
 
     # -- rooms: demo mode has none (rule 4: no sample rooms, no fake saves).
     # Reading says "nothing"; writing says why it cannot.

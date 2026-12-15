@@ -25,6 +25,7 @@ const TARGET: Record<WireAttentionItem['kind'], ToolId> = {
   intrusion: 'intrusion',
   station: 'stations',
   room: 'rooms',
+  pickup: 'pickup',
   vehicles: 'vehicles',
   camera: 'cameras',
   attendance: 'attendance',
@@ -36,6 +37,7 @@ const ACTION: Record<WireAttentionItem['kind'], MessageKey> = {
   intrusion: 'attention.action.intrusion',
   station: 'attention.action.station',
   room: 'attention.action.room',
+  pickup: 'attention.action.pickup',
   vehicles: 'attention.action.vehicles',
   camera: 'attention.action.camera',
   attendance: 'attention.action.attendance',
@@ -52,6 +54,7 @@ const LINK_PARAM: Partial<Record<WireAttentionItem['kind'], string>> = {
   intrusion: 'scene',
   station: 'station',
   room: 'room',
+  pickup: 'pickup',
   vehicles: 'pass',
   camera: 'camera',
 };
@@ -79,6 +82,10 @@ export function toAttentionItem(item: WireAttentionItem, t: Translate, language:
   // or the demo store's own detail line.
   const said = noteText(t, item.note) || item.detail;
   const when = formatEventTime(item.at, language);
+  const link = attentionLink(item);
+  // The phone has no Pickup page: a link that lands on Home is not "See the
+  // pickup", so it says where the log is instead of offering a button.
+  const consoleOnly = item.kind === 'pickup' && link === '/';
   return {
     id: item.id,
     kind: t(item.severity === 'critical'
@@ -89,9 +96,10 @@ export function toAttentionItem(item: WireAttentionItem, t: Translate, language:
     sub: said ? `${when} · ${said}` : when,
     time: formatTime(item.at, language),
     said,
-    action: t(ACTION[item.kind] ?? 'attention.action.open'),
+    action: consoleOnly ? t('attention.action.pickupConsole') : t(ACTION[item.kind] ?? 'attention.action.open'),
+    consoleOnly: consoleOnly || undefined,
     to: TARGET[item.kind] ?? 'system',
-    link: attentionLink(item),
+    link,
     bellOnly: item.note?.code === 'attention.room.ratio' || undefined,
   };
 }

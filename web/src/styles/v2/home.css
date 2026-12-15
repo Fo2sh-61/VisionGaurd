@@ -419,9 +419,6 @@
 
 .hm__roomshead b { font-size: 15px; }
 
-.hm__card--static { cursor: default; }
-.hm__card--static:hover { box-shadow: var(--sh); }
-
 .hm__bar > i.hm__bar--late { background: var(--am); }
 .hm__bar > i.hm__bar--absent { background: var(--rd); }
 .hm__bar > i.hm__bar--excused { background: var(--tx3); }

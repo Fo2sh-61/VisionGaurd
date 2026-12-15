@@ -42,6 +42,7 @@ from vg.remote import jwt_check as website_jwt  # spec 035: Supabase access toke
 from vg.auth import hidden as hidden_sessions  # spec 035: the owner's rowless sessions
 from vg.api import schemas as S
 from vg.clock import clock_for
+from vg.identity.gallery import STAFF_ONLY
 from vg.settings_store import clip_days
 from vg.api.store import (
     TZ_OFFSET_MINUTES,
@@ -49,10 +50,13 @@ from vg.api.store import (
     MockStore,
     NotAffordable,
     NothingThere,
+    PickupRefused,
     RoomRefused,
     Store,
     SubsystemUnavailable,
+    TodayOnly,
 )
+from vg.identity.links import LinkError
 from vg.auth.passwords import WeakPassword
 from vg.auth.store import REMEMBER_HOURS, EmailTaken, LastAdmin, email_key
 
@@ -342,6 +346,12 @@ async def lifespan(app: FastAPI):
     app.state.rooms_error: str | None = None
     app.state.rooms = None
     app.state.rooms_store = None
+    app.state.links = None
+    app.state.links_error: str | None = None
+    app.state.pickup_error: str | None = None
+    app.state.pickup = None
+    app.state.pickup_store = None
+    app.state.pickup_stop = None
     app.state.weapons_error: str | None = None
     app.state.weapons = None
     app.state.weapon_scenes = None
@@ -438,6 +448,10 @@ async def lifespan(app: FastAPI):
             app.state.enrolment,
             app.state.enrolment_error,
         ) = _start_enrolment(cfg)
+        # Who belongs to whom (spec 038, slice 3): profiles and the links from
+        # an authorised adult to the children they may collect. After the
+        # gallery, because its tables point at the gallery's people.
+        app.state.links, app.state.links_error = _start_links(cfg, face_gallery)
 
         # Two independent workers. Neither requires the other, so a camera set
         # to counting alone is fully served without loading a face model, and
@@ -528,6 +542,18 @@ async def lifespan(app: FastAPI):
             (face_pipeline, face_gallery),
         )
         _licence_trim(app.state.licence, roster, app.state.rooms, "rooms")
+        # Pickup and arrival doors (spec 038, slice 3). Faces only: the same
+        # face pipeline and gallery, no person detector, no other feature.
+        (
+            app.state.pickup,
+            app.state.pickup_store,
+            app.state.pickup_error,
+            app.state.pickup_stop,
+        ) = _start_pickup(
+            cfg, registry, roster, (face_pipeline, face_gallery),
+            app.state.links,
+        )
+        _licence_trim(app.state.licence, roster, app.state.pickup, "pickup")
         # Knife detection. Shares the same person detector, needs no other
         # feature switched on, and every enabled camera is checked.
         (
@@ -643,6 +669,9 @@ async def lifespan(app: FastAPI):
             station_store=app.state.stations_store,
             rooms=app.state.rooms,
             room_store=app.state.rooms_store,
+            pickup=app.state.pickup,
+            pickup_store=app.state.pickup_store,
+            links=app.state.links,
             licence=app.state.licence,
         )
         if app.state.zones is not None:
@@ -652,6 +681,11 @@ async def lifespan(app: FastAPI):
             app.state.stations.set_hours(store.hours)
         store.stations_error = app.state.stations_error
         store.rooms_error = app.state.rooms_error
+        store.pickup_error = app.state.pickup_error
+        store.links_error = app.state.links_error
+        if app.state.pickup is not None:
+            # The windows are Settings', read per check through the store.
+            app.state.pickup.window_of = store.pickup_window
         if app.state.rooms is not None:
             app.state.rooms.set_hours(store.hours)
             app.state.rooms.teacher_said = store._teacher_number
@@ -659,6 +693,9 @@ async def lifespan(app: FastAPI):
         if app.state.rooms_store is not None and app.state.alerts is not None:
             app.state.rooms_store.on_alert = _room_alert_hook(
                 app.state.rooms_store, app.state.alerts, store)
+        if app.state.pickup_store is not None and app.state.alerts is not None:
+            app.state.pickup_store.on_alert = _pickup_alert_hook(
+                app.state.alerts)
         store.site_settings_error = site_settings_error
         # Ask's daily token count, in the database so a restart does not hand
         # the day's allowance back. In memory if the file will not open:
@@ -831,6 +868,7 @@ async def lifespan(app: FastAPI):
             # Stations, then zones: each closes what it holds on stopping.
             getattr(app.state, "stations", None),
             getattr(app.state, "rooms", None),
+            getattr(app.state, "pickup", None),
             getattr(app.state, "zones", None),
             getattr(app.state, "people", None),
             getattr(app.state, "recogniser", None),
@@ -857,6 +895,15 @@ async def lifespan(app: FastAPI):
         rooms_store = getattr(app.state, "rooms_store", None)
         if rooms_store is not None:
             rooms_store.close_db()
+        # After the pickup worker that writes into them: a store closed under
+        # a running writer is the one way a decided row is lost.
+        sweeper = getattr(app.state, "pickup_stop", None)
+        if sweeper is not None:
+            sweeper.set()
+        for name in ("pickup_store", "links"):
+            held = getattr(app.state, name, None)
+            if held is not None:
+                held.close()
         # After the worker that writes into it, for the same reason.
         vehicle_store = getattr(app.state, "vehicle_store", None)
         if vehicle_store is not None:
@@ -1324,6 +1371,7 @@ def _with_saved_settings(cfg):
     zone = site_store.timezone_name(cfg.timezone, saved)
     days = site_store.clip_retention_days(cfg.storage.clip_retention_days, saved)
     site_store.set_clip_days(days)
+    site_store.set_picture_days(site_store.picture_retention_days(saved))
     if zone == cfg.timezone and days == cfg.storage.clip_retention_days:
         return cfg
     log.info("settings saved in the console: time zone %s, clips kept %d days", zone, days)
@@ -1393,7 +1441,8 @@ def _face_finder(cfg, pipeline, gallery):
                 if index % max(1, int(fps / 2)) == 0:
                     when = at + timedelta(seconds=index / fps)
                     for observation in pipeline.observe(frame):
-                        match = gallery.match(observation.embedding, observation.model)
+                        match = gallery.match(observation.embedding, observation.model,
+                                              kinds=STAFF_ONLY)
                         if match.person is None:
                             continue
                         if person_id and match.person.id != person_id:
@@ -1724,6 +1773,89 @@ def _start_rooms(cfg, registry, roster, detector, face):
         return None, store, _reason(exc)
 
 
+def _start_links(cfg, gallery):
+    """The profile and link tables, beside the gallery. Returns `(links, error)`.
+    No gallery means there is nobody to link, and the page says why."""
+    if gallery is None:
+        return None, "face recognition is not running, so nobody can be linked"
+    try:
+        from vg.identity.links import PersonLinks
+
+        return PersonLinks(_database(cfg)), None
+    except Exception as exc:
+        log.exception("people links failed to start")
+        _reraise_if_strict(exc, "people links")
+        return None, _reason(exc)
+
+
+def _start_pickup(cfg, registry, roster, face, links):
+    """Pickup and arrival doors: who comes in, and who takes a child home.
+
+    Serves the cameras with `pickup` in their features, on the one face
+    pipeline and gallery. A camera does pickup work only with a door kind and
+    only inside its window (both read per check, from the store), so a camera
+    nobody marked costs nothing. Needs no other feature (rule 9).
+
+    The log, and the doors' kinds, come up even when the worker cannot: a
+    manager marks the doors before the faces are enrolled. Pictures kept
+    past their retention are deleted now and then every hour; the rows stay.
+
+    Returns `(worker, store, error, stop_event)`.
+    """
+    watched = _feature_cameras(roster, "pickup")
+    store = None
+    try:
+        import threading
+
+        from vg import settings_store as site_store
+        from vg.events.pickups import PickupStore
+
+        store = PickupStore(_database(cfg), cfg.storage.pickup_images_dir)
+
+        def sweep() -> None:
+            store.expire(datetime.now(timezone.utc)
+                         - timedelta(days=site_store.picture_days()))
+
+        sweep()
+        stop = threading.Event()
+
+        def hourly() -> None:
+            while not stop.wait(3600.0):
+                try:
+                    sweep()
+                except Exception:                          # noqa: BLE001
+                    log.exception("the pickup picture sweep failed")
+
+        threading.Thread(target=hourly, name="pickup-sweep", daemon=True).start()
+
+        pipeline, gallery = face if face else (None, None)
+        if pipeline is None or gallery is None:
+            return None, store, (
+                "face recognition is not running, so nothing can read the "
+                "door cameras"), stop
+        if links is None:
+            return None, store, (
+                "the list of who may collect whom is not open, so nothing "
+                "can be decided at the door"), stop
+        from vg.features.pickup import PickupWorker
+
+        rate = min((c.fps for c in roster if c.id in watched), default=5.0)
+        worker = PickupWorker(
+            registry.bus, watched, pipeline, gallery, links,
+            rate_hz=rate, boost_hz=12.0,
+            clock=clock_for(cfg.timezone), gates=cfg.tracking.identity,
+            door_of=store.door_kind, window_of=lambda kind: None,
+            on_pickup=store.record,
+        )
+        worker.start()
+        log.info("pickup doors on %d camera(s) - %.0f Hz idle", len(watched), rate)
+        return worker, store, None, stop
+    except Exception as exc:
+        log.exception("pickup failed to start")
+        _reraise_if_strict(exc, "pickup")
+        return None, store, _reason(exc), None
+
+
 def _room_alert_hook(rooms_store, alerts, store):
     """`RoomStore.on_alert`: one message per episode, carrying only the
     room's name. The room's own Notify tick says whether email goes."""
@@ -1733,6 +1865,15 @@ def _room_alert_hook(rooms_store, alerts, store):
             return
         alerts.on_room_alert(room_id, row.camera_id, at, started_at, kind,
                              row.name, store.room_channels(room_id))
+    return hook
+
+
+def _pickup_alert_hook(alerts):
+    """`PickupStore.on_alert`: a row that needs a teacher. The message carries
+    the door and the time only: no child and no adult is named."""
+    def hook(row):
+        kind = "notAllowed" if row.result == "notAuthorised" else "notSure"
+        alerts.on_pickup_alert(row.id, row.camera_id, row.at, kind)
     return hook
 
 
@@ -3734,6 +3875,171 @@ def _mount(app: FastAPI) -> None:
         return _room_or_404(
             _room_call(store.set_room_count, room_id, body, user.name), room_id)
 
+    # ------------------------------------------- people profile and pickup
+    # Spec 038, slice 3 (contracts/pickup-api.md). `/people` is a Manager's
+    # by path; the pickup log is read by both roles, a Teacher for today only
+    # (decided here, from the session, never by the page), and the check is
+    # the one narrow write a Teacher makes. No audit subject below is a name:
+    # nothing about a child leaves the log in a sentence.
+    def _pickup_call(call, *args, **kwargs):
+        """Run a people or pickup call and turn its refusals into the honest
+        status: 422 a link or profile that cannot be saved, 409 a row that
+        takes no check, 403 a day a Teacher may not read, 503 a missing
+        subsystem, 404 something that is not there."""
+        try:
+            return call(*args, **kwargs)
+        except LinkError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except PickupRefused as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except TodayOnly as exc:
+            raise HTTPException(403, str(exc)) from exc
+        except NothingThere as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except SubsystemUnavailable as exc:
+            raise HTTPException(503, str(exc)) from exc
+
+    def _pickup_day(user, store, date_text: str) -> str:
+        """The site date a read is for. A Teacher gets today only."""
+        today = store.site_today()
+        if not date_text:
+            return today
+        try:
+            date_text = date.fromisoformat(date_text).isoformat()
+        except ValueError:
+            raise HTTPException(
+                422, "date must be written YYYY-MM-DD") from None
+        if not user.is_admin and date_text != today:
+            raise HTTPException(403, "Teachers see today only.")
+        return date_text
+
+    @app.get("/people/ending", response_model=list[S.EndingSoon], tags=["people"])
+    async def get_people_ending(
+        store: StoreDep, days: Annotated[int, Query(ge=0, le=365)] = 30,
+    ) -> list[S.EndingSoon]:
+        """Permissions whose last valid day falls in the next `days` days."""
+        return _pickup_call(store.people_ending, days)
+
+    @app.get("/people/{person_id}/profile", response_model=S.PersonProfile,
+             tags=["people"])
+    async def get_person_profile(person_id: str, store: StoreDep) -> S.PersonProfile:
+        found = _pickup_call(store.person_profile, person_id)
+        if found is None:
+            raise HTTPException(404, f"no person {person_id!r}")
+        return found
+
+    @app.patch("/people/{person_id}/profile", response_model=S.PersonProfile,
+               tags=["people"])
+    async def patch_person_profile(
+        person_id: str, body: S.PersonProfilePatch, store: StoreDep,
+        user: auth_deps.AdminUser,
+    ) -> S.PersonProfile:
+        """Only the fields sent change; null clears one. Audited first."""
+        found = _pickup_call(store.update_profile, person_id,
+                             body.model_dump(exclude_unset=True), user.name)
+        if found is None:
+            raise HTTPException(404, f"no person {person_id!r}")
+        return found
+
+    @app.put("/people/{adult_id}/children/{child_id}",
+             response_model=S.PersonProfile, tags=["people"])
+    async def put_child_link(
+        adult_id: str, child_id: str, body: S.LinkSet, store: StoreDep,
+        user: auth_deps.AdminUser,
+    ) -> S.PersonProfile:
+        """Let an adult collect a child, until the end of `validUntil` (the last
+        valid day, inclusive) or with no end. Saving again changes the end.
+        422 unless the first is an Adult and the second a Child."""
+        found = _pickup_call(store.set_child_link, adult_id, child_id,
+                             body.valid_until, user.name)
+        if found is None:
+            raise HTTPException(404, f"no person {adult_id!r}")
+        return found
+
+    @app.delete("/people/{adult_id}/children/{child_id}", status_code=204,
+                tags=["people"])
+    async def delete_child_link(
+        adult_id: str, child_id: str, store: StoreDep,
+        user: auth_deps.AdminUser,
+    ) -> Response:
+        if not _pickup_call(store.remove_child_link, adult_id, child_id,
+                            user.name):
+            raise HTTPException(404, "that adult is not linked to that child")
+        return Response(status_code=204)
+
+    @app.put("/cameras/{camera_id}/door", response_model=S.DoorSetResult,
+             tags=["cameras"])
+    async def put_camera_door(
+        camera_id: str, body: S.DoorSet, store: StoreDep,
+        user: auth_deps.AdminUser,
+    ) -> S.DoorSetResult:
+        """Mark a camera as an arrival door or a pickup door. Without one it
+        does no pickup work. Manager, by the `/cameras` write prefix."""
+        found = _pickup_call(store.set_door, camera_id, body.kind, user.name)
+        if found is None:
+            raise HTTPException(404, f"no camera {camera_id!r}")
+        return found
+
+    @app.get("/pickups", response_model=list[S.PickupRow], tags=["pickup"])
+    async def get_pickups(
+        store: StoreDep, user: auth_deps.CurrentUser, date: str = "",
+        kind: Annotated[S.PickupKind | None, Query()] = None, q: str = "",
+    ) -> list[S.PickupRow]:
+        """One site day, newest first. A Teacher gets today only (403)."""
+        day = _pickup_day(user, store, date)
+        return _pickup_call(store.pickups, day, kind, q or None)
+
+    # Declared before `/pickups/{row_id}/...`, though the shapes differ, so a
+    # later route can never read "summary" or "export" as an id.
+    @app.get("/pickups/summary", response_model=S.PickupSummary, tags=["pickup"])
+    async def get_pickup_summary(
+        store: StoreDep, user: auth_deps.CurrentUser, date: str = "",
+    ) -> S.PickupSummary:
+        return _pickup_call(store.pickup_summary,
+                            _pickup_day(user, store, date))
+
+    @app.get("/pickups/export", tags=["pickup"])
+    async def export_pickups(
+        store: StoreDep, user: auth_deps.AdminUser, date: str = "",
+    ) -> Response:
+        """The day as CSV. Manager only, by path (`/pickups/export`)."""
+        day = _pickup_day(user, store, date)
+        body = _pickup_call(store.pickups_csv, day, user.name)
+        return Response(
+            content=body,
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="pickups-{day}.csv"',
+                "Access-Control-Expose-Headers": "Content-Disposition",
+            },
+        )
+
+    @app.post("/pickups/{row_id}/check", response_model=S.PickupRow,
+              tags=["pickup"])
+    async def check_pickup(
+        row_id: str, store: StoreDep, user: auth_deps.CurrentUser,
+    ) -> S.PickupRow:
+        """A teacher's check of a not-sure or not-authorised row. Both roles,
+        by path; a Teacher only for today's rows. 409 for any other row or one
+        already checked. The audit entry is written before the check."""
+        found = _pickup_call(store.check_pickup, row_id, user.name,
+                             today_only=not user.is_admin)
+        if found is None:
+            raise HTTPException(404, f"no pickup {row_id!r}")
+        return found
+
+    @app.get("/pickups/{row_id}/picture", tags=["pickup"])
+    async def get_pickup_picture(
+        row_id: str, store: StoreDep, user: auth_deps.CurrentUser,
+    ):
+        """The padded face kept with an unknown-face row. Both roles, a
+        Teacher for today's rows only, every view audited. 404 once it has
+        passed its retention: the row is kept."""
+        path = _pickup_call(store.pickup_picture, row_id, user.name,
+                            today_only=not user.is_admin)
+        return FileResponse(path, media_type="image/jpeg",
+                            headers={"Cache-Control": "no-store"})
+
     @app.get("/breaches", response_model=list[S.Breach], tags=["intrusion"])
     async def get_breaches(
         store: StoreDep,
@@ -4769,6 +5075,8 @@ def _mount(app: FastAPI) -> None:
             session = service.start(
                 name=req.name, type=req.type.value,
                 group=req.group, detail=req.detail, person_id=req.person_id,
+                profile=(req.profile.model_dump(exclude_unset=True)
+                         if req.profile is not None else None),
             )
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
@@ -4864,6 +5172,9 @@ def _mount(app: FastAPI) -> None:
         # Written before the person is, like every other change here: a commit
         # that then fails leaves an audited attempt, never a person nobody can
         # say who added.
+        # A profile that cannot be saved is refused BEFORE the person is
+        # written, so nobody is enrolled with half of what was asked.
+        _pickup_call(store.check_enrolment_profile, staged.type, staged.profile)
         store.note_enrolment(user.name, staged.name, staged.group,
                              len(staged.usable))
         try:
@@ -4872,6 +5183,11 @@ def _mount(app: FastAPI) -> None:
             raise HTTPException(404, "no such enrolment session, or it expired") from None
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
+        # Written after the person exists (the tables point at the gallery's
+        # person); audited first inside. A failure here leaves a person with
+        # no links, which reads "not authorised": the safe direction.
+        _pickup_call(store.apply_enrolment_profile, person.id,
+                     staged.profile, user.name)
 
         return S.DirectoryPerson(
             id=person.id, name=person.name, type=S.PersonType(person.type),

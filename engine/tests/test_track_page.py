@@ -928,7 +928,7 @@ class FakeGallery:
     def __init__(self, score: float = 0.70, runner_up: float = 0.30) -> None:
         self.score, self.runner_up = score, runner_up
 
-    def match(self, embedding, model=None):
+    def match(self, embedding, model=None, kinds=None):
         return FakeMatch(FakePerson(), self.score, self.runner_up)
 
 

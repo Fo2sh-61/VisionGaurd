@@ -846,8 +846,8 @@ class TestTheEngineWiresTheSender:
             "app.state.stations_store.on_alert": "app.state.alerts.on_station_absent",
         }
         offered = {name for name in vars(AlertService) if name.startswith("on_")}
-        # on_room_alert is wired by _room_alert_hook in app.py, not here.
-        assert {value.rsplit(".", 1)[1] for value in wired.values()} == offered - {"on_room_alert"}
+        # on_room_alert and on_pickup_alert are wired by their hooks in app.py, not here.
+        assert {value.rsplit(".", 1)[1] for value in wired.values()} == offered - {"on_room_alert", "on_pickup_alert"}
 
     def test_the_gate_reader_says_when_a_pass_is_final(self):
         """The gate hook fires from `finish_pass`, so the plate reader has to

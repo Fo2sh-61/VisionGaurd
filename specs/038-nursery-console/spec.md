@@ -70,20 +70,23 @@ timeline and the room's own camera.
 The manager enrols staff, children and authorised adults. Each authorised adult is linked to
 their children and can have a permission end date. At the pickup and arrival doors the box
 recognises children and adults, pairs them and writes the Pickup log. It raises an alarm when an
-adult is not authorised, when the permission has ended or when the adult is unknown. When a match
-is not sure, it holds it for a teacher to check.
+adult is not authorised or when the permission has ended. When a match is not sure, it holds it
+for a teacher to check. The "unknown adult" alarm waits for the owner's adult-or-child model.
 
 **Acceptance scenarios**
 
 1. **Given** Adam's authorised adults are his mother and a driver whose permission ended on
    30 Jun 2026, **When** the driver collects Adam, **Then** the log shows "not authorised ·
    permission ended 30 Jun 2026" in red, and the manager and teachers are alerted at once.
-2. **Given** an adult no one has enrolled stands at the pickup door, **When** the camera sees
-   them, **Then** the log shows "unknown adult" with the time, and staff are alerted.
+2. **Given** a child is at the pickup door with a face no one has enrolled, **When** the camera
+   sees them together, **Then** the log shows "not sure" (unknown face) with the time and keeps the
+   picture for staff, and a teacher is asked to check. The box never calls that face an "unknown
+   adult" until the owner's adult-or-child model is supplied.
 3. **Given** a match below the sure line, **When** Jana is collected, **Then** the pickup shows
    "not sure" and waits for a teacher's check instead of claiming who it was.
-4. **Given** a parent has not given written consent, **When** the manager tries to enrol their
-   child's face, **Then** the box refuses until the consent is recorded.
+4. **Given** the manager removes a child, **When** they confirm, **Then** the child's face data,
+   profile and links are erased. (There is no consent step: a child's face is enrolled like an
+   adult's.)
 5. **Given** the parent message channel is not connected, **When** a pickup happens, **Then**
    Settings and the pickup row say plainly that parent messages are not connected yet. Nothing
    claims a message was sent.
@@ -221,18 +224,40 @@ people, adults and incidents.
 
 - **N3-FR-001**: People MUST hold three kinds: staff (role and team), children (room, family) and
   authorised adults (relation, phone, children they may collect, optional permission end date).
-- **N3-FR-002**: A child's face MUST NOT be enrolled until the parent's written consent is
-  recorded (date and who recorded it). Removing a child MUST erase their face data and links.
+- **N3-FR-002**: A child's face is enrolled like an adult's, with no consent step (owner decision
+  1). Removing a child MUST erase their face data, profile and links.
 - **N3-FR-003**: Children MUST be recognised only by cameras marked as arrival or pickup doors.
 - **N3-FR-004**: The Pickup log MUST list arrivals and pickups. Each row shows the child, the
   adult, the time and the result: authorised, not authorised (with the reason, such as permission
-  ended on a date), unknown adult, or not sure (held for a teacher). The pairing MUST be decided
+  ended on a date), or not sure (held for a teacher). An unknown face paired with a child is "not
+  sure", never "unknown adult". The pairing MUST be decided
   from what the door camera sees at that moment.
-- **N3-FR-005**: Not authorised and unknown adult MUST alert Manager and Teachers at once.
-  "Not sure" MUST wait for a teacher's check, and the check MUST be recorded.
+- **N3-FR-005**: Not authorised MUST alert Manager and Teachers at once. "Not sure" (including an
+  unknown face) MUST alert in the app and wait for a teacher's check, and the check MUST be
+  recorded. The "unknown adult" alarm waits for the owner's adult-or-child engine (owner decision
+  7) and is a switched-off slot until then. A face below the sure line is always "not sure", never
+  "not authorised".
 - **N3-FR-006**: Teachers MUST see only today in the Pickup log. Managers see any date.
-- **N3-FR-007**: A picture of an unknown adult at the door MAY be kept for staff to see. It MUST be
-  deleted after the retention set in Settings (default 30 days).
+- **N3-FR-007**: The picture of an unknown face at the door is kept for staff to see. It MUST be
+  deleted after the retention set in Settings (default 30 days); the row stays.
+
+- **Owner decisions, 15 Dec 2026 (slice 3)**: (1) A child's face is enrolled like an adult's, with
+  no consent step; this replaces N3-FR-002's consent rule and acceptance scenario 4 (removing a
+  child still erases their face data and links). (2) A child and an adult recognised at the same
+  door camera within 10 seconds are a pair; a child with no adult, or with two possible adults, is
+  "not sure" and held for a teacher. (3) An unknown adult's picture is kept for 30 days by default
+  (N3-FR-007). (4) Test faces of children come from a public source the owner approves; they are
+  used for tests only, never to train anything, and are not shipped.
+- **Owner decisions, 15 Dec 2026 (slice 3, second round)**: (5) One Pickup log row per child,
+  also when siblings leave together. (6) An authorised adult is linked to the children they may
+  collect by picking them, each link with an optional end date. (7) "Unknown adult" alarms wait
+  for the owner's adult-or-child model: until it is supplied, an unknown face at the door is listed
+  as "unknown face" without an alarm, and the alarm is a switched-off slot (like N2-FR-010).
+  (8) Test data: the owner wants full bodies, not face crops, so the face-only HDA sample was
+  deleted. Used instead: Roboflow "daycare" v2 (CC BY 4.0), 3,300 real nursery-classroom CCTV
+  stills (640x640, stretched) with 3,933 adult and 20,589 child boxes, at `E:\VG-testdata\daycare`.
+  Kept outside the repo, never shipped, never used to train; credit "daycare dataset, Roboflow
+  Universe, CC BY 4.0" wherever results are shown.
 
 ### Slice 4 — Incidents and roll call
 
@@ -301,8 +326,8 @@ people, adults and incidents.
   only say "same body" or "adult-sized", and never names anyone.
 - **Tracking never carries a name**: a teacher's name is shown only while their face is matched.
   "With a teacher" is decided again at every moment, never carried by following a body.
-- **Minors**: children's faces are enrolled only with recorded consent, used only at doors, and
-  erasable. Room cameras never name a child.
+- **Minors**: children's faces are used only at doors and are erasable (no consent step, owner
+  decision 1). Room cameras never name a child.
 - **Server-side permissions**: Teacher limits are enforced by the box itself (SC-002).
 - **Human decides**: alerts inform, staff acknowledge. Nothing is deleted from incident history.
 - **Feature isolation**: each nursery page draws its own overlay. A slice that is not running does

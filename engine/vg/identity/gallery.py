@@ -40,6 +40,7 @@ import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Iterable
 
 import numpy as np
 
@@ -86,6 +87,12 @@ def _parse(value: str | None) -> datetime | None:
     except ValueError:
         return None
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+#: The only kind the staff recogniser, work stations and rooms may name. A
+#: child or an authorised adult is read on a door camera and nowhere else
+#: (spec 038, N3-FR-003): every other caller of `match` passes this.
+STAFF_ONLY = ("Staff",)
 
 
 @dataclass(frozen=True)
@@ -227,11 +234,19 @@ class FaceGallery:
 
     # -- matching -----------------------------------------------------------
 
-    def match(self, embedding: np.ndarray, model: str | None = None) -> Match:
+    def match(self, embedding: np.ndarray, model: str | None = None,
+              kinds: Iterable[str] | None = None) -> Match:
         """Who is this? Or an honest refusal to say.
 
         Scores every enrolled vector, takes each person's best, then applies
         threshold and margin. Both gates have to pass.
+
+        `kinds` limits the question to people of those types (`Staff`,
+        `Child`, `Adult`...). The default, None, asks about everybody and is
+        exactly what this method always did. The margin is taken inside the
+        kinds asked about: a child who looks like a teacher neither widens nor
+        narrows a teacher's margin. This is how the staff recogniser is kept
+        from ever naming a child (spec 038 slice 3, N3-FR-003).
         """
         if model is not None and model != self.model:
             return Match(None, 0.0, reason=f"gallery holds {self.model}, got {model}")
@@ -242,6 +257,8 @@ class FaceGallery:
         if matrix.size == 0:
             return Match(None, 0.0, reason="gallery is empty")
 
+        wanted = None if kinds is None else frozenset(kinds)
+
         query = np.asarray(embedding, dtype=np.float32).flatten()
         if query.shape[0] != matrix.shape[1]:
             return Match(None, 0.0, reason="embedding size does not match gallery")
@@ -251,9 +268,16 @@ class FaceGallery:
 
         best_per_person: dict[str, float] = {}
         for owner, score in zip(owners, scores):
+            if wanted is not None:
+                who = self._people.get(owner)
+                if who is None or who.type not in wanted:
+                    continue
             value = float(score)
             if value > best_per_person.get(owner, -1.0):
                 best_per_person[owner] = value
+
+        if not best_per_person:
+            return Match(None, 0.0, reason="no one of those kinds is enrolled")
 
         ranked = sorted(best_per_person.items(), key=lambda kv: kv[1], reverse=True)
         top_id, top_score = ranked[0]

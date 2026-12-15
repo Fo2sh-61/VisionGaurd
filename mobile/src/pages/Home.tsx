@@ -353,9 +353,13 @@ function Attention({ alerts }: { alerts: AlertFeed }) {
                 {item.said && <span className="hm__asub">{item.said}</span>}
               </button>
               <span className="hm__actions">
-                <button type="button" onClick={() => navigate(item.link, { state: { autoRun: true } })}>
-                  {item.action} <span className="mirror-rtl" aria-hidden="true">→</span>
-                </button>
+                {item.consoleOnly ? (
+                  <span className="hm__asub">{item.action}</span>
+                ) : (
+                  <button type="button" onClick={() => navigate(item.link, { state: { autoRun: true } })}>
+                    {item.action} <span className="mirror-rtl" aria-hidden="true">→</span>
+                  </button>
+                )}
                 {/* Takes the item off Home under the signed-in name. It changes
                     nothing else: a knife still waits for its verdict. */}
                 <button

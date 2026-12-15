@@ -57,6 +57,7 @@ from vg.events.stations import StationStore
 from vg.features.base import FeatureWorker
 from vg.features.people import feet_point, point_in_polygon
 from vg.features.recognition import person_crops
+from vg.identity.gallery import STAFF_ONLY
 from vg.infer.shared import SharedDetection
 from vg.ingest.source import Frame
 
@@ -496,7 +497,8 @@ class StationsWorker(FeatureWorker[StationsResult]):
                 continue
             for obs in observations:
                 self._note_reach(area.id, frame.captured_at, float(obs.face.w))
-                match = self.gallery.match(obs.embedding, obs.model)
+                match = self.gallery.match(obs.embedding, obs.model,
+                                           kinds=STAFF_ONLY)
                 if match.person is not None and match.person.id == area.assignee_id:
                     return index
         return None

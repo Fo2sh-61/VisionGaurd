@@ -104,6 +104,7 @@ PARITY_FILES = [
     "i18n/v2/remote.ts",
     "i18n/v2/nursery.ts",
     "i18n/v2/rooms.ts",
+    "i18n/v2/pickup.ts",
     "i18n/v2/settings.ts",
 
     # Which tools exist, where each one lives, and which section it belongs
@@ -172,6 +173,7 @@ PARITY_FILES = [
     # the plate as drawn (Ask and Home use it too).
     "app/zonesView.ts",
     "app/roomsView.ts",
+    "app/pickupView.ts",
     "app/areaRules.ts",
     "components/Plate.tsx",
 

@@ -5,20 +5,29 @@ import { Avatar } from '@/components/v2/Avatar';
 import { FilterChips } from '@/components/v2/FilterChips';
 import { PageHead } from '@/components/v2/PageHead';
 import { Segmented } from '@/components/v2/Segmented';
-import { getGroups, getPeople, removePerson } from '@/services/api';
+import { useToday } from '@/app/SiteContext';
+import { ProfilePanel } from '@/components/people/ProfilePanel';
+import { getEnding, getGroups, getPeople, getPickups, getRooms, removePerson } from '@/services/api';
+import { formatDayMonthYear, formatTime } from '@/services/format';
+import type { EndingSoon, PickupRow, Room } from '@/services/wire';
 import type { DirectoryPerson, GroupSummary } from '@/types';
 import { useCapability } from '@/app/CapabilityContext';
 import { useAsync } from '@/app/useAsync';
+import { useProfiles } from '@/app/useProfiles';
 import { useToast } from '@/app/ToastContext';
 import { useLanguage, useT } from '@/app/LanguageContext';
 import {
   EVERYONE, countByType, filterPeople, groupAttendance, groupOnSite, photosText, typeLabel,
   type TypeFilter,
 } from '@/app/peopleView';
+import { linkState, relationLabel, todayFor, todayToneFor } from '@/app/pickupView';
 
 type View = 'list' | 'groups';
 const NO_PEOPLE: DirectoryPerson[] = [];
 const NO_GROUPS: GroupSummary[] = [];
+const NO_ENDING: EndingSoon[] = [];
+const NO_ROWS: PickupRow[] = [];
+const NO_ROOMS: Room[] = [];
 
 export function People() {
   const { language } = useLanguage();
@@ -30,7 +39,7 @@ export function People() {
   // non-administrator whatever this console decides to draw.
 
   const [view, setView] = useState<View>('list');
-  const [type, setType] = useState<TypeFilter>('Staff');
+  const [type, setType] = useState<TypeFilter>('All');
   // Ask lands here with the question resolved, and a group card leads here
   // with `?group=`. A link nothing reads is decoration.
   const [params, setParams] = useSearchParams();
@@ -55,8 +64,19 @@ export function People() {
   const {
     data: allPeople, error: peopleError, loading: peopleLoading, reload: reloadPeople,
   } = useAsync(() => getPeople(language), [language], NO_PEOPLE);
-  // Slice 1 is staff only: children and adults arrive with the Pickup log.
-  const people = useMemo(() => allPeople.filter((p) => p.type !== 'Visitor'), [allPeople]);
+  const people = allPeople;
+  const { profiles, failed, refresh, reset } = useProfiles(people);
+  // Permissions that end within 30 days, and today's door rows. Either can
+  // fail on its own: the tile then says so and the Today column stays empty.
+  const {
+    data: ending, error: endingError, loading: endingLoading, reload: reloadEnding,
+  } = useAsync(() => getEnding(30), [], NO_ENDING);
+  const { data: rooms, error: roomsError } = useAsync(() => getRooms(), [], NO_ROOMS);
+  const today = useToday();   // the site's date, not this computer's
+  const { data: todayRows } = useAsync(() => getPickups({}), [today], NO_ROWS, 60_000);
+  const [family, setFamily] = useState('');
+  const [endingOnly, setEndingOnly] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
   const {
     data: groups, error: groupsError, loading: groupsLoading, reload: reloadGroups,
   } = useAsync(() => getGroups(language), [language], NO_GROUPS);
@@ -77,9 +97,13 @@ export function People() {
     try {
       await removePerson(p.id);
       setConfirming(null);
-      toast.show(t('v2.people.removed', { name: p.name }));
+      if (openId === p.id) setOpenId(null);
+      const linked = p.type === 'Child' || p.type === 'Adult';
+      toast.show(t(linked ? 'v2.people.removedLinked' : 'v2.people.removed', { name: p.name }));
       reloadPeople();
       reloadGroups();
+      reloadEnding();
+      reset();
     } catch (err) {
       setRemoveError(err instanceof Error ? err.message : p.name);
     } finally {
@@ -90,15 +114,75 @@ export function People() {
   // Real counts, from the rows the engine sent.
   const counts = useMemo(() => countByType(people), [people]);
 
-  const filtered = useMemo(
-    () => filterPeople(people, { type, group, query }),
-    [people, type, query, group],
+  const endingIds = useMemo(() => new Set(ending.map((e) => e.adultId)), [ending]);
+  /** The soonest end among each adult's ending permissions. */
+  const endingDate = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const e of ending) {
+      const cur = m.get(e.adultId);
+      if (!cur || e.validUntil < cur) m.set(e.adultId, e.validUntil);
+    }
+    return m;
+  }, [ending]);
+  const familyOf = (p: DirectoryPerson): string | null => profiles[p.id]?.family ?? null;
+  const families = useMemo(
+    () => Array.from(new Set(Object.values(profiles).map((pr) => pr.family).filter((f): f is string => !!f)))
+      .sort((a, b) => a.localeCompare(b)),
+    [profiles],
   );
+  const filtered = useMemo(
+    () => filterPeople(people, { type, group, query, family, familyOf })
+      .filter((p) => !endingOnly || endingIds.has(p.id)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [people, type, query, group, family, profiles, endingOnly, endingIds],
+  );
+  // Opening a panel reads that profile fresh: the other side of a link may
+  // have changed since the list was read.
+  useEffect(() => {
+    if (openId) void refresh(openId).catch(() => undefined);
+  }, [openId, refresh]);
+  const open = openId ? people.find((p) => p.id === openId) ?? null : null;
+  const kids = useMemo(() => people.filter((p) => p.type === 'Child'), [people]);
+
+  /** What the row says in "Role or relation" and "Team or family". */
+  function roleOf(p: DirectoryPerson): string {
+    const pr = profiles[p.id];
+    if (p.type === 'Adult') return relationLabel(t, pr?.relation);
+    if (p.type === 'Child') return rooms.find((r) => r.id === pr?.roomId)?.name ?? '';
+    return p.sub && p.sub !== p.group ? p.sub : '';
+  }
+  function teamOf(p: DirectoryPerson): string {
+    if (p.type === 'Adult' || p.type === 'Child') {
+      const f = profiles[p.id]?.family;
+      return f ? t('v2.people.familyOf', { f }) : '';
+    }
+    return p.group;
+  }
+  /** The row's permission chip for an adult: ended, or ending soon. */
+  function permissionChip(p: DirectoryPerson): { tone: 'bad' | 'warn'; text: string } | null {
+    if (p.type !== 'Adult') return null;
+    const links = profiles[p.id]?.mayCollect ?? [];
+    if (links.length > 0 && links.every((l) => linkState(l.validUntil, today) === 'ended')) {
+      return { tone: 'bad', text: t('v2.people.permEnded') };
+    }
+    const soon = endingDate.get(p.id);
+    return soon
+      ? { tone: 'warn', text: t('v2.people.endsOn', { d: formatDayMonthYear(soon, language) }) }
+      : null;
+  }
+  function todayText(p: DirectoryPerson): string {
+    return p.type === 'Child' || p.type === 'Adult'
+      ? todayFor(t, language, p.type, p.id, todayRows, formatTime)
+      : p.today;
+  }
 
   const known = !peopleLoading && !peopleError;
 
   const chips = [
+    { value: 'All' as const, label: t('v2.people.typeAll'), count: counts.All },
     { value: 'Staff' as const, label: t('v2.people.typeStaff'), count: counts.Staff },
+    { value: 'Adult' as const, label: t('v2.people.typeAdult'), count: counts.Adult },
+    { value: 'Child' as const, label: t('v2.people.typeChild'), count: counts.Child },
   ];
 
   return (
@@ -128,10 +212,6 @@ export function People() {
         )}
       />
 
-      <div className="v2p-lead" role="note">
-        <b>{t('v2.people.notRunningTitle')}.</b> {t('v2.people.notRunning')}
-      </div>
-
       <Segmented<View>
         tabs
         value={view}
@@ -146,7 +226,7 @@ export function People() {
         <>
           <FilterChips<TypeFilter>
             value={type}
-            onChange={setType}
+            onChange={(next) => { setType(next); setEndingOnly(false); }}
             options={known ? chips : chips.map((c) => ({ ...c, count: undefined }))}
             removable={group ? {
               label: t('v2.people.groupIs', { g: group }),
@@ -168,28 +248,70 @@ export function People() {
             </label>
           </FilterChips>
 
+          <div className="v2p-tools">
+            <button
+              type="button"
+              className={`v2p-ending${endingOnly ? ' v2p-ending--on' : ''}`}
+              aria-pressed={endingOnly}
+              disabled={!!endingError}
+              onClick={() => {
+                setEndingOnly((on) => !on);
+                setType('Adult');
+              }}
+            >
+              <b>{endingError || endingLoading ? '—' : endingIds.size}</b>
+              <span>⏳ {t('v2.people.endingTile')}</span>
+            </button>
+            {endingError && <span className="v2p-hint">{t('v2.people.endingUnknown')}</span>}
+            {endingOnly && !endingError && <span className="v2p-hint">{t('v2.people.endingFilter')}</span>}
+            <label className="v2p-sel">
+              <span className="v2p-sel__l">{t('v2.people.familyLabel')}</span>
+              <select
+                className="v2p-input v2p-input--sm"
+                value={family}
+                onChange={(e) => setFamily(e.target.value)}
+              >
+                <option value="">{t('v2.people.familyAll')}</option>
+                {families.map((f) => <option key={f} value={f}>{t('v2.people.familyOf', { f })}</option>)}
+              </select>
+            </label>
+          </div>
+
           <div className="v2p-table">
-            <div className="v2p-cols v2p-head">
+            <div className="v2p-cols v2p-cols--7 v2p-head">
               <span>{t('v2.people.colName')}</span>
               <span>{t('v2.people.colType')}</span>
-              <span>{t('v2.people.colGroup')}</span>
+              <span>{t('v2.people.colRole')}</span>
+              <span>{t('v2.people.colFamily')}</span>
               <span>{t('v2.people.colFace')}</span>
               <span>{t('v2.people.colToday')}</span>
               <span />
             </div>
 
             {filtered.map((p) => {
-              const pill = p.today ? toneColors[p.todayTone] : null;
+              const today1 = todayText(p);
+              const pill = today1 ? toneColors[p.type === 'Child' || p.type === 'Adult' ? todayToneFor(p.type, p.id, todayRows) : p.todayTone] : null;
               const asking = confirming === p.id;
+              const perm = permissionChip(p);
+              const linked = p.type === 'Child' || p.type === 'Adult';
               return (
                 <div key={p.id || p.name} className="v2p-rowwrap">
-                  <div className="v2p-cols v2p-row">
+                  <div className="v2p-cols v2p-cols--7 v2p-row">
                     <span className="v2p-who">
                       <Avatar name={p.name} size={28} />
                       <span className="v2p-who__name">{p.name}</span>
+                      {perm && (
+                        <span
+                          className="v2p-pill"
+                          style={{ background: toneColors[perm.tone].bg, color: toneColors[perm.tone].fg }}
+                        >
+                          {perm.text}
+                        </span>
+                      )}
                     </span>
                     <span className="v2p-muted">{typeLabel(t, p.type)}</span>
-                    <span className="v2p-muted">{p.group}</span>
+                    <span className="v2p-muted">{roleOf(p)}</span>
+                    <span className="v2p-muted">{teamOf(p)}</span>
                     {/* What the cameras can actually do with this person: how
                         many faces are on file, or plainly that there is none. */}
                     <span className={`v2p-photos${p.photoOnFile ? '' : ' v2p-photos--none'}`}>
@@ -198,16 +320,22 @@ export function People() {
                     {/* Blank when nothing is recording attendance — an empty
                         register is not the same claim as everybody absent. */}
                     <span>
-                      {pill && p.today && (
+                      {pill && today1 && (
                         <span className="v2p-pill" style={{ background: pill.bg, color: pill.fg }}>
-                          {p.today}
+                          {today1}
                         </span>
                       )}
                     </span>
                     <span className="v2p-actions">
-                      <button type="button" className="v2p-link" onClick={() => openHistory(p)}>
-                        {t('v2.people.history')}
-                      </button>
+                      {linked ? (
+                        <button type="button" className="v2p-link" onClick={() => setOpenId(p.id)}>
+                          {t('v2.people.profileOpen')}
+                        </button>
+                      ) : (
+                        <button type="button" className="v2p-link" onClick={() => openHistory(p)}>
+                          {t('v2.people.history')}
+                        </button>
+                      )}
                       {/* Two steps, with the consequence written out; no undo. */}
                       <button
                           type="button"
@@ -223,7 +351,13 @@ export function People() {
                   </div>
                   {asking && (
                     <div className="v2p-confirm" role="alert">
-                      <span className="v2p-confirm__text">{t('people.removeSentence', { name: p.name })}</span>
+                      <span className="v2p-confirm__text">
+                        {p.type === 'Child'
+                          ? t('v2.people.removeChild', { name: p.name })
+                          : p.type === 'Adult'
+                            ? t('v2.people.removeAdult', { name: p.name })
+                            : t('people.removeSentence', { name: p.name })}
+                      </span>
                       <button
                         type="button"
                         className="v2p-confirm__go"
@@ -306,6 +440,7 @@ export function People() {
                     onClick={() => {
                       setView('list');
                       setType('Staff');
+                      setEndingOnly(false);
                       setQuery('');
                       setConfirming(null);
                       chooseGroup(everyone ? '' : g.name);
@@ -318,6 +453,24 @@ export function People() {
             })}
           </div>
         </>
+      )}
+
+      {open && (open.type === 'Child' || open.type === 'Adult') && (
+        <ProfilePanel
+          person={open}
+          profile={profiles[open.id] ?? null}
+          failed={!!failed[open.id]}
+          kids={kids}
+          rooms={rooms}
+          roomsFailed={!!roomsError}
+          today={today}
+          onClose={() => setOpenId(null)}
+          onOpen={setOpenId}
+          onChanged={async () => {
+            await refresh(open.id);
+            reloadEnding();
+          }}
+        />
       )}
     </div>
   );

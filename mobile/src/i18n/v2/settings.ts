@@ -22,7 +22,7 @@ export const en = {
 
   'v2.settings.alertsTitle': 'Alerts',
   'v2.settings.alertsLead': 'Who hears about what, and how. Each kind can go in-app, by email and to phones.',
-  'v2.settings.arrivesPickup': 'Arrives with the pickup door. Not running yet.',
+  'v2.settings.ruleUnknownOff': 'Off · no model supplied',
   'v2.settings.ruleAlone': 'Children alone in a room',
   'v2.settings.ruleAloneSub': 'When no teacher is seen for longer than the room allows',
   'v2.settings.ruleUnconf': "Can't confirm a teacher",
@@ -34,9 +34,9 @@ export const en = {
   'v2.settings.ruleUnknown': 'Unknown adult at the pickup door',
   'v2.settings.ruleUnknownSub': 'A face that is not on the authorised list',
   'v2.settings.ruleNotauth': 'Child left with an adult not allowed for them',
-  'v2.settings.ruleNotauthSub': 'Clear alert to the manager and the room teacher. VisionGuard only reports; the teacher decides.',
+  'v2.settings.ruleNotauthSub': 'Clear alert to the manager and every teacher. VisionGuard only reports; the teacher decides.',
   'v2.settings.rulePkunsure': 'Pickup match not sure',
-  'v2.settings.rulePkunsureSub': 'Quiet note to the room teacher only, when the face match is low. The parent message waits for her check.',
+  'v2.settings.rulePkunsureSub': 'A quiet note in the app when the faces at a door cannot be matched with confidence. A teacher checks it. No parent message is sent.',
   'v2.settings.ruleCamera': 'Camera offline',
   'v2.settings.ruleCameraSub': 'A camera stops answering for {minutes} minutes',
 
@@ -80,7 +80,7 @@ export const ar: Partial<Record<Key, string>> = {
 
   'v2.settings.alertsTitle': 'التنبيهات',
   'v2.settings.alertsLead': 'من يعلم بماذا، وكيف. كل نوع يمكن أن يصل داخل التطبيق وبالبريد وإلى الهواتف.',
-  'v2.settings.arrivesPickup': 'يصل مع باب الاستلام. لا يعمل بعد.',
+  'v2.settings.ruleUnknownOff': 'متوقف · لم يُزوَّد نموذج',
   'v2.settings.ruleAlone': 'أطفال بمفردهم في غرفة',
   'v2.settings.ruleAloneSub': 'عندما لا تُرى معلمة لأكثر مما تسمح به الغرفة',
   'v2.settings.ruleUnconf': 'لا يمكن تأكيد وجود معلمة',
@@ -92,9 +92,9 @@ export const ar: Partial<Record<Key, string>> = {
   'v2.settings.ruleUnknown': 'شخص بالغ غير معروف عند باب الاستلام',
   'v2.settings.ruleUnknownSub': 'وجه ليس ضمن قائمة المصرّح لهم',
   'v2.settings.ruleNotauth': 'خرج طفل مع بالغ غير مسموح له',
-  'v2.settings.ruleNotauthSub': 'تنبيه واضح للمديرة ومعلمة الغرفة. VisionGuard يبلّغ فقط والمعلمة تقرر.',
+  'v2.settings.ruleNotauthSub': 'تنبيه واضح للمديرة ولكل المعلمات. VisionGuard يبلّغ فقط والمعلمة تقرر.',
   'v2.settings.rulePkunsure': 'مطابقة الاستلام غير مؤكدة',
-  'v2.settings.rulePkunsureSub': 'تنبيه هادئ لمعلمة الغرفة فقط عندما تكون المطابقة منخفضة. رسالة الوالدين تنتظر تحققها.',
+  'v2.settings.rulePkunsureSub': 'تنبيه هادئ داخل التطبيق عندما لا يمكن مطابقة الوجوه عند الباب بثقة. تتحقق منه معلمة. لا تُرسل أي رسالة إلى الوالدين.',
   'v2.settings.ruleCamera': 'توقف كاميرا',
   'v2.settings.ruleCameraSub': 'توقف كاميرا عن الاستجابة لمدة {minutes} دقيقة',
 

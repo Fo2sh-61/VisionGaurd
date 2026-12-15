@@ -17,7 +17,6 @@ import { useLanguage, useT } from '@/app/LanguageContext';
 import { useToast } from '@/app/ToastContext';
 import { useNavigate } from 'react-router-dom';
 import { formatCount, formatPercent } from '@/services/format';
-import { pathFor } from '@/app/navigation';
 import { CHIP } from '@/app/zonesView';
 import {
   chipText, matchesFilter, overPlaces, rangeText, ratioText, roomTone, roomTotals, whyText, type RoomFilter,
@@ -261,12 +260,7 @@ export function Rooms() {
           // Never demo rooms. None drawn is an empty list, said plainly.
           <Empty>
             <div>{t(notRunning ? 'v2.rooms.off' : isAdmin ? 'v2.rooms.emptyManager' : 'v2.rooms.emptyTeacher')}</div>
-            {isAdmin && notRunning && (
-              <button type="button" className="zn__wall" onClick={() => navigate(pathFor('system'))}>
-                {t('v2.rooms.offButton')}
-              </button>
-            )}
-            {isAdmin && !notRunning && (
+            {isAdmin && (
               <button type="button" className="zn__draw" onClick={() => startEdit(null)}>
                 + {t('v2.rooms.addRoom')}
               </button>

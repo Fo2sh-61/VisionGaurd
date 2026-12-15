@@ -90,6 +90,10 @@ ADMIN_PREFIXES: tuple[str, ...] = (
     "/attendance",
     "/groups",
     "/people",
+    # The pickup log's CSV carries children's and adults' names for a whole
+    # day: a Manager's export (spec 038 slice 3). Reading the log itself, and
+    # the teacher's check, stay open to both roles.
+    "/pickups/export",
     # Track a person answers with names, and v2 no longer offers it in the
     # navigation. Left open, an IT account could read names here.
     "/track",
@@ -127,6 +131,9 @@ ADMIN_WRITE_PREFIXES: tuple[str, ...] = (
     # Rooms (spec 038): drawing, pausing and measuring a room is setup. The
     # teacher's own number is the one narrow write, in OPERATOR_WRITE_PATTERNS.
     "/rooms",
+    # Pickup (spec 038 slice 3): reading is open to both roles; the one
+    # narrow write a Teacher makes is the check, in OPERATOR_WRITE_PATTERNS.
+    "/pickups",
     # A guard has to read the vehicle register to do their job — that is the
     # whole point of the gate log. A guard must not be able to un-blacklist a
     # car. One line decides both.
@@ -176,6 +183,10 @@ OPERATOR_WRITE_PATTERNS: tuple[re.Pattern[str], ...] = (
     # "There are 9 children in here": the teacher's own count, a number and
     # who typed it. Anchored, so `/rooms/x` and `/rooms/x/count/y` never match.
     re.compile(r"^/rooms/[^/]+/count/?$"),
+    # "I looked, and I checked this pickup": a teacher's own check of a row
+    # that was not sure or not authorised. POST only, anchored, so
+    # `/pickups/x` and `/pickups/x/check/extra` never match (spec 038).
+    re.compile(r"^/pickups/[^/]+/check/?$"),
 )
 
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})

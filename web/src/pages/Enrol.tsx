@@ -26,6 +26,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBlocker, useNavigate } from 'react-router-dom';
 import { CameraFrame } from '@/components/CameraFrame';
 import { PageHead } from '@/components/v2/PageHead';
+import { Segmented } from '@/components/v2/Segmented';
+import { PhoneFields } from '@/components/people/ProfilePanel';
 import { Empty } from '@/components/ui';
 import {
   addEnrolmentPhoto,
@@ -35,6 +37,8 @@ import {
   getCameras,
   getEnrolmentPreview,
   getGroups,
+  getPeople,
+  getRooms,
   removeEnrolmentPhoto,
   startEnrolment,
 } from '@/services/api';
@@ -42,11 +46,14 @@ import { useLanguage, useT } from '@/app/LanguageContext';
 import { useToast } from '@/app/ToastContext';
 import { ApiError } from '@/services/http';
 import type * as W from '@/services/wire';
+import type { Relation } from '@/services/wire';
 import { enrolmentReasonLine } from '@/services/format';
-import type { Camera, PersonType } from '@/types';
+import type { Camera, DirectoryPerson, PersonType } from '@/types';
 import {
   ENROL_TYPES, PREVIEW_REFRESH_MS, enrolMeta, groupChoices, previewIsFresh, previewStatus, saveFailedText,
 } from '@/app/enrolGuide';
+import { typeLabel } from '@/app/peopleView';
+import { RELATIONS, relationLabel } from '@/app/pickupView';
 
 /** Thumbnails the browser holds for display, keyed by the engine's photo id.
  *  Deliberately not part of the session state on the server. */
@@ -64,6 +71,18 @@ export function Enrol() {
   const [group, setGroup] = useState('');
   const [detail, setDetail] = useState('');
   const [groupNames, setGroupNames] = useState<string[]>([]);
+  // A child's and an authorised adult's own fields (spec 038, slice 3).
+  const [family, setFamily] = useState('');
+  const [roomId, setRoomId] = useState('');
+  const [relation, setRelation] = useState<Relation | ''>('');
+  const [phones, setPhones] = useState<string[]>([]);
+  /** The children an adult may collect, ticked, each with an optional last day. */
+  const [picks, setPicks] = useState<Record<string, string | null>>({});
+  const [rooms, setRooms] = useState<W.Room[]>([]);
+  const [roomsFailed, setRoomsFailed] = useState(false);
+  const [kids, setKids] = useState<DirectoryPerson[]>([]);
+  const [kidsFailed, setKidsFailed] = useState(false);
+  const [savedType, setSavedType] = useState<PersonType>('Staff');
 
   // -- the session, once it does ----------------------------------------
   const [session, setSession] = useState<W.EnrolmentSession | null>(null);
@@ -106,6 +125,17 @@ export function Enrol() {
     void getGroups(language)
       .then((list) => setGroupNames(groupChoices(list)))
       .catch(() => setGroupNames([]));
+  }, [language]);
+
+  // Rooms to put a child in, and children to link an adult to. A list that
+  // cannot load says so; it is never shown as "none".
+  useEffect(() => {
+    void getRooms()
+      .then((list) => { setRooms(list); setRoomsFailed(false); })
+      .catch(() => { setRooms([]); setRoomsFailed(true); });
+    void getPeople(language)
+      .then((list) => { setKids(list.filter((p) => p.type === 'Child')); setKidsFailed(false); })
+      .catch(() => { setKids([]); setKidsFailed(true); });
   }, [language]);
 
   useEffect(
@@ -202,7 +232,25 @@ export function Enrol() {
     setBusy(true);
     setError(null);
     try {
-      setSession(await startEnrolment({ name: name.trim(), type, group, detail }));
+      const profile: W.EnrolProfile | undefined = type === 'Child'
+        ? { family: family.trim() || null, roomId: roomId || null }
+        : type === 'Adult'
+          ? {
+            family: family.trim() || null,
+            relation: relation || null,
+            phones: phones.map((p) => p.trim()).filter(Boolean),
+            children: Object.entries(picks).map(([childId, validUntil]) => ({
+              childId, validUntil: validUntil || null,
+            })),
+          }
+          : undefined;
+      setSession(await startEnrolment({
+        name: name.trim(),
+        type,
+        group: type === 'Staff' ? group : '',
+        detail: type === 'Staff' ? detail : '',
+        profile,
+      }));
     } catch (err) {
       say(err);
     } finally {
@@ -287,11 +335,17 @@ export function Enrol() {
     try {
       const person = await commitEnrolment(session.id, language);
       setSaved(person.name);
+      setSavedType(type);
       setSession(null);
       setThumbs({});
       setName('');
       setGroup('');
       setDetail('');
+      setFamily('');
+      setRoomId('');
+      setRelation('');
+      setPhones([]);
+      setPicks({});
     } catch (err) {
       // Say why, and keep the photos: the session is untouched.
       setError(saveFailedText(t, err));
@@ -368,6 +422,11 @@ export function Enrol() {
         <div className="v2p-card v2p-card--saved">
           <span className="v2p-savedpill">✓ {t('v2.people.saved')}</span>
           <div className="v2p-savedline">{t('v2.people.savedLead', { name: saved })}</div>
+          {(savedType === 'Adult' || savedType === 'Child') && (
+            <div className="v2p-hint">
+              {t(savedType === 'Adult' ? 'v2.people.savedAdult' : 'v2.people.savedChild')}
+            </div>
+          )}
           <div className="v2p-savedbtns">
             <button type="button" className="v2p-btn v2p-btn--sm" onClick={() => navigate(`/people?query=${encodeURIComponent(saved)}`)}>
               {t('v2.people.viewPeople')}
@@ -395,42 +454,139 @@ export function Enrol() {
               autoFocus
             />
           </label>
-          <div className="v2p-two">
-            <label className="v2p-field">
-              {t('v2.people.colType')}
-              <select
-                className="v2p-input"
+          <div className="v2p-field">
+            {t('v2.people.colType')}
+            <div className="v2p-kinds">
+              <Segmented<PersonType>
+                label={t('v2.people.colType')}
                 value={type}
-                onChange={(e) => setType(e.target.value as PersonType)}
-              >
-                {ENROL_TYPES.map((o) => (
-                  <option key={o} value={o}>
-                    {o === 'Visitor' ? t('v2.people.personVisitor') : t('v2.people.personStaff')}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="v2p-field">
-              {t('v2.people.groupOpt')}
-              <select
-                className="v2p-input"
-                value={group}
-                onChange={(e) => setGroup(e.target.value)}
-              >
-                <option value="">{t('v2.people.noGroup')}</option>
-                {groupNames.map((g) => <option key={g} value={g}>{g}</option>)}
-              </select>
-            </label>
+                onChange={setType}
+                options={ENROL_TYPES.map((o) => ({ value: o, label: typeLabel(t, o) }))}
+              />
+            </div>
           </div>
-          <label className="v2p-field">
-            {t('v2.people.detail')}
-            <input
-              className="v2p-input"
-              value={detail}
-              onChange={(e) => setDetail(e.target.value)}
-              placeholder={t('v2.people.detailPh')}
-            />
-          </label>
+
+          {type === 'Staff' && (
+            <>
+              <label className="v2p-field">
+                {t('v2.people.groupOpt')}
+                <select
+                  className="v2p-input"
+                  value={group}
+                  onChange={(e) => setGroup(e.target.value)}
+                >
+                  <option value="">{t('v2.people.noGroup')}</option>
+                  {groupNames.map((g) => <option key={g} value={g}>{g}</option>)}
+                </select>
+              </label>
+              <label className="v2p-field">
+                {t('v2.people.detail')}
+                <input
+                  className="v2p-input"
+                  value={detail}
+                  onChange={(e) => setDetail(e.target.value)}
+                  placeholder={t('v2.people.detailPh')}
+                />
+              </label>
+            </>
+          )}
+
+          {type === 'Child' && (
+            <>
+              <div className="v2p-two">
+                <label className="v2p-field">
+                  {t('v2.people.roomLabel')}
+                  {rooms.length === 0 ? (
+                    <span className="v2p-hint">
+                      {t(roomsFailed ? 'v2.people.roomsFailed' : 'v2.people.noRooms')}
+                    </span>
+                  ) : (
+                    <select className="v2p-input" value={roomId} onChange={(e) => setRoomId(e.target.value)}>
+                      <option value="">{t('v2.people.roomPick')}</option>
+                      {rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                    </select>
+                  )}
+                </label>
+                <label className="v2p-field">
+                  {t('v2.people.familyName')}
+                  <input
+                    className="v2p-input"
+                    value={family}
+                    onChange={(e) => setFamily(e.target.value)}
+                    placeholder={t('v2.people.familyPh')}
+                  />
+                </label>
+              </div>
+              <div className="v2p-hint">{t('v2.people.childNote')}</div>
+            </>
+          )}
+
+          {type === 'Adult' && (
+            <>
+              <div className="v2p-two">
+                <label className="v2p-field">
+                  {t('v2.people.relationLabel')}
+                  <select
+                    className="v2p-input"
+                    value={relation}
+                    onChange={(e) => setRelation(e.target.value as Relation | '')}
+                  >
+                    <option value="">{t('v2.people.relationPick')}</option>
+                    {RELATIONS.map((r) => <option key={r} value={r}>{relationLabel(t, r)}</option>)}
+                  </select>
+                </label>
+                <label className="v2p-field">
+                  {t('v2.people.familyName')}
+                  <input
+                    className="v2p-input"
+                    value={family}
+                    onChange={(e) => setFamily(e.target.value)}
+                    placeholder={t('v2.people.familyPh')}
+                  />
+                </label>
+              </div>
+              <PhoneFields phones={phones} onChange={setPhones} />
+              <div className="v2p-field">
+                {t('v2.people.childrenPick')}
+                <span className="v2p-hint">{t('v2.people.childrenPickSub')}</span>
+                {kidsFailed && <span className="v2p-hint">{t('v2.people.childrenFailed')}</span>}
+                {!kidsFailed && kids.length === 0 && (
+                  <span className="v2p-hint">{t('v2.people.noChildrenYet')}</span>
+                )}
+                {kids.length > 0 && (
+                  <div className="v2p-kids">
+                    {kids.map((k) => {
+                      const on = k.id in picks;
+                      return (
+                        <div key={k.id} className="v2p-kid">
+                          <input
+                            type="checkbox"
+                            id={`kid-${k.id}`}
+                            checked={on}
+                            onChange={(e) => setPicks((prev) => {
+                              const { [k.id]: _gone, ...rest } = prev;
+                              return e.target.checked ? { ...rest, [k.id]: null } : rest;
+                            })}
+                          />
+                          <label htmlFor={`kid-${k.id}`} style={{ flex: 1 }}>{k.name}</label>
+                          {on && (
+                            <input
+                              type="date"
+                              className="v2p-input v2p-input--sm"
+                              aria-label={t('v2.people.untilOpt')}
+                              title={t('v2.people.untilOpt')}
+                              value={picks[k.id] ?? ''}
+                              onChange={(e) => setPicks((prev) => ({ ...prev, [k.id]: e.target.value || null }))}
+                            />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
           <button
             type="button"
             className="v2p-btn"

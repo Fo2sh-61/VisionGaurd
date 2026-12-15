@@ -216,7 +216,7 @@ FEATURES: frozenset[str] = frozenset({
     "weapons",      # knife detection
     "lostitems",    # bag search on demand
     "stations",     # a work station that must stay staffed
-    "pickup",       # faces at the pickup door (no worker yet, spec 038)
+    "pickup",       # children and adults at a door camera (spec 038, slice 3)
     "rooms",        # is a teacher with the children (spec 038, slice 2)
 })
 
@@ -832,6 +832,17 @@ class StorageConfig:
         different product.
         """
         return self.clips_dir / "gate"
+
+    @property
+    def pickup_images_dir(self) -> Path:
+        """Where an unknown face's kept picture lands (spec 038, slice 3).
+
+        A subfolder for the same reason as `gate_images_dir`: the retention
+        sweep deletes by age inside this one folder and never touches anything
+        else. Only the padded face of an unknown person is ever written here,
+        never a whole frame (other children may be in it).
+        """
+        return self.clips_dir / "pickup"
 
 
 # ---------------------------------------------------------------------------

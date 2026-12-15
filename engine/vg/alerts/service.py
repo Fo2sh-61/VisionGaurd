@@ -322,6 +322,12 @@ class AlertService:
         self.enqueue(events.room_alert(
             kind, room_id, camera_id, at, started, room, channels))
 
+    def on_pickup_alert(self, row_id: str, camera_id: str, at: datetime,
+                        kind: str) -> None:
+        """`PickupStore.on_alert`. One message per row: the door and the time,
+        never a name. The Settings row decides the channels."""
+        self.enqueue(events.pickup_alert(kind, row_id, camera_id, at))
+
     def on_pass(self, record) -> None:
         """`VehicleStore.on_pass`, once the reader is done with the pass."""
         event = self._gate_event(record)
@@ -576,7 +582,8 @@ class AlertService:
     def _urgent(event: AlertEvent) -> bool:
         """Never held for quiet hours and never cut by the repeat window: a
         knife, somebody in a restricted zone, a blacklisted car, a test."""
-        return (event.kind in ("weapon", "intrusion", "test", "roomAlone")
+        return (event.kind in ("weapon", "intrusion", "test", "roomAlone",
+                                "pickupNotAllowed")
                 or (event.kind == "vehicles" and event.facts.get("reason") == "blacklist"))
 
     def _repeat_key(self, event: AlertEvent) -> tuple | None:

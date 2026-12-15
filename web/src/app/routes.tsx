@@ -15,6 +15,7 @@ import { TrackPerson } from '@/pages/TrackPerson';
 import { SystemHealth } from '@/pages/SystemHealth';
 import { Users } from '@/pages/Users';
 import { People } from '@/pages/People';
+import { Pickup } from '@/pages/Pickup';
 import { Enrol } from '@/pages/Enrol';
 import { Cameras } from '@/pages/Cameras';
 import { CameraWall } from '@/pages/CameraWall';
@@ -140,11 +141,11 @@ export function AppRoutes() {
             an IT account on these paths; this only stops it landing on a page
             whose every call would fail. */}
         <Route path="attendance" element={<RequireRole role="admin"><Attendance /></RequireRole>} />
-        {/* Incidents, Pickup log and Insights are not built yet (spec 038
-            slices 3-4): each says so plainly and shows nothing else. */}
+        {/* Incidents and Insights are not built yet (spec 038 slice 4): each
+            says so plainly and shows nothing else. */}
         <Route path="rooms" element={<Rooms />} />
         <Route path="incidents" element={<RequireRole role="admin"><NotRunning page="incidents" /></RequireRole>} />
-        <Route path="pickup" element={<NotRunning page="pickup" />} />
+        <Route path="pickup" element={<Pickup />} />
         <Route path="insights" element={<RequireRole role="admin"><NotRunning page="insights" /></RequireRole>} />
         <Route path="intrusion" element={<Intrusion />} />
         {/* Weapons, lost-items and track: out of the navigation (spec 022),

@@ -211,7 +211,8 @@ def test_a_pickup_camera_saves_and_its_wall_reading_says_why_not():
     notes = store._apply_features(cfg)
     note = next(n for n in notes if n.feature == "pickup")
     assert note.running is False
-    assert note.reason == "Pickup door recognition is not running yet."
+    # No worker on this bare store: it says so, in the engine's own words.
+    assert note.reason == "This feature is not running on this engine."
     entry = next(e for e in store.camera_wall().cameras if e.id == "door")
     assert "pickup" in entry.features
     reading = next(r for r in entry.readings if r.feature == "pickup")
@@ -224,10 +225,10 @@ def test_health_has_the_four_nursery_rows_and_stays_200(manager, live):
     rows = {s["key"]: s for s in reply.json()["pipeline"]}
     for key in ("rooms", "intrusion", "attendance", "pickup"):
         assert key in rows
-    # Not built yet is not a fault: it must not colour the box amber.
-    for key in ("pickup",):
-        assert rows[key]["healthy"] is True and rows[key]["severity"] == "info"
-        assert "Not running yet" in rows[key]["detail"]
+    # With no door camera set up the row says so plainly (spec 038, slice 3):
+    # the worker is real now, so "not built yet" is no longer true.
+    assert "not built yet" not in rows["pickup"]["detail"]
+    assert rows["pickup"]["detail"].startswith("Not running")
     assert "recognition" not in rows
     assert "vehicles" not in rows and "stations" not in rows
     names = {s["name"] for s in rows.values()}

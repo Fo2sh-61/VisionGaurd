@@ -120,6 +120,8 @@ DEFAULT_RULES = (
     ("roomAlone", 1, 0, 0, None, None, None),
     ("roomUnconfirmed", 1, 0, 0, None, None, None),
     ("roomRatio", 1, 0, 0, None, None, None),
+    ("pickupNotAllowed", 1, 0, 0, None, None, None),
+    ("pickupNotSure", 1, 0, 0, None, None, None),
 )
 
 RULE_FLAGS = ("in_app", "email", "push",

@@ -30,7 +30,8 @@ log = logging.getLogger(__name__)
 KEYS = ("name", "hours_from", "hours_to", "late_cutoff",
         "term_from", "term_to", "working_days",
         "timezone", "clip_retention_days",
-        "quiet_on", "quiet_from", "quiet_to", "repeat_minutes")
+        "quiet_on", "quiet_from", "quiet_to", "repeat_minutes",
+        "arrival_window", "pickup_window", "unknown_picture_days")
 
 #: What Settings offers. A list, not free text: a typo in a time zone would
 #: put every time in the console hours out, and a retention nobody chose from
@@ -39,6 +40,13 @@ TIMEZONES = ("Africa/Cairo", "Asia/Riyadh", "Asia/Dubai", "Asia/Kuwait",
              "Asia/Qatar", "Asia/Amman", "Europe/Istanbul", "Europe/London", "UTC")
 CLIP_DAYS = (7, 14, 30, 60, 90, 180, 365)
 REPEAT_MINUTES = (5, 15, 30, 60)
+#: How long an unknown face's picture is kept (spec 038 slice 3). Rows stay.
+PICTURE_DAYS = (7, 14, 30, 60, 90)
+DEFAULT_PICTURE_DAYS = 30
+#: Minutes the default arrival window stays open after opening, and how long
+#: before closing the default pickup window opens.
+ARRIVAL_MINUTES = 90
+PICKUP_MINUTES = 180
 #: Until somebody chooses: no quiet hours, and the same alert from the same
 #: camera at most once every 15 minutes.
 DEFAULT_REPEAT_MINUTES = 15
@@ -108,6 +116,72 @@ def clip_days(default: int) -> int:
 def set_clip_days(days: int | None) -> None:
     global _clip_days
     _clip_days = days
+
+def picture_retention_days(saved: dict) -> int:
+    """Days an unknown face's picture is kept: what was saved, else 30."""
+    try:
+        days = int(saved.get("unknown_picture_days", DEFAULT_PICTURE_DAYS))
+    except (TypeError, ValueError):
+        return DEFAULT_PICTURE_DAYS
+    return days if days in PICTURE_DAYS else DEFAULT_PICTURE_DAYS
+
+
+#: The picture retention in force, for sweeps that run outside a request. Set
+#: at start-up and by every save, like `_clip_days`. None means the default.
+_picture_days: int | None = None
+
+
+def picture_days() -> int:
+    return _picture_days if _picture_days is not None else DEFAULT_PICTURE_DAYS
+
+
+def set_picture_days(days: int | None) -> None:
+    global _picture_days
+    _picture_days = days
+
+
+def _minutes(text: str) -> int:
+    t = _parse_time(text, "window")
+    return t.hour * 60 + t.minute
+
+
+def _clock_text(minutes: int) -> str:
+    minutes = max(0, min(minutes, 23 * 60 + 59))
+    return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+
+def parse_window(text: str, key: str = "window") -> tuple[str, str]:
+    """`"HH:MM-HH:MM"` as two `"HH:MM"`. ValueError says what is wrong."""
+    parts = str(text).split("-")
+    if len(parts) != 2:
+        raise ValueError(f"{key}: use two times, like 07:30-09:00")
+    start = _parse_time(parts[0].strip(), key).strftime("%H:%M")
+    end = _parse_time(parts[1].strip(), key).strftime("%H:%M")
+    if start >= end:
+        raise ValueError(f"{key} must end after it starts")
+    return start, end
+
+
+def windows(hours: HoursConfig, saved: dict) -> dict[str, tuple[str, str]]:
+    """The arrival and pickup windows in force: what was saved, else from the
+    nursery's hours - arrival is opening to 90 minutes later, pickup is the
+    last 180 minutes before closing."""
+    opening, closing = _minutes(hours.start.strftime("%H:%M")), \
+        _minutes(hours.end.strftime("%H:%M"))
+    out = {
+        "arrival": (_clock_text(opening), _clock_text(opening + ARRIVAL_MINUTES)),
+        "pickup": (_clock_text(closing - PICKUP_MINUTES), _clock_text(closing)),
+    }
+    for kind in ("arrival", "pickup"):
+        text = saved.get(f"{kind}_window")
+        if text:
+            try:
+                out[kind] = parse_window(text, f"{kind}_window")
+            except ValueError:
+                log.warning("saved %s window could not be read; using the default",
+                            kind)
+    return out
+
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS site_setting (
@@ -250,6 +324,15 @@ def checked_changes(base: HoursConfig, saved: dict, changes: dict) -> dict:
         if changes["repeat_minutes"] not in REPEAT_MINUTES:
             raise ValueError("the same alert can repeat every "
                              + ", ".join(str(m) for m in REPEAT_MINUTES) + " minutes")
+    if "unknown_picture_days" in changes:
+        changes["unknown_picture_days"] = int(changes["unknown_picture_days"])
+        if changes["unknown_picture_days"] not in PICTURE_DAYS:
+            raise ValueError("an unknown face's picture can be kept for "
+                             + ", ".join(str(d) for d in PICTURE_DAYS) + " days")
+    for key in ("arrival_window", "pickup_window"):
+        if key in changes:
+            start, end = parse_window(changes[key], key)
+            changes[key] = f"{start}-{end}"
     if "quiet_on" in changes:
         changes["quiet_on"] = "1" if changes["quiet_on"] in (True, "1", 1) else "0"
     for key in ("quiet_from", "quiet_to"):

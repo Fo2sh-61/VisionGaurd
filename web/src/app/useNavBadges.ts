@@ -14,8 +14,8 @@ import { useSite, useToday } from './SiteContext';
  *  today's late cut-off has passed (spec 023); its call is made only for a
  *  Manager; the engine would refuse it for a Teacher, who has no such link.
  *  Danger areas shows who is inside now. Rooms shows how many rooms are alone
- *  or cannot confirm a teacher and have not been acknowledged. Incidents and
- *  Pickup log have no number until their slices exist. The vehicle and station numbers are gone
+ *  or cannot confirm a teacher and have not been acknowledged. Incidents has no
+ *  number until its slice exists, and Pickup log has none by design. The vehicle and station numbers are gone
  *  with those pages. */
 
 const POLL_MS = 15_000;

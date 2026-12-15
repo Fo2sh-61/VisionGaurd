@@ -325,6 +325,21 @@ class TestCommit:
         assert gallery.people() == []
         assert gallery.embedding_count == 0
 
+    def test_the_engine_log_never_names_the_person(self, gallery, caplog):
+        """The log file is not the Manager-only audit trail, and a child's
+        name does not belong in it."""
+        import logging
+        caplog.set_level(logging.DEBUG)
+        svc = service(gallery)
+        session = svc.start("Ahmed Hassan", type="Child")
+        for _ in range(REQUIRED_PHOTOS):
+            svc.add_photo(session.id, IMAGE)
+        svc.commit(session.id)
+
+        text = caplog.text.lower()
+        assert "ahmed" not in text and "hassan" not in text
+        assert "p-ahmed" not in text
+
     def test_commit_writes_person_and_every_usable_vector(self, gallery):
         svc = service(gallery)
         session = svc.start("Ahmed Hassan", type="Student", group="Grade 8")

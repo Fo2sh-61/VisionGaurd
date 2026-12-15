@@ -110,7 +110,7 @@ class FakeSightings:
 class ExplodingGallery:
     """Any match attempt is a failure: a far face must never be compared."""
 
-    def match(self, embedding, model=None):  # pragma: no cover - the test
+    def match(self, embedding, model=None, kinds=None):  # pragma: no cover - the test
         raise AssertionError("a face too far to name was offered to the gallery")
 
 

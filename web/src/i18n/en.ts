@@ -1225,8 +1225,14 @@ export const en: Record<MessageKey, string> = {
   'settings.alerts.kind.roomUnconfirmed.sub': 'Once per episode, when someone is in a room but no face is close enough to confirm a teacher.',
   'settings.alerts.kind.roomRatio': 'More children than the target',
   'settings.alerts.kind.roomRatio.sub': 'For your information only. The room stays OK.',
+  'settings.alerts.kind.pickupNotAllowed': 'Pickup not allowed',
+  'settings.alerts.kind.pickupNotAllowed.sub': 'At once, when a child is at a door with an adult who is not allowed to collect them. The alert names the door and the time only.',
+  'settings.alerts.kind.pickupNotSure': 'Pickup not sure',
+  'settings.alerts.kind.pickupNotSure.sub': 'When the faces at a door cannot be matched with confidence. A teacher checks. The alert names the door and the time only.',
   'attention.action.station': 'See the station',
   'attention.action.room': 'See the room',
+  'attention.action.pickup': 'See the pickup',
+  'attention.action.pickupConsole': 'Open the Pickup log in the console',
   'zones.title': 'Restricted zones',
   'zones.lead': 'Draw an area on a camera where nobody should be. Someone is inside when their feet are.',
   'zones.tile.inNow': 'In a zone now',
@@ -1382,4 +1388,8 @@ export const en: Record<MessageKey, string> = {
     'Someone is there, but no face is close enough to confirm a teacher.',
   'note.attention.room.ratio':
     'More children than the target for each teacher. For your information.',
+  'note.attention.pickup.notAllowed':
+    'A child is with an adult who is not allowed to collect them. A teacher should check now.',
+  'note.attention.pickup.notSure':
+    'VisionGuard is not sure who this is. A teacher should check.',
 };

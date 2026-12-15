@@ -138,9 +138,11 @@ const ROW_PLAN: readonly {
   { id: 'unconf', kind: 'roomUnconfirmed', name: 'v2.settings.ruleUnconf', sub: 'v2.settings.ruleUnconfSub' },
   { id: 'ratio', kind: 'roomRatio', name: 'v2.settings.ruleRatio', sub: 'v2.settings.ruleRatioSub' },
   { id: 'danger', kind: 'intrusion', name: 'v2.settings.ruleDanger', sub: 'v2.settings.ruleDangerSub' },
-  { id: 'unknown', name: 'v2.settings.ruleUnknown', sub: 'v2.settings.ruleUnknownSub', arrives: 'v2.settings.arrivesPickup' },
-  { id: 'notauth', name: 'v2.settings.ruleNotauth', sub: 'v2.settings.ruleNotauthSub', arrives: 'v2.settings.arrivesPickup' },
-  { id: 'pkunsure', name: 'v2.settings.rulePkunsure', sub: 'v2.settings.rulePkunsureSub', arrives: 'v2.settings.arrivesPickup' },
+  // The unknown-adult alarm waits for the owner's adult-or-child model: it is
+  // a slot with no switch, and says so.
+  { id: 'unknown', name: 'v2.settings.ruleUnknown', sub: 'v2.settings.ruleUnknownSub', arrives: 'v2.settings.ruleUnknownOff' },
+  { id: 'notauth', kind: 'pickupNotAllowed', name: 'v2.settings.ruleNotauth', sub: 'v2.settings.ruleNotauthSub' },
+  { id: 'pkunsure', kind: 'pickupNotSure', name: 'v2.settings.rulePkunsure', sub: 'v2.settings.rulePkunsureSub' },
   { id: 'camera', kind: 'camera', name: 'v2.settings.ruleCamera', sub: 'v2.settings.ruleCameraSub' },
   // The engine's daily attendance message is the design's "Daily report".
   { id: 'report', kind: 'attendance', name: 'settings.alerts.kind.attendance', sub: 'settings.alerts.kind.attendance.sub' },

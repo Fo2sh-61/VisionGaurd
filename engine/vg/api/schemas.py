@@ -85,6 +85,10 @@ class PersonType(str, Enum):
     STUDENT = "Student"
     STAFF = "Staff"
     VISITOR = "Visitor"
+    #: Slice 3 (spec 038): a child, and an authorised adult. `Student` and
+    #: `Visitor` rows stay readable; enrolment no longer offers them.
+    CHILD = "Child"
+    ADULT = "Adult"
 
 
 class Role(str, Enum):
@@ -306,7 +310,7 @@ class CameraView(Wire):
 #: checks that, by reading `_boxes` itself.
 OVERLAY_FEATURES = (
     "attendance", "track", "counting", "intrusion", "weapons", "lost",
-    "vehicles", "stations", "rooms",
+    "vehicles", "stations", "rooms", "pickup",
 )
 
 OVERLAY_FEATURE_PATTERN = f"^({'|'.join(OVERLAY_FEATURES)})$"
@@ -387,6 +391,9 @@ class CameraWallEntry(Wire):
     offline_reason: Literal["down", "auth", "disabled"] | None = None
     #: Beyond the Free plan's camera places: up, but no detection (spec 028).
     over_limit: bool = False
+    #: An arrival or pickup door, or None. Read by a Teacher too, so the
+    #: console can tell which cameras do pickup work. Never a name.
+    door_kind: Literal["arrival", "pickup"] | None = None
 
 
 class CameraWall(Wire):
@@ -1335,6 +1342,9 @@ class CameraSource(Wire):
     from_config: bool = False
     #: Beyond the Free plan's camera places: up, but no detection (spec 028).
     over_limit: bool = False
+    #: An arrival door or a pickup door (spec 038, slice 3); None when the
+    #: camera has not been given one, and then it does no pickup work.
+    door_kind: Literal["arrival", "pickup"] | None = None
 
 
 class AddCameraRequest(Wire):
@@ -1806,7 +1816,7 @@ class AttentionItem(Wire):
 
     id: str
     kind: Literal["weapon", "intrusion", "vehicles", "camera", "attendance",
-                  "station", "room", "system"]
+                  "station", "room", "pickup", "system"]
     at: Instant
     severity: Severity
     title: str
@@ -1868,6 +1878,13 @@ class UserRoleUpdate(Wire):
     role: Role
 
 
+class TimeWindow(Wire):
+    """A part of the day, "HH:MM" to "HH:MM"."""
+
+    from_: str = Field(alias="from")
+    to: str
+
+
 class SchoolProfile(Wire):
     name: str
     hours_from: str
@@ -1894,6 +1911,13 @@ class SchoolProfile(Wire):
     quiet_to: str = "06:00"
     repeat_minutes: int = 15
     repeat_choices: list[int] = Field(default_factory=list)
+    #: When the door cameras watch for arrivals and pickups (spec 038 slice 3).
+    #: Outside its window a door camera is not analysed at all.
+    arrival_window: TimeWindow | None = None
+    pickup_window: TimeWindow | None = None
+    #: How long an unknown face's picture is kept, and the choices.
+    unknown_picture_days: int = 30
+    unknown_picture_choices: list[int] = Field(default_factory=list)
 
 
 class SiteSettingsUpdate(Wire):
@@ -1917,6 +1941,9 @@ class SiteSettingsUpdate(Wire):
     quiet_from: str | None = None
     quiet_to: str | None = None
     repeat_minutes: int | None = None
+    arrival_window: TimeWindow | None = None
+    pickup_window: TimeWindow | None = None
+    unknown_picture_days: int | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -1928,7 +1955,8 @@ class SiteSettingsUpdate(Wire):
 # ---------------------------------------------------------------------------
 
 AlertKind = Literal["weapon", "intrusion", "vehicles", "camera", "attendance",
-                    "station", "roomAlone", "roomUnconfirmed", "roomRatio"]
+                    "station", "roomAlone", "roomUnconfirmed", "roomRatio",
+                    "pickupNotAllowed", "pickupNotSure"]
 AlertChannel = Literal["email", "push"]
 AlertLanguage = Literal["en", "ar"]
 DeliveryOutcome = Literal["queued", "sent", "failed", "skipped"]
@@ -2087,7 +2115,8 @@ class DeliveryRow(Wire):
     id: str
     at: Instant
     kind: Literal["weapon", "intrusion", "vehicles", "camera", "attendance",
-                  "station", "roomAlone", "roomUnconfirmed", "roomRatio", "test"]
+                  "station", "roomAlone", "roomUnconfirmed", "roomRatio",
+                  "pickupNotAllowed", "pickupNotSure", "test"]
     channel: AlertChannel | None = None
     #: Which recipient, so the history can be filtered by person (spec 029).
     recipient_id: str | None = None
@@ -2509,6 +2538,140 @@ class FollowView(Wire):
         return self.ended_reason is not None
 
 
+# ---------------------------------------------------------------------------
+# people profile and pickup (spec 038, slice 3) - contracts/pickup-api.md
+#
+# Facts and enums only: the console builds every sentence. A match is a yes or
+# a no (`sure`), never a percent, and no message or row here carries anything
+# the wire does not need about a child.
+# ---------------------------------------------------------------------------
+
+Relation = Literal["mother", "father", "grandparent", "aunt", "uncle",
+                   "sibling", "nanny", "driver", "other"]
+
+
+class ChildLink(Wire):
+    """A child an adult may collect. `valid_until` is the last valid day,
+    inclusive, as the site's own date (YYYY-MM-DD); None means no end."""
+
+    child_id: str
+    child_name: str
+    valid_until: str | None = None
+
+
+class AdultLink(Wire):
+    adult_id: str
+    adult_name: str
+    relation: Relation | None = None
+    valid_until: str | None = None
+
+
+class PersonProfile(Wire):
+    id: str
+    name: str
+    type: PersonType
+    family: str | None = None
+    room_id: str | None = None
+    relation: Relation | None = None
+    #: Saved only. Nothing is sent to these numbers in slice 3.
+    phones: list[str] = Field(default_factory=list)
+    may_collect: list[ChildLink] = Field(default_factory=list)
+    collected_by: list[AdultLink] = Field(default_factory=list)
+    photos: int = 0
+    enrolled_at: Instant | None = None
+
+
+class PersonProfilePatch(Wire):
+    """`PATCH /people/{id}/profile`: only what was sent changes; null clears."""
+
+    family: str | None = None
+    room_id: str | None = None
+    relation: Relation | None = None
+    phones: list[str] | None = None
+
+
+class LinkSet(Wire):
+    """`PUT /people/{adult}/children/{child}`."""
+
+    valid_until: str | None = None
+
+
+class EndingSoon(Wire):
+    adult_id: str
+    adult_name: str
+    child_id: str
+    child_name: str
+    valid_until: str
+
+
+class EnrolChild(Wire):
+    child_id: str
+    valid_until: str | None = None
+
+
+class EnrolProfile(PersonProfilePatch):
+    """The `profile` an enrolment session carries, saved with the person.
+    `children` is for an adult: the children they may collect."""
+
+    children: list[EnrolChild] | None = None
+
+
+PickupKind = Literal["arrival", "pickup"]
+PickupResult = Literal["authorised", "notAuthorised", "notSure"]
+PickupReason = Literal["permissionEnded", "notLinked", "noAdult", "twoAdults",
+                       "unknownFace", "lowScore"]
+
+
+class PickupRow(Wire):
+    id: str
+    kind: PickupKind
+    at: Instant
+    camera_id: str
+    child_id: str | None = None
+    child_name: str
+    child_removed: bool = False
+    adult_id: str | None = None
+    adult_name: str | None = None
+    adult_removed: bool = False
+    relation: Relation | None = None
+    family: str | None = None
+    result: PickupResult
+    reason: PickupReason | None = None
+    #: The permission's last day, when `reason` is `permissionEnded`.
+    reason_date: str | None = None
+    #: Both faces cleared the sure line. A yes or a no.
+    sure: bool
+    #: An unknown face's picture is kept and has not expired.
+    has_picture: bool = False
+    checked_by: str | None = None
+    checked_at: Instant | None = None
+
+
+class PickupSummary(Wire):
+    """One site date, for Home and the page tiles."""
+
+    date: str
+    pickups: int = 0
+    arrivals: int = 0
+    authorised: int = 0
+    not_authorised: int = 0
+    not_sure: int = 0
+    waiting_check: int = 0
+    children_enrolled: int = 0
+    children_collected: int = 0
+
+
+class DoorSet(Wire):
+    """`PUT /cameras/{id}/door`."""
+
+    kind: PickupKind
+
+
+class DoorSetResult(Wire):
+    camera_id: str
+    kind: PickupKind
+
+
 class StartEnrolmentRequest(Wire):
     name: str = Field(min_length=1, max_length=120)
     type: PersonType = PersonType.STUDENT
@@ -2517,6 +2680,9 @@ class StartEnrolmentRequest(Wire):
     # Override the id derived from the name. Use it to add photos to someone
     # already enrolled rather than creating a near-duplicate record.
     person_id: str | None = None
+    #: Spec 038 slice 3: family, room, relation, phones and, for an adult, the
+    #: children they may collect. Saved with the person at commit.
+    profile: EnrolProfile | None = None
 
 
 class EnrolmentPhoto(Wire):

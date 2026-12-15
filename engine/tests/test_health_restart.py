@@ -52,7 +52,8 @@ def _people_running(store) -> None:
 
 
 def _recognition_running(store) -> None:
-    store.gallery = SimpleNamespace(size=3, embedding_count=9)
+    staff = [SimpleNamespace(type="Staff", photo_on_file=True)] * 3
+    store.gallery = SimpleNamespace(size=3, embedding_count=9, people=lambda: staff)
     store.sightings = object()
     store.recogniser = FakeWorker("recognition")
 

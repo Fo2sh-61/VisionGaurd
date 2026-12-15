@@ -26,7 +26,7 @@ from vg.events.anchors import AnchorAccumulator, FaceMatch
 from vg.events.sightings import Sighting, SightingStore
 from vg.features.base import FeatureWorker
 from vg.features.wake import MotionWake
-from vg.identity.gallery import FaceGallery, Person
+from vg.identity.gallery import STAFF_ONLY, FaceGallery, Person
 from vg.infer.faces import FAR_FACE_PIXELS, FacePipeline
 from vg.ingest.source import Frame
 
@@ -272,7 +272,8 @@ class RecognitionWorker(FeatureWorker[FacesResult]):
                 ))
                 continue
 
-            match = self.gallery.match(observation.embedding, observation.model)
+            match = self.gallery.match(observation.embedding, observation.model,
+                                       kinds=STAFF_ONLY)
 
             faces.append(RecognisedFace(
                 x=fx, y=fy, w=fw, h=fh,

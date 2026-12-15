@@ -10,13 +10,16 @@ import { useToast } from '@/app/ToastContext';
 import { type AlertFeed, useAlertFeed } from '@/app/useAlertFeed';
 import { useAsync } from '@/app/useAsync';
 import { useAttention } from '@/app/useAttention';
-import { useCameraBoard } from '@/app/useCameraBoard';
+import { type CameraBoard, useCameraBoard } from '@/app/useCameraBoard';
+import { useDoors } from '@/app/useDoors';
 import { overlayFor } from '@/components/cameras/CameraView';
 import { tileFeature } from '@/components/cameras/board';
 import { AskPanel } from '@/components/v2/AskPanel';
 import { DayLegend, DayStrip } from '@/components/rooms/DayStrip';
 import { LiveStrip } from '@/components/v2/LiveStrip';
-import { getBreaches, getRooms, getRoomsSummary, getSchoolProfile, getZoneCards } from '@/services/api';
+import {
+  getBreaches, getPickups, getPickupSummary, getRooms, getRoomsSummary, getSchoolProfile, getZoneCards,
+} from '@/services/api';
 import { formatCount, formatPercent, formatTime, lateCutoffPassed } from '@/services/format';
 import { CHIP } from '@/app/zonesView';
 import { chipText, daySpan, roomTone, todayTotals } from '@/app/roomsView';
@@ -24,6 +27,7 @@ import { insideSince } from '@/app/zonesView';
 import { getAttendanceToday } from '@/services/homeSummary';
 import type { Language, MessageKey } from '@/i18n';
 import type { Camera, Room, RoomsSummary } from '@/types';
+import type { PickupRow, PickupSummary } from '@/services/wire';
 
 /** Good morning until noon, afternoon until 6pm, evening after. */
 function greetingKey(hour: number): MessageKey {
@@ -59,6 +63,30 @@ export function Home() {
   const rooms = useAsync<Room[] | null>(() => getRooms(), [], null, 15_000);
   const summary = useAsync<RoomsSummary | null>(() => getRoomsSummary(), [], null, 15_000);
   const roomsView = { rooms: rooms.data, summary: summary.data, failed: !!(rooms.error || summary.error) };
+  // One read of the pickup log for its tile and its card, so they cannot
+  // disagree. Both calls are open to a Teacher, who gets today only. The camera
+  // board is read once too: it says whether any door is being watched, because
+  // a 0 from a log with no door would read as "nobody came".
+  const board = useCameraBoard();
+  const doorsNow = useDoors();
+  const pickupSummary = useAsync<PickupSummary | null>(() => getPickupSummary(), [], null, 15_000);
+  // The summary's authorised / not-authorised / waiting counts cover arrivals
+  // too, so the pickup-only figures are counted from the pickup rows.
+  const todayDate = useToday();
+  const pickupRows = useAsync<PickupRow[] | null>(
+    () => (todayDate ? getPickups({ kind: 'pickup' }) : Promise.resolve(null)),
+    [todayDate], null, 15_000);
+  const pickupView: PickupData = {
+    summary: pickupSummary.data,
+    figures: pickupRows.data === null || pickupRows.error ? null : {
+      authorised: pickupRows.data.filter((r) => r.result === 'authorised').length,
+      notAuthorised: pickupRows.data.filter((r) => r.result === 'notAuthorised').length,
+      waiting: pickupRows.data.filter((r) => r.result !== 'authorised' && !r.checkedAt).length,
+    },
+    doors: doorsNow.ready ? doorsNow.ids.size : null,
+    noType: doorsNow.noType,
+    failed: !!pickupSummary.error,
+  };
 
   return (
     <div className="hm">
@@ -76,16 +104,16 @@ export function Home() {
         </div>
       </div>
 
-      <QualityStrip isManager={isManager} rooms={roomsView} />
+      <QualityStrip isManager={isManager} rooms={roomsView} pickup={pickupView} />
       <RoomsToday rooms={roomsView} />
 
       <div className="hm__cards">
         {isManager ? <StaffCard /> : <DangerCard />}
         <RoomsCard rooms={roomsView} />
-        <NoticeCard name={t('v2.home.pickupCard')} />
+        <PickupCard pickup={pickupView} />
       </div>
 
-      <CameraStrip />
+      <CameraStrip board={board} />
       <Attention alerts={alerts} />
 
       {askOn && (
@@ -115,6 +143,41 @@ interface RoomsData {
   rooms: Room[] | null;
   summary: RoomsSummary | null;
   failed: boolean;
+}
+
+/** What the pickup log said, read once for Home. `doors` is how many cameras
+ *  are set to watch a door, or null until the camera board has answered. */
+interface PickupData {
+  summary: PickupSummary | null;
+  /** Pickup-door rows only, counted from the list; null until it has been read. */
+  figures: { authorised: number; notAuthorised: number; waiting: number } | null;
+  doors: number | null;
+  /** Cameras set to pickup but with no door type, so doing no work; null when unknown. */
+  noType: number | null;
+  failed: boolean;
+}
+
+/** Pickups so far today. No door watched, or a log that cannot be read, shows
+ *  "—" with the reason: never a 0 that would read as "nobody came". */
+function pickupTile(data: PickupData, t: Translate, language: Language) {
+  const { summary, figures, doors, failed } = data;
+  if (doors === 0) {
+    return { number: '—', sub: t(data.noType ? 'v2.home.pickupNoType' : 'v2.home.pickupNoDoor') };
+  }
+  if (summary === null) {
+    return { number: '—', sub: failed ? t('home.card.unavailable') : t('v2.home.loading') };
+  }
+  // Without the pickup rows only the pickups total is true: say nothing more.
+  const waiting = figures && figures.waiting > 0
+    ? ` · ${t('v2.home.pickupWaiting', { n: formatCount(figures.waiting, language) })}` : '';
+  return {
+    number: formatCount(summary.pickups, language),
+    sub: summary.pickups === 0
+      ? t('v2.home.pickupNone')
+      : figures
+        ? `${t('v2.home.pickupAuthorised', { n: formatCount(figures.authorised, language) })}${waiting}`
+        : '',
+  };
 }
 
 /** Supervision this week: the engine's average over the days it watched.
@@ -167,7 +230,7 @@ function aloneTile(data: RoomsData, t: Translate, language: Language, today: str
  *  "Staff on time" from the staff register; the others say so plainly rather
  *  than show a number. A Teacher cannot read the register, so that tile makes
  *  no call for them. */
-function QualityStrip({ isManager, rooms }: { isManager: boolean; rooms: RoomsData }) {
+function QualityStrip({ isManager, rooms, pickup }: { isManager: boolean; rooms: RoomsData; pickup: PickupData }) {
   const t = useT();
   const { language } = useLanguage();
   const navigate = useNavigate();
@@ -204,6 +267,7 @@ function QualityStrip({ isManager, rooms }: { isManager: boolean; rooms: RoomsDa
   }
 
   const openRooms = () => navigate(pathFor('rooms'));
+  const openPickup = () => navigate(pathFor('pickup'));
   const tiles: { key: string; label: string; number: string; sub: string; tip?: string; note?: string; open?: () => void }[] = [
     { key: 'sup', label: t('v2.home.qosSup'), ...supervisionTile(rooms, t, language), open: openRooms },
     {
@@ -216,8 +280,10 @@ function QualityStrip({ isManager, rooms }: { isManager: boolean; rooms: RoomsDa
       tip: t('v2.home.qosStaffTip'),
       open: isManager ? () => navigate(pathFor('attendance')) : undefined,
     },
-    { key: 'pick', label: t('v2.home.qosPickups'), number: '—', sub: t('v2.home.qosNeedsPickup') },
-    { key: 'unk', label: t('v2.home.qosUnknown'), number: '—', sub: t('v2.home.qosNeedsPickup') },
+    { key: 'pick', label: t('v2.home.qosPickups'), ...pickupTile(pickup, t, language), open: openPickup },
+    // No number: the adult-or-child engine has no model, so an unknown adult
+    // is never counted. A 0 here would say "none came".
+    { key: 'unk', label: t('v2.home.qosUnknown'), number: '—', sub: t('v2.home.qosUnknownOff'), open: openPickup },
   ];
 
   return (
@@ -380,15 +446,48 @@ function RoomsCard({ rooms: data }: { rooms: RoomsData }) {
   );
 }
 
-/** A card for a part that is not built yet: its name, and that it is not
- *  running. No number, no "of 6", no last pickup. */
-function NoticeCard({ name }: { name: string }) {
+/** The pickup log today: pickups so far, then what needs a person. Nothing
+ *  here names a child or an adult. A log with no door watched says so instead of
+ *  showing a 0. */
+function PickupCard({ pickup }: { pickup: PickupData }) {
   const t = useT();
+  const { language } = useLanguage();
+  const navigate = useNavigate();
+  const { summary, figures, doors, failed } = pickup;
+
   return (
-    <div className="hm__card hm__card--static">
-      <CardHead name={name} open={false} />
-      <div className="hm__sub">{t('v2.home.notRunning')}</div>
-    </div>
+    <button type="button" className="hm__card" onClick={() => navigate(pathFor('pickup'))}>
+      <CardHead name={t('v2.home.pickupCard')} />
+      {doors === 0 ? (
+        <div className="hm__sub">{t(pickup.noType ? 'v2.home.pickupNoType' : 'v2.home.pickupNoDoor')}</div>
+      ) : summary === null ? (
+        <div className="hm__sub">{failed ? t('home.card.unavailable') : t('v2.home.loading')}</div>
+      ) : (
+        <>
+          <div className="hm__big">
+            <b className={figures && figures.notAuthorised > 0 ? 'hm__red' : undefined}>{formatCount(summary.pickups, language)}</b>
+            <span>{t('v2.home.pickupCardSoFar')}</span>
+          </div>
+          <div className="hm__facts">
+            {figures && figures.notAuthorised > 0 && (
+              <span className="hm__red">{t('v2.home.pickupCardNotAuth', { n: formatCount(figures.notAuthorised, language) })}</span>
+            )}
+            {figures && figures.waiting > 0 && (
+              <span className="hm__amber">{t('v2.home.pickupWaiting', { n: formatCount(figures.waiting, language) })}</span>
+            )}
+            {summary.childrenEnrolled > 0 && (
+              <span className="hm__grey">
+                {t('v2.home.pickupCardCollected', {
+                  n: formatCount(summary.childrenCollected, language),
+                  total: formatCount(summary.childrenEnrolled, language),
+                })}
+              </span>
+            )}
+            <span className="hm__grey">{t('v2.home.pickupCardUnknown')}</span>
+          </div>
+        </>
+      )}
+    </button>
   );
 }
 
@@ -489,12 +588,11 @@ function DangerCard() {
 /** Four cameras as live tiles. A camera that watches a zone shows the zone
  *  and the entry animation (CameraTile decides). Tiles open the full-screen
  *  camera; "All cameras" opens the Cameras page. */
-function CameraStrip() {
+function CameraStrip({ board }: { board: CameraBoard }) {
   const t = useT();
   const { cameras } = useCameras();
   // Home has no feature of its own, so each tile draws its camera's main
   // feature's boxes, exactly as the Cameras page would (rule 3). No names.
-  const board = useCameraBoard();
   const admin = useAccount().role === 'admin';
   const overlayOf = (camera: Camera) => {
     const entry = board.entries.find((e) => e.id === camera.id);

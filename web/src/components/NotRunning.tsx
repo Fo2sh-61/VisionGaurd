@@ -7,27 +7,22 @@ import { PageHead } from '@/components/v2/PageHead';
  *  button that does nothing (AGENTS.md rule 4). The title and the one-line lead
  *  are the design's; the card is the design's "feature not running" card. */
 
-export type NotRunningPage = 'incidents' | 'pickup' | 'insights';
+export type NotRunningPage = 'incidents' | 'insights';
 
 export function NotRunning({ page }: { page: NotRunningPage }) {
   const { t } = useLanguage();
   const title = {
     incidents: t('v2.nursery.incidents.title'),
-    pickup: t('v2.nursery.pickup.title'),
     insights: t('v2.nursery.insights.title'),
   }[page];
   const lead = {
     incidents: t('v2.nursery.incidents.lead'),
-    pickup: t('v2.nursery.pickup.lead'),
     insights: t('v2.nursery.insights.lead'),
   }[page];
   const message = {
     incidents: t('v2.nursery.incidents.notRunning'),
-    pickup: t('v2.nursery.pickup.notRunning'),
     insights: t('v2.nursery.insights.notRunning'),
   }[page];
-  // Only Pickup log has a reason of its own; the others say just the one line.
-  const reason = page === 'pickup' ? t('v2.nursery.pickup.reason') : null;
 
   return (
     <div className="page" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -41,7 +36,6 @@ export function NotRunning({ page }: { page: NotRunningPage }) {
         }}
       >
         <div style={{ maxWidth: 460, fontWeight: 600, color: 'var(--tx)' }}>{message}</div>
-        {reason && <div style={{ maxWidth: 460, fontSize: 13.5 }}>{reason}</div>}
       </div>
     </div>
   );

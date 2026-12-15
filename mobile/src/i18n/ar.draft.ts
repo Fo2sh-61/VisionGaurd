@@ -1228,6 +1228,10 @@ export const arDraft: Partial<Record<MessageKey, string>> = {
   'settings.alerts.kind.station': 'محطة عمل تُركت فارغة',
   'settings.alerts.kind.station.sub': 'مرة واحدة عندما تبقى المحطة فارغة أطول من الحد المسموح.',
   'settings.alerts.kind.roomAlone': 'قد يكون الأطفال بمفردهم',
+  'settings.alerts.kind.pickupNotAllowed': 'استلام غير مسموح',
+  'settings.alerts.kind.pickupNotAllowed.sub': 'فورًا، عندما يكون طفل عند باب مع بالغ غير مسموح له باستلامه. يذكر التنبيه الباب والوقت فقط.',
+  'settings.alerts.kind.pickupNotSure': 'استلام غير مؤكد',
+  'settings.alerts.kind.pickupNotSure.sub': 'عندما لا تُطابَق الوجوه عند الباب بثقة. تتحقق المعلمة. يذكر التنبيه الباب والوقت فقط.',
   'settings.alerts.kind.roomAlone.sub': 'مرة لكل حالة، عندما لا يُرى وجه معلمة في غرفة بها أطفال. لم يُتحقَّق منه على فيديو غرفة حقيقية.',
   'settings.alerts.kind.roomUnconfirmed': 'لا يمكن تأكيد وجود معلمة',
   'settings.alerts.kind.roomUnconfirmed.sub': 'مرة لكل حالة، عندما يكون شخص في الغرفة ولا يوجد وجه قريب بما يكفي لتأكيد معلمة.',
@@ -1235,6 +1239,8 @@ export const arDraft: Partial<Record<MessageKey, string>> = {
   'settings.alerts.kind.roomRatio.sub': 'للعلم فقط. تبقى الغرفة بخير.',
   'attention.action.station': 'اعرض المحطة',
   'attention.action.room': 'اعرض الغرفة',
+  'attention.action.pickup': 'اعرض الاستلام',
+  'attention.action.pickupConsole': 'افتح سجل الاستلام في لوحة التحكم',
   'zones.title': 'المناطق المحظورة',
   'zones.lead': 'ارسم منطقة على الكاميرا لا يجب أن يكون فيها أحد. يُعدّ الشخص داخلها عندما تكون قدماه داخلها.',
   'zones.tile.inNow': 'داخل منطقة الآن',
@@ -1390,4 +1396,8 @@ export const arDraft: Partial<Record<MessageKey, string>> = {
     'يوجد شخص هناك، لكن لا وجه قريب بما يكفي لتأكيد وجود معلمة.',
   'note.attention.room.ratio':
     'عدد الأطفال أكبر من المستهدف لكل معلمة. للعلم فقط.',
+  'note.attention.pickup.notAllowed':
+    'طفل مع بالغ غير مسموح له باستلامه. على المعلمة أن تتحقق الآن.',
+  'note.attention.pickup.notSure':
+    'VisionGuard غير متأكد من هوية هذا الشخص. على المعلمة أن تتحقق.',
 };

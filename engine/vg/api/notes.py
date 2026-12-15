@@ -125,6 +125,12 @@ CODES: frozenset[str] = frozenset({
     "attention.room.unconfirmed",
     "attention.room.ratio",
 
+    #: A child is at a door with an adult who is not allowed to collect them
+    #: (`notAllowed`), or the door read could not be settled (`notSure`). The
+    #: wording never names the child or the adult.
+    "attention.pickup.notAllowed",
+    "attention.pickup.notSure",
+
     #: A blacklisted car came through `gate` (the gate's name).
     "attention.vehicles.blacklist",
 

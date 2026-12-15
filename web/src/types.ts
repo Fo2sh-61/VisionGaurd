@@ -129,7 +129,7 @@ export interface AttendanceQuery {
 }
 
 /** What kind of person a record is. Mirrors the engine's person type. */
-export type PersonKind = 'Student' | 'Staff' | 'Visitor';
+export type PersonKind = 'Student' | 'Staff' | 'Visitor' | 'Child' | 'Adult';
 
 export interface Stat {
   label: string;
@@ -735,6 +735,9 @@ export interface AttentionItem {
   /** What happened, without the time; empty when the engine said nothing more. */
   said?: string;
   action: string;
+  /** True when this app has no page for the item: `action` is then a plain
+   *  note (where to open it), not a button. */
+  consoleOnly?: boolean;
   to: ToolId;
   /** Where opening it goes: the page, and the one thing on it when the engine
    *  named one - `/weapons?entry=…`. `to` alone opens the page and leaves the
@@ -747,7 +750,7 @@ export interface AttentionItem {
 
 /* ---------- people directory ---------- */
 
-export type PersonType = 'Student' | 'Staff' | 'Visitor';
+export type PersonType = 'Student' | 'Staff' | 'Visitor' | 'Child' | 'Adult';
 
 export interface DirectoryPerson {
   id: string;
@@ -881,6 +884,9 @@ export interface CameraSource {
   fromConfig: boolean;
   /** Beyond the Free plan's camera places: captured, no detection (spec 028). */
   overLimit: boolean;
+  /** Arrival or pickup door (spec 038 slice 3). Absent: none set, so this
+   *  camera does no pickup work. */
+  doorKind?: 'arrival' | 'pickup';
 }
 
 /** One chosen feature, and whether it is actually running.

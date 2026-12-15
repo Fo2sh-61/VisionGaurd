@@ -17,7 +17,7 @@ import { formatDayMonthYear } from '@/services/format';
 import type { RemoteLink, SchoolProfile, SiteSettingsUpdate } from '@/services/wire';
 import type { MessageKey } from '@/i18n/keys';
 
-type ProfileKey = 'name' | 'hours' | 'days' | 'calendar' | 'cutoff';
+type ProfileKey = 'name' | 'hours' | 'days' | 'calendar' | 'cutoff' | 'arrival' | 'pickup';
 
 /** Python weekday numbers in the order a week is read here: Sunday first. */
 const WEEK = [6, 0, 1, 2, 3, 4, 5];
@@ -252,6 +252,18 @@ export function Settings() {
             : t('settings.calendarNotSet'),
         },
         { key: 'cutoff', label: t('v2.settings.fieldCutoff'), display: profile.lateCutoff },
+        // The door windows (spec 038 slice 3). Drawn only when the engine sent
+        // them: a row for a value nobody can read would be a dead control.
+        ...(profile.arrivalWindow ? [{
+          key: 'arrival' as const,
+          label: t('v2.pickup.settingsArrival'),
+          display: t('v2.settings.hoursRange', { from: profile.arrivalWindow.from, to: profile.arrivalWindow.to }),
+        }] : []),
+        ...(profile.pickupWindow ? [{
+          key: 'pickup' as const,
+          label: t('v2.pickup.settingsPickup'),
+          display: t('v2.settings.hoursRange', { from: profile.pickupWindow.from, to: profile.pickupWindow.to }),
+        }] : []),
       ]
     : [];
 
@@ -268,6 +280,25 @@ export function Settings() {
       onChange={(e) => e.target.value && edit({ [field]: e.target.value })}
     />
   );
+
+  // A door window is sent with both ends together: the engine checks them as
+  // one window, so changing one end sends the other as it stands.
+  const windowInput = (
+    kind: 'arrivalWindow' | 'pickupWindow',
+    end: 'from' | 'to',
+    autoFocus = false,
+  ) => {
+    const now = () => draft.current[kind] ?? profile?.[kind] ?? { from: '', to: '' };
+    return (
+      <input
+        className="edit-input"
+        type="time"
+        autoFocus={autoFocus}
+        defaultValue={now()[end]}
+        onChange={(e) => e.target.value && edit({ [kind]: { ...now(), [end]: e.target.value } })}
+      />
+    );
+  };
 
   const dateInput = (
     value: string,
@@ -472,6 +503,20 @@ export function Settings() {
                   </>
                 )}
                 {row.key === 'cutoff' && timeInput(profile.lateCutoff, 'lateCutoff', true)}
+                {row.key === 'arrival' && (
+                  <>
+                    {windowInput('arrivalWindow', 'from', true)}
+                    <span style={{ color: 'var(--tx3)', fontSize: 13 }}>{t('settings.to')}</span>
+                    {windowInput('arrivalWindow', 'to')}
+                  </>
+                )}
+                {row.key === 'pickup' && (
+                  <>
+                    {windowInput('pickupWindow', 'from', true)}
+                    <span style={{ color: 'var(--tx3)', fontSize: 13 }}>{t('settings.to')}</span>
+                    {windowInput('pickupWindow', 'to')}
+                  </>
+                )}
               </div>
             ) : (
               <span style={{ fontWeight: 600, cursor: 'pointer' }} onClick={() => open(row.key)}>
@@ -538,6 +583,25 @@ export function Settings() {
                 ))}
               </select>
             </div>
+            {profile.unknownPictureDays !== undefined && (profile.unknownPictureChoices ?? []).length > 0 && (
+              <div className="st-row">
+                <div className="st-row__text">
+                  <div className="st-row__l">{t('v2.pickup.settingsPicDays')}</div>
+                  <div className="st-row__s">{t('v2.pickup.settingsPicDaysSub')}</div>
+                </div>
+                <select
+                  className="st-select"
+                  value={profile.unknownPictureDays}
+                  disabled={saving}
+                  onChange={(e) => void save({ unknownPictureDays: Number(e.target.value) })}
+                  aria-label={t('v2.pickup.settingsPicDays')}
+                >
+                  {(profile.unknownPictureChoices ?? []).map((d) => (
+                    <option key={d} value={d}>{t('v2.health.daysN', { n: n(d) })}</option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="st-disk">
               {profile.diskTotalBytes ? (
                 <>

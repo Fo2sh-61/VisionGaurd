@@ -32,7 +32,7 @@ import type * as W from '@/services/wire';
 import { enrolmentReasonLine } from '@/services/format';
 import type { Camera, PersonType } from '@/types';
 import {
-  ENROL_TYPES, PREVIEW_REFRESH_MS, enrolMeta, groupChoices, previewIsFresh, previewStatus, saveFailedText,
+  PHONE_ENROL_TYPES, PREVIEW_REFRESH_MS, enrolMeta, groupChoices, previewIsFresh, previewStatus, saveFailedText,
 } from '@/app/enrolGuide';
 
 /** Thumbnails the browser holds, keyed by the engine's photo id. Uploads only:
@@ -344,7 +344,7 @@ export function Enrol() {
               <Select
                 value={type}
                 onChange={(v) => setType(v as PersonType)}
-                options={ENROL_TYPES}
+                options={PHONE_ENROL_TYPES}
                 label={typeLabel}
               />
             </Field>

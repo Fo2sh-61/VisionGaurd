@@ -22,6 +22,7 @@ import type {
   SourceMode,
 } from '@/types';
 import { CamGrid } from './CamGrid';
+import { DoorKind } from '@/components/pickup/DoorKind';
 import { useAccount } from '@/app/AuthContext';
 import { useLanguage, useT } from '@/app/LanguageContext';
 import { useLicence } from '@/app/LicenceContext';
@@ -165,6 +166,9 @@ const FEATURES: {
  */
 function recommendedRate(features: string[]): number | null {
   if (features.length === 0) return null;
+  // A pickup door must hold a face for 3 looks over 1.5 s before it is sure:
+  // at 2 a second most passes would read "not sure" (spec 038 slice 3).
+  if (features.includes('pickup')) return 5;
   return 2;
 }
 
@@ -811,6 +815,16 @@ export function CameraSources({ openId }: {
                     setForm={setEditForm}
                     t={t}
                   />
+                  {/* An arrival or a pickup door: the camera does no pickup
+                      work until it has one (spec 038 slice 3). */}
+                  {editForm.features.includes('pickup') && (
+                    <DoorKind
+                      cameraId={src.id}
+                      kind={src.doorKind}
+                      onSaved={(doorKind) => setSources((current) =>
+                        current.map((s) => (s.id === src.id ? { ...s, doorKind } : s)))}
+                    />
+                  )}
                 </div>
 
                 {src.fromConfig && (
@@ -1122,6 +1136,9 @@ export function CameraSources({ openId }: {
               {dvrChannels.some((c) => c.status === 'ok') && (
                 <div style={{ marginTop: 12 }}>
                   <FeaturePicker form={form} setForm={setForm} t={t} />
+                  {form.features.includes('pickup') && (
+                    <div className="pk__doorhelp">{t('v2.pickup.doorAddFirst')}</div>
+                  )}
                 </div>
               )}
 
@@ -1260,6 +1277,9 @@ export function CameraSources({ openId }: {
                 </Labeled>
 
                 <FeaturePicker form={form} setForm={setForm} t={t} />
+                {form.features.includes('pickup') && (
+                  <div className="pk__doorhelp">{t('v2.pickup.doorAddFirst')}</div>
+                )}
 
                 <button
                   type="button"

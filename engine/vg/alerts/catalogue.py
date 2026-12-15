@@ -49,6 +49,8 @@ PAGES: dict[str, str] = {
     "roomAlone": "rooms",
     "roomUnconfirmed": "rooms",
     "roomRatio": "rooms",
+    "pickupNotAllowed": "pickup",
+    "pickupNotSure": "pickup",
     "test": "",
 }
 
@@ -62,6 +64,8 @@ LABELS: dict[str, dict[str, str]] = {
     "roomAlone": {"en": "Children alone", "ar": "أطفال بلا معلمة"},
     "roomUnconfirmed": {"en": "No teacher confirmed", "ar": "لا تأكيد لوجود معلمة"},
     "roomRatio": {"en": "Many children per teacher", "ar": "أطفال كثيرون لكل معلمة"},
+    "pickupNotAllowed": {"en": "Pickup not allowed", "ar": "استلام غير مسموح"},
+    "pickupNotSure": {"en": "Pickup not sure", "ar": "استلام غير مؤكد"},
     "test": {"en": "Test message", "ar": "رسالة تجريبية"},
 }
 
@@ -109,6 +113,19 @@ TEMPLATES: dict[str, dict[str, str]] = {
     "room.ratio": {
         "en": "{room} has more children than the target for each teacher, as at {time}.",
         "ar": "في {room} أطفال أكثر من الهدف لكل معلمة، حتى الساعة {time}.",
+    },
+    # Arabic is a draft until `ARABIC_REVIEWED`. Door and time only: no child
+    # and no adult is named (spec 038, N3-FR-006).
+    "pickup.notAllowed": {
+        "en": ("An adult who is not on the allowed list was seen with a "
+               "child at {camera}, {time}. A teacher should check now."),
+        "ar": ("شوهد شخصٌ بالغ غير مدرج في قائمة المسموح لهم مع طفل عند "
+               "{camera}، {time}. على معلمة أن تتحقق الآن."),
+    },
+    "pickup.notSure": {
+        "en": ("The pickup at {camera}, {time}, could not be settled. "
+               "A teacher should check."),
+        "ar": ("تعذّر حسم الاستلام عند {camera}، {time}. على معلمة أن تتحقق."),
     },
     "vehicles.blacklist": {
         "en": ("Blacklisted car {plate} at gate {gate}, {camera}, {time}. "
@@ -175,6 +192,8 @@ PUSH_TITLES: dict[str, dict[str, str]] = {
     "room.alone": {"en": "Children may be alone", "ar": "قد يكون الأطفال بلا معلمة"},
     "room.unconfirmed": {"en": "No teacher confirmed", "ar": "لا تأكيد لوجود معلمة"},
     "room.ratio": {"en": "Many children per teacher", "ar": "أطفال كثيرون لكل معلمة"},
+    "pickup.notAllowed": {"en": "Pickup not allowed", "ar": "استلام غير مسموح"},
+    "pickup.notSure": {"en": "Pickup needs a check", "ar": "استلام يحتاج تحققًا"},
     "vehicles.blacklist": {"en": "Gate: blacklisted car", "ar": "البوابة: سيارة محظورة"},
     "vehicles.unknown": {"en": "Gate: car not on the register",
                          "ar": "البوابة: سيارة غير مسجلة"},

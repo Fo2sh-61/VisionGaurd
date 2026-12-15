@@ -11,35 +11,56 @@ type T = ReturnType<typeof useT>;
 /** The engine's group that holds everyone. A filter on it is no filter. */
 export const EVERYONE = 'Everyone';
 
-/** The design's chips: everyone, staff, visitors. A person of any other type
- *  the engine may still hold shows under All with their own type written out. */
-export type TypeFilter = 'All' | 'Staff' | 'Visitor';
+/** The chips: everyone, staff, authorised adults, children. `Visitor` is the
+ *  phone's old chip; a person of any type the console no longer offers shows
+ *  under All with their own type written out. */
+export type TypeFilter = 'All' | 'Staff' | 'Adult' | 'Child' | 'Visitor';
+
+/** The phone lists staff only: children and authorised adults are a console
+ *  list in slice 3 (spec 038), so the phone never shows them. */
+export const onPhone = (p: Pick<DirectoryPerson, 'type'>): boolean =>
+  p.type !== 'Child' && p.type !== 'Adult';
 
 export function typeLabel(t: T, type: DirectoryPerson['type']): string {
   if (type === 'Staff') return t('v2.people.personStaff');
+  if (type === 'Adult') return t('v2.people.personAdult');
+  if (type === 'Child') return t('v2.people.personChild');
   if (type === 'Visitor') return t('v2.people.personVisitor');
   return t(`person.type.${type}` as MessageKey);
 }
 
 /** Real counts, from the rows the engine sent. */
 export function countByType(people: DirectoryPerson[]): Record<TypeFilter, number> {
-  const c: Record<TypeFilter, number> = { All: people.length, Staff: 0, Visitor: 0 };
+  const c: Record<TypeFilter, number> = {
+    All: people.length, Staff: 0, Adult: 0, Child: 0, Visitor: 0,
+  };
   for (const p of people) {
     if (p.type === 'Staff') c.Staff += 1;
+    else if (p.type === 'Adult') c.Adult += 1;
+    else if (p.type === 'Child') c.Child += 1;
     else if (p.type === 'Visitor') c.Visitor += 1;
   }
   return c;
 }
 
-/** Type, then group (Everyone is no filter), then the name typed. */
+/** Type, then group (Everyone is no filter), then family, then the name typed.
+ *  `familyOf` says which family a person is in (the profile, not the list,
+ *  holds it); with no family chosen it is never asked. */
 export function filterPeople(
   people: DirectoryPerson[],
-  { type, group, query }: { type: TypeFilter; group: string; query: string },
+  { type, group, query, family = '', familyOf }: {
+    type: TypeFilter;
+    group: string;
+    query: string;
+    family?: string;
+    familyOf?: (p: DirectoryPerson) => string | null;
+  },
 ): DirectoryPerson[] {
   const q = query.trim().toLowerCase();
   return people.filter(
     (p) => (type === 'All' || p.type === type)
       && (!group || group === EVERYONE || p.group === group)
+      && (!family || familyOf?.(p) === family)
       && (!q || p.name.toLowerCase().includes(q)),
   );
 }

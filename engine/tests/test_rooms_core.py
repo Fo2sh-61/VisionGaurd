@@ -342,7 +342,7 @@ class Gallery:
     def __init__(self):
         self.person = None
 
-    def match(self, embedding, model=None):
+    def match(self, embedding, model=None, kinds=None):
         return SimpleNamespace(person=self.person, score=0.9)
 
 

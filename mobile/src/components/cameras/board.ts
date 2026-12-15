@@ -214,9 +214,6 @@ export function readOf(
   if (e.signal !== 'ok') return null;
   const name = feature as string;
   const r: WallReading | undefined = e.readings.find((x) => (x.feature as string) === name);
-  if (name === 'pickup' && (!r || (r.kind === 'unavailable' && r.reason === 'subsystem_off'))) {
-    return { text: t('v2.cameras.notRunningYet'), tone: 'dim', detail: r?.detail ?? undefined };
-  }
   if (!r) return null;
 
   if (r.kind === 'unavailable') {

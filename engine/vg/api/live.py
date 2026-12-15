@@ -31,10 +31,12 @@ from vg import platetext
 from vg.developer import machine as _machine
 from vg.areas import Area, AreaError, AreaStore, watching_at
 from vg.clock import Clock, clock_for
+from vg.events import pickups as pickup_events
 from vg.events import rooms as room_events
 from vg.events import vehicles as vehicle_events
 from vg.events.attendance import AttendanceLedger
 from vg.events.sightings import DailyRegister
+from vg.identity.links import LinkError, as_date, clean_profile
 from vg.ingest.recorder import AlreadyRecording
 from vg.config import PERSON_FEATURES, CameraConfig, EngineConfig, HoursConfig
 from vg import settings_store as site_store
@@ -48,8 +50,10 @@ from vg.api.store import (
     NotAffordable,
     NothingThere,
     NotInPlan,
+    PickupRefused,
     RoomRefused,
     SubsystemUnavailable,
+    TodayOnly,
     _recount,
 )
 from vg.features.vehicles import MIN_VOTES
@@ -270,6 +274,9 @@ class LiveStore(MockStore):
         station_store=None,
         rooms=None,
         room_store=None,
+        pickup=None,
+        pickup_store=None,
+        links=None,
         licence=None,
     ) -> None:
         super().__init__()
@@ -295,6 +302,16 @@ class LiveStore(MockStore):
         self.rooms_worker = rooms
         self.room_store = room_store
         self.rooms_error: str | None = None
+        # Pickup and arrival doors (spec 038, slice 3): `pickup_store` is the
+        # log and each door's kind, `pickup_worker` is what watches, `links`
+        # is the profile and who-may-collect-whom tables. Any can be absent;
+        # the page says which, and nothing here invents a row.
+        self.pickup_worker = pickup
+        self.pickup_store = pickup_store
+        self.links = links
+        self.pickup_error: str | None = None
+        self.links_error: str | None = None
+        self._pictures_swept_at = float("-inf")
         # What Settings saves over engine.yaml's school name, hours and
         # working days. None when its database could not be opened: the seed
         # still applies, and a save says so instead of pretending.
@@ -424,7 +441,7 @@ class LiveStore(MockStore):
     def _rated_workers(self) -> tuple:
         return (self.people_worker, self.recogniser, self.patrol,
                 self.zones_worker, self.stations_worker, self.rooms_worker,
-                self.tracking, self.vehicles_worker, self.weapons_worker)
+                self.pickup_worker, self.tracking, self.vehicles_worker, self.weapons_worker)
 
     def _seed_rates(self) -> None:
         """Give every camera in the roster its configured rate, at startup."""
@@ -553,6 +570,11 @@ class LiveStore(MockStore):
             # Above the face default: falling through would draw a child's
             # NAME. A room's boxes carry a size class and nothing else.
             return self._room_boxes(camera_id, boost)
+        if feature == "pickup":
+            # Above the face default: falling through would draw the staff
+            # recogniser's names. A door's boxes carry a state and nothing
+            # else, never a name and never a kind of person.
+            return self._pickup_boxes(camera_id, boost)
         if feature == "intrusion":
             # The zones feature's own decision per body, so the picture can
             # mark who is inside. Same rule as below: bodies, never names.
@@ -691,6 +713,31 @@ class LiveStore(MockStore):
                 x, y, w, h = _inside_frame(body.x, body.y, body.w, body.h)
                 boxes.append(S.Box(x=x, y=y, w=w, h=h, kind="person",
                                    size_class=body.size))
+        return boxes
+
+    def _pickup_boxes(self, camera_id: str, boost: bool = True) -> list[S.Box]:
+        """Faces a door camera counted on its last check, as geometry and a
+        state. A face that cleared the sure line is drawn as matched, every
+        other one as not; nobody is named (rule 3). Not watching, or nothing
+        fresh, is an empty list: "not looked at" is not "nobody there"."""
+        worker = self.pickup_worker
+        if worker is None:
+            return []
+        if boost:
+            worker.note_interest(camera_id)
+        seen = worker.payload(camera_id)
+        if seen is None or not seen.watching:
+            return []
+        boxes = []
+        for face in seen.boxes:
+            x, y, w, h = _inside_frame(face.x, face.y, face.w, face.h)
+            if w <= 0 or h <= 0:
+                continue
+            sure = face.state == "sure"
+            boxes.append(S.Box(
+                x=x, y=y, w=w, h=h, kind="face",
+                match=S.MatchKind.FACE if sure else S.MatchKind.NONE,
+                severity=S.Severity.INFO if sure else S.Severity.WARN))
         return boxes
 
     def _station_boxes(self, camera_id: str) -> list[S.Box]:
@@ -1075,6 +1122,10 @@ class LiveStore(MockStore):
         self._unwatch_everywhere(camera_id)
         stopped = self.registry.remove(camera_id)
         recorded = self.cameras.remove(camera_id) if self.cameras else False
+        # Its pickup/arrival door goes with it: ids come from the name, so a
+        # camera added later under the same name must not inherit the kind.
+        if self.pickup_store is not None:
+            self.pickup_store.remove_door(camera_id)
         # A camera from engine.yaml has no stored row to mark; remember the
         # removal separately, or the next start brings it back.
         if self.cameras and any(c.id == camera_id for c in self.config.cameras):
@@ -1129,7 +1180,18 @@ class LiveStore(MockStore):
             rotate=config.rotate,
             from_config=config.id not in stored,
             over_limit=config.id in self._over_limit,
+            door_kind=self._door_of(config.id),
         )
+
+    def _door_of(self, camera_id: str):
+        """`arrival`, `pickup` or None; None too when the store is absent."""
+        if self.pickup_store is None:
+            return None
+        try:
+            return self.pickup_store.door_kind(camera_id)
+        except sqlite3.Error:
+            log.exception("a camera's door type could not be read")
+            return None
 
     # -- feature assignment -------------------------------------------------
     #
@@ -1189,10 +1251,7 @@ class LiveStore(MockStore):
              self.vehicles_error),
             ("weapons", self.weapons_worker, "weapons" in wanted, self.weapons_error),
             ("lostitems", self.lost_watch, "lostitems" in wanted, self.lost_error),
-            # No pickup worker exists yet (spec 038, slice 3): saying so is the
-            # truth, and the switch still saves.
-            ("pickup", None, "pickup" in wanted,
-             "Pickup door recognition is not running yet."),
+            ("pickup", self.pickup_worker, "pickup" in wanted, self.pickup_error),
         ):
             if feature not in ("counting", "attendance"):
                 # counting and attendance are served by workers already set
@@ -1219,7 +1278,7 @@ class LiveStore(MockStore):
         """
         for worker in (self.people_worker, self.recogniser, self.patrol,
                        self.zones_worker, self.stations_worker,
-                       self.rooms_worker, self.tracking,
+                       self.rooms_worker, self.pickup_worker, self.tracking,
                        self.vehicles_worker, self.weapons_worker,
                        self.lost_watch):
             self._set_watch(worker, camera_id, False)
@@ -1688,8 +1747,17 @@ class LiveStore(MockStore):
                     ring = S.WallRing(level="red", cause="zone_breach")
 
             elif feature == "pickup":
+                if self.pickup_worker is None:
+                    readings.append(unavailable(
+                        feature, "subsystem_off", self.pickup_error))
+                    continue
+                seen = self.pickup_worker.payload(config.id)
+                # There is no number to show for a door, and a zero would
+                # read as "nobody came": only "not watched" or "not measured".
                 readings.append(unavailable(
-                    feature, "subsystem_off", "Pickup door recognition is not running yet."))
+                    feature,
+                    "not_measured" if seen is not None and seen.watching
+                    else "not_watched"))
 
             elif feature == "rooms":
                 found = extras.get("rooms", {}).get(config.id, [])
@@ -1757,7 +1825,8 @@ class LiveStore(MockStore):
                     id=config.id, name=config.name,
                     area=self._area_of(config.id) or "",
                     features=features, signal="off",
-                    picture_every_seconds=every, offline_reason="disabled"))
+                    picture_every_seconds=every, offline_reason="disabled",
+                    door_kind=self._door_of(config.id)))
                 continue
 
             health = worker.source.health
@@ -1777,7 +1846,8 @@ class LiveStore(MockStore):
                 ring=ring if signal == "ok" else None,
                 offline_reason=None if signal == "ok" else (
                     "auth" if worker.status == "auth" else "down"),
-                over_limit=config.id in self._over_limit))
+                over_limit=config.id in self._over_limit,
+                door_kind=self._door_of(config.id)))
 
         return S.CameraWall(
             cameras=entries,
@@ -2543,6 +2613,8 @@ class LiveStore(MockStore):
         person = self.gallery.person(assignee_id)
         if person is None:
             raise AreaError("That person is not in the directory.")
+        if person.type in ("Child", "Adult"):
+            raise AreaError("Only a staff member can be assigned to a station.")
         if not person.photo_on_file:
             raise AreaError(
                 f"{person.name} has no face photo on file, so cannot be "
@@ -4611,6 +4683,36 @@ class LiveStore(MockStore):
                     note=room_note[alert.kind],
                 ))
 
+        if self.pickup_store is not None:
+            # A row waiting for a teacher's check, today. It leaves Home when
+            # somebody checks it (the row itself changes) or acknowledges it.
+            # The title is the door, never a child or an adult: Home and the
+            # bell are seen by both roles, the names stay on the Pickup page.
+            # Literal codes, so the notes registry can see each one is used.
+            pickup_note = {"notAuthorised": note("attention.pickup.notAllowed"),
+                           "notSure": note("attention.pickup.notSure")}
+            pickup_kind = {"notAuthorised": "pickupNotAllowed",
+                           "notSure": "pickupNotSure"}
+            since = self._start_of_day()
+            try:
+                waiting = self.pickup_store.waiting()
+            except Exception:                              # noqa: BLE001
+                log.exception("the pickup log could not be read for Home")
+                waiting = []
+            for row in waiting:
+                if row.at < since or not shown(pickup_kind[row.result]):
+                    continue
+                items.append(S.AttentionItem(
+                    id=f"pickup:{row.id}", kind="pickup",
+                    at=_instant(row.at, self.clock),
+                    severity=(S.Severity.CRITICAL
+                              if row.result == "notAuthorised"
+                              else S.Severity.WARN),
+                    title=self._roster_name(row.camera_id) or row.camera_id,
+                    detail="", target="pickup", target_id=row.id,
+                    note=pickup_note[row.result],
+                ))
+
         items = [item for item in items if item.id not in acked]
         items.sort(key=lambda item: item.at.utc, reverse=True)
         return items
@@ -5767,6 +5869,7 @@ class LiveStore(MockStore):
             self._intrusion_stage(),
             self._attendance_stage(),
             self._pickup_stage(),
+            self._pickup_age_stage(),
             S.PipelineStage(
                 key="ingest", name="Camera ingest",
                 detail=(f"{online} of {total} streams decoding"
@@ -5878,11 +5981,45 @@ class LiveStore(MockStore):
             detail="Off · no model supplied",
             healthy=True, severity=S.Severity.INFO, restartable=False)
 
+    def _pickup_age_stage(self) -> S.PipelineStage:
+        """The adult-or-child model for an unknown adult at a door is not
+        supplied (N3, owner's model slot): said plainly, and never red - the
+        pickup log works without it."""
+        return S.PipelineStage(
+            key="pickupAgeEngine", name="Unknown adult at the door",
+            detail="Off · no model supplied",
+            healthy=True, severity=S.Severity.INFO, restartable=False)
+
     def _pickup_stage(self) -> S.PipelineStage:
-        """Pickup door recognition is not built yet (spec 038, slice 3)."""
+        """Rule 8: the door watcher says so when it did not start."""
+        licensed_out = self._licensed_out_stage("pickup", "pickup", "Pickup log")
+        if licensed_out is not None:
+            return licensed_out
+        if self.pickup_error:
+            return S.PipelineStage(
+                key="pickup", name="Pickup log",
+                detail=f"Failed to start - {self.pickup_error}.",
+                healthy=False, severity=S.Severity.CRITICAL, restartable=False)
+        if self.pickup_worker is None:
+            return S.PipelineStage(
+                key="pickup", name="Pickup log",
+                detail="Not running - no camera is set to watch a door.",
+                healthy=False, severity=S.Severity.WARN, restartable=False)
+        stats = self._stats_of(self.pickup_worker)
+        if stats is None:
+            return S.PipelineStage(
+                key="pickup", name="Pickup log",
+                detail="Running, but it could not report its counters.",
+                healthy=False, severity=S.Severity.WARN, restartable=False)
+        stopped = self._stopped_stage("pickup", "Pickup log", stats,
+                                      "no door camera is being watched")
+        if stopped is not None:
+            return stopped
         return S.PipelineStage(
             key="pickup", name="Pickup log",
-            detail="Not running yet. Pickup door recognition is not built yet.",
+            detail=(f"{self.pickup_worker.watching_cameras()} of "
+                    f"{stats.get('cameras', 0)} door camera(s) inside their "
+                    "window"),
             healthy=True, severity=S.Severity.INFO, restartable=False)
 
     def _attendance_stage(self) -> S.PipelineStage:
@@ -5952,17 +6089,21 @@ class LiveStore(MockStore):
         if stopped is not None:
             return stopped
 
-        enrolled = self.gallery.size
+        # Only staff are named by this recogniser (children are read on door
+        # cameras by the pickup worker), so only staff count here.
+        enrolled = sum(1 for p in self.gallery.people()
+                       if p.type == "Staff" and p.photo_on_file)
         if enrolled == 0:
             return S.PipelineStage(
                 key="recognition", name="Face recognition",
-                detail="Running, but nobody is enrolled - no one can be "
-                       "recognised. Enrol faces to start taking attendance.",
+                detail="Running, but no staff member is enrolled - no one can "
+                       "be recognised. Enrol staff faces to start taking "
+                       "attendance.",
                 healthy=False, severity=S.Severity.WARN, restartable=False,
             )
 
         cameras = len(self.recogniser.cameras) if self.recogniser else 0
-        detail = (f"{enrolled} enrolled, {self.gallery.embedding_count} faces, "
+        detail = (f"{enrolled} staff enrolled, {self.gallery.embedding_count} faces, "
                   f"running on {cameras} camera(s)")
         # Not a fault: checks skipped on purpose because the picture was still
         # (`face_wake: motion`). Shown so the saving can be checked.
@@ -6148,11 +6289,15 @@ class LiveStore(MockStore):
         out = []
         for person in self.gallery.people():
             status = None
-            if register is not None:
+            # A child or an authorised adult is never on the staff register:
+            # reading "absent" for them would be a claim nobody measured.
+            if register is not None and person.type not in self.NOT_STAFF:
                 entry = register.entry(person.id)
                 status = S.AttendanceStatus(entry.status) if entry else None
 
             seen_at, camera_id = latest.get(person.id, (None, None))
+            if person.type in self.NOT_STAFF:
+                seen_at, camera_id = None, None
             out.append(S.DirectoryPerson(
                 id=person.id, name=person.name,
                 type=S.PersonType(person.type),
@@ -6206,9 +6351,341 @@ class LiveStore(MockStore):
         # Before the delete, like the audit entry: past days still list them by
         # name, and a delete that then fails leaves a tombstone for somebody
         # still enrolled, which `_roll_on` ignores.
-        if self.ledger is not None:
+        # Not for a child or an adult: they are not on a register, and the
+        # tombstone would keep a child's name and room. The gallery's delete
+        # takes the profile and every link with it (cascade).
+        if self.ledger is not None and person.type not in self.NOT_STAFF:
             self.ledger.note_removed(person, datetime.now(timezone.utc), actor)
         return self.gallery.remove_person(person_id)
+
+    # -- people profile and pickup (spec 038, slice 3) -------------------------
+    #
+    # Contract: specs/038-nursery-console/contracts/pickup-api.md. Every write
+    # checks first, then writes its audit entry, then writes. No audit subject
+    # here is a person's name: a person is their id, a pickup row its id. An id
+    # is a slug of the name given at enrolment, so the Manager-only audit log
+    # can still show one. Nothing about a child goes in an alert or a sentence.
+
+    #: People who are never on the staff register, in Teams, or "last seen".
+    NOT_STAFF = ("Child", "Adult")
+
+    #: Re-check which pictures are past retention at most this often on a read.
+    PICTURE_SWEEP_SECONDS = 60.0
+
+    def site_today(self) -> str:
+        """Today's date at the site, the date a Teacher may read."""
+        return self.clock.local_date(datetime.now(timezone.utc))
+
+    def _need_links(self):
+        if self.links is None:
+            raise SubsystemUnavailable(
+                self.links_error or "The list of who may collect whom is not "
+                "open, so nothing about families can be read or changed.")
+        return self.links
+
+    def _need_pickup(self):
+        if self.pickup_store is None:
+            raise SubsystemUnavailable(
+                self.pickup_error or "The pickup log is not open, so nothing "
+                "can be read or changed.")
+        return self.pickup_store
+
+    def _need_gallery(self):
+        if self.gallery is None:
+            raise SubsystemUnavailable(
+                "Face recognition is not running, so there is nobody enrolled "
+                "to read or change.")
+        return self.gallery
+
+    def pickup_window(self, kind: str) -> tuple[str, str] | None:
+        """The window a door of this kind is watched in: what Settings saved,
+        else from the nursery's hours. None when it cannot be worked out, and
+        then the door is not watched (never watched by guesswork)."""
+        try:
+            return site_store.windows(self.hours(), self._saved_site()).get(kind)
+        except Exception:                                  # noqa: BLE001
+            log.exception("the pickup window could not be read")
+            return None
+
+    @staticmethod
+    def _day_text(value) -> str | None:
+        return value.isoformat() if value is not None else None
+
+    def person_profile(self, person_id: str) -> S.PersonProfile | None:
+        gallery = self._need_gallery()
+        links = self._need_links()
+        person = gallery.person(person_id)
+        if person is None:
+            return None
+        extra = links.extra(person_id)
+
+        def name_of(other: str) -> str | None:
+            found = gallery.person(other)
+            return found.name if found is not None else None
+
+        may, by = [], []
+        if person.type == "Adult":
+            for link in links.children_of(person_id):
+                name = name_of(link.child_id)
+                if name is not None:
+                    may.append(S.ChildLink(
+                        child_id=link.child_id, child_name=name,
+                        valid_until=self._day_text(link.valid_until)))
+        if person.type == "Child":
+            for link in links.adults_of(person_id):
+                name = name_of(link.adult_id)
+                if name is not None:
+                    by.append(S.AdultLink(
+                        adult_id=link.adult_id, adult_name=name,
+                        relation=links.extra(link.adult_id).relation,
+                        valid_until=self._day_text(link.valid_until)))
+        return S.PersonProfile(
+            id=person.id, name=person.name, type=S.PersonType(person.type),
+            family=extra.family, room_id=extra.room_id,
+            relation=extra.relation, phones=list(extra.phones),
+            may_collect=may, collected_by=by, photos=person.photo_count,
+            enrolled_at=_instant(person.created_at, self.clock))
+
+    def update_profile(self, person_id: str, change: dict,
+                       actor: str) -> S.PersonProfile | None:
+        gallery = self._need_gallery()
+        links = self._need_links()
+        if gallery.person(person_id) is None:
+            return None
+        clean = clean_profile(change)         # LinkError before any entry
+        self._log(actor, "person.profile", person_id,
+                  "changed: " + (", ".join(sorted(clean)) or "nothing"))
+        links.set_extra(person_id, **clean)
+        return self.person_profile(person_id)
+
+    def set_child_link(self, adult_id: str, child_id: str,
+                       valid_until: str | None,
+                       actor: str) -> S.PersonProfile | None:
+        gallery = self._need_gallery()
+        links = self._need_links()
+        adult = gallery.person(adult_id)
+        if adult is None:
+            return None
+        until = as_date(valid_until)          # a day, never an instant
+        if adult.type != "Adult":
+            raise LinkError("Only an authorised adult can be linked to a child.")
+        child = gallery.person(child_id)
+        if child is None or child.type != "Child":
+            raise LinkError("An adult can only be linked to a child.")
+        self._log(actor, "person.link", f"{adult_id} -> {child_id}",
+                  f"may collect, until {until.isoformat() if until else 'no end'}")
+        links.link(adult_id, child_id, until)
+        return self.person_profile(adult_id)
+
+    def remove_child_link(self, adult_id: str, child_id: str,
+                          actor: str) -> bool:
+        links = self._need_links()
+        if links.link_of(adult_id, child_id) is None:
+            return False
+        self._log(actor, "person.unlink", f"{adult_id} -> {child_id}",
+                  "may no longer collect")
+        return links.unlink(adult_id, child_id)
+
+    def people_ending(self, days: int) -> list[S.EndingSoon]:
+        gallery = self._need_gallery()
+        links = self._need_links()
+        today = date.fromisoformat(self.site_today())
+        out = []
+        for link in links.ending(today, days):
+            adult, child = gallery.person(link.adult_id), gallery.person(link.child_id)
+            if adult is None or child is None:
+                continue
+            out.append(S.EndingSoon(
+                adult_id=adult.id, adult_name=adult.name,
+                child_id=child.id, child_name=child.name,
+                valid_until=link.valid_until.isoformat()))
+        return out
+
+    def check_enrolment_profile(self, kind: str, profile: dict | None) -> None:
+        """Refuse, before anybody is enrolled, a profile that cannot be saved.
+        `LinkError` says why."""
+        if not profile:
+            return
+        fields = {k: v for k, v in profile.items() if k != "children"}
+        if fields:
+            self._need_links()
+            clean_profile(fields)
+        children = profile.get("children")
+        if children:
+            gallery = self._need_gallery()
+            self._need_links()
+            if kind != "Adult":
+                raise LinkError("Only an authorised adult can be given children.")
+            for entry in children:
+                as_date(entry.get("valid_until"))
+                found = gallery.person(entry.get("child_id") or "")
+                if found is None or found.type != "Child":
+                    raise LinkError("An adult can only be linked to a child.")
+
+    def apply_enrolment_profile(self, person_id: str, profile: dict | None,
+                                actor: str) -> None:
+        """Save the profile an enrolment carried, once the person exists."""
+        if not profile:
+            return
+        links = self._need_links()
+        fields = {k: v for k, v in profile.items() if k != "children"}
+        children = profile.get("children") or []
+        if not fields and not children:
+            return
+        self._log(actor, "person.profile", person_id,
+                  "set at enrolment: "
+                  + ", ".join(sorted(fields) + (["children"] if children else [])))
+        if fields:
+            links.set_extra(person_id, **clean_profile(fields))
+        for entry in children:
+            links.link(person_id, entry["child_id"],
+                       as_date(entry.get("valid_until")))
+
+    # -- the pickup log ----------------------------------------------------------
+
+    def _pickup_row(self, row) -> S.PickupRow:
+        gone = (lambda pid: pid is not None and self.gallery is not None
+                and self.gallery.person(pid) is None)
+        return S.PickupRow(
+            id=row.id, kind=row.kind, at=_instant(row.at, self.clock),
+            camera_id=row.camera_id,
+            child_id=row.child_id, child_name=row.child_name,
+            child_removed=gone(row.child_id),
+            adult_id=row.adult_id, adult_name=row.adult_name,
+            adult_removed=gone(row.adult_id),
+            relation=row.relation, family=row.family,
+            result=row.result, reason=row.reason,
+            reason_date=self._day_text(row.reason_date),
+            sure=row.sure, has_picture=row.has_picture,
+            checked_by=row.checked_by,
+            checked_at=_instant(row.checked_at, self.clock)
+            if row.checked_at else None)
+
+    def _sweep_pictures(self) -> None:
+        """Delete pictures past their retention, at most once a minute. The
+        rows stay. Also run at start and every hour (`app.py`)."""
+        import time
+
+        store = self.pickup_store
+        now = time.monotonic()
+        if store is None or now - self._pictures_swept_at < self.PICTURE_SWEEP_SECONDS:
+            return
+        self._pictures_swept_at = now
+        try:
+            store.expire(datetime.now(timezone.utc)
+                         - timedelta(days=site_store.picture_days()))
+        except Exception:                                  # noqa: BLE001
+            log.exception("the pickup picture sweep failed")
+
+    def pickups(self, on: str, kind: str | None = None,
+                q: str | None = None) -> list[S.PickupRow]:
+        store = self._need_pickup()
+        self._sweep_pictures()
+        return [self._pickup_row(r) for r in store.list(on, kind, q)]
+
+    def pickup_summary(self, on: str) -> S.PickupSummary:
+        store = self._need_pickup()
+        day = store.summary(on)
+        enrolled = (sum(1 for p in self.gallery.people() if p.type == "Child")
+                    if self.gallery is not None else 0)
+        return S.PickupSummary(
+            date=day.date, pickups=day.pickups, arrivals=day.arrivals,
+            authorised=day.authorised, not_authorised=day.not_authorised,
+            not_sure=day.not_sure, waiting_check=day.waiting_check,
+            children_enrolled=enrolled,
+            children_collected=day.children_collected)
+
+    def _own_pickup(self, row_id: str, today_only: bool):
+        """The row, or None. A Teacher gets today's rows only (403)."""
+        row = self._need_pickup().get(row_id)
+        if row is not None and today_only and row.local_date != self.site_today():
+            raise TodayOnly("Teachers see today only.")
+        return row
+
+    def check_pickup(self, row_id: str, actor: str,
+                     today_only: bool = False) -> S.PickupRow | None:
+        store = self._need_pickup()
+        row = self._own_pickup(row_id, today_only)
+        if row is None:
+            return None
+        if row.result not in ("notAuthorised", "notSure"):
+            raise PickupRefused(
+                "Only a row that was not sure or not authorised takes a check.")
+        if row.checked:
+            raise PickupRefused("This row was already checked.")
+        self._log(actor, "pickup.check", row_id,
+                  f"{row.kind} {row.result} checked")
+        try:
+            done = store.check(row_id, actor)
+        except pickup_events.NotCheckable as exc:
+            raise PickupRefused(
+                "This row was already checked." if exc.why == "already"
+                else "Only a row that was not sure or not authorised takes a "
+                     "check.") from exc
+        return self._pickup_row(done)
+
+    def pickup_picture(self, row_id: str, actor: str, today_only: bool = False):
+        store = self._need_pickup()
+        row = self._own_pickup(row_id, today_only)
+        if row is None:
+            raise NothingThere(f"no pickup {row_id!r}")
+        self._sweep_pictures()
+        path = store.picture_path(row_id)
+        if path is None:
+            if row.reason != "unknownFace":
+                raise NothingThere("This row has no picture.")
+            raise NothingThere(
+                "The picture has passed its retention and been deleted. "
+                "The row is kept.")
+        self._log(actor, "pickup.picture", row_id,
+                  "viewed an unknown face's kept picture")
+        return path
+
+    def pickups_csv(self, on: str, actor: str) -> str:
+        import csv
+        import io
+
+        store = self._need_pickup()
+        self._log(actor, "pickup.export", on, "exported the pickup log as CSV")
+
+        def safe(value) -> str:
+            text = "" if value is None else str(value)
+            # A cell that starts like a formula is text, not a formula.
+            return "'" + text if text[:1] in ("=", "+", "-", "@") else text
+
+        def local(when) -> str:
+            if when is None:
+                return ""
+            shifted = when + timedelta(minutes=self.clock.offset_minutes(when))
+            return shifted.strftime("%Y-%m-%d %H:%M:%S")
+
+        buffer = io.StringIO()
+        writer = csv.writer(buffer)
+        writer.writerow(["time", "kind", "child", "adult", "relation", "family",
+                         "result", "reason", "permission_ended_on", "sure",
+                         "checked_by", "checked_at", "camera"])
+        names = {c.id: c.name for c in self.registry.configs()}
+        for r in reversed(store.list(on, limit=100000)):
+            writer.writerow([safe(x) for x in (
+                local(r.at), r.kind, r.child_name, r.adult_name or "",
+                r.relation or "", r.family or "", r.result, r.reason or "",
+                self._day_text(r.reason_date) or "", "yes" if r.sure else "no",
+                r.checked_by or "", local(r.checked_at),
+                names.get(r.camera_id) or r.camera_id)])
+        return buffer.getvalue()
+
+    def set_door(self, camera_id: str, kind: str,
+                 actor: str) -> S.DoorSetResult | None:
+        store = self._need_pickup()
+        config = self._config_for(camera_id)
+        if config is None:
+            return None
+        self._log(actor, "camera.door", config.name, f"door set to {kind}")
+        # The camera does pickup work only with its own feature on (rule 9:
+        # only this one, never another feature's).
+        self._ensure_feature(camera_id, "pickup", actor)
+        store.set_door(camera_id, kind, actor)
+        return S.DoorSetResult(camera_id=camera_id, kind=kind)
 
     def hours(self) -> HoursConfig:
         """The hours in force now: what was saved, over `engine.yaml`'s seed.
@@ -6250,6 +6727,7 @@ class LiveStore(MockStore):
         hours = self.hours()
         saved = self._saved_site()
         pacing = site_store.delivery(saved)
+        door = site_store.windows(hours, saved)
         zone = site_store.timezone_name(self.config.timezone, saved)
         used = total = None
         try:
@@ -6279,6 +6757,12 @@ class LiveStore(MockStore):
             quiet_on=pacing.quiet_on, quiet_from=pacing.quiet_from,
             quiet_to=pacing.quiet_to, repeat_minutes=pacing.repeat_minutes,
             repeat_choices=list(site_store.REPEAT_MINUTES),
+            arrival_window=S.TimeWindow(from_=door["arrival"][0],
+                                        to=door["arrival"][1]),
+            pickup_window=S.TimeWindow(from_=door["pickup"][0],
+                                       to=door["pickup"][1]),
+            unknown_picture_days=site_store.picture_retention_days(saved),
+            unknown_picture_choices=list(site_store.PICTURE_DAYS),
         )
 
     def save_site_settings(self, actor: str,
@@ -6293,9 +6777,13 @@ class LiveStore(MockStore):
             raise SubsystemUnavailable(
                 "Settings cannot be saved: "
                 + (self.site_settings_error or "the site settings database is not open."))
+        asked = update.model_dump(exclude_unset=True, exclude_none=True)
+        for key in ("arrival_window", "pickup_window"):
+            if key in asked:
+                # Stored as one "HH:MM-HH:MM" text; checked in `checked_changes`.
+                asked[key] = f"{asked[key]['from_']}-{asked[key]['to']}"
         changes = checked_changes(
-            self.config.hours, store.get_all(),
-            update.model_dump(exclude_unset=True, exclude_none=True))
+            self.config.hours, store.get_all(), asked)
         self._log(actor, "settings.site", "site settings",
                   ", ".join(f"{k} -> {v}" for k, v in sorted(changes.items())) or "no change")
         store.save(changes, actor)
@@ -6318,6 +6806,7 @@ class LiveStore(MockStore):
         if getattr(self.clock, "name", zone) != zone and hasattr(type(self.clock), "retarget_all"):
             type(self.clock).retarget_all(zone)
         site_store.set_clip_days(days)
+        site_store.set_picture_days(site_store.picture_retention_days(saved))
         worker = getattr(self, "weapons_worker", None)
         if worker is not None and getattr(worker, "retention_days", None):
             worker.retention_days = days
@@ -6370,8 +6859,11 @@ class LiveStore(MockStore):
         """
         today = self._today_str()
         past = on < today
-        enrolled = self.gallery.people()
-        enrolled_ids = {p.id for p in enrolled}
+        everyone = self.gallery.people()
+        enrolled_ids = {p.id for p in everyone}
+        # Staff attendance only: children and authorised adults are never
+        # expected, so they never read absent (spec 038, N3-FR-003).
+        enrolled = [p for p in everyone if p.type not in self.NOT_STAFF]
 
         roll: list[_Rolled] = []
         for p in enrolled:
@@ -6387,6 +6879,8 @@ class LiveStore(MockStore):
             for gone in self.ledger.removed_expected_on(on, seen):
                 if gone.person_id in enrolled_ids:
                     continue  # a delete that failed: still here, counted above
+                if gone.type in self.NOT_STAFF:
+                    continue
                 roll.append(_Rolled(gone.person_id, gone.name, gone.type,
                                     self._specific_group(gone.group)))
         return roll
@@ -6492,7 +6986,8 @@ class LiveStore(MockStore):
     # leaving an operator to guess between "nobody came" and "nothing was on".
 
     def _empty_attendance(self, mode: str, subject: str,
-                          on: str) -> S.AttendanceResult:
+                          on: str, note: str | None = None
+                          ) -> S.AttendanceResult:
         """A register nobody was watching. Not a register of absences.
 
         `expected` stays 0 rather than the roll size: claiming 400 expected and
@@ -6504,7 +6999,8 @@ class LiveStore(MockStore):
             expected=0, present=0, late=0, absent=0,
             metrics=[S.Metric(
                 key="source", label="Source", unit="text",
-                text="Face recognition is not running, so nothing was recorded",
+                text=note or "Face recognition is not running, "
+                             "so nothing was recorded",
             )],
         )
 
@@ -6534,6 +7030,17 @@ class LiveStore(MockStore):
 
     def attendance(self, mode: str, subject: str, on: str,
                    type: str | None = None) -> S.AttendanceResult:
+        if mode == "person" and self.gallery is not None:
+            person = (self.gallery.find_by_name(subject)
+                      or self.gallery.person(subject))
+            if person is not None and person.type in self.NOT_STAFF:
+                # A child or an authorised adult is not on the staff
+                # register: "0 days seen" would be a claim nobody measured.
+                return self._empty_attendance(
+                    mode, person.name, on,
+                    note="Attendance is not kept for children or "
+                         "authorised adults here")
+
         if not self.recognition_live:
             # An invented register marks real children present or absent.
             # Empty, with the reason on /system/capabilities, is the only
@@ -6803,11 +7310,13 @@ class LiveStore(MockStore):
         who = self.gallery.person(person_id)
         created, had_photo, removed_at = None, False, None
         if who is not None:
+            if who.type in self.NOT_STAFF:
+                return []  # a child or adult is never in staff attendance
             created, had_photo = who.created_at, who.photo_on_file
         else:
             gone = next((g for g in self.ledger.removed_expected_on(on, {person_id})
                          if g.person_id == person_id), None)
-            if gone is None:
+            if gone is None or gone.type in self.NOT_STAFF:
                 return []
             created, had_photo, removed_at = gone.created_at, True, gone.removed_at
 
@@ -7538,7 +8047,8 @@ class LiveStore(MockStore):
         if self.gallery is None:
             return []
 
-        people = self.gallery.people()
+        people = [p for p in self.gallery.people()
+                  if p.type not in self.NOT_STAFF]
         if not people:
             return []
 
@@ -7691,6 +8201,17 @@ class LiveStore(MockStore):
             group=who.group, detail=who.detail,
             photo_on_file=who.photo_on_file,
         )
+
+        if who.type in self.NOT_STAFF:
+            return S.PersonHistory(
+                person=card, period_label="Not applicable",
+                present_days=0, total_days=0,
+                metrics=[S.Metric(
+                    key="source", label="Source", unit="text",
+                    text="Attendance is not kept for children or "
+                         "authorised adults here",
+                )],
+            )
 
         if not self.recognition_live:
             return S.PersonHistory(

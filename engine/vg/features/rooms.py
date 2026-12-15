@@ -39,6 +39,7 @@ from vg.features.people import feet_point, point_in_polygon
 from vg.features.recognition import person_crops
 from vg.floor import (Mark, Ruler, RulerError, build_ruler, is_standing,
                       is_whole, measure_cm)
+from vg.identity.gallery import STAFF_ONLY
 from vg.infer.shared import SharedDetection
 from vg.ingest.source import Frame
 
@@ -799,7 +800,8 @@ class RoomsWorker(FeatureWorker[RoomsResult]):
             for obs in observations:
                 if obs.embedding is None or obs.face.w < FACE_MIN_PIXELS:
                     continue
-                match = self.gallery.match(obs.embedding, obs.model)
+                match = self.gallery.match(obs.embedding, obs.model,
+                                           kinds=STAFF_ONLY)
                 who = match.person
                 if who is not None and who.type == "Staff":
                     m.staff[who.id] = now

@@ -12,7 +12,7 @@ import { useAsync } from '@/app/useAsync';
 import { useToast } from '@/app/ToastContext';
 import { useLanguage, useT } from '@/app/LanguageContext';
 import {
-  EVERYONE, countByType, filterPeople, groupAttendance, groupOnSite, photosText, typeLabel,
+  EVERYONE, countByType, filterPeople, groupAttendance, groupOnSite, onPhone, photosText, typeLabel,
   type TypeFilter,
 } from '@/app/peopleView';
 
@@ -59,8 +59,11 @@ export function People() {
   }, [confirming]);
 
   const {
-    data: people, error: peopleError, loading: peopleLoading, reload: reloadPeople,
+    data: everyone, error: peopleError, loading: peopleLoading, reload: reloadPeople,
   } = useAsync(() => getPeople(language), [language], NO_PEOPLE);
+  // The phone lists staff only: children and authorised adults are a console
+  // list (spec 038, slice 3).
+  const people = useMemo(() => everyone.filter(onPhone), [everyone]);
   const {
     data: groups, error: groupsError, loading: groupsLoading, reload: reloadGroups,
   } = useAsync(() => getGroups(language), [language], NO_GROUPS);

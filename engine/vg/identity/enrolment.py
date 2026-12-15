@@ -164,6 +164,10 @@ class EnrolmentSession:
     group: str | None = None
     detail: str | None = None
     person_id: str = ""
+    #: Spec 038 slice 3: family, room, relation, phones and an adult's
+    #: children, as the request gave them. Saved with the person at commit by
+    #: whoever holds the links store; nothing here reads it.
+    profile: dict | None = None
     photos: list[StagedPhoto] = field(default_factory=list)
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     touched_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
@@ -225,11 +229,13 @@ class EnrolmentService:
         group: str | None = None,
         detail: str | None = None,
         person_id: str | None = None,
+        profile: dict | None = None,
     ) -> EnrolmentSession:
         name = name.strip()
         if not name:
             raise ValueError("a person needs a name")
 
+        self._refuse_type_change(person_id or slugify(name), type)
         session = EnrolmentSession(
             id=uuid.uuid4().hex,
             name=name,
@@ -237,12 +243,22 @@ class EnrolmentService:
             group=group,
             detail=detail,
             person_id=(person_id or slugify(name)),
+            profile=profile,
         )
         with self._lock:
             self._expire_locked()
             self._sessions[session.id] = session
-        log.info("enrolment session %s started for %s", session.id, name)
+        log.info("enrolment session %s started (type %s)", session.id, type)
         return session
+
+    def _refuse_type_change(self, person_id: str, type: str) -> None:
+        """Enrolling over somebody of another type would silently turn them
+        into that type (a staff member into a child), keeping their faces."""
+        existing = self.gallery.person(person_id)
+        if existing is not None and existing.type != type:
+            raise ValueError(
+                f"{existing.name} is already enrolled as {existing.type}. "
+                f"Remove them first to enrol them as {type}.")
 
     def session(self, session_id: str) -> EnrolmentSession | None:
         with self._lock:
@@ -449,6 +465,7 @@ class EnrolmentService:
                 "it is working."
             )
 
+        self._refuse_type_change(session.person_id, session.type)
         person = self.gallery.add_person(
             session.person_id, session.name, session.type,
             session.group, session.detail,
@@ -463,7 +480,6 @@ class EnrolmentService:
 
         self.cancel(session_id)
         log.info(
-            "enrolled %s (%s) with %d face(s)",
-            session.name, session.person_id, len(usable),
+            "enrolled a %s with %d face(s)", session.type, len(usable),
         )
         return self.gallery.person(session.person_id) or person

@@ -16,8 +16,7 @@ export const en = {
   // empty and off
   'v2.rooms.emptyManager': 'No rooms yet. Draw your first room on a classroom camera.',
   'v2.rooms.emptyTeacher': 'A manager hasn’t set up rooms yet.',
-  'v2.rooms.off': 'Rooms isn’t switched on for any camera. A manager can turn it on in System health.',
-  'v2.rooms.offButton': 'System health',
+  'v2.rooms.off': 'No room is set up on any camera yet. A manager adds one on this page.',
 
   // tiles, filters
   'v2.rooms.tileOk': 'Rooms OK',
@@ -262,8 +261,7 @@ export const ar: Partial<Record<Key, string>> = {
   'v2.rooms.loadWhat': 'الغرف',
   'v2.rooms.emptyManager': 'لا غرف بعد. ارسم أول غرفة على كاميرا أحد الفصول.',
   'v2.rooms.emptyTeacher': 'لم تُعِدّ المديرة الغرف بعد.',
-  'v2.rooms.off': 'ميزة الغرف غير مفعّلة على أي كاميرا. يمكن للمديرة تفعيلها من حالة النظام.',
-  'v2.rooms.offButton': 'حالة النظام',
+  'v2.rooms.off': 'لم تُضبط أي غرفة على أي كاميرا بعد. تضيفها المديرة من هذه الصفحة.',
   'v2.rooms.tileOk': 'غرف بخير',
   'v2.rooms.tileAlone': 'أطفال بمفردهم',
   'v2.rooms.tileAloneNote': 'لم يُتحقَّق منه على فيديو غرفة حقيقية',

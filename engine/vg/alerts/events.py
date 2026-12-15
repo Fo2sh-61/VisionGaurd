@@ -27,10 +27,13 @@ from typing import Any, Mapping
 
 #: The nine kinds an administrator can switch a channel on for. The last three
 #: are the nursery rooms (spec 038): children alone, no teacher confirmed, and
-#: more children than the target per teacher.
+#: more children than the target per teacher. The last two are the pickup
+#: doors: a child with an adult who is not allowed to collect them, and a door
+#: read the system could not settle. Neither carries a name.
 KINDS: tuple[str, ...] = ("weapon", "intrusion", "vehicles", "camera",
                           "attendance", "station", "roomAlone",
-                          "roomUnconfirmed", "roomRatio")
+                          "roomUnconfirmed", "roomRatio",
+                          "pickupNotAllowed", "pickupNotSure")
 
 #: The channels that leave the building. In-app is not one: it is Home's list.
 #: WhatsApp and SMS were removed on 11 Sep 2026. Push - a notification on a
@@ -200,6 +203,23 @@ def room_alert(kind: str, room_id: str, camera_id: str, at: datetime,
         kind=name, template=f"room.{kind}",
         event_key=f"room:{room_id}:{kind}:{stamp(started)}", at=at,
         camera_id=camera_id, facts={"room": room}, channels=channels,
+    )
+
+
+def pickup_alert(kind: str, row_id: str, camera_id: str, at: datetime,
+                 channels: frozenset[str] | None = None) -> AlertEvent:
+    """A pickup row that needs a teacher: `notAllowed` or `notSure`.
+
+    No facts at all: the message says the door (the camera's name, filled in by
+    the sender) and the time. A child's or an adult's name never leaves the
+    building. One key per row, so a repeat attempt sends nothing.
+    """
+    if kind not in ("notAllowed", "notSure"):
+        raise ValueError(f"a pickup alert is notAllowed or notSure, not {kind!r}")
+    return AlertEvent(
+        kind="pickup" + kind[0].upper() + kind[1:], template=f"pickup.{kind}",
+        event_key=f"pickup:{row_id}:{kind}", at=at,
+        camera_id=camera_id, facts={}, channels=channels,
     )
 
 

@@ -14,7 +14,7 @@ export type Severity = 'info' | 'warn' | 'critical';
 export type MatchKind = 'face' | 'appearance' | 'none';
 export type SourceStatus = 'ok' | 'down' | 'auth';
 export type SourceType = 'NVR' | 'DVR' | 'IP camera' | 'RTSP';
-export type PersonType = 'Student' | 'Staff' | 'Visitor';
+export type PersonType = 'Student' | 'Staff' | 'Visitor' | 'Child' | 'Adult';
 export type ReviewVerdict = 'pending' | 'confirmed' | 'dismissed';
 export type BreachStatus = 'open' | 'authorised' | 'resolved';
 export type ScheduleMode = 'outside' | 'inside' | 'always';
@@ -672,6 +672,9 @@ export interface CameraSource {
   fromConfig: boolean;
   /** Beyond the Free plan's camera places: up, but no detection (spec 028). */
   overLimit?: boolean;
+  /** An arrival door or a pickup door; null when the camera has not been given
+   *  one, and then it does no pickup work (spec 038 slice 3). */
+  doorKind?: PickupKind | null;
 }
 
 export interface FeatureNote {
@@ -854,7 +857,7 @@ export interface Timesheet {
  *  or a plate), `detail` is empty, and `note` says what happened, worded here. */
 export interface AttentionItem {
   id: string;
-  kind: 'weapon' | 'intrusion' | 'vehicles' | 'camera' | 'attendance' | 'station' | 'room' | 'system';
+  kind: 'weapon' | 'intrusion' | 'vehicles' | 'camera' | 'attendance' | 'station' | 'room' | 'pickup' | 'system';
   at: Instant;
   severity: Severity;
   title: string;
@@ -911,6 +914,13 @@ export interface SchoolProfile {
   quietTo: string;
   repeatMinutes: number;
   repeatChoices: number[];
+  /** The windows each kind of door is watched in, "HH:MM", and how many days an
+   *  unknown face's picture is kept (spec 038 slice 3). Absent when the engine
+   *  does not send them: Settings then draws no row for them. */
+  arrivalWindow?: { from: string; to: string } | null;
+  pickupWindow?: { from: string; to: string } | null;
+  unknownPictureDays?: number;
+  unknownPictureChoices?: number[];
 }
 
 /** `PATCH /settings/site`. Every field is optional; only what is sent changes.
@@ -929,6 +939,10 @@ export interface SiteSettingsUpdate {
   quietFrom?: string;
   quietTo?: string;
   repeatMinutes?: number;
+  /** Both ends travel together: the engine checks them as one window. */
+  arrivalWindow?: { from: string; to: string };
+  pickupWindow?: { from: string; to: string };
+  unknownPictureDays?: number;
 }
 
 /* ---------- alert delivery (spec 013) ----------
@@ -938,7 +952,7 @@ export interface SiteSettingsUpdate {
 
 export type AlertKind =
   | 'weapon' | 'intrusion' | 'vehicles' | 'camera' | 'attendance' | 'station'
-  | 'roomAlone' | 'roomUnconfirmed' | 'roomRatio';
+  | 'roomAlone' | 'roomUnconfirmed' | 'roomRatio' | 'pickupNotAllowed' | 'pickupNotSure';
 export type AlertChannel = 'email' | 'push';
 export type AlertLanguage = 'en' | 'ar';
 export type DeliveryOutcome = 'queued' | 'sent' | 'failed' | 'skipped';
@@ -1944,6 +1958,8 @@ export interface CameraWallEntry {
   readings: WallReading[];
   ring?: WallRing | null;
   offlineReason?: 'down' | 'auth' | 'disabled' | null;
+  /** The door type, a Teacher can read it; null when none is set (spec 038). */
+  doorKind?: PickupKind | null;
   /** Beyond the Free plan's camera places: up, but no detection (spec 028). */
   overLimit?: boolean;
 }
@@ -2131,4 +2147,157 @@ export function parseRoom(r: Room): Room {
       agreement: r.sources?.agreement ?? 'none',
     },
   };
+}
+
+/* ---------- people profile and pickup (spec 038 slice 3) ----------
+ *
+ *  Contract: specs/038-nursery-console/contracts/pickup-api.md. Facts and
+ *  enums only: the console builds every sentence (rule 4, rule 5). A match is
+ *  never a percent: `sure` is a yes or a no. */
+
+export type Relation =
+  | 'mother' | 'father' | 'grandparent' | 'aunt' | 'uncle' | 'sibling' | 'nanny' | 'driver' | 'other';
+
+/** The last valid day is inclusive, in the site's own date, "YYYY-MM-DD". */
+export interface ChildLink {
+  childId: string;
+  childName: string;
+  validUntil: string | null;
+}
+
+export interface AdultLink {
+  adultId: string;
+  adultName: string;
+  relation: Relation | null;
+  validUntil: string | null;
+}
+
+export interface PersonProfile {
+  id: string;
+  name: string;
+  type: PersonType;
+  family: string | null;
+  roomId: string | null;
+  relation: Relation | null;
+  /** Saved only. Nothing is sent to these in slice 3. */
+  phones: string[];
+  /** Adults: the children they may collect. */
+  mayCollect: ChildLink[];
+  /** Children: the adults who may collect them. */
+  collectedBy: AdultLink[];
+  photos: number;
+  enrolledAt: Instant | null;
+}
+
+export interface PersonProfilePatch {
+  family?: string | null;
+  roomId?: string | null;
+  relation?: Relation | null;
+  phones?: string[];
+}
+
+export interface LinkSet {
+  validUntil: string | null;
+}
+
+export interface EndingSoon {
+  adultId: string;
+  adultName: string;
+  childId: string;
+  childName: string;
+  validUntil: string;
+}
+
+/** One child an adult may collect, picked at enrolment. */
+export interface EnrolChild {
+  childId: string;
+  validUntil: string | null;
+}
+
+/** The optional `profile` an enrolment session carries to save with the person. */
+export interface EnrolProfile extends PersonProfilePatch {
+  /** Adults only. */
+  children?: EnrolChild[];
+}
+
+/** The engine is built in parallel: fill what a partial answer leaves out with
+ *  "nobody said", never a made-up value. */
+export function parseProfile(p: PersonProfile): PersonProfile {
+  return {
+    ...p,
+    family: p.family ?? null,
+    roomId: p.roomId ?? null,
+    relation: p.relation ?? null,
+    phones: p.phones ?? [],
+    mayCollect: p.mayCollect ?? [],
+    collectedBy: p.collectedBy ?? [],
+    photos: p.photos ?? 0,
+    enrolledAt: p.enrolledAt ?? null,
+  };
+}
+
+export type PickupKind = 'arrival' | 'pickup';
+export type PickupResult = 'authorised' | 'notAuthorised' | 'notSure';
+export type PickupReason =
+  | 'permissionEnded' | 'notLinked' | 'noAdult' | 'twoAdults' | 'unknownFace' | 'lowScore';
+
+export interface PickupRow {
+  id: string;
+  kind: PickupKind;
+  at: Instant;
+  cameraId: string;
+  childId: string | null;
+  childName: string;
+  childRemoved: boolean;
+  adultId: string | null;
+  adultName: string | null;
+  adultRemoved: boolean;
+  relation: Relation | null;
+  family: string | null;
+  result: PickupResult;
+  reason: PickupReason | null;
+  /** The permission's last day, when the reason is `permissionEnded`. */
+  reasonDate: string | null;
+  /** Both faces cleared the sure line. A yes or a no, never a percent. */
+  sure: boolean;
+  /** An unknown face's picture is kept and has not expired. */
+  hasPicture: boolean;
+  checkedBy: string | null;
+  checkedAt: Instant | null;
+}
+
+export interface PickupSummary {
+  date: string;
+  pickups: number;
+  arrivals: number;
+  authorised: number;
+  notAuthorised: number;
+  notSure: number;
+  waitingCheck: number;
+  childrenEnrolled: number;
+  childrenCollected: number;
+}
+
+export function parsePickup(r: PickupRow): PickupRow {
+  return {
+    ...r,
+    childId: r.childId ?? null,
+    childRemoved: !!r.childRemoved,
+    adultId: r.adultId ?? null,
+    adultName: r.adultName ?? null,
+    adultRemoved: !!r.adultRemoved,
+    relation: r.relation ?? null,
+    family: r.family ?? null,
+    reason: r.reason ?? null,
+    reasonDate: r.reasonDate ?? null,
+    sure: !!r.sure,
+    hasPicture: !!r.hasPicture,
+    checkedBy: r.checkedBy ?? null,
+    checkedAt: r.checkedAt ?? null,
+  };
+}
+
+/** A door camera's kind (`PUT /cameras/{id}/door`). */
+export interface DoorBody {
+  kind: PickupKind;
 }

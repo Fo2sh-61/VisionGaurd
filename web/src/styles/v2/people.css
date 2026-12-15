@@ -634,3 +634,194 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---------- children and authorised adults (spec 038, slice 3) ---------- */
+
+/* Name, type, role or relation, team or family, face photos, today, actions. */
+.v2p-cols--7 {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 0.9fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 0.9fr) minmax(0, 1.1fr);
+}
+
+.v2p-cols--7 .v2p-who {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.v2p-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.v2p-ending {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  border: 2px solid transparent;
+  background: var(--card);
+  box-shadow: var(--sh);
+  color: var(--tx);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.v2p-ending b {
+  font-size: 20px;
+  color: var(--am);
+  font-variant-numeric: tabular-nums;
+}
+
+.v2p-ending--on {
+  border-color: var(--am);
+}
+
+.v2p-ending:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.v2p-sel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.v2p-sel__l {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--tx2);
+}
+
+.v2p-input--sm {
+  height: 34px;
+  font-size: 13px;
+}
+
+.v2p-pf__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.v2p-pf__name {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.v2p-pf__facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 14px;
+  margin: 0;
+  font-size: 13.5px;
+}
+
+.v2p-pf__facts dt {
+  color: var(--tx3);
+}
+
+.v2p-pf__facts dd {
+  margin: 0;
+}
+
+.v2p-pf__form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.v2p-pf__btns {
+  display: flex;
+  gap: 10px;
+}
+
+.v2p-pf__sec {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.v2p-pf__h {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.v2p-pf__h2 {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--tx2);
+}
+
+.v2p-pf__link {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.v2p-pf__linktop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.v2p-pf__linkedit {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.v2p-pf__add {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+.v2p-pf__phone {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.v2p-pf__phone .v2p-input {
+  flex: 1;
+}
+
+/* Add a person: the kind of person, and the fields that kind needs. */
+.v2p-kinds {
+  align-self: flex-start;
+}
+
+.v2p-kids {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 260px;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.v2p-kid {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--tx);
+}
+
+.v2p-kid > span:first-of-type {
+  flex: 1;
+}

@@ -8,11 +8,17 @@
 
 import type { Translate } from '@/app/LanguageContext';
 import type { MessageKey } from '@/i18n';
+import { typeLabel } from '@/app/peopleView';
 import type * as W from '@/services/wire';
 import type { PersonType } from '@/types';
 
-/** Two kinds of person are offered. */
-export const ENROL_TYPES: PersonType[] = ['Staff', 'Visitor'];
+/** The console offers three kinds of person. `Student` and `Visitor` rows stay
+ *  readable but are no longer enrolled (spec 038, slice 3). */
+export const ENROL_TYPES: PersonType[] = ['Staff', 'Adult', 'Child'];
+
+/** The phone enrols staff only: a child or an authorised adult needs the
+ *  console's links and rooms, which the phone has no screen for. */
+export const PHONE_ENROL_TYPES: PersonType[] = ['Staff'];
 
 /** The engine's group that holds everyone; it is not a group to file anyone in. */
 export const EVERYONE = 'Everyone';
@@ -63,7 +69,7 @@ export function enrolMeta(
 ): string {
   if (!session) return '';
   return [
-    session.type === 'Visitor' ? t('v2.people.personVisitor') : t('v2.people.personStaff'),
+    typeLabel(t, session.type),
     session.group,
     session.detail,
   ].filter(Boolean).join(' · ');
