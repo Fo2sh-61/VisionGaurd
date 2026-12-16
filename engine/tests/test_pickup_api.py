@@ -856,6 +856,24 @@ class TestStart:
             worker.stop()
             store.close()
 
+    def test_without_the_family_list_the_worker_still_starts_for_a_roll_call(
+            self, parts, monkeypatch):
+        """Rule 9: reading exit-door faces needs the pipeline and gallery only."""
+        monkeypatch.setattr(app_module, "_database", lambda cfg: parts.root / "g.db")
+        roster = [CameraConfig.parse(
+            {"id": "door-1", "name": "Front door", "source": "webcam:0",
+             "features": ["pickup"], "fps": 5}, "door-1")]
+        worker, store, error, stop = app_module._start_pickup(
+            self.cfg(parts.root), CameraRegistry([]), roster,
+            (SimpleNamespace(), parts.gallery), None)
+        try:
+            assert worker is not None
+            assert "who may collect whom" in error      # still said, not hidden
+        finally:
+            stop.set()
+            worker.stop()
+            store.close()
+
 
 # ---------------------------------------------------------------------------
 # engine gaps, round 1

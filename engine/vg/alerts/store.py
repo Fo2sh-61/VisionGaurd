@@ -93,6 +93,28 @@ CREATE TABLE IF NOT EXISTS attention_ack (
     at       TEXT NOT NULL
 );
 
+-- A Manager's note on an incident (slice 4). One row per incident id; a new
+-- note replaces the text; the earlier text is not kept (the audit log holds
+-- only the length).
+-- Never deleted: clearing a note stores an empty text.
+CREATE TABLE IF NOT EXISTS incident_note (
+    item_id  TEXT PRIMARY KEY,                 -- same id as attention_ack
+    text     TEXT NOT NULL,
+    by_who   TEXT NOT NULL,
+    at       TEXT NOT NULL
+);
+
+-- One camera outage, kept after the camera comes back, so "camera offline" is
+-- still an incident afterwards. Never deleted, and not touched by the log
+-- retention purge.
+CREATE TABLE IF NOT EXISTS camera_outage (
+    item_id    TEXT PRIMARY KEY,               -- camera:{camera_id}:{stamp}
+    camera_id  TEXT NOT NULL,
+    since      TEXT NOT NULL,
+    seen_at    TEXT NOT NULL,                  -- when the engine first noticed it
+    ended_at   TEXT
+);
+
 CREATE TABLE IF NOT EXISTS push_device (
     id            TEXT PRIMARY KEY,
     user_id       TEXT NOT NULL,             -- the account that registered it
@@ -230,6 +252,24 @@ class Delivery:
     @property
     def at(self) -> datetime:
         return self.finished_at or self.queued_at
+
+
+@dataclass(frozen=True)
+class Outage:
+    """One stretch a camera was dark. `ended_at` None = still dark."""
+
+    item_id: str
+    camera_id: str
+    since: datetime
+    seen_at: datetime
+    ended_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class Note:
+    text: str
+    by: str
+    at: datetime
 
 
 def _iso(when: datetime) -> str:
@@ -831,3 +871,89 @@ class AlertStore:
         with self._lock:
             rows = self._conn.execute("SELECT item_id FROM attention_ack").fetchall()
         return {r["item_id"] for r in rows}
+
+    def acks(self) -> dict[str, tuple[str, datetime]]:
+        """Who acknowledged each item, and when: `{item_id: (by, at)}`."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT item_id, by_who, at FROM attention_ack").fetchall()
+        return {r["item_id"]: (r["by_who"], _parse(r["at"])) for r in rows}
+
+    # -- incidents: notes and camera outages (slice 4) -------------------------
+
+    def set_note(self, item_id: str, text: str, by_who: str, at: datetime) -> None:
+        """Replace an incident's note. An empty text clears it; no row is deleted."""
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO incident_note (item_id, text, by_who, at) VALUES (?, ?, ?, ?)"
+                " ON CONFLICT(item_id) DO UPDATE SET text = excluded.text,"
+                " by_who = excluded.by_who, at = excluded.at",
+                (item_id, str(text), by_who, _iso(at)))
+            self._conn.commit()
+
+    @staticmethod
+    def _note(row) -> Note | None:
+        if row is None or not row["text"]:
+            return None
+        return Note(text=row["text"], by=row["by_who"], at=_parse(row["at"]))
+
+    def note(self, item_id: str) -> Note | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT text, by_who, at FROM incident_note WHERE item_id = ?",
+                (item_id,)).fetchone()
+        return self._note(row)
+
+    def notes(self) -> dict[str, Note]:
+        """Every note that has text, by incident id."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT item_id, text, by_who, at FROM incident_note").fetchall()
+        return {r["item_id"]: n for r in rows if (n := self._note(r)) is not None}
+
+    @staticmethod
+    def _outage(row) -> Outage:
+        return Outage(item_id=row["item_id"], camera_id=row["camera_id"],
+                      since=_parse(row["since"]), seen_at=_parse(row["seen_at"]),
+                      ended_at=_parse(row["ended_at"]))
+
+    def outage_open(self, item_id: str, camera_id: str, since: datetime,
+                    seen_at: datetime) -> bool:
+        """Note an outage. False when it is already written (same id)."""
+        with self._lock:
+            cursor = self._conn.execute(
+                "INSERT OR IGNORE INTO camera_outage (item_id, camera_id, since, seen_at)"
+                " VALUES (?, ?, ?, ?)", (item_id, camera_id, _iso(since), _iso(seen_at)))
+            self._conn.commit()
+        return cursor.rowcount == 1
+
+    def outage_close(self, item_id: str, ended_at: datetime) -> bool:
+        """The camera is back. Written once; False when already closed or unknown."""
+        with self._lock:
+            cursor = self._conn.execute(
+                "UPDATE camera_outage SET ended_at = ? WHERE item_id = ? AND ended_at IS NULL",
+                (_iso(ended_at), item_id))
+            self._conn.commit()
+        return cursor.rowcount == 1
+
+    def open_outages(self) -> list[Outage]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM camera_outage WHERE ended_at IS NULL ORDER BY since").fetchall()
+        return [self._outage(r) for r in rows]
+
+    def outages(self, start: datetime | None = None,
+                end: datetime | None = None) -> list[Outage]:
+        """Outages that overlap [start, end), oldest first. No bounds: all of them."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM camera_outage ORDER BY since").fetchall()
+        out = []
+        for r in rows:
+            o = self._outage(r)
+            if end is not None and o.since >= end:
+                continue
+            if start is not None and o.ended_at is not None and o.ended_at < start:
+                continue
+            out.append(o)
+        return out

@@ -47,6 +47,7 @@ from vg.settings_store import clip_days
 from vg.api.store import (
     TZ_OFFSET_MINUTES,
     AlreadyBusy,
+    IncidentRefused,
     MockStore,
     NotAffordable,
     NothingThere,
@@ -352,6 +353,10 @@ async def lifespan(app: FastAPI):
     app.state.pickup = None
     app.state.pickup_store = None
     app.state.pickup_stop = None
+    app.state.outage_writer = None
+    app.state.outage_error: str | None = None
+    app.state.rollcall_store = None
+    app.state.rollcall_error: str | None = None
     app.state.weapons_error: str | None = None
     app.state.weapons = None
     app.state.weapon_scenes = None
@@ -554,6 +559,8 @@ async def lifespan(app: FastAPI):
             app.state.links,
         )
         _licence_trim(app.state.licence, roster, app.state.pickup, "pickup")
+        # Emergency roll calls (slice 4): every call, its list and its events.
+        app.state.rollcall_store, app.state.rollcall_error = _start_rollcalls(cfg)
         # Knife detection. Shares the same person detector, needs no other
         # feature switched on, and every enabled camera is checked.
         (
@@ -671,6 +678,7 @@ async def lifespan(app: FastAPI):
             room_store=app.state.rooms_store,
             pickup=app.state.pickup,
             pickup_store=app.state.pickup_store,
+            rollcall_store=app.state.rollcall_store,
             links=app.state.links,
             licence=app.state.licence,
         )
@@ -683,9 +691,31 @@ async def lifespan(app: FastAPI):
         store.rooms_error = app.state.rooms_error
         store.pickup_error = app.state.pickup_error
         store.links_error = app.state.links_error
+        store.rollcall_error = app.state.rollcall_error
+        if app.state.rollcall_store is not None:
+            # A face mark or an unknown-face count from a door is a write by
+            # no signed-in person: the audit entry comes first, ids only.
+            app.state.rollcall_store.audit = store._log
+        # Camera outages are written down for Incidents (slice 4). Its own
+        # thread, never the alert sender's: sending can be off (rule 9). It
+        # takes the engine start Home uses, so a camera dark since boot has
+        # the same id in Home and in Incidents.
+        (
+            app.state.outage_writer, app.state.outage_error,
+        ) = _start_outages(
+            cfg, registry, app.state.alerts_store, store._started_at)
+        store.outage_writer = app.state.outage_writer
+        store.outage_error = app.state.outage_error
         if app.state.pickup is not None:
             # The windows are Settings', read per check through the store.
             app.state.pickup.window_of = store.pickup_window
+            if app.state.rollcall_store is not None:
+                # The door cameras read faces for a running roll call, outside
+                # their windows too. In-memory flag: nothing per frame is read
+                # from disk, and with no call running no exit door does any work.
+                app.state.pickup.rollcall_on = app.state.rollcall_store.is_running
+                app.state.pickup.on_exit_seen = app.state.rollcall_store.mark_face_current
+                app.state.pickup.on_unknown_seen = app.state.rollcall_store.count_unknown_current
         if app.state.rooms is not None:
             app.state.rooms.set_hours(store.hours)
             app.state.rooms.teacher_said = store._teacher_number
@@ -850,6 +880,9 @@ async def lifespan(app: FastAPI):
         if recorder is not None:
             recorder.stop_all()
 
+        outage_writer = getattr(app.state, "outage_writer", None)
+        if outage_writer is not None:
+            outage_writer.stop()
         # Not a worker: it has no `stop(actor)` signature. Ended here so its
         # thread is joined before the cameras it reads go away underneath it.
         watch = getattr(app.state, "lost", None)
@@ -900,7 +933,7 @@ async def lifespan(app: FastAPI):
         sweeper = getattr(app.state, "pickup_stop", None)
         if sweeper is not None:
             sweeper.set()
-        for name in ("pickup_store", "links"):
+        for name in ("pickup_store", "rollcall_store", "links"):
             held = getattr(app.state, name, None)
             if held is not None:
                 held.close()
@@ -1788,6 +1821,40 @@ def _start_links(cfg, gallery):
         return None, _reason(exc)
 
 
+def _start_rollcalls(cfg):
+    """The roll call record. Returns `(store, error)`; a failure says why."""
+    try:
+        from vg.events.rollcalls import RollCallStore
+
+        return RollCallStore(_database(cfg)), None
+    except Exception as exc:                               # noqa: BLE001
+        log.exception("the roll call record failed to start")
+        _reraise_if_strict(exc, "roll call")
+        return None, _reason(exc)
+
+
+def _start_outages(cfg, registry, alerts_store, started_at=None):
+    """The camera outage writer. Returns `(writer, error)`; a failure says why.
+
+    `started_at` is the engine start Home uses (`LiveStore._started_at`).
+    """
+    if alerts_store is None or registry is None:
+        return None, ("the alert database is not open"
+                      if alerts_store is None else "no cameras are open")
+    try:
+        from vg.alerts.outages import OutageWriter
+
+        writer = OutageWriter(
+            alerts_store, lambda: registry.workers,
+            cfg.alerts.camera_offline_minutes, started_at=started_at)
+        writer.start()
+        return writer, None
+    except Exception as exc:                               # noqa: BLE001
+        _reraise_if_strict(exc, "camera outage history")
+        log.exception("the camera outage writer failed to start")
+        return None, _reason(exc)
+
+
 def _start_pickup(cfg, registry, roster, face, links):
     """Pickup and arrival doors: who comes in, and who takes a child home.
 
@@ -1833,10 +1900,13 @@ def _start_pickup(cfg, registry, roster, face, links):
             return None, store, (
                 "face recognition is not running, so nothing can read the "
                 "door cameras"), stop
-        if links is None:
-            return None, store, (
-                "the list of who may collect whom is not open, so nothing "
-                "can be decided at the door"), stop
+        # With no links the worker still starts: `_decide` returns early, so
+        # no pickup is decided, but a roll call reads faces at exit doors from
+        # the pipeline and gallery alone (rule 9). The page is told why
+        # pickup decisions are not made.
+        links_note = None if links is not None else (
+            "the list of who may collect whom is not open, so nothing "
+            "can be decided at the door")
         from vg.features.pickup import PickupWorker
 
         rate = min((c.fps for c in roster if c.id in watched), default=5.0)
@@ -1849,7 +1919,7 @@ def _start_pickup(cfg, registry, roster, face, links):
         )
         worker.start()
         log.info("pickup doors on %d camera(s) - %.0f Hz idle", len(watched), rate)
-        return worker, store, None, stop
+        return worker, store, links_note, stop
     except Exception as exc:
         log.exception("pickup failed to start")
         _reraise_if_strict(exc, "pickup")
@@ -4039,6 +4109,197 @@ def _mount(app: FastAPI) -> None:
                             today_only=not user.is_admin)
         return FileResponse(path, media_type="image/jpeg",
                             headers={"Cache-Control": "no-store"})
+
+    # ------------------------------------------- incidents and the roll call
+    # Spec 038, slice 4 (contracts/incidents-api.md). Both roles read; a
+    # Teacher sees today only (decided here, from the session); a Teacher may
+    # acknowledge and may run a roll call. The note and the CSV are a Manager's,
+    # by path. The audit entry is written before every write, and no entry
+    # holds a child's name.
+    def _incident_call(call, *args, **kwargs):
+        """Run an incidents or roll call call and turn its refusals into the
+        honest status: 409 already answered / a call running / a call ended,
+        422 a note that cannot be saved, 403 a day a Teacher may not read,
+        404 something not there, 503 a missing subsystem."""
+        try:
+            return call(*args, **kwargs)
+        except IncidentRefused as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except TodayOnly as exc:
+            raise HTTPException(403, str(exc)) from exc
+        except NothingThere as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except SubsystemUnavailable as exc:
+            raise HTTPException(503, str(exc)) from exc
+
+    def _incident_range(user, store, from_text: str, to_text: str):
+        """The site dates a read is for. Missing = today. A Teacher: today only."""
+        today = store.site_today()
+
+        def day(text: str, name: str) -> str:
+            if not text:
+                return today
+            try:
+                return date.fromisoformat(text).isoformat()
+            except ValueError:
+                raise HTTPException(
+                    422, f"{name} must be written YYYY-MM-DD") from None
+
+        first, last = day(from_text, "from"), day(to_text, "to")
+        if last < first:
+            raise HTTPException(422, "to must not be before from")
+        if (date.fromisoformat(last) - date.fromisoformat(first)).days + 1 > 366:
+            raise HTTPException(422, "A period is at most 366 days.")
+        if not user.is_admin and (first != today or last != today):
+            raise HTTPException(403, "Teachers see today only.")
+        return first, last
+
+    @app.get("/incidents", response_model=S.IncidentList, tags=["incidents"])
+    async def get_incidents(
+        store: StoreDep, user: auth_deps.CurrentUser,
+        from_: Annotated[str, Query(alias="from")] = "", to: str = "",
+        kind: Annotated[S.IncidentKind | None, Query()] = None,
+        place: str = "",
+        status: Annotated[S.IncidentStatus | None, Query()] = None,
+        q: str = "",
+    ) -> S.IncidentList:
+        """Every incident of a period, newest first, with the tiles."""
+        first, last = _incident_range(user, store, from_, to)
+        return _incident_call(store.incidents, first, last, kind, place or None,
+                              status, q or None)
+
+    # Declared before `/incidents/{incident_id}` so "export" is never an id.
+    @app.get("/incidents/export", tags=["incidents"])
+    async def export_incidents(
+        store: StoreDep, user: auth_deps.AdminUser,
+        from_: Annotated[str, Query(alias="from")] = "", to: str = "",
+    ) -> Response:
+        """The period as CSV. Manager only, by path. Audited first."""
+        first, last = _incident_range(user, store, from_, to)
+        body = _incident_call(store.incidents_csv, first, last, user.name)
+        return Response(
+            content=body,
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition":
+                    f'attachment; filename="incidents-{first}_{last}.csv"',
+                "Access-Control-Expose-Headers": "Content-Disposition",
+            },
+        )
+
+    @app.get("/incidents/{incident_id}", response_model=S.Incident,
+             tags=["incidents"])
+    async def get_incident(
+        incident_id: str, store: StoreDep, user: auth_deps.CurrentUser,
+    ) -> S.Incident:
+        found = _incident_call(store.incident, incident_id,
+                               today_only=not user.is_admin)
+        if found is None:
+            raise HTTPException(404, f"no incident {incident_id!r}")
+        return found
+
+    @app.post("/incidents/{incident_id}/ack", response_model=S.Incident,
+              tags=["incidents"])
+    async def ack_incident(
+        incident_id: str, store: StoreDep, user: auth_deps.CurrentUser,
+    ) -> S.Incident:
+        """Both roles, by path; a Teacher for today's incidents only. 409 once
+        acknowledged. The audit entry is written before the acknowledgement."""
+        found = _incident_call(store.ack_incident, incident_id, user.name,
+                               today_only=not user.is_admin)
+        if found is None:
+            raise HTTPException(404, f"no incident {incident_id!r}")
+        return found
+
+    @app.put("/incidents/{incident_id}/note", response_model=S.Incident,
+             tags=["incidents"])
+    async def put_incident_note(
+        incident_id: str, body: S.NoteSet, store: StoreDep,
+        user: auth_deps.AdminUser,
+    ) -> S.Incident:
+        """The Manager's note, any status; "" clears it."""
+        found = _incident_call(store.set_incident_note, incident_id, body.text,
+                               user.name)
+        if found is None:
+            raise HTTPException(404, f"no incident {incident_id!r}")
+        return found
+
+    # Declared before `/rollcalls/{call_id}` so "current" is never an id.
+    @app.get("/rollcalls/current", response_model=S.RollCall | None,
+             tags=["rollcalls"])
+    async def get_current_rollcall(
+        store: StoreDep, user: auth_deps.CurrentUser,
+    ) -> S.RollCall | None:
+        """The running call, or null. Polled by every signed-in console."""
+        return _incident_call(store.rollcall_current)
+
+    @app.post("/rollcalls", response_model=S.RollCall, tags=["rollcalls"])
+    async def start_rollcall(
+        store: StoreDep, user: auth_deps.CurrentUser,
+    ) -> S.RollCall:
+        """Start the emergency roll call. Both roles. 409 when one is running."""
+        return _incident_call(store.rollcall_start, user.name)
+
+    @app.post("/rollcalls/{call_id}/mark", response_model=S.RollCall,
+              tags=["rollcalls"])
+    async def mark_rollcall(
+        call_id: str, body: S.RollMark, store: StoreDep,
+        user: auth_deps.CurrentUser,
+    ) -> S.RollCall:
+        found = _incident_call(store.rollcall_mark, call_id, body.person_id,
+                               body.out, user.name)
+        if found is None:
+            raise HTTPException(404, f"no roll call {call_id!r}")
+        return found
+
+    @app.post("/rollcalls/{call_id}/add", response_model=S.RollCall,
+              tags=["rollcalls"])
+    async def add_to_rollcall(
+        call_id: str, body: S.RollAdd, store: StoreDep,
+        user: auth_deps.CurrentUser,
+    ) -> S.RollCall:
+        found = _incident_call(store.rollcall_add, call_id, body.person_id,
+                               user.name)
+        if found is None:
+            raise HTTPException(404, f"no roll call {call_id!r}")
+        return found
+
+    @app.get("/rollcalls/{call_id}/candidates",
+             response_model=list[S.RollCandidate], tags=["rollcalls"])
+    async def get_rollcall_candidates(
+        call_id: str, store: StoreDep, user: auth_deps.CurrentUser,
+    ) -> list[S.RollCandidate]:
+        """Enrolled children and staff not yet on a running call: the "Add
+        someone" picker. Both roles; read-only, so no audit entry."""
+        found = _incident_call(store.rollcall_candidates, call_id)
+        if found is None:
+            raise HTTPException(404, f"no roll call {call_id!r}")
+        return found
+
+    @app.post("/rollcalls/{call_id}/end", response_model=S.RollCall,
+              tags=["rollcalls"])
+    async def end_rollcall(
+        call_id: str, store: StoreDep, user: auth_deps.CurrentUser,
+    ) -> S.RollCall:
+        found = _incident_call(store.rollcall_end, call_id, user.name)
+        if found is None:
+            raise HTTPException(404, f"no roll call {call_id!r}")
+        return found
+
+    @app.get("/rollcalls/{call_id}", response_model=S.RollCall,
+             tags=["rollcalls"])
+    async def get_rollcall(
+        call_id: str, store: StoreDep, user: auth_deps.CurrentUser,
+    ) -> S.RollCall:
+        """A past call with its final list. A Manager's: 403 for a Teacher."""
+        if not user.is_admin:
+            raise HTTPException(403, "Only a manager reads a past roll call.")
+        found = _incident_call(store.rollcall_get, call_id)
+        if found is None:
+            raise HTTPException(404, f"no roll call {call_id!r}")
+        return found
 
     @app.get("/breaches", response_model=list[S.Breach], tags=["intrusion"])
     async def get_breaches(

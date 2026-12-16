@@ -42,6 +42,7 @@ from vg.config import PERSON_FEATURES, CameraConfig, EngineConfig, HoursConfig
 from vg import settings_store as site_store
 from vg.settings_store import checked_changes, overlay
 from vg.api import schemas as S
+from vg.api.incidents import IncidentsMixin
 from vg.api.notes import note
 from vg.api.store import (
     AlreadyBusy,
@@ -240,7 +241,7 @@ class _Rolled(NamedTuple):
     group: str | None
 
 
-class LiveStore(MockStore):
+class LiveStore(IncidentsMixin, MockStore):
     """Real cameras; demo data for everything not yet built."""
 
     def __init__(
@@ -276,6 +277,7 @@ class LiveStore(MockStore):
         room_store=None,
         pickup=None,
         pickup_store=None,
+        rollcall_store=None,
         links=None,
         licence=None,
     ) -> None:
@@ -308,6 +310,14 @@ class LiveStore(MockStore):
         # the page says which, and nothing here invents a row.
         self.pickup_worker = pickup
         self.pickup_store = pickup_store
+        # Emergency roll calls (slice 4): every call, its list and its events.
+        # None says so (`rollcall_error`) and a roll call then answers 503.
+        self.rollcall_store = rollcall_store
+        self.rollcall_error: str | None = None
+        # The camera outage writer (Incidents' "camera" kind) and why it is
+        # not running, if it is not.
+        self.outage_writer = None
+        self.outage_error: str | None = None
         self.links = links
         self.pickup_error: str | None = None
         self.links_error: str | None = None
@@ -5147,6 +5157,7 @@ class LiveStore(MockStore):
             # Home's list (spec 013). Needs the alert database only; whether
             # email can send is System Health's alert row.
             "attention": self._attention_state(),
+            "incidents": self._incidents_state(),
             "ask": self._ask_state(),
         }
 

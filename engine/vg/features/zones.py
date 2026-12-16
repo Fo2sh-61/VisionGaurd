@@ -523,7 +523,7 @@ class ZonesWorker(FeatureWorker[ZonesResult]):
             # Marked even if the hook fails: the entry says it alerted, and the
             # delivery log says what became of it.
             self._announced.add(area.id)
-            self.scenes.alert(state.scene_id)
+            self.scenes.alert(state.scene_id, now)
 
     # -- opening and closing ------------------------------------------------
 

@@ -9,6 +9,7 @@ import { Home } from '@/pages/Home';
 import { Attendance } from '@/pages/Attendance';
 import { Intrusion } from '@/pages/Intrusion';
 import { Rooms } from '@/pages/Rooms';
+import { Incidents } from '@/pages/Incidents';
 import { Weapons } from '@/pages/Weapons';
 import { LostItems } from '@/pages/LostItems';
 import { TrackPerson } from '@/pages/TrackPerson';
@@ -141,10 +142,11 @@ export function AppRoutes() {
             an IT account on these paths; this only stops it landing on a page
             whose every call would fail. */}
         <Route path="attendance" element={<RequireRole role="admin"><Attendance /></RequireRole>} />
-        {/* Incidents and Insights are not built yet (spec 038 slice 4): each
-            says so plainly and shows nothing else. */}
+        {/* Insights is not built yet (spec 038 slice 5): it says so plainly and
+            shows nothing else. Incidents is open to both roles; the engine
+            limits a Teacher to today and keeps notes and export for a Manager. */}
         <Route path="rooms" element={<Rooms />} />
-        <Route path="incidents" element={<RequireRole role="admin"><NotRunning page="incidents" /></RequireRole>} />
+        <Route path="incidents" element={<Incidents />} />
         <Route path="pickup" element={<Pickup />} />
         <Route path="insights" element={<RequireRole role="admin"><NotRunning page="insights" /></RequireRole>} />
         <Route path="intrusion" element={<Intrusion />} />

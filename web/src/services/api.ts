@@ -2009,5 +2009,90 @@ export async function exportPickups(date: string): Promise<void> {
 }
 
 /** Mark a camera as an arrival door or a pickup door. */
-export const setCameraDoor = (cameraId: string, kind: W.PickupKind) =>
+export const setCameraDoor = (cameraId: string, kind: W.DoorKind) =>
   put<unknown>(`/cameras/${encodeURIComponent(cameraId)}/door`, { kind });
+
+/* ---------- incidents and the emergency roll call (spec 038, slice 4) ----- */
+
+const incidentPath = (id: string) => `/incidents/${encodeURIComponent(id)}`;
+
+/** A saved clip's address is made absolute here, like every other clip. */
+function toIncident(i: W.Incident): W.Incident {
+  const p = W.parseIncident(i);
+  return p.clip
+    ? {
+      ...p,
+      clip: {
+        ...p.clip,
+        url: assetUrl(p.clip.url) ?? p.clip.url,
+        thumbnailUrl: assetUrl(p.clip.thumbnailUrl) ?? null,
+      },
+    }
+    : p;
+}
+
+/** Missing dates mean the site's today. A Teacher sends none: the engine
+ *  refuses any other day. Kind, place and search are filtered on the page, so
+ *  the tiles and the table always describe the same period. */
+export async function getIncidents(q: { from?: string; to?: string }): Promise<W.IncidentList> {
+  const list = W.parseIncidentList(await get<W.IncidentList>('/incidents', q));
+  return { ...list, items: list.items.map(toIncident) };
+}
+
+export async function getIncident(id: string): Promise<W.Incident> {
+  return toIncident(await get<W.Incident>(incidentPath(id)));
+}
+
+/** Acknowledge one incident. Audited first; the same row Home's list writes. */
+export async function acknowledgeIncident(id: string): Promise<W.Incident> {
+  return toIncident(await post<W.Incident>(`${incidentPath(id)}/ack`));
+}
+
+/** Manager only. An empty text clears the note. */
+export async function setIncidentNote(id: string, text: string): Promise<W.Incident> {
+  return toIncident(await put<W.Incident>(`${incidentPath(id)}/note`, { text }));
+}
+
+/** Manager only: a CSV of the period, with no child's name in it. */
+export async function exportIncidents(from: string, to: string): Promise<void> {
+  await download('/incidents/export', {
+    query: { from, to }, fallbackName: `incidents-${from}_${to}.csv`,
+  });
+}
+
+const rollcallPath = (id: string) => `/rollcalls/${encodeURIComponent(id)}`;
+
+/** The running roll call, or null. Every console polls this. */
+export async function getCurrentRollCall(): Promise<W.RollCall | null> {
+  const call = await get<W.RollCall | null>('/rollcalls/current');
+  return call ? W.parseRollCall(call) : null;
+}
+
+export async function startRollCall(): Promise<W.RollCall> {
+  return W.parseRollCall(await post<W.RollCall>('/rollcalls'));
+}
+
+/** A hand mark (`out: true`) or its undo (`out: false`). */
+export async function markRollCall(id: string, personId: string, out: boolean): Promise<W.RollCall> {
+  return W.parseRollCall(await post<W.RollCall>(`${rollcallPath(id)}/mark`, { personId, out }));
+}
+
+/** Add an enrolled person who is not on the list. */
+export async function addToRollCall(id: string, personId: string): Promise<W.RollCall> {
+  return W.parseRollCall(await post<W.RollCall>(`${rollcallPath(id)}/add`, { personId }));
+}
+
+/** Who "Add someone" offers: enrolled children and staff not on the list. */
+export async function getRollCallCandidates(id: string): Promise<W.RollCandidate[]> {
+  const rows = await get<W.RollCandidate[]>(`${rollcallPath(id)}/candidates`);
+  return rows.map((c) => ({ ...c, roomName: c.roomName ?? null, team: c.team ?? null }));
+}
+
+export async function endRollCall(id: string): Promise<W.RollCall> {
+  return W.parseRollCall(await post<W.RollCall>(`${rollcallPath(id)}/end`));
+}
+
+/** Manager only: a past call, with its final list. */
+export async function getRollCall(id: string): Promise<W.RollCall> {
+  return W.parseRollCall(await get<W.RollCall>(rollcallPath(id)));
+}

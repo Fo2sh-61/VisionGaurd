@@ -70,6 +70,9 @@ CREATE INDEX IF NOT EXISTS idx_zone_scene_camera
 _ADDED_COLUMNS = (
     ("zone_id", "TEXT"),
     ("alerted", "INTEGER NOT NULL DEFAULT 0"),
+    # When the alert was raised (slice 4): a danger-area response time starts
+    # here, not at the entry. NULL on a row from before, and on one never alerted.
+    ("alerted_at", "TEXT"),
 )
 
 #: Why a scene ended. Stored so an entry cut at the limit does not read like a
@@ -111,6 +114,9 @@ class Scene:
     zone_id: str | None = None
     #: Whether this entry's alert was raised (spec 025 alert-after-N).
     alerted: bool = False
+    #: When that alert was raised. None: never alerted, or written before this
+    #: column existed (a reader then falls back to `started_at`).
+    alerted_at: datetime | None = None
 
     @property
     def running(self) -> bool:
@@ -188,21 +194,23 @@ class SceneStore:
         with self._lock:
             self._conn.execute(
                 "INSERT INTO zone_scene (id, camera_id, started_at, peak_people, "
-                "clip_state, zone_id, alerted) VALUES (?, ?, ?, 1, 'none', ?, ?)",
-                (scene_id, camera_id, _iso(started_at), zone_id, alerts),
+                "clip_state, zone_id, alerted, alerted_at) VALUES (?, ?, ?, 1, 'none', ?, ?, ?)",
+                (scene_id, camera_id, _iso(started_at), zone_id, alerts,
+                 _iso(started_at) if alerts else None),
             )
             self._conn.commit()
         if alert_now:
             self._hand_over(scene_id, camera_id, started_at, continues, zone_id)
         return scene_id
 
-    def alert(self, scene_id: str) -> bool:
+    def alert(self, scene_id: str, at: datetime | None = None) -> bool:
         """The visit has lasted long enough: raise its alert, once.
 
         Marks the entry `alerted` and runs the same hook `open` would have, as
         a new incident. Returns False, doing nothing, when the scene is
         unknown or was already alerted, so a worker may call it on every frame
-        without sending twice.
+        without sending twice. `at` is when it was raised (the frame's time);
+        left out, it is now.
         """
         with self._lock:
             row = self._conn.execute(
@@ -211,7 +219,8 @@ class SceneStore:
             if row is None:
                 return False
             self._conn.execute(
-                "UPDATE zone_scene SET alerted = 1 WHERE id = ?", (scene_id,))
+                "UPDATE zone_scene SET alerted = 1, alerted_at = ? WHERE id = ?",
+                (_iso(at or datetime.now(timezone.utc)), scene_id))
             self._conn.commit()
         self._hand_over(scene_id, row["camera_id"], _parse(row["started_at"]),
                         False, row["zone_id"] or row["camera_id"])
@@ -472,4 +481,5 @@ def _to_scene(row: sqlite3.Row) -> Scene:
         end_reason=row["end_reason"],
         zone_id=row["zone_id"] or row["camera_id"],
         alerted=bool(row["alerted"]),
+        alerted_at=_parse(row["alerted_at"]),
     )

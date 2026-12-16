@@ -274,6 +274,26 @@
   text-decoration: underline;
 }
 
+/* The footer link to the Incidents page. */
+.bell__all {
+  display: block;
+  width: 100%;
+  border: none;
+  border-top: 1px solid var(--line);
+  background: none;
+  padding: 10px 16px;
+  color: var(--ac);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+
+.bell__all:hover {
+  color: var(--ac2);
+  text-decoration: underline;
+}
+
 /* What the bell cannot know, in words: a list it cannot vouch for is not shown. */
 .bell__note {
   padding: 2px 16px 14px;

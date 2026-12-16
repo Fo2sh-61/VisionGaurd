@@ -113,6 +113,12 @@ class PickupRefused(RuntimeError):
     to, or it was checked already. The message is the reason."""
 
 
+class IncidentRefused(RuntimeError):
+    """Incidents or the roll call cannot do that (409): already acknowledged,
+    a roll call already running, or one that has ended. The message is the
+    reason, and names the running call's id when that is the reason."""
+
+
 class TodayOnly(PermissionError):
     """A Teacher asked for a day other than today (403). Enforced here and in
     the handler, never by the page."""
@@ -201,6 +207,27 @@ class Store(Protocol):
     def pickups_csv(self, on: str, actor: str) -> str: ...
     def set_door(self, camera_id: str, kind: str,
                  actor: str) -> S.DoorSetResult | None: ...
+
+    # -- incidents and the emergency roll call (spec 038, slice 4) --
+    def incidents(self, from_date: str, to_date: str, kind: str | None = None,
+                  place: str | None = None, status: str | None = None,
+                  q: str | None = None) -> S.IncidentList: ...
+    def incident(self, incident_id: str,
+                 today_only: bool = False) -> S.Incident | None: ...
+    def ack_incident(self, incident_id: str, actor: str,
+                     today_only: bool = False) -> S.Incident | None: ...
+    def set_incident_note(self, incident_id: str, text: str,
+                          actor: str) -> S.Incident | None: ...
+    def incidents_csv(self, from_date: str, to_date: str, actor: str) -> str: ...
+    def rollcall_current(self) -> S.RollCall | None: ...
+    def rollcall_start(self, actor: str) -> S.RollCall: ...
+    def rollcall_mark(self, call_id: str, person_id: str, out: bool,
+                      actor: str) -> S.RollCall | None: ...
+    def rollcall_add(self, call_id: str, person_id: str,
+                     actor: str) -> S.RollCall | None: ...
+    def rollcall_end(self, call_id: str, actor: str) -> S.RollCall | None: ...
+    def rollcall_get(self, call_id: str) -> S.RollCall | None: ...
+    def rollcall_candidates(self, call_id: str) -> list[S.RollCandidate] | None: ...
     def rooms(self) -> list[S.Room]: ...
     def room(self, room_id: str) -> S.Room | None: ...
     def rooms_summary(self) -> S.RoomsSummary: ...
@@ -834,6 +861,67 @@ class MockStore:
                  actor: str) -> S.DoorSetResult | None:
         raise self._no_pickup()
 
+    # -- incidents and the roll call: demo mode has none (rule 4). Reading
+    # says "nothing"; writing says why it cannot. No sample incident, ever.
+
+    @staticmethod
+    def _no_incidents():
+        return SubsystemUnavailable(
+            "Incidents and the roll call need the live engine; demo mode has "
+            "none, so nothing can be read or changed here.")
+
+    def incidents(self, from_date: str, to_date: str, kind: str | None = None,
+                  place: str | None = None, status: str | None = None,
+                  q: str | None = None) -> S.IncidentList:
+        # Demo mode runs nothing, so every kind is "not watched" - never a
+        # zero that reads as "watched and clear".
+        from vg.api.incidents import ALL_KINDS
+
+        return S.IncidentList(
+            items=[], from_date=from_date, to_date=to_date,
+            tiles=S.IncidentTiles(
+                open=0, by_kind={k: 0 for k in ALL_KINDS},
+                average_response_seconds=None, answered=0,
+                unavailable=list(ALL_KINDS)))
+
+    def incident(self, incident_id: str,
+                 today_only: bool = False) -> S.Incident | None:
+        return None
+
+    def ack_incident(self, incident_id: str, actor: str,
+                     today_only: bool = False) -> S.Incident | None:
+        raise self._no_incidents()
+
+    def set_incident_note(self, incident_id: str, text: str,
+                          actor: str) -> S.Incident | None:
+        raise self._no_incidents()
+
+    def incidents_csv(self, from_date: str, to_date: str, actor: str) -> str:
+        raise self._no_incidents()
+
+    def rollcall_current(self) -> S.RollCall | None:
+        return None
+
+    def rollcall_start(self, actor: str) -> S.RollCall:
+        raise self._no_incidents()
+
+    def rollcall_mark(self, call_id: str, person_id: str, out: bool,
+                      actor: str) -> S.RollCall | None:
+        raise self._no_incidents()
+
+    def rollcall_add(self, call_id: str, person_id: str,
+                     actor: str) -> S.RollCall | None:
+        raise self._no_incidents()
+
+    def rollcall_end(self, call_id: str, actor: str) -> S.RollCall | None:
+        raise self._no_incidents()
+
+    def rollcall_get(self, call_id: str) -> S.RollCall | None:
+        return None
+
+    def rollcall_candidates(self, call_id: str) -> list[S.RollCandidate] | None:
+        return None                      # no roll call exists here, so no one to add
+
     # -- rooms: demo mode has none (rule 4: no sample rooms, no fake saves).
     # Reading says "nothing"; writing says why it cannot.
 
@@ -1358,6 +1446,7 @@ class MockStore:
         ("users", "Users and roles"),
         ("audit", "Audit trail"),
         ("attention", "Alerts"),
+        ("incidents", "Incidents"),
         ("ask", "Ask"),
     )
 

@@ -674,7 +674,7 @@ export interface CameraSource {
   overLimit?: boolean;
   /** An arrival door or a pickup door; null when the camera has not been given
    *  one, and then it does no pickup work (spec 038 slice 3). */
-  doorKind?: PickupKind | null;
+  doorKind?: DoorKind | null;
 }
 
 export interface FeatureNote {
@@ -1959,7 +1959,7 @@ export interface CameraWallEntry {
   ring?: WallRing | null;
   offlineReason?: 'down' | 'auth' | 'disabled' | null;
   /** The door type, a Teacher can read it; null when none is set (spec 038). */
-  doorKind?: PickupKind | null;
+  doorKind?: DoorKind | null;
   /** Beyond the Free plan's camera places: up, but no detection (spec 028). */
   overLimit?: boolean;
 }
@@ -2299,5 +2299,187 @@ export function parsePickup(r: PickupRow): PickupRow {
 
 /** A door camera's kind (`PUT /cameras/{id}/door`). */
 export interface DoorBody {
-  kind: PickupKind;
+  kind: DoorKind;
+}
+
+/** Which kind of door a camera is (`PUT /cameras/{id}/door`). A Pickup row
+ *  stays `arrival | pickup`; `exit` is read only while a roll call runs. */
+export type DoorKind = 'arrival' | 'pickup' | 'exit';
+
+/* ---------- incidents and the emergency roll call (spec 038, slice 4) ----- */
+
+export type IncidentKind =
+  | 'alone' | 'unconfirmed' | 'ratio' | 'danger' | 'camera'
+  | 'notAuthorised' | 'notSure' | 'unknownAdult' | 'rollCall';
+export type IncidentStatus = 'open' | 'acknowledged' | 'resolved';
+export type IncidentPlaceKind = 'room' | 'area' | 'camera' | 'door' | 'site';
+
+export interface IncidentAck {
+  by: string;
+  at: Instant;
+  /** Raised to acknowledged, never below 0. */
+  seconds: number;
+}
+
+export interface IncidentNote {
+  text: string;
+  by: string;
+  at: Instant;
+}
+
+export interface Incident {
+  /** The same id as Home's attention item. */
+  id: string;
+  kind: IncidentKind;
+  status: IncidentStatus;
+  raisedAt: Instant;
+  /** null while the moment is still going. */
+  endedAt: Instant | null;
+  placeKind: IncidentPlaceKind;
+  placeId: string | null;
+  /** A room, area, camera or door. Never a person's name. */
+  placeName: string;
+  acknowledged: IncidentAck | null;
+  note: IncidentNote | null;
+  /** Danger areas only, and only when saved and on disk. */
+  clip: Clip | null;
+  /** Why there is no clip, when the kind could have had one. */
+  clipReason: string | null;
+  pickupId: string | null;
+  rollcallId: string | null;
+}
+
+export interface IncidentTiles {
+  open: number;
+  byKind: Partial<Record<IncidentKind, number>>;
+  /** null: nothing was acknowledged in the period. Never 0. */
+  averageResponseSeconds: number | null;
+  /** How many acknowledged incidents the average is over. */
+  answered: number;
+  /** Kinds whose source is not running. */
+  unavailable: IncidentKind[];
+}
+
+export interface IncidentList {
+  items: Incident[];
+  tiles: IncidentTiles;
+  fromDate: string;
+  toDate: string;
+}
+
+export function parseIncident(i: Incident): Incident {
+  return {
+    ...i,
+    endedAt: i.endedAt ?? null,
+    placeId: i.placeId ?? null,
+    acknowledged: i.acknowledged ?? null,
+    note: i.note ?? null,
+    clip: i.clip ?? null,
+    clipReason: i.clipReason ?? null,
+    pickupId: i.pickupId ?? null,
+    rollcallId: i.rollcallId ?? null,
+  };
+}
+
+export function parseIncidentList(l: IncidentList): IncidentList {
+  return {
+    ...l,
+    items: (l.items ?? []).map(parseIncident),
+    tiles: {
+      open: l.tiles?.open ?? 0,
+      byKind: l.tiles?.byKind ?? {},
+      averageResponseSeconds: l.tiles?.averageResponseSeconds ?? null,
+      answered: l.tiles?.answered ?? 0,
+      unavailable: l.tiles?.unavailable ?? [],
+    },
+  };
+}
+
+export type RollMemberKind = 'child' | 'staff';
+export type RollOutHow = 'face' | 'hand' | 'pickedUp';
+
+export interface RollMember {
+  personId: string;
+  kind: RollMemberKind;
+  /** A snapshot, for the console only. Never in an audit line. */
+  name: string;
+  roomId: string | null;
+  roomName: string | null;
+  team: string | null;
+  /** A child read at an arrival door today, or staff seen today. */
+  seenToday: boolean;
+  lastSeenAt: Instant | null;
+  out: boolean;
+  outHow: RollOutHow | null;
+  outAt: Instant | null;
+  /** Who marked by hand. */
+  outBy: string | null;
+  /** The camera's name, for a face mark. */
+  outCamera: string | null;
+}
+
+export interface RollDoor {
+  cameraId: string;
+  name: string;
+  kind: DoorKind;
+  online: boolean;
+}
+
+export interface RollCall {
+  id: string;
+  startedAt: Instant;
+  startedBy: string;
+  endedAt: Instant | null;
+  endedBy: string | null;
+  members: RollMember[];
+  /** Empty: only hand marks work, and the screen says so. */
+  doors: RollDoor[];
+  /** False: face reading at the doors is not running (see the reason). */
+  reading: boolean;
+  readingReason: string | null;
+  /** Set when staff seen today could not be read: staff are not on the list.
+   *  The screen words it itself (EN and AR); this only says it applies. */
+  staffNote: string | null;
+  /** Unknown faces at the doors during the call: a count, nothing more. */
+  unknownSeen: number;
+  /** Seconds since the start by the box's clock (to the end once ended). */
+  elapsedSeconds: number;
+}
+
+/** When each parsed roll call arrived, by this browser's clock: the timer adds
+ *  only the time since the reply, so a wrong PC clock cannot skew it. */
+export const rollCallReceivedAt = new WeakMap<RollCall, number>();
+
+export function parseRollCall(r: RollCall): RollCall {
+  const call: RollCall = {
+    ...r,
+    endedAt: r.endedAt ?? null,
+    endedBy: r.endedBy ?? null,
+    members: (r.members ?? []).map((m) => ({
+      ...m,
+      roomId: m.roomId ?? null,
+      roomName: m.roomName ?? null,
+      team: m.team ?? null,
+      lastSeenAt: m.lastSeenAt ?? null,
+      outHow: m.outHow ?? null,
+      outAt: m.outAt ?? null,
+      outBy: m.outBy ?? null,
+      outCamera: m.outCamera ?? null,
+    })),
+    doors: r.doors ?? [],
+    readingReason: r.readingReason ?? null,
+    staffNote: r.staffNote ?? null,
+    elapsedSeconds: r.elapsedSeconds ?? 0,
+  };
+  rollCallReceivedAt.set(call, Date.now());
+  return call;
+}
+
+/** Somebody "Add someone" can offer: enrolled and not on the list yet. */
+export interface RollCandidate {
+  personId: string;
+  kind: RollMemberKind;
+  name: string;
+  roomName: string | null;
+  team: string | null;
 }

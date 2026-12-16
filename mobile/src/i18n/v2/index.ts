@@ -22,6 +22,7 @@ import * as remote from './remote';
 import * as nursery from './nursery';
 import * as rooms from './rooms';
 import * as pickup from './pickup';
+import * as incidents from './incidents';
 import * as settings from './settings';
 
 export type V2Key =
@@ -45,6 +46,7 @@ export type V2Key =
   | nursery.Key
   | rooms.Key
   | pickup.Key
+  | incidents.Key
   | settings.Key;
 
 export const v2En: Record<V2Key, string> = {
@@ -68,6 +70,7 @@ export const v2En: Record<V2Key, string> = {
   ...nursery.en,
   ...rooms.en,
   ...pickup.en,
+  ...incidents.en,
   ...settings.en,
 };
 
@@ -92,5 +95,6 @@ export const v2Ar: Partial<Record<V2Key, string>> = {
   ...nursery.ar,
   ...rooms.ar,
   ...pickup.ar,
+  ...incidents.ar,
   ...settings.ar,
 };

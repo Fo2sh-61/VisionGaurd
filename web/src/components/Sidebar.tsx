@@ -32,7 +32,8 @@ export function Sidebar() {
     id === 'attendance' ? t('nav.badge.attendance', { count: formatCount(count, language) })
       : id === 'intrusion' ? t('nav.badge.zones', { count: formatCount(count, language) })
         : id === 'rooms' ? t('nav.badge.rooms', { count: formatCount(count, language) })
-          : undefined;
+          : id === 'incidents' ? t('v2.incidents.navBadge', { count: formatCount(count, language) })
+            : undefined;
 
   // System health carries the design's longer name here; its page keeps its own.
   const labelOf = (id: ToolId) => (id === 'system' ? t('v2.shell.healthNav') : t(`nav.${id}.label`));

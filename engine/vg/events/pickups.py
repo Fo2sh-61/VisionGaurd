@@ -65,13 +65,17 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_pickup_key
 
 CREATE TABLE IF NOT EXISTS pickup_door (
     camera_id   TEXT PRIMARY KEY,
-    kind        TEXT NOT NULL,                  -- arrival | pickup
+    kind        TEXT NOT NULL,                  -- arrival | pickup | exit
     changed_by  TEXT NOT NULL,
     changed_at  TEXT NOT NULL
 );
 """
 
+#: What a pickup ROW can be. An `exit` door never writes a row.
 KINDS = ("arrival", "pickup")
+#: What a DOOR can be (slice 4): `exit` reads faces only while an emergency
+#: roll call runs, and only ever marks somebody out; it makes no pickup row.
+DOOR_KINDS = ("arrival", "pickup", "exit")
 RESULTS = ("authorised", "notAuthorised", "notSure")
 #: Results that wait for a teacher's check.
 CHECKABLE = ("notAuthorised", "notSure")
@@ -158,8 +162,8 @@ class PickupStore:
 
     def set_door(self, camera_id: str, kind: str, actor: str,
                  now: datetime | None = None) -> None:
-        if kind not in KINDS:
-            raise ValueError(f"a door is one of {KINDS}, not {kind!r}")
+        if kind not in DOOR_KINDS:
+            raise ValueError(f"a door is one of {DOOR_KINDS}, not {kind!r}")
         with self._lock:
             self._conn.execute(
                 "INSERT INTO pickup_door (camera_id, kind, changed_by, "
@@ -170,7 +174,7 @@ class PickupStore:
             self._conn.commit()
 
     def door_kind(self, camera_id: str) -> str | None:
-        """`arrival`, `pickup`, or None when the camera's door is not set."""
+        """`arrival`, `pickup`, `exit`, or None when the camera's door is not set."""
         with self._lock:
             row = self._conn.execute(
                 "SELECT kind FROM pickup_door WHERE camera_id = ?",
@@ -289,6 +293,15 @@ class PickupStore:
                    if needle in r.child_name.lower()
                    or needle in (r.adult_name or "").lower()]
         return out[:limit]
+
+    def list_range(self, from_date: str, to_date: str) -> list[PickupEventRow]:
+        """Every row on the site dates `from_date`..`to_date` inclusive, newest
+        first. One query; Incidents reads this for a week or a month."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM pickup_event WHERE local_date >= ? AND local_date <= ? "
+                "ORDER BY at DESC, rowid DESC", (from_date, to_date)).fetchall()
+        return [_to_row(r) for r in rows]
 
     def summary(self, local_date: str) -> DaySummary:
         rows = self.list(local_date, limit=100000)

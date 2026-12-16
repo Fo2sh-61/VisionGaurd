@@ -74,6 +74,11 @@ export function AlertBell() {
     navigate(item.link, { state: { autoRun: true } });
   }
 
+  function seeAll() {
+    setOpen(false);
+    navigate('/incidents');
+  }
+
   return (
     <div ref={root} className="bell vg-bell">
       <button
@@ -187,6 +192,12 @@ export function AlertBell() {
               ))}
             </div>
           )}
+
+          {/* The page lists everything the bell lists and more, so this is
+              always offered, whatever state the feed is in. */}
+          <button type="button" className="bell__all" onClick={seeAll}>
+            {t('v2.incidents.bellAll')}
+          </button>
         </div>
       )}
     </div>

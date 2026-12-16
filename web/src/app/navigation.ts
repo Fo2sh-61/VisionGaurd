@@ -58,8 +58,8 @@ export const HOME_ICON = ICON.home;
  *  (`role: 'admin'`; the stored value stays `admin`, only the word on screen
  *  is Manager). The engine refuses a Teacher on those paths whatever this
  *  table says; `role` only stops the sidebar offering a page that would be
- *  refused. Incidents is Manager-only: spec 038 does not list it for a
- *  Teacher, though the design shows it to one - owner to decide.
+ *  refused. Incidents is for both roles (owner, 16 Dec 2026): a Teacher
+ *  sees today only, may acknowledge, and cannot write notes or export.
  *
  *  Accounts is not here: it is an item in the user menu (Manager). The page at
  *  `/users` stays. Lost bag, Track a person and Knife detection are in no menu
@@ -67,7 +67,7 @@ export const HOME_ICON = ICON.home;
 export const NAV: NavEntry[] = [
   { id: 'rooms', path: '/rooms', section: 'main', icon: ICON.rooms },
   { id: 'intrusion', path: '/intrusion', section: 'main', icon: ICON.intrusion },
-  { id: 'incidents', path: '/incidents', section: 'main', icon: ICON.incidents, role: 'admin' },
+  { id: 'incidents', path: '/incidents', section: 'main', icon: ICON.incidents },
   { id: 'pickup', path: '/pickup', section: 'main', icon: ICON.pickup },
   { id: 'attendance', path: '/attendance', section: 'main', icon: ICON.attendance, role: 'admin' },
   { id: 'people', path: '/people', section: 'main', icon: ICON.people, role: 'admin' },

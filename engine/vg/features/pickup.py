@@ -27,6 +27,17 @@ What this file must never do (AGENTS.md rules 1, 2, 4 and 5):
 - **No percentage is invented.** A score is a similarity, not a probability.
   The result says "sure" or "not sure", and why.
 
+**Emergency roll call (slice 4).** While a roll call runs (`rollcall_on()`), every
+door camera - arrival, pickup and the new `exit` kind - reads faces even
+outside its window, and a *sure* face (the same line as above: `is_sure` and
+`AnchorGates`) of an enrolled child or a staff member is reported once per
+person per call through `on_exit_seen`. That is a face matched at a door at a
+time, nothing carried forward (rule 2). Outside a window a door does that and
+nothing else: no pairing, no pickup row, no alert. An `exit` door does no work
+at all when no call runs (no model call), and never pairs. Unknown faces are
+only counted (`on_unknown_seen`): no picture, no name. Authorised adults are
+not roll-call members and are never reported.
+
 There is no unknown-adult alarm here: the engine has no model that tells an
 adult from a child, so a face nobody enrolled is "unknown face" and waits for a
 teacher (owner decision 7, 15 Dec 2026). That alarm is a switched-off slot.
@@ -40,6 +51,7 @@ the nursery's, whatever the server's zone. There is no threading here;
 from __future__ import annotations
 
 import logging
+import threading
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Callable, Mapping, Sequence
@@ -104,6 +116,8 @@ RESULTS = ("authorised", "notAuthorised", "notSure")
 REASONS = ("permissionEnded", "notLinked", "noAdult", "twoAdults",
            "unknownFace", "lowScore")
 DOORS = ("arrival", "pickup")
+#: A door that reads only while an emergency roll call runs, and never pairs.
+EXIT_DOOR = "exit"
 
 
 # -- plain data --------------------------------------------------------------
@@ -186,8 +200,9 @@ class PickupReading:
 
     watching: bool
     why: str | None = None                 # cameraOffline | doorNotSet |
-    #                                        noWindow | outsideWindow
-    kind: str | None = None                # arrival | pickup
+    #                                        noWindow | outsideWindow |
+    #                                        noRollCall (an exit door, idle)
+    kind: str | None = None                # arrival | pickup | exit
     faces: int = 0                         # faces wide enough to count
     boxes: tuple[DoorBox, ...] = ()
 
@@ -355,7 +370,7 @@ class _Run:
     """One enrolled face held at a door: who it matched, and how often.
     Counts and times; no image, no vector."""
 
-    kind: str                              # child | adult
+    kind: str                              # child | adult | staff (staff: roll call only)
     person_id: str
     seen: Looks
     sure_looks: Looks
@@ -381,6 +396,7 @@ class _Unknown:
     last_at: datetime
     area: int = 0
     crop: np.ndarray | None = None         # the largest face crop seen
+    counted: bool = False                  # already counted in a roll call
 
 
 def _beside(unknown: "_Unknown", boxes) -> bool:
@@ -399,6 +415,9 @@ class _Door:
     unknowns: list = field(default_factory=list)
     kind: str | None = None
     last_at: datetime | None = None
+    #: True: pickup pairing runs here. False: only a roll call is reading
+    #: (outside the window, or an exit door) and no row is ever written.
+    pair: bool = True
 
 
 class PickupWorker(FeatureWorker[PickupReading]):
@@ -416,6 +435,12 @@ class PickupWorker(FeatureWorker[PickupReading]):
       profile snapshots. `gallery` and `pipeline`: the face pipeline and the
       gallery, nothing else.
     - `on_pickup(PickupDecision)`: one child was decided.
+    - `rollcall_on() -> bool`: is an emergency roll call running? Called on
+      every frame, so it must be cheap (an in-memory flag). None: never.
+    - `on_exit_seen(camera_id, person_id, at, score)`: a child or a staff
+      member held a sure face at a door during a call; once per person per
+      call. `on_unknown_seen(camera_id, at)`: an unknown face was held at a
+      door during a call (a count, nothing more).
     """
 
     def __init__(
@@ -432,6 +457,9 @@ class PickupWorker(FeatureWorker[PickupReading]):
         door_of: Callable[[str], str | None] | None = None,
         window_of: Callable[[str], tuple[str, str] | None] | None = None,
         on_pickup: Callable[[PickupDecision], None] | None = None,
+        rollcall_on: Callable[[], bool] | None = None,
+        on_exit_seen: Callable[[str, str, datetime, float], None] | None = None,
+        on_unknown_seen: Callable[[str, datetime], None] | None = None,
     ) -> None:
         super().__init__("pickup", bus, cameras, rate_hz, boost_hz)
         self.pipeline = pipeline
@@ -442,6 +470,13 @@ class PickupWorker(FeatureWorker[PickupReading]):
         self.door_of = door_of
         self.window_of = window_of
         self.on_pickup = on_pickup
+        self.rollcall_on = rollcall_on
+        self.on_exit_seen = on_exit_seen
+        self.on_unknown_seen = on_unknown_seen
+        #: People already reported in the call that runs. Emptied whenever a
+        #: frame arrives and no call runs, so the next call starts clean.
+        self._reported: set[str] = set()
+        self._reported_lock = threading.Lock()
         self.device = "cpu"
         self._doors: dict[str, _Door] = {}
         self._windows: dict[str, tuple[datetime, tuple[str, str] | None]] = {}
@@ -451,7 +486,11 @@ class PickupWorker(FeatureWorker[PickupReading]):
     def analyse(self, frame: Frame) -> PickupReading:
         camera_id, now = frame.camera_id, frame.captured_at
         kind = self.door_of(camera_id) if self.door_of else None
-        why = self._why_not(frame, kind)
+        calling = self._calling()
+        if not calling and self._reported:
+            with self._reported_lock:
+                self._reported.clear()
+        why, pair = self._plan(frame, kind, calling)
         door = self._doors.get(camera_id)
         if why is not None:
             # BEFORE any model call: a door nobody watches costs nothing.
@@ -462,18 +501,54 @@ class PickupWorker(FeatureWorker[PickupReading]):
 
         if door is None:
             door = self._doors[camera_id] = _Door()
+        elif door.pair != pair:
+            # Pairing started or stopped (the window opened or closed in the
+            # middle of a call): decide what was held, and start clean.
+            self._flush(camera_id, door)
+            door = self._doors[camera_id] = _Door()
         if (door.last_at is not None
                 and (now - door.last_at).total_seconds() > STALL_SECONDS):
             # The camera stopped delivering. Decide what was seen; whatever
             # arrives from now on is a new visit.
             self._flush(camera_id, door)
             door = self._doors[camera_id] = _Door()
-        door.kind, door.last_at = kind, now
+        door.kind, door.last_at, door.pair = kind, now, pair
 
-        boxes = self._look(frame, door)
+        boxes = self._look(frame, door, calling)
         self._expire(camera_id, door, now)
-        self._decide_due(camera_id, door, now)
+        if pair:
+            self._decide_due(camera_id, door, now)
+        if calling:
+            self._report(camera_id, door, now)
         return PickupReading(True, None, kind, len(boxes), tuple(boxes))
+
+    def _calling(self) -> bool:
+        if self.rollcall_on is None:
+            return False
+        try:
+            return bool(self.rollcall_on())
+        except Exception:
+            log.exception("the roll call switch could not be read")
+            return False
+
+    def _plan(self, frame: Frame, kind: str | None,
+              calling: bool) -> tuple[str | None, bool]:
+        """`(why not, pair)`: why this frame is not read at all (None: read it),
+        and whether pickup pairing runs on it.
+
+        A call opens every door kind, outside its window too, but outside the
+        window it only reads (no pairing, no row). An exit door reads only
+        during a call and never pairs."""
+        if frame.is_stale:
+            return "cameraOffline", False
+        if kind == EXIT_DOOR:
+            return (None, False) if calling else ("noRollCall", False)
+        why = self._why_not(frame, kind)
+        if why is None:
+            return None, True
+        if calling and kind in DOORS:
+            return None, False
+        return why, False
 
     def _why_not(self, frame: Frame, kind: str | None) -> str | None:
         if frame.is_stale:
@@ -508,7 +583,8 @@ class PickupWorker(FeatureWorker[PickupReading]):
 
     # -- faces ------------------------------------------------------------------
 
-    def _look(self, frame: Frame, door: _Door) -> list[DoorBox]:
+    def _look(self, frame: Frame, door: _Door,
+              calling: bool = False) -> list[DoorBox]:
         if self.pipeline is None or self.gallery is None:
             return []
         now = frame.captured_at
@@ -533,11 +609,18 @@ class PickupWorker(FeatureWorker[PickupReading]):
                     geometry[0] + geometry[2] / 2,
                     geometry[1] + geometry[3] / 2, geometry[2], geometry[3])
                 boxes.append(DoorBox(*geometry, "sure" if sure else "notSure"))
+            elif what == "staff" and calling:
+                # Staff are ignored at a door, except during a roll call:
+                # then they are people to find, never a pair.
+                sure = is_sure(match.score, match.runner_up,
+                               self.gates.score, self.gates.margin)
+                self._feed(door, "staff", match.person.id, now, sure, match.score)
+                boxes.append(DoorBox(*geometry, "sure" if sure else "notSure"))
             elif what == "unknown":
                 claimed.append((face.x + face.w / 2, face.y + face.h / 2,
                                 face.x, face.y, face.w, face.h))
                 boxes.append(DoorBox(*geometry, "unknown"))
-        self._feed_unknown(door, frame, claimed)
+        self._feed_unknown(door, frame, claimed, keep_crops=door.pair)
         return boxes
 
     def _gates_looks(self) -> Looks:
@@ -555,7 +638,8 @@ class PickupWorker(FeatureWorker[PickupReading]):
             run.sure_looks.add(now)
         run.best = max(run.best, score)
 
-    def _feed_unknown(self, door: _Door, frame: Frame, faces) -> None:
+    def _feed_unknown(self, door: _Door, frame: Frame, faces,
+                      keep_crops: bool = True) -> None:
         """Follow unknown faces between checks by their nearest centre."""
         now = frame.captured_at
         width, height = frame.width, frame.height
@@ -573,7 +657,7 @@ class PickupWorker(FeatureWorker[PickupReading]):
                 unknown = live[j]
             unknown.x, unknown.y, unknown.last_at = cx / width, cy / height, now
             unknown.seen.add(now)
-            if w * h > unknown.area:
+            if keep_crops and w * h > unknown.area:
                 crop = face_crop(frame.image, x, y, w, h)
                 if crop.size:
                     unknown.area, unknown.crop = w * h, crop.copy()
@@ -621,12 +705,43 @@ class PickupWorker(FeatureWorker[PickupReading]):
             self._flush(camera_id, door)
         super()._closing(camera_id)
 
+    # -- the roll call ---------------------------------------------------------------
+
+    def _report(self, camera_id: str, door: _Door, now: datetime) -> None:
+        """Hand over who held a sure face at this door, once per person per
+        call, and count unknown faces. Children and staff only: an adult is not
+        on the roll. Nothing here is logged, and the callbacks get ids only."""
+        if self.on_exit_seen is not None:
+            for run in list(door.runs.values()):
+                if run.kind not in ("child", "staff") or not run.sure:
+                    continue
+                with self._reported_lock:
+                    if run.person_id in self._reported:
+                        continue
+                    self._reported.add(run.person_id)
+                try:
+                    self.on_exit_seen(camera_id, run.person_id, now, run.best)
+                except Exception:
+                    # Let the next frame try again; the hand mark is the fallback.
+                    with self._reported_lock:
+                        self._reported.discard(run.person_id)
+                    log.warning("a roll call mark could not be written")
+        if self.on_unknown_seen is not None:
+            for unknown in door.unknowns:
+                if unknown.seen.held and not unknown.counted:
+                    unknown.counted = True
+                    try:
+                        self.on_unknown_seen(camera_id, now)
+                    except Exception:
+                        log.warning("a roll call count could not be written")
+
     # -- a decision ---------------------------------------------------------------
 
     def _decide(self, camera_id: str, door: _Door, run: _Run,
                 now: datetime) -> None:
         run.decided = True
-        if self.gallery is None or self.links is None or door.kind not in DOORS:
+        if (self.gallery is None or self.links is None
+                or door.kind not in DOORS or not door.pair):
             return
         child = self.gallery.person(run.person_id)
         if child is None:

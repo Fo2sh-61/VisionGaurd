@@ -20,6 +20,8 @@ import '@/styles/v2/people.css';
 import '@/styles/v2/zones.css';
 import '@/styles/v2/rooms.css';
 import '@/styles/v2/pickup.css';
+import '@/styles/v2/incidents.css';
+import '@/styles/v2/rollcall.css';
 import '@/styles/v2/editor.css';
 import '@/styles/v2/cameras.css';
 import '@/styles/v2/health.css';

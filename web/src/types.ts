@@ -886,7 +886,7 @@ export interface CameraSource {
   overLimit: boolean;
   /** Arrival or pickup door (spec 038 slice 3). Absent: none set, so this
    *  camera does no pickup work. */
-  doorKind?: 'arrival' | 'pickup';
+  doorKind?: 'arrival' | 'pickup' | 'exit';
 }
 
 /** One chosen feature, and whether it is actually running.

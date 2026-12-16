@@ -9,6 +9,7 @@ import { getSystemHealth } from '@/services/api';
 import { useAsync } from '@/app/useAsync';
 import { formatCount, formatEngineHost } from '@/services/format';
 import { AlertBell } from './AlertBell';
+import { RollCallStartButton } from './rollcall/StartButton';
 import { Avatar } from './v2/Avatar';
 
 function MenuIcon({ children }: { children: ReactNode }) {
@@ -272,6 +273,8 @@ export function TopBar() {
         </span>
       )}
       {hostNote && <span className="topbar__host">{hostNote}</span>}
+
+      <RollCallStartButton />
 
       <AlertBell />
 

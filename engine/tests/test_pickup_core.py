@@ -533,7 +533,9 @@ class TestPickupStore:
         store.set_door("cam", "arrival", "Mohamed")
         assert store.doors() == {"cam": "arrival", "cam2": "arrival"}
         with pytest.raises(ValueError):
-            store.set_door("cam", "exit", "Mohamed")
+            store.set_door("cam", "garden", "Mohamed")
+        store.set_door("cam3", "exit", "Mohamed")      # slice 4: a door kind, never a row kind
+        assert store.door_kind("cam3") == "exit"
         assert store.remove_door("cam") and store.door_kind("cam") is None
 
     def test_a_picture_is_a_file_under_the_folder_with_an_ascii_name(self, store):

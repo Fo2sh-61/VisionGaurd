@@ -17,6 +17,7 @@ from test_rooms_api import (parts, app, admin, teacher, make, go_live, reading, 
                             ALL_DAY, CountRange, RoomSources, RoomBody)
 from vg.features.rooms import RoomReading, RoomsResult  # noqa
 from vg.api import app as app_module  # noqa
+from fastapi.testclient import TestClient  # noqa
 
 WIRE = Path(__file__).resolve().parents[3] / "web/src/services/wire.ts"
 
@@ -161,6 +162,6 @@ def test_probe_bare(user_store, authed, bare_live_store):
     r = c.post("/rooms/x/count", json={"children": 1}); print("BARE count", r.status_code, r.text[:140])
     app_module.set_store(MockStore())
     application = app_module.create_app(); application.state.users = user_store
-    c = authed(application, role="admin")
+    c = TestClient(application, headers={"Authorization": c.headers["Authorization"]})   # same user store: sign in once
     for p in ("/rooms", "/rooms/summary"):
         r = c.get(p); print("MOCK GET", p, r.status_code, r.text[:200])

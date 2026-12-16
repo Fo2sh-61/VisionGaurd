@@ -327,6 +327,10 @@ WallFeature = Literal["attendance", "counting", "vehicles", "intrusion", "statio
                       "pickup", "rooms"]
 WallSignal = Literal["ok", "down", "off"]
 
+#: What a camera does at a door (spec 038). `exit` doors read faces only while
+#: an emergency roll call runs. A pickup ROW is never `exit` (`PickupKind`).
+DoorKind = Literal["arrival", "pickup", "exit"]
+
 
 class WallPlate(Wire):
     """The last plate a gate camera read today. No owner name."""
@@ -393,7 +397,7 @@ class CameraWallEntry(Wire):
     over_limit: bool = False
     #: An arrival or pickup door, or None. Read by a Teacher too, so the
     #: console can tell which cameras do pickup work. Never a name.
-    door_kind: Literal["arrival", "pickup"] | None = None
+    door_kind: DoorKind | None = None
 
 
 class CameraWall(Wire):
@@ -1344,7 +1348,7 @@ class CameraSource(Wire):
     over_limit: bool = False
     #: An arrival door or a pickup door (spec 038, slice 3); None when the
     #: camera has not been given one, and then it does no pickup work.
-    door_kind: Literal["arrival", "pickup"] | None = None
+    door_kind: DoorKind | None = None
 
 
 class AddCameraRequest(Wire):
@@ -2664,12 +2668,147 @@ class PickupSummary(Wire):
 class DoorSet(Wire):
     """`PUT /cameras/{id}/door`."""
 
-    kind: PickupKind
+    kind: DoorKind
 
 
 class DoorSetResult(Wire):
     camera_id: str
-    kind: PickupKind
+    kind: DoorKind
+
+
+# ---------------------------------------------------------------------------
+# incidents and the emergency roll call (spec 038, slice 4)
+# contracts/incidents-api.md. Facts and enums only; the console builds every
+# sentence. No row here carries a person's name except a roll-call member.
+# ---------------------------------------------------------------------------
+
+IncidentKind = Literal["alone", "unconfirmed", "ratio", "danger", "camera",
+                       "notAuthorised", "notSure", "unknownAdult", "rollCall"]
+IncidentStatus = Literal["open", "acknowledged", "resolved"]
+
+
+class IncidentAck(Wire):
+    by: str
+    at: Instant
+    #: Raised to acknowledged, never negative.
+    seconds: int
+
+
+class IncidentNote(Wire):
+    text: str
+    by: str
+    at: Instant
+
+
+class Incident(Wire):
+    #: The same id as Home's attention item.
+    id: str
+    kind: IncidentKind
+    status: IncidentStatus
+    raised_at: Instant
+    #: None while the moment is still going.
+    ended_at: Instant | None = None
+    place_kind: Literal["room", "area", "camera", "door", "site"]
+    place_id: str | None = None
+    #: A room, an area, a camera or a door. Never a person's name.
+    place_name: str
+    acknowledged: IncidentAck | None = None
+    note: IncidentNote | None = None
+    #: Danger areas only, and only when saved and still on disk.
+    clip: Clip | None = None
+    clip_reason: str | None = None
+    pickup_id: str | None = None
+    rollcall_id: str | None = None
+
+
+class IncidentTiles(Wire):
+    open: int
+    by_kind: dict[IncidentKind, int]
+    #: None = nothing was acknowledged in the period.
+    average_response_seconds: int | None = None
+    #: How many acknowledged incidents the average is over.
+    answered: int
+    #: Kinds whose source is not running (always `unknownAdult` today).
+    unavailable: list[IncidentKind] = Field(default_factory=list)
+
+
+class IncidentList(Wire):
+    items: list[Incident]
+    tiles: IncidentTiles
+    from_date: str
+    to_date: str
+
+
+class NoteSet(Wire):
+    #: Plain text; "" clears the note.
+    text: str = Field(max_length=1000)
+
+
+class RollMember(Wire):
+    person_id: str
+    kind: Literal["child", "staff"]
+    #: A snapshot, for the console only. Never in an audit line.
+    name: str
+    room_id: str | None = None
+    room_name: str | None = None
+    team: str | None = None
+    seen_today: bool
+    last_seen_at: Instant | None = None
+    out: bool
+    out_how: Literal["face", "hand", "pickedUp"] | None = None
+    out_at: Instant | None = None
+    #: Who marked by hand.
+    out_by: str | None = None
+    #: The camera's name, for a face mark.
+    out_camera: str | None = None
+
+
+class RollDoor(Wire):
+    camera_id: str
+    name: str
+    kind: DoorKind
+    online: bool
+
+
+class RollCall(Wire):
+    id: str
+    started_at: Instant
+    started_by: str
+    ended_at: Instant | None = None
+    ended_by: str | None = None
+    members: list[RollMember]
+    #: Empty = only hand marks work, and the console says so.
+    doors: list[RollDoor]
+    #: False = face reading at doors is not running (`reading_reason` says why).
+    reading: bool
+    reading_reason: str | None = None
+    #: Set when staff seen today could not be read, so staff are not on the
+    #: list and must be added by hand.
+    staff_note: str | None = None
+    #: Unknown faces held at a door during the call. A count, never a picture.
+    unknown_seen: int
+    #: Seconds since the start by the box's clock (to the end once ended), so
+    #: the console's timer never depends on the viewer's own clock.
+    elapsed_seconds: int = 0
+
+
+class RollCandidate(Wire):
+    """Somebody the roll call could still add: enrolled, not on the list."""
+    person_id: str
+    kind: Literal["child", "staff"]
+    #: For the picker on screen only. Never in an audit line.
+    name: str
+    room_name: str | None = None
+    team: str | None = None
+
+
+class RollMark(Wire):
+    person_id: str
+    out: bool
+
+
+class RollAdd(Wire):
+    person_id: str
 
 
 class StartEnrolmentRequest(Wire):

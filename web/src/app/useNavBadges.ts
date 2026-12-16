@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getRoomsSummary } from '@/services/api';
+import { getIncidents, getRoomsSummary } from '@/services/api';
 import { getAttendanceBadge, getZonesInNowCount } from '@/services/navBadges';
 import type { ToolId } from '@/types';
 import { useAccount } from './AuthContext';
@@ -14,8 +14,9 @@ import { useSite, useToday } from './SiteContext';
  *  today's late cut-off has passed (spec 023); its call is made only for a
  *  Manager; the engine would refuse it for a Teacher, who has no such link.
  *  Danger areas shows who is inside now. Rooms shows how many rooms are alone
- *  or cannot confirm a teacher and have not been acknowledged. Incidents has no
- *  number until its slice exists, and Pickup log has none by design. The vehicle and station numbers are gone
+ *  or cannot confirm a teacher and have not been acknowledged. Incidents shows how many
+ *  incidents are open today (not acknowledged), none at 0 or on a failed call, and
+ *  Pickup log has none by design. The vehicle and station numbers are gone
  *  with those pages. */
 
 const POLL_MS = 15_000;
@@ -48,6 +49,7 @@ export function useNavBadges(): NavBadges {
       // No number at 0 or when the call fails: a missing badge says "unknown",
       // and a 0 would say "nobody is anywhere they should not be".
       getRoomsSummary().then((s) => set('rooms', s.attentionNow > 0 ? s.attentionNow : undefined), () => set('rooms', undefined));
+      getIncidents({}).then((l) => set('incidents', l.tiles.open > 0 ? l.tiles.open : undefined), () => set('incidents', undefined));
       getZonesInNowCount().then((n) => set('intrusion', n > 0 ? n : undefined), () => set('intrusion', undefined));
     };
 

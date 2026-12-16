@@ -481,6 +481,36 @@ class TestStationPaths:
             assert auth_deps.requires_admin(method, "/zones/z1")
 
 
+class TestIncidentPaths:
+    """Spec 038 slice 4: both roles read and acknowledge; the note and the CSV
+    are a Manager's; a roll call is open to both."""
+
+    ID = "room:abc:alone:1765800000"
+
+    @pytest.mark.parametrize("method,path", [
+        ("GET", "/incidents"), ("GET", f"/incidents/{ID}"),
+        ("POST", f"/incidents/{ID}/ack"),
+        ("GET", "/rollcalls/current"), ("POST", "/rollcalls"),
+        ("POST", "/rollcalls/c1/mark"), ("POST", "/rollcalls/c1/add"),
+        ("POST", "/rollcalls/c1/end"),
+    ])
+    def test_a_teacher_may_do_these(self, method, path):
+        assert not auth_deps.requires_admin(method, path)
+
+    @pytest.mark.parametrize("method,path", [
+        ("PUT", f"/incidents/{ID}/note"), ("GET", "/incidents/export"),
+        ("POST", f"/incidents/{ID}/note"), ("POST", f"/incidents/{ID}/resolve"),
+        ("POST", f"/incidents/{ID}/ack/extra"), ("PUT", f"/incidents/{ID}/ack"),
+        ("DELETE", f"/incidents/{ID}"),
+    ])
+    def test_a_manager_only(self, method, path):
+        assert auth_deps.requires_admin(method, path)
+
+    def test_the_acknowledge_pattern_is_anchored_and_post_only(self):
+        assert not auth_deps.requires_admin("POST", f"/incidents/{self.ID}/ack/")
+        assert auth_deps.requires_admin("PUT", f"/incidents/{self.ID}/ack")
+
+
 # ---------------------------------------------------------------------------
 # "editing localStorage achieves nothing"
 # ---------------------------------------------------------------------------

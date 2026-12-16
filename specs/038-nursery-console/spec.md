@@ -148,7 +148,7 @@ people, adults and incidents.
   capabilities they used MUST remain available to the nursery features.
 - **N1-FR-002**: There MUST be exactly two account types. Manager is today's Admin, renamed, and
   sees everything. Teacher is today's IT account, changed to the design's limits: Home, Rooms,
-  Danger areas, Pickup log for today only and Cameras; can acknowledge alerts; no staff records,
+  Danger areas, Pickup log and Incidents for today only, and Cameras; can acknowledge alerts; no staff records,
   System health, Settings (other than appearance and language) or Accounts. The box MUST enforce
   these limits itself, not only hide the links.
 - **N1-FR-003**: Open self sign-up MUST NOT hand out Teacher accounts. Only a Manager creates
@@ -226,7 +226,8 @@ people, adults and incidents.
   authorised adults (relation, phone, children they may collect, optional permission end date).
 - **N3-FR-002**: A child's face is enrolled like an adult's, with no consent step (owner decision
   1). Removing a child MUST erase their face data, profile and links.
-- **N3-FR-003**: Children MUST be recognised only by cameras marked as arrival or pickup doors.
+- **N3-FR-003**: Children MUST be recognised only by cameras marked as arrival, pickup or exit
+  doors. Exit doors read faces only while an emergency roll call runs (owner, 16 Dec).
 - **N3-FR-004**: The Pickup log MUST list arrivals and pickups. Each row shows the child, the
   adult, the time and the result: authorised, not authorised (with the reason, such as permission
   ended on a date), or not sure (held for a teacher). An unknown face paired with a child is "not
@@ -258,6 +259,18 @@ people, adults and incidents.
   stills (640x640, stretched) with 3,933 adult and 20,589 child boxes, at `E:\VG-testdata\daycare`.
   Kept outside the repo, never shipped, never used to train; credit "daycare dataset, Roboflow
   Universe, CC BY 4.0" wherever results are shown.
+- **Owner decisions, 16 Dec 2026 (slice 4)**: (1) Roll call = the emergency headcount. A person
+  moves to "Out safely" by a face at an exit, arrival or pickup door while the roll call runs
+  (even outside the door's hours), or by a staff tap saved with who did it. Exit is a new door
+  type set on the camera in Settings; exit doors do nothing outside a roll call. (2) The list is
+  every enrolled child by room (those seen arriving today first, the rest marked "not seen arriving
+  today"; children already picked up today shown as out) plus staff seen today. (3) Teachers open
+  Incidents for today only and may acknowledge; notes and export are the Manager's. (4) Resolved is
+  automatic: acknowledged and the situation has ended (a roll call is resolved when it ends). No
+  Resolve button. Defaults taken: one roll-call flow from a header button for both roles, no
+  phone push in this slice, every raised alert becomes an incident, Week = last 7 days with today,
+  clips only where one was saved (danger areas), no PDF, the unknown-adult tile and chip wait for
+  the owner's model.
 
 ### Slice 4 — Incidents and roll call
 

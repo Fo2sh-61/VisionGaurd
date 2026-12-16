@@ -94,6 +94,9 @@ ADMIN_PREFIXES: tuple[str, ...] = (
     # day: a Manager's export (spec 038 slice 3). Reading the log itself, and
     # the teacher's check, stay open to both roles.
     "/pickups/export",
+    # The incidents CSV (spec 038 slice 4): a Manager's export. Reading the
+    # list and acknowledging stay open to both roles.
+    "/incidents/export",
     # Track a person answers with names, and v2 no longer offers it in the
     # navigation. Left open, an IT account could read names here.
     "/track",
@@ -134,6 +137,10 @@ ADMIN_WRITE_PREFIXES: tuple[str, ...] = (
     # Pickup (spec 038 slice 3): reading is open to both roles; the one
     # narrow write a Teacher makes is the check, in OPERATOR_WRITE_PATTERNS.
     "/pickups",
+    # Incidents (slice 4): reading is open to both roles (a Teacher sees today
+    # only, decided in the handler). The note is a Manager's by this prefix;
+    # the acknowledgement is the one narrow write a Teacher makes, below.
+    "/incidents",
     # A guard has to read the vehicle register to do their job — that is the
     # whole point of the gate log. A guard must not be able to un-blacklist a
     # car. One line decides both.
@@ -187,6 +194,9 @@ OPERATOR_WRITE_PATTERNS: tuple[re.Pattern[str], ...] = (
     # that was not sure or not authorised. POST only, anchored, so
     # `/pickups/x` and `/pickups/x/check/extra` never match (spec 038).
     re.compile(r"^/pickups/[^/]+/check/?$"),
+    # "I have seen this incident." The id holds colons and digits, never a
+    # slash. POST only, anchored, so `/incidents/x/note` never matches.
+    re.compile(r"^/incidents/[^/]+/ack/?$"),
 )
 
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})

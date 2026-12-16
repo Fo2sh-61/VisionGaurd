@@ -1,7 +1,7 @@
 # Tasks: Nursery console — Slice 3 (People and Pickup)
 
 Plan: `plan-slice3.md`. Contract: `contracts/pickup-api.md`. Anchors: `notes/pickup*.md`.
-Story: US3 (spec "Slice 3 — People and Pickup"). No commit until Mohamed's OK. Never run `dev.ps1`.
+Story: US3 (spec "Slice 3 — People and Pickup"). Committed 4edebba on Mohamed's "commit if all green" (15 Dec).
 
 ## Phase 1 — Engine core (LF)
 
@@ -24,8 +24,8 @@ Story: US3 (spec "Slice 3 — People and Pickup"). No commit until Mohamed's OK.
 
 ## Phase 4 — Check
 
-- [ ] S3-T011 Review, completeness audit, wire probe, fix
-- [ ] S3-T012 Gates + HDA face test + by-eye check
+- [x] S3-T011 Review, completeness audit, wire probe, fix
+- [ ] S3-T012 Gates + by-eye check (gates green; Mohamed's by-eye check still open)
 
 ## Build notes (T001-T010)
 
@@ -36,6 +36,13 @@ Story: US3 (spec "Slice 3 — People and Pickup"). No commit until Mohamed's OK.
 - Rule fixed in code and docs: a face below the sure line is always `notSure/lowScore`, never
   `notAuthorised`. An unknown face with a child is `notSure/unknownFace` with the picture kept; no
   "unknown adult" alarm until the owner's adult-or-child model.
-- Open: tested on generated vectors only, never a real door camera or a real nursery video. T011
-  (review, wire probe) and T012 (gates, face test, by-eye check) are not done. Parent messages and
-  the unknown-adult alarm stay off.
+- T011: 3 audit rounds, then an independent review: 9 confirmed defects fixed with tests (People
+  "Left" only for authorised rows, "Two or more adults", door kind readable by a Teacher on the
+  camera wall, Teacher pages never send the browser's date, children out of attendance person mode
+  and history, an unknown face beside an enrolled adult is not a second adult, canonical dates,
+  phone pickup items say the log is in the console). By eye on the clip: wrong "System health"
+  hints on Pickup and Rooms, "room teacher", and the 2-a-second rate tip for door cameras fixed.
+- T012: full suite 3,889 passed, 7 skipped; only `test_config` model weights fail (missing in this
+  worktree, as at 685a449). The HDA face test was dropped: the owner wants full-body data (daycare set).
+- Open: never tried on a real door camera or a real child's face; Arabic not seen by eye; parent
+  messages and the unknown-adult alarm stay off.

@@ -20,6 +20,7 @@ import {
 } from '../src/services/format';
 import { pictureRect, tileBoxRefreshMs, tileRefreshMs } from '../src/services/frame';
 import { startRows } from '../src/components/rooms/rulerRows';
+import { canAcknowledge, slowestFirst, statusText } from '../src/app/incidentsView';
 import type { CapacityRowItem } from '../src/types';
 
 let pass = 0, fail = 0;
@@ -356,6 +357,20 @@ const engineRuler = { marks: [{ footY: 0.4, height: 0.2, cm: 90 }, { footY: 0.8,
 eq('ruler rows: engine order (far first) loads Near first',
   startRows(engineRuler).map((r) => [r.mark?.footY, r.cm]), [[0.8, '170'], [0.4, '90']]);
 eq('ruler rows: none saved is two empty rows', startRows(null).map((r) => r.mark), [null, null]);
+
+const stamp = { utc: '2026-12-16T10:00:00Z', offsetMinutes: 120 } as never;
+const inc = (kind: string, status: string, seconds?: number) => ({
+  kind, status, id: `${kind}${seconds}`,
+  acknowledged: seconds === undefined ? null : { by: 'Dina Ali', at: stamp, seconds },
+}) as never;
+const stubT = ((k: string, a?: Record<string, unknown>) => `${k}${a ? JSON.stringify(a) : ''}`) as never;
+eq('incidents: a running roll call offers no Acknowledge', canAcknowledge(inc('rollCall', 'open')), false);
+eq('incidents: an open alone incident does', canAcknowledge(inc('alone', 'open')), true);
+eq('incidents: an ended roll call reads "ended by", with no response time',
+  statusText(stubT, 'en', inc('rollCall', 'resolved', 240)), 'v2.incidents.statusRollEnded{"who":"Dina"}');
+eq('incidents: slowest first ignores how long a roll call ran',
+  slowestFirst([inc('rollCall', 'resolved', 900), inc('alone', 'acknowledged', 30)]).map((i) => (i as { kind: string }).kind),
+  ['alone', 'rollCall']);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

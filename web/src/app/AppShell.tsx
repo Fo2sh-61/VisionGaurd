@@ -7,7 +7,9 @@ import { Sidebar } from '@/components/Sidebar';
 import { TopBar } from '@/components/TopBar';
 import { DetailSlotContext } from '@/components/v2/DetailPanel';
 import { PageCoverContext } from '@/components/v2/PageCover';
+import { RollCallOverlay } from '@/components/rollcall/RollCallOverlay';
 import { useAuth } from './AuthContext';
+import { RollCallProvider } from './useRollCall';
 import { ToastProvider } from './ToastContext';
 
 /** The design's frame: sidebar on the left, a top bar over the rest, and under
@@ -34,6 +36,7 @@ export function AppShell() {
 
   return (
     <ToastProvider>
+      <RollCallProvider>
       <div className="shell">
         <Sidebar />
         <div className="shell__main">
@@ -58,6 +61,8 @@ export function AppShell() {
           </div>
         </div>
       </div>
+      <RollCallOverlay />
+      </RollCallProvider>
     </ToastProvider>
   );
 }
