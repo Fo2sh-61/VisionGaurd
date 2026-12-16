@@ -21,6 +21,8 @@ import {
 import { pictureRect, tileBoxRefreshMs, tileRefreshMs } from '../src/services/frame';
 import { startRows } from '../src/components/rooms/rulerRows';
 import { canAcknowledge, slowestFirst, statusText } from '../src/app/incidentsView';
+import { reportComment } from '../src/app/reportView';
+import { pctNumber } from '../src/app/insightsView';
 import type { CapacityRowItem } from '../src/types';
 
 let pass = 0, fail = 0;
@@ -371,6 +373,20 @@ eq('incidents: an ended roll call reads "ended by", with no response time',
 eq('incidents: slowest first ignores how long a roll call ran',
   slowestFirst([inc('rollCall', 'resolved', 900), inc('alone', 'acknowledged', 30)]).map((i) => (i as { kind: string }).kind),
   ['alone', 'rollCall']);
+
+eq('reports: pickups sub line without a late count leaves {late} out',
+  reportComment(stubT, 'en', { key: 'm.pickups.sub', params: { wrong: 2 } } as never),
+  'v2.report.c.m.pickups.noLate{"wrong":"2"}');
+eq('reports: weekly pickups line without a late count uses the short sentence',
+  (reportComment(stubT, 'en', { key: 'week.pickups', params: { home: 1, wrong: 2 } } as never) ?? '').split('{')[0],
+  'v2.report.c.week.pickupsNoLate');
+
+eq('reports: a missed 98% target never reads 98', pctNumber(0.9796, 0.98), 97.96);
+eq('reports: a met figure keeps one decimal', pctNumber(0.9796, null), 98);
+eq('reports: a clear miss keeps one decimal', pctNumber(0.912, 0.98), 91.2);
+eq('reports: one attention item is singular',
+  (reportComment(stubT, 'en', { key: 'day.attention', params: { n: 1 } } as never) ?? '').split('{')[0],
+  'v2.report.c.day.attentionOne');
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

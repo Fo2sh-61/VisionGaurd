@@ -13,6 +13,10 @@ A room is a floor drawn on one camera (spec 038, slice 2). Four tables:
   and who typed it. Never a child.
 - `room_alert`: one row per alert episode, with a unique key so an episode is
   alerted once.
+- `room_sample`: about one row a minute per watched room, two numbers (children
+  from .. to), the adults counted and whether the room was below its ratio.
+  Occupancy and the true below-ratio share are read from it (slice 5). No row
+  when the count is unknown: unknown is not 0.
 
 **Nothing here can hold a child.** No name, no face, no picture, no id of a
 body. The only person in these tables is the staff account that typed or drew.
@@ -100,6 +104,17 @@ CREATE TABLE IF NOT EXISTS room_alert (
     alert_key   TEXT UNIQUE
 );
 CREATE INDEX IF NOT EXISTS idx_room_alert ON room_alert(room_id, started_at);
+
+CREATE TABLE IF NOT EXISTS room_sample (
+    room_id      TEXT NOT NULL,
+    at           TEXT NOT NULL,                 -- the UTC minute, seconds zero
+    children_lo  INTEGER NOT NULL,
+    children_hi  INTEGER NOT NULL,
+    staff        INTEGER,                       -- adults the room counted; NULL = unknown
+    low          INTEGER NOT NULL,              -- 1 = below its target ratio at that moment
+    PRIMARY KEY (room_id, at)
+);
+CREATE INDEX IF NOT EXISTS idx_room_sample ON room_sample(room_id, at);
 """
 
 STATES = ("withTeacher", "alone", "cantConfirm", "noOneSeen", "notWatched")
@@ -182,6 +197,19 @@ class AlertRow:
     started_at: datetime
     raised_at: datetime
     ended_at: datetime | None
+
+
+@dataclass(frozen=True)
+class SampleRow:
+    """One minute of one room: how many children (a range), how many adults,
+    and whether it was below its ratio. Never a child."""
+
+    room_id: str
+    at: datetime
+    children_lo: int
+    children_hi: int
+    staff: int | None
+    low: bool
 
 
 @dataclass(frozen=True)
@@ -545,6 +573,45 @@ class RoomStore:
         return [AlertRow(r["id"], r["room_id"], r["kind"],
                          _parse(r["started_at"]), _parse(r["raised_at"]),
                          _parse(r["ended_at"])) for r in rows]
+
+    # -- samples --------------------------------------------------------------
+
+    def add_sample(self, room_id: str, at: datetime, lo: int, hi: int,
+                   staff: int | None, low: bool) -> None:
+        """One minute of one room. `at` is cut to its minute; a second row for
+        the same minute is ignored. Rows are never deleted."""
+        lo, hi = int(lo), int(hi)
+        if lo < 0 or hi < lo:
+            raise ValueError("children is a range, 0 <= lo <= hi")
+        minute = at.astimezone(timezone.utc).replace(second=0, microsecond=0)
+        with self._lock:
+            self._conn.execute(
+                "INSERT OR IGNORE INTO room_sample "
+                "(room_id, at, children_lo, children_hi, staff, low) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (room_id, _iso(minute), lo, hi,
+                 None if staff is None else int(staff), 1 if low else 0))
+            self._conn.commit()
+
+    def samples(self, room_id: str, start: datetime,
+                end: datetime) -> list[SampleRow]:
+        """Samples with `start <= at < end`, oldest first."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM room_sample WHERE room_id = ? "
+                "AND at >= ? AND at < ? ORDER BY at",
+                (room_id, _iso(start), _iso(end))).fetchall()
+        return [SampleRow(r["room_id"], _parse(r["at"]), r["children_lo"],
+                          r["children_hi"], r["staff"], bool(r["low"]))
+                for r in rows]
+
+    def first_sample_date(self) -> datetime | None:
+        """When the first sample was taken (UTC), or None before the first.
+        The caller turns it into a site date: "history starts on ..."."""
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT MIN(at) AS first FROM room_sample").fetchone()
+        return _parse(row["first"]) if row and row["first"] else None
 
     def close_db(self) -> None:
         with self._lock:

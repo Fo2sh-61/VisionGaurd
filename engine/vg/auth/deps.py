@@ -97,6 +97,10 @@ ADMIN_PREFIXES: tuple[str, ...] = (
     # The incidents CSV (spec 038 slice 4): a Manager's export. Reading the
     # list and acknowledging stay open to both roles.
     "/incidents/export",
+    # Insights and the daily and weekly reports (slice 5): a Manager's, every
+    # method. The reports carry children's and staff names.
+    "/insights",
+    "/reports",
     # Track a person answers with names, and v2 no longer offers it in the
     # navigation. Left open, an IT account could read names here.
     "/track",

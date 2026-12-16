@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PickupPanel } from '@/components/pickup/PickupPanel';
 import { DataNotice, Empty, LoadError } from '@/components/ui';
 import { Avatar } from '@/components/v2/Avatar';
@@ -60,7 +60,9 @@ export function Pickup() {
   // The site's date, not this computer's. '' until the engine has said it.
   const today = useSite().site?.today ?? '';
 
-  const [date, setDate] = useState('');
+  const [params] = useSearchParams();
+  // Insights opens the log on a day (`?date=`); only a manager's request carries it.
+  const [date, setDate] = useState(params.get('date') ?? '');
   // Only a manager who picked a day sends one. Everyone else sends none, and
   // the engine answers for the site's today: the browser clock never decides.
   const picked = isAdmin && date ? date : undefined;

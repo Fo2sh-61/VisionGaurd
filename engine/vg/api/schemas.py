@@ -1922,6 +1922,10 @@ class SchoolProfile(Wire):
     #: How long an unknown face's picture is kept, and the choices.
     unknown_picture_days: int = 30
     unknown_picture_choices: list[int] = Field(default_factory=list)
+    #: When the daily report is final, and when the weekly report is (on the
+    #: first working day after its week). "HH:MM" (spec 038 slice 5).
+    daily_report_time: str = "16:30"
+    weekly_report_time: str = "08:00"
 
 
 class SiteSettingsUpdate(Wire):
@@ -1948,6 +1952,8 @@ class SiteSettingsUpdate(Wire):
     arrival_window: TimeWindow | None = None
     pickup_window: TimeWindow | None = None
     unknown_picture_days: int | None = None
+    daily_report_time: str | None = None
+    weekly_report_time: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -1960,7 +1966,7 @@ class SiteSettingsUpdate(Wire):
 
 AlertKind = Literal["weapon", "intrusion", "vehicles", "camera", "attendance",
                     "station", "roomAlone", "roomUnconfirmed", "roomRatio",
-                    "pickupNotAllowed", "pickupNotSure"]
+                    "pickupNotAllowed", "pickupNotSure", "report"]
 AlertChannel = Literal["email", "push"]
 AlertLanguage = Literal["en", "ar"]
 DeliveryOutcome = Literal["queued", "sent", "failed", "skipped"]
@@ -1971,6 +1977,8 @@ DeliveryReason = Literal[
     # Spec 020, phone notifications: the push service forgot the phone (it
     # was removed), or the phone's account is disabled.
     "device_gone", "account_disabled",
+    # Spec 038, reports: the sender started after the report's time.
+    "reportMissed",
 ]
 
 
@@ -2120,7 +2128,7 @@ class DeliveryRow(Wire):
     at: Instant
     kind: Literal["weapon", "intrusion", "vehicles", "camera", "attendance",
                   "station", "roomAlone", "roomUnconfirmed", "roomRatio",
-                  "pickupNotAllowed", "pickupNotSure", "test"]
+                  "pickupNotAllowed", "pickupNotSure", "report", "test"]
     channel: AlertChannel | None = None
     #: Which recipient, so the history can be filtered by person (spec 029).
     recipient_id: str | None = None
@@ -3674,3 +3682,484 @@ class AskRequest(Wire):
 
     question: str = Field(min_length=1, max_length=500)
     history: list[AskTurn] = Field(default_factory=list, max_length=10)
+
+
+# ---------------------------------------------------------------------------
+# insights and the daily and weekly reports (spec 038, slice 5)
+# contracts/insights-api.md. Numbers, enums and keys only: no sentence crosses
+# the API (the console's format.ts and i18n/v2/insights.ts word every line).
+# `null` means "no data", never 0.
+# ---------------------------------------------------------------------------
+
+BlockState = Literal["live", "unavailable", "noData"]
+BlockReason = Literal[
+    "roomsOff", "noRooms", "restDay", "notEnoughRecorded", "samplesNotStarted",
+    "recognitionOff", "noArrivalDoor", "noPickupDoor", "noArrivalsRecorded",
+    "alertsOff", "zonesOff", "unknownAdultOff", "pickupWindowEndsEarly",
+    "timesheetCapped",
+]
+ReportParams = dict[str, str | int | float]
+InsightsPeriod = Literal["today", "week", "month"]
+StatusWord = Literal["onTime", "late", "absent", "excused", "notRecorded"]
+
+
+class Block(Wire):
+    state: BlockState
+    reason: BlockReason | None = None
+    reason_params: ReportParams | None = None
+    #: How many of the period's days this block had data for.
+    recorded_days: int | None = None
+
+
+class Measure(Wire):
+    """A figure that may not exist. `value` None = no data, never 0."""
+
+    value: float | None = None
+    unit: Literal["fraction", "minutes", "count", "seconds"]
+    n: int | None = None
+
+
+class Usual(Wire):
+    state: Literal["better", "worse", "usual", "higher", "lower", "noEarlier"]
+    usual: float | None = None
+    diff: float | None = None
+
+
+class Target(Wire):
+    op: Literal["atLeast", "atMost"]
+    value: float
+    #: None = no value, or no target for this period.
+    met: bool | None = None
+
+
+class Targets(Wire):
+    """Fixed in VG (owner decision); sent so the console retypes no number."""
+
+    supervised: float = 0.98
+    alone_day_minutes: int = 0
+    alone_week_minutes: int = 5
+    staff_on_time: float = 0.90
+    late_pickups_day: int = 1
+    late_pickups_week: int = 3
+    wrong_adult: int = 0
+    room_good: float = 0.99
+    room_low: float = 0.975
+
+
+class Comment(Wire):
+    """A rule's line: a key and numbers. The console words it."""
+
+    key: str
+    params: ReportParams = Field(default_factory=dict)
+
+
+class RoomInsight(Wire):
+    id: str
+    name: str
+    places: int
+    target_ratio: int
+    state: BlockState
+    supervised: Fraction | None = None
+    measured_seconds: int | None = None
+    alone_seconds: int | None = None
+    alone_episodes: int | None = None
+    cant_confirm_seconds: int | None = None
+    below_ratio: Fraction | None = None
+    avg_children: float | None = None
+    avg_lo: float | None = None
+    avg_hi: float | None = None
+    peak_children: int | None = None
+    samples: int = 0
+    daily_supervised: list[Fraction | None] = Field(default_factory=list)
+    daily_alone_seconds: list[int | None] = Field(default_factory=list)
+    camera_stopped_at: str | None = None
+    status: Literal["good", "alone", "unconfirmed", "overRatio", "notWatched",
+                    "noData"]
+
+
+class SupervisionBlock(Block):
+    overall: Measure
+    vs_before: Usual
+    measured_seconds: int | None = None
+    rooms: list[RoomInsight] = Field(default_factory=list)
+    comment: Comment | None = None
+
+
+class HeatRow(Wire):
+    room_id: str
+    name: str
+    #: Alone minutes per slot summed over recorded days; None = never measured.
+    minutes: list[int | None]
+
+
+class HeatBlock(Block):
+    slots: list[str] = Field(default_factory=list)
+    rows: list[HeatRow] = Field(default_factory=list)
+    total_alone: Measure
+    episodes: int | None = None
+    comment: Comment | None = None
+
+
+class RatioBlock(Block):
+    comment: Comment | None = None
+
+
+class OccupancyBlock(Block):
+    scope: Literal["rooms"] = "rooms"
+    samples_since: str | None = None
+    slots: list[str] = Field(default_factory=list)
+    building: list[float | None] = Field(default_factory=list)
+    peak: int | None = None
+    peak_at: str | None = None
+    peak_day: str | None = None
+    comment: Comment | None = None
+
+
+class AlertDay(Wire):
+    date: str
+    by_kind: dict[IncidentKind, int]
+
+
+class AlertResponse(Wire):
+    average_seconds: int | None = None
+    answered: int = 0
+    slowest_seconds: int | None = None
+    slowest_day: str | None = None
+    slowest_place: str | None = None
+    slowest_kind: IncidentKind | None = None
+    total: int = 0
+    open: int = 0
+
+
+class AlertsBlock(Block):
+    by_day: list[AlertDay] = Field(default_factory=list)
+    kinds_present: list[IncidentKind] = Field(default_factory=list)
+    unavailable_kinds: list[IncidentKind] = Field(default_factory=list)
+    response: AlertResponse
+    comment: Comment | None = None
+    response_comment: Comment | None = None
+
+
+class LateStaff(Wire):
+    person_id: str
+    name: str
+    late: int
+    absent: int
+
+
+class StaffBlock(Block):
+    on_time: list[Measure] = Field(default_factory=list)
+    overall: Measure
+    vs_before: Usual
+    late_staff: list[LateStaff] = Field(default_factory=list)
+    comment: Comment | None = None
+
+
+class PickupsBlock(Block):
+    bucket_starts: list[str] = Field(default_factory=list)
+    counts: list[int | None] = Field(default_factory=list)
+    total: Measure
+    late: Measure
+    late_reason: BlockReason | None = None
+    wrong_adult: Measure
+    window_end: str | None = None
+    closing: str
+    comment: Comment | None = None
+
+
+class LiveRoom(Wire):
+    room_id: str
+    name: str
+    why: Literal["alone", "unconfirmed", "ratio"]
+    since: Instant | None = None
+
+
+class LiveStrip(Block):
+    rooms: list[LiveRoom] = Field(default_factory=list)
+
+
+class ReportMeasure(Wire):
+    key: Literal["supervision", "alone", "staffOnTime", "pickups",
+                 "unknownAdults"]
+    state: BlockState
+    reason: BlockReason | None = None
+    value: Measure
+    usual: Usual
+    target: Target | None = None
+    series: list[float | None] = Field(default_factory=list)
+    series_days: list[str] = Field(default_factory=list)
+    sub: Comment | None = None
+    #: Weekly report only: the week before.
+    before: Measure | None = None
+
+
+class Insights(Wire):
+    period: InsightsPeriod
+    from_date: str
+    to_date: str
+    generated_at: Instant
+    hours_from: str
+    hours_to: str
+    days: list[str]
+    targets: Targets
+    measures: list[ReportMeasure]
+    supervision: SupervisionBlock
+    heat: HeatBlock
+    ratio: RatioBlock
+    occupancy: OccupancyBlock
+    alerts: AlertsBlock
+    staff: StaffBlock
+    pickups: PickupsBlock
+    live: LiveStrip
+
+
+class FollowUp(Wire):
+    action: Comment
+    why: Comment | None = None
+
+
+class ChildRoomRow(Wire):
+    room_id: str | None = None
+    room_name: str | None = None
+    enrolled: int
+    came: int
+    absent: int
+    first_in: str | None = None
+
+
+class ChildRef(Wire):
+    person_id: str
+    name: str
+    room_name: str | None = None
+
+
+class MostAbsent(Wire):
+    person_id: str
+    name: str
+    room_name: str | None = None
+    days_absent: int
+    of_days: int
+
+
+class ChildrenSection(Block):
+    enrolled: int | None = None
+    came: int | None = None
+    absent: int | None = None
+    attendance: Fraction | None = None
+    absent_days: int | None = None
+    avg_arrival: str | None = None
+    first_arrival: str | None = None
+    arrival_slots: list[str] = Field(default_factory=list)
+    arrivals: list[int] = Field(default_factory=list)
+    came_by_day: list[int | None] = Field(default_factory=list)
+    joined: int | None = None
+    by_room: list[ChildRoomRow] = Field(default_factory=list)
+    absent_list: list[ChildRef] = Field(default_factory=list)
+    most_absent: list[MostAbsent] = Field(default_factory=list)
+    more: int = 0
+    occupancy: OccupancyBlock
+    peak_at_once: int | None = None
+
+
+class PickupException(Wire):
+    id: str
+    at: Instant
+    day: str
+    child_name: str
+    room_name: str | None = None
+    adult_name: str | None = None
+    relation: str | None = None
+    result: Literal["authorised", "notAuthorised", "notSure"]
+    reason: str | None = None
+    reason_date: str | None = None
+    late: bool = False
+    minutes_late: int | None = None
+    checked_by: str | None = None
+    checked_at: Instant | None = None
+
+
+class RelationCount(Wire):
+    relation: str | None = None
+    count: int
+
+
+class PickupsSection(Block):
+    home: int | None = None
+    adults: int | None = None
+    by_face: int | None = None
+    by_staff: int | None = None
+    wrong_adult: Measure
+    late: Measure
+    late_reason: BlockReason | None = None
+    busiest_slot: str | None = None
+    busiest_count: int | None = None
+    slot_starts: list[str] = Field(default_factory=list)
+    by_slot: list[int] = Field(default_factory=list)
+    by_relation: list[RelationCount] = Field(default_factory=list)
+    exceptions: list[PickupException] = Field(default_factory=list)
+    late_list: list[PickupException] = Field(default_factory=list)
+    unknown_adults: Literal["off"] = "off"
+
+
+class StaffRow(Wire):
+    person_id: str
+    name: str
+    team: str | None = None
+    first_in: str | None = None
+    last_out: str | None = None
+    hours_seconds: int | None = None
+    status: StatusWord
+    late_minutes: int | None = None
+
+
+class StaffCell(Wire):
+    day: str
+    status: StatusWord
+    first_in: str | None = None
+
+
+class StaffWeekRow(Wire):
+    person_id: str
+    name: str
+    team: str | None = None
+    cells: list[StaffCell]
+    hours_seconds: int | None = None
+    late: int = 0
+    absent: int = 0
+
+
+class StaffSection(Block):
+    came: int | None = None
+    expected: int | None = None
+    on_time: int | None = None
+    late: int | None = None
+    absent: int | None = None
+    excused: int | None = None
+    avg_in: str | None = None
+    avg_out: str | None = None
+    total_hours_seconds: int | None = None
+    rows: list[StaffRow] = Field(default_factory=list)
+    week_rows: list[StaffWeekRow] = Field(default_factory=list)
+    days_expected: list[int | None] = Field(default_factory=list)
+
+
+class DangerArea(Wire):
+    zone_id: str
+    name: str
+    entries: int | None = None
+    times: list[str] = Field(default_factory=list)
+    by_day: list[int | None] = Field(default_factory=list)
+
+
+class DangerSection(Block):
+    areas: list[DangerArea] = Field(default_factory=list)
+
+
+class ReportEvent(Wire):
+    id: str
+    at: Instant
+    day: str
+    kind: IncidentKind
+    status: IncidentStatus
+    place_name: str
+    acknowledged_by: str | None = None
+    seconds: int | None = None
+    note: str | None = None
+
+
+class EventsSection(Block):
+    items: list[ReportEvent] = Field(default_factory=list)
+    total: int = 0
+    answered: int = 0
+    open: int = 0
+    average_seconds: int | None = None
+    slowest_seconds: int | None = None
+    by_day_average_seconds: list[int | None] = Field(default_factory=list)
+
+
+class ReportBase(Wire):
+    kind: Literal["daily", "weekly"]
+    ref: str
+    nursery_name: str
+    initials: str
+    date_from: str
+    date_to: str
+    compared_with: tuple[str, str] | None = None
+    hours_from: str
+    hours_to: str
+    final: bool
+    generated_at: Instant
+    sources: list[Literal["rooms", "staff", "arrival", "pickup"]]
+    days: list[str]
+    targets: Targets
+    measures: list[ReportMeasure]
+    summary: list[Comment]
+    rooms: list[RoomInsight]
+    rooms_state: Block
+    heat: HeatBlock | None = None
+    children: ChildrenSection
+    pickups: PickupsSection
+    staff: StaffSection
+    danger: DangerSection
+    events: EventsSection
+    follow_ups: list[FollowUp]
+
+
+class DayRow(Wire):
+    date: str | None = None
+    children_came: int | None = None
+    supervised: Fraction | None = None
+    alone_minutes: int | None = None
+    alone_episodes: int | None = None
+    danger_entries: int | None = None
+    staff_on_time: Fraction | None = None
+    pickups: int | None = None
+    late_pickups: int | None = None
+
+
+class RoomTimeline(Wire):
+    room_id: str
+    name: str
+    segments: list[RoomSegment]
+
+
+class DailyReport(ReportBase):
+    timeline_from: Instant
+    timeline_to: Instant
+    timelines: list[RoomTimeline]
+
+
+class TargetsMet(Wire):
+    met: int
+    of: int
+    before_met: int | None = None
+    before_of: int | None = None
+
+
+class WeeklyReport(ReportBase):
+    targets_met: TargetsMet
+    day_rows: list[DayRow]
+    week_row: DayRow
+    went_well: list[Comment]
+    needs_attention: list[Comment]
+
+
+NoticeState = Literal["sent", "failed", "skipped", "noRecipients", "sendingOff",
+                      "notDue", "notRecorded"]
+
+
+class ReportListItem(Wire):
+    kind: Literal["daily", "weekly"]
+    date_from: str
+    date_to: str
+    ref: str
+    final: bool
+    ready_at: Instant | None = None
+    notice: NoticeState
+    notice_at: Instant | None = None
+
+
+class ReportList(Wire):
+    items: list[ReportListItem]
+    daily_time: str
+    weekly_time: str

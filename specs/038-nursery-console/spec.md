@@ -272,6 +272,22 @@ people, adults and incidents.
   clips only where one was saved (danger areas), no PDF, the unknown-adult tile and chip wait for
   the owner's model.
 
+- **Owner decisions, 16 Dec 2026 (slice 5)**: (1) Report targets are fixed in VG (the design's
+  numbers: 98 % of the time with a teacher, 0 min children alone a day and 5 min a week, 90 % staff
+  on time, at most 1 late pickup a day and 3 a week, 0 wrong adults), printed beside each figure.
+  (2) A week is the nursery's working week (working days from Settings): Insights "Week" is this
+  working week so far; the Weekly report covers the last full working week. (3) Reports are
+  rebuilt from the records each time they are opened ("figures as of HH:MM"); no frozen copy.
+  (4) **Children's names and information may be shown in reports, lists and notices** (owner:
+  "safe to be reported or listed anywhere"). This lifts the no-child-name limit for reports and
+  notices; recognising children on room cameras is unchanged (N2-FR-004). Defaults taken: the
+  report opens in a console reader with A4 sheets and the browser's Print (no PDF made by the box);
+  the notice is a bell item plus email, sent only after a Manager ticks email; daily report time
+  16:30 in Settings, weekly on the first working day after the week at 08:00; follow-ups are
+  rule-built suggestions with blank owner and date columns; no absence reasons, no "parents
+  messaged", no "last week's actions"; children per room are sampled once a minute (two numbers)
+  so occupancy can be shown; search is built in the console from lists the role may already read.
+
 ### Slice 4 — Incidents and roll call
 
 - **N4-FR-001**: Every alert (children alone, can't confirm, below ratio, danger area, unknown

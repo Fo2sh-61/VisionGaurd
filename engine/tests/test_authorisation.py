@@ -511,6 +511,28 @@ class TestIncidentPaths:
         assert auth_deps.requires_admin("PUT", f"/incidents/{self.ID}/ack")
 
 
+class TestInsightsPaths:
+    """Spec 038 slice 5: Insights and the two reports are a Manager's, every
+    method, by path - a typed address does not change that."""
+
+    @pytest.mark.parametrize("method,path", [
+        ("GET", "/insights"), ("GET", "/insights?period=today"),
+        ("GET", "/reports"), ("GET", "/reports?kind=daily&limit=2"),
+        ("GET", "/reports/daily"), ("GET", "/reports/daily?date=2026-12-13"),
+        ("GET", "/reports/weekly"), ("GET", "/reports/weekly?from=2026-12-05"),
+        ("POST", "/insights"), ("PUT", "/reports/daily"),
+        ("DELETE", "/reports/weekly"), ("GET", "/insights/"),
+        ("GET", "/reports/anything/else"),
+    ])
+    def test_a_manager_only(self, method, path):
+        assert auth_deps.requires_admin(method, path.split("?")[0])
+
+    def test_the_teacher_pages_stay_open(self):
+        for method, path in (("GET", "/incidents"), ("GET", "/rooms"),
+                             ("GET", "/pickups")):
+            assert not auth_deps.requires_admin(method, path)
+
+
 # ---------------------------------------------------------------------------
 # "editing localStorage achieves nothing"
 # ---------------------------------------------------------------------------

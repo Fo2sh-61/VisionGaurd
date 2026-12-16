@@ -92,6 +92,9 @@ STARTING_SECONDS = 3.0
 EPISODE_END_SECONDS = 10.0
 ALERT_AFTER_SECONDS = {"alone": 0.0, "unconfirmed": 300.0, "ratio": 300.0}
 
+#: A room is sampled (children, adults, below ratio) at most this often.
+SAMPLE_SECONDS = 60.0
+
 #: How long the working hours read from Settings are reused (as zones).
 HOURS_REUSE_SECONDS = 2.0
 
@@ -495,6 +498,7 @@ class _Machine:
     empty_since: datetime | None = None
     alone_since: datetime | None = None
     trackers: dict = field(default_factory=dict)
+    last_sample: datetime | None = None
     status: RoomStatus | None = None
     ruler: Ruler | None = None
     segment: str | None = None     # the state the store has open, None = none
@@ -515,6 +519,10 @@ class RoomsWorker(FeatureWorker[RoomsResult]):
       nobody typed one today or it is stale.
     - `on_beat(room_id, at)`: the room was checked just now; the store keeps
       the open segment confirmed with it.
+    - `on_sample(room_id, lo, hi, staff, low, at)`: at most once per
+      `SAMPLE_SECONDS` per room, only while the room is watched and its
+      children range exists (unknown is not 0). `staff` is None when no face
+      check ran. A failing hook costs that one sample.
     """
 
     def __init__(
@@ -534,6 +542,7 @@ class RoomsWorker(FeatureWorker[RoomsResult]):
         on_alert_end: Callable | None = None,
         teacher_said: Callable[[str], int | None] | None = None,
         on_beat: Callable | None = None,
+        on_sample: Callable | None = None,
     ) -> None:
         super().__init__("rooms", bus, cameras, rate_hz, boost_hz)
         # The SAME SharedDetection every body feature holds: one pass a frame.
@@ -549,6 +558,7 @@ class RoomsWorker(FeatureWorker[RoomsResult]):
         self.on_alert_end = on_alert_end
         self.teacher_said = teacher_said
         self.on_beat = on_beat
+        self.on_sample = on_sample
         self._rooms: dict[str, tuple[RoomSpec, ...]] = {}
         self._machines: dict[str, _Machine] = {}
         self.set_rooms(rooms or ())
@@ -730,7 +740,22 @@ class RoomsWorker(FeatureWorker[RoomsResult]):
         sources = RoomSources(in_view, by_height, note, staff_n, unconfirmed)
         m.status = RoomStatus(spec.id, spec.camera_id, state, m.since, why,
                               by_height, sources, low, bodies, aspect)
+        self._sample(spec.id, m, state, by_height, staff_n, low, now)
         return RoomReading(spec.id, state, why, bodies)
+
+    def _sample(self, room_id: str, m: _Machine, state: str,
+                children: CountRange | None, staff_n: int | None, low: bool,
+                now: datetime) -> None:
+        """One row a minute for the occupancy figures. Nothing while the room
+        is not watched or the children range is unknown."""
+        if self.on_sample is None or state == "notWatched" or children is None:
+            return
+        if (m.last_sample is not None
+                and 0 <= (now - m.last_sample).total_seconds() < SAMPLE_SECONDS):
+            return
+        m.last_sample = now
+        self._call(self.on_sample, room_id, children.lo, children.hi,
+                   staff_n, low, now)
 
     # -- bodies and faces -----------------------------------------------------------
 

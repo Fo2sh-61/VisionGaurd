@@ -1,8 +1,11 @@
 import { alertSound, chime } from '@/app/devicePrefs';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { useT } from '@/app/LanguageContext';
+import { useLanguage, useT } from '@/app/LanguageContext';
 import { useAlertFeed } from '@/app/useAlertFeed';
+import { useReportNotice } from '@/app/useReportNotice';
+import { dailyLink, hhmm, weeklyLink } from '@/app/reportView';
+import { formatCount, formatShortDate } from '@/services/format';
 import type { AttentionItem } from '@/types';
 import { toneColors } from './ui';
 
@@ -27,8 +30,12 @@ const BELL = 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9 M10.3 21a1.94 1.94 0 0 0
 
 export function AlertBell() {
   const t = useT();
+  const { language } = useLanguage();
   const navigate = useNavigate();
   const { key: visit } = useLocation();
+  // The "report ready" row (Manager only): the newest final report, and whether
+  // it has been opened on this browser.
+  const report = useReportNotice();
 
   const [open, setOpen] = useState(false);
   // Opening does not count as having looked: `open` stays false for the feed so
@@ -74,6 +81,13 @@ export function AlertBell() {
     navigate(item.link, { state: { autoRun: true } });
   }
 
+  function openReport() {
+    const item = report.item;
+    if (!item) return;
+    setOpen(false);
+    navigate(item.kind === 'daily' ? dailyLink(item.dateFrom) : weeklyLink(item.dateFrom));
+  }
+
   function seeAll() {
     setOpen(false);
     navigate('/incidents');
@@ -113,6 +127,11 @@ export function AlertBell() {
             {marker.text}
           </span>
         )}
+        {!marker && feed === 'ready' && report.unseen && (
+          <span className="bell__marker" style={{ background: 'var(--ac)' }}>
+            {formatCount(1, language)}
+          </span>
+        )}
       </button>
       {/* Says a new arrival out loud; the number alone is silent. */}
       <span className="bell__live" role="status">
@@ -132,6 +151,28 @@ export function AlertBell() {
               {t('v2.shell.markRead')}
             </button>
           </div>
+
+          {report.item && (
+            <button type="button" className="bell__item bell__item--report" onClick={openReport}>
+              <span className="bell__dot" style={{ background: report.unseen ? 'var(--ac)' : 'var(--tx3)' }} />
+              <span className="bell__body">
+                <span className="bell__row">
+                  <span className="bell__item-title">
+                    {report.item.kind === 'daily'
+                      ? t('v2.report.bellDaily', { d: formatShortDate(report.item.dateFrom, language) })
+                      : t('v2.report.bellWeekly', {
+                        a: formatShortDate(report.item.dateFrom, language),
+                        b: formatShortDate(report.item.dateTo, language),
+                      })}
+                  </span>
+                  {report.item.readyAt && <span className="bell__time">{hhmm(report.item.readyAt)}</span>}
+                </span>
+                <span className="bell__item-sub">
+                  {report.unseen ? `${t('v2.report.bellNew')} · ` : ''}{t('v2.report.bellOpen')}
+                </span>
+              </span>
+            </button>
+          )}
 
           {/* What the bell cannot know is said in words, never as an empty
               list that would read as an all-clear. */}

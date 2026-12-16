@@ -51,6 +51,7 @@ PAGES: dict[str, str] = {
     "roomRatio": "rooms",
     "pickupNotAllowed": "pickup",
     "pickupNotSure": "pickup",
+    "report": "insights",
     "test": "",
 }
 
@@ -66,6 +67,7 @@ LABELS: dict[str, dict[str, str]] = {
     "roomRatio": {"en": "Many children per teacher", "ar": "أطفال كثيرون لكل معلمة"},
     "pickupNotAllowed": {"en": "Pickup not allowed", "ar": "استلام غير مسموح"},
     "pickupNotSure": {"en": "Pickup not sure", "ar": "استلام غير مؤكد"},
+    "report": {"en": "Reports", "ar": "التقارير"},
     "test": {"en": "Test message", "ar": "رسالة تجريبية"},
 }
 
@@ -173,6 +175,14 @@ TEMPLATES: dict[str, dict[str, str]] = {
         "en": "…and {count} more groups",
         "ar": "…و{count} مجموعات أخرى",
     },
+    "report.daily": {
+        "en": "The daily report for {date} is ready.",
+        "ar": "تقرير يوم {date} جاهز.",
+    },
+    "report.weekly": {
+        "en": "The weekly report for the week starting {date} is ready.",
+        "ar": "تقرير الأسبوع الذي يبدأ في {date} جاهز.",
+    },
     "test": {
         "en": "This is a test from VisionGuard. If you can read it, alerts reach you here.",
         "ar": "هذه رسالة تجريبية من VisionGuard. إن وصلتك، فالتنبيهات تصل إليك هنا.",
@@ -201,6 +211,8 @@ PUSH_TITLES: dict[str, dict[str, str]] = {
     "camera.down": {"en": "Camera has no picture", "ar": "كاميرا بلا صورة"},
     "camera.up": {"en": "Camera is back", "ar": "عادت الكاميرا"},
     "attendance.report": {"en": "Attendance report ready", "ar": "تقرير الحضور جاهز"},
+    "report.daily": {"en": "Daily report ready", "ar": "التقرير اليومي جاهز"},
+    "report.weekly": {"en": "Weekly report ready", "ar": "التقرير الأسبوعي جاهز"},
     "test": {"en": "Test notification", "ar": "إشعار تجريبي"},
 }
 
@@ -239,6 +251,26 @@ def _when(clock, when: datetime, ref: datetime) -> str:
     return f"{local:%H:%M}"
 
 
+def _report_date(event: AlertEvent) -> str:
+    """The day a report notice is about: the last part of its event key
+    (`report:daily:2026-12-13`, `report:weekly:2026-12-05`). The notice goes
+    out after that day, so the time it was made would name the wrong one."""
+    if event.kind != "report":
+        return ""
+    return event.event_key.rsplit(":", 1)[-1]
+
+
+def report_link(event: AlertEvent, console_url: str) -> str:
+    """The reader's address for a report notice, or "" without a console."""
+    if event.kind != "report" or not console_url:
+        return ""
+    day = _report_date(event)
+    base = console_url.rstrip("/")
+    if event.template == "report.weekly":
+        return f"{base}/report/weekly?from={day}"
+    return f"{base}/report/daily?date={day}"
+
+
 def _fields(event: AlertEvent, clock) -> dict[str, Any]:
     facts = event.facts
     since = facts.get("since") or event.at
@@ -247,7 +279,7 @@ def _fields(event: AlertEvent, clock) -> dict[str, Any]:
         "camera": _short(event.camera_name or event.camera_id or "?"),
         "time": _when(clock, event.at, event.at),
         "since": _when(clock, since, event.at),
-        "date": clock.local_date(event.at),
+        "date": _report_date(event) or clock.local_date(event.at),
         "confidence": round(float(confidence) * 100) if confidence is not None else "",
         "reviewer": _short(facts.get("reviewer", "")),
         "plate": _short(facts.get("plate", "")),
@@ -310,7 +342,8 @@ def build(event: AlertEvent, language: str, *, clock, console_url: str = "",
     header = f"VisionGuard · {label}"
     link = ""
     if console_url:
-        link = f"{console_url.rstrip('/')}/{PAGES[event.kind]}"
+        link = (report_link(event, console_url)
+                or f"{console_url.rstrip('/')}/{PAGES[event.kind]}")
 
     values = _fields(event, clock)
     lines = [header, TEMPLATES[event.template][lang].format(**values)]

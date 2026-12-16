@@ -109,6 +109,9 @@ export function Attendance() {
   const [query, setQuery] = useState(askedMode === 'person' ? asked : '');
   const [filter, setFilter] = useState<Filter>('all');
   const [selectedKey, setSelectedKey] = useState<string | null>(params.get('person'));
+  // Ctrl K opens a person while this page is already showing: follow the address.
+  const askedPerson = params.get('person');
+  useEffect(() => { if (askedPerson) setSelectedKey(askedPerson); }, [askedPerson]);
   // The first row opens by itself on a wide screen until somebody closes it.
   const [autoOpen, setAutoOpen] = useState(true);
   const [exporting, setExporting] = useState(false);

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { IncidentPanel } from '@/components/incidents/IncidentPanel';
 import { KindIcon } from '@/components/incidents/KindIcon';
 import { DataNotice, Empty, LoadError } from '@/components/ui';
@@ -45,11 +45,28 @@ export function Incidents() {
   const linked = useLinkedItem('incident');
   const today = useSite().site?.today ?? '';
 
-  const [period, setPeriod] = useState<Period>('today');
-  const [kind, setKind] = useState<IncidentKind | 'all'>('all');
+  // Insights links here with what its card showed: `?period=&kind=&room=&sort=`.
+  // Read once, on arrival; a value this page does not know is ignored.
+  const [params] = useSearchParams();
+  const askedPeriod = params.get('period');
+  const askedKind = params.get('kind');
+  const askedRoom = params.get('room');
+
+  const [period, setPeriod] = useState<Period>(
+    () => (isAdmin && (askedPeriod === 'week' || askedPeriod === 'month') ? askedPeriod : 'today'));
+  const [kind, setKind] = useState<IncidentKind | 'all'>(
+    () => (CHIP_KINDS.find((k) => k === askedKind) ?? 'all'));
+  // The exact dates the Insights figure covered (`?from=&to=`), kept until the
+  // person picks a period themselves.
+  const [linkedRange, setLinkedRange] = useState<{ from: string; to: string } | null>(() => {
+    const from = params.get('from');
+    const to = params.get('to');
+    const ok = (d: string | null): d is string => d !== null && /^\d{4}-\d{2}-\d{2}$/.test(d);
+    return isAdmin && ok(from) && ok(to) && from <= to ? { from, to } : null;
+  });
   const [openOnly, setOpenOnly] = useState(false);
-  const [slowest, setSlowest] = useState(false);
-  const [place, setPlace] = useState('');
+  const [slowest, setSlowest] = useState(() => params.get('sort') === 'slowest');
+  const [place, setPlace] = useState(() => (askedRoom ? `room:${askedRoom}` : ''));
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // An incident a link named that is not in this period's list.
@@ -59,7 +76,7 @@ export function Incidents() {
 
   // A Teacher always asks for today, and sends no date at all.
   const effective: Period = isAdmin ? period : 'today';
-  const range = periodRange(effective, today);
+  const range = linkedRange ?? periodRange(effective, today);
 
   const { data: list, error, loading, reload } = useAsync<IncidentList | null>(
     () => (range === null ? Promise.resolve(null) : getIncidents(range ?? {})),
@@ -86,9 +103,10 @@ export function Incidents() {
 
   const places = useMemo(() => placeOptions(rows, t), [rows, t]);
   // A chosen place that this list does not have would filter with no visible cause.
+  // Only once a list has arrived: a place named by a link is kept while loading.
   useEffect(() => {
-    if (place && !places.some((p) => p.key === place)) setPlace('');
-  }, [places, place]);
+    if (list !== null && place && !places.some((p) => p.key === place)) setPlace('');
+  }, [places, place, list]);
   const filtered = filterIncidents(t, rows, { kind, openOnly, place, query });
   const shown = slowest ? slowestFirst(filtered) : filtered;
   // A filter that hides a listed row closes its panel; a linked incident that
@@ -150,7 +168,7 @@ export function Incidents() {
               <Segmented<Period>
                 label={t('v2.incidents.periodLabel')}
                 value={period}
-                onChange={(next) => { setPeriod(next); setPlace(''); setSelectedId(null); }}
+                onChange={(next) => { setLinkedRange(null); setPeriod(next); setPlace(''); setSelectedId(null); }}
                 options={[
                   { value: 'today', label: t('v2.incidents.periodToday') },
                   { value: 'week', label: t('v2.incidents.periodWeek') },

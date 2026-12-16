@@ -43,6 +43,7 @@ from vg import settings_store as site_store
 from vg.settings_store import checked_changes, overlay
 from vg.api import schemas as S
 from vg.api.incidents import IncidentsMixin
+from vg.api.insights import InsightsMixin
 from vg.api.notes import note
 from vg.api.store import (
     AlreadyBusy,
@@ -241,7 +242,7 @@ class _Rolled(NamedTuple):
     group: str | None
 
 
-class LiveStore(IncidentsMixin, MockStore):
+class LiveStore(InsightsMixin, IncidentsMixin, MockStore):
     """Real cameras; demo data for everything not yet built."""
 
     def __init__(
@@ -5158,6 +5159,7 @@ class LiveStore(IncidentsMixin, MockStore):
             # email can send is System Health's alert row.
             "attention": self._attention_state(),
             "incidents": self._incidents_state(),
+            "insights": self._insights_state(),
             "ask": self._ask_state(),
         }
 
@@ -5167,6 +5169,17 @@ class LiveStore(IncidentsMixin, MockStore):
                 key, (S.DataState.UNAVAILABLE, "Not built yet."))
             out.append(S.Capability(key=key, name=name, state=state, reason=reason))
         return out
+
+    def _insights_state(self) -> tuple[S.DataState, str | None]:
+        """Insights read what other features recorded; each block says on its
+        own when its source is missing. The page as a whole is unavailable only
+        when nothing at all can be read (the same rule as the endpoint's 503)."""
+        if (self.room_store is None and self.alerts_store is None
+                and getattr(self, "sightings", None) is None):
+            return (S.DataState.UNAVAILABLE,
+                    "Insights need the room record, the alert database or the "
+                    "staff register, and none of them is open.")
+        return S.DataState.LIVE, None
 
     def _ask_state(self) -> tuple[S.DataState, str | None]:
         """Whether Ask can actually answer, and why not.
@@ -6774,6 +6787,8 @@ class LiveStore(IncidentsMixin, MockStore):
                                        to=door["pickup"][1]),
             unknown_picture_days=site_store.picture_retention_days(saved),
             unknown_picture_choices=list(site_store.PICTURE_DAYS),
+            daily_report_time=site_store.report_times(saved)[0],
+            weekly_report_time=site_store.report_times(saved)[1],
         )
 
     def save_site_settings(self, actor: str,
@@ -6855,6 +6870,11 @@ class LiveStore(IncidentsMixin, MockStore):
         if not group or group == self.EVERYONE:
             return None
         return group
+
+    def report_times(self) -> tuple[str, str]:
+        """`(daily, weekly)` report times as Settings saved them, "HH:MM". The
+        sender reads this afresh each tick, so a save applies without a restart."""
+        return site_store.report_times(self._saved_site())
 
     def _today_str(self) -> str:
         return self.sightings.local_date(datetime.now(timezone.utc))

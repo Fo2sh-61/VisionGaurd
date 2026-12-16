@@ -51,7 +51,6 @@ export const en = {
 
   'v2.settings.reportsTitle': 'Reports',
   'v2.settings.reportsLead': 'Summaries that go out by themselves.',
-  'v2.settings.reportsNotice': 'Not running yet: daily and weekly reports arrive later. Nothing is sent from here.',
 
   'v2.settings.privacyTitle': 'Privacy log',
   'v2.settings.privacyNotice': 'Not running yet: views and downloads of recordings are not logged yet, so there is nothing to show or export.',
@@ -109,7 +108,6 @@ export const ar: Partial<Record<Key, string>> = {
 
   'v2.settings.reportsTitle': 'التقارير',
   'v2.settings.reportsLead': 'ملخصات تُرسل تلقائيًا.',
-  'v2.settings.reportsNotice': 'لا يعمل بعد: التقارير اليومية والأسبوعية تصل لاحقًا. لا يُرسل شيء من هنا.',
 
   'v2.settings.privacyTitle': 'سجل الخصوصية',
   'v2.settings.privacyNotice': 'لا يعمل بعد: مشاهدة التسجيلات وتنزيلها لا تُسجَّل بعد، لذلك لا يوجد ما يُعرض أو يُصدَّر.',

@@ -2096,3 +2096,26 @@ export async function endRollCall(id: string): Promise<W.RollCall> {
 export async function getRollCall(id: string): Promise<W.RollCall> {
   return W.parseRollCall(await get<W.RollCall>(rollcallPath(id)));
 }
+
+/* ---------- Insights and the reports (spec 038, slice 5) ------------------ */
+
+/** Manager only. Degraded blocks arrive as payload (state + reason), never as
+ *  a 5xx; a missing date means the site's today. */
+export async function getInsights(period: W.InsightsPeriod, date?: string): Promise<W.Insights> {
+  return W.parseInsights(await get<W.Insights>('/insights', { period, date }));
+}
+
+/** Manager only. Opening a report is audited before it is built. */
+export const getDailyReport = (date?: string) =>
+  get<W.DailyReport>('/reports/daily', { date });
+
+/** Manager only. No `from` means the last full working week. */
+export const getWeeklyReport = (from?: string) =>
+  get<W.WeeklyReport>('/reports/weekly', { from });
+
+/** Manager only: which reports exist, and whether the notice went. */
+export async function getReportList(
+  kind?: W.ReportKind, limit?: number,
+): Promise<W.ReportList> {
+  return W.parseReportList(await get<W.ReportList>('/reports', { kind, limit }));
+}

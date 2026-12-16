@@ -10,6 +10,7 @@ import { useAsync } from '@/app/useAsync';
 import { formatCount, formatEngineHost } from '@/services/format';
 import { AlertBell } from './AlertBell';
 import { RollCallStartButton } from './rollcall/StartButton';
+import { SearchButton } from './search/SearchButton';
 import { Avatar } from './v2/Avatar';
 
 function MenuIcon({ children }: { children: ReactNode }) {
@@ -258,6 +259,8 @@ export function TopBar() {
   return (
     <header className="topbar">
       <div className="topbar__date">{todayLabel}</div>
+
+      <SearchButton />
 
       {/* A Manager's line opens System health, where the cameras are listed.
           A Teacher has no such page, so for them it is only a statement. */}

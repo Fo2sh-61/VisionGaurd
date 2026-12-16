@@ -794,7 +794,10 @@ class TestOtherFeaturesSendNothing:
         root = Path(__file__).resolve().parents[1] / "vg"
         # vg/api/developer.py: the developer console's "Send a test email"
         # (spec 032) - one message to the sender's own address, on request.
-        allowed = {"vg/api/live.py", "vg/api/app.py", "vg/api/store.py", "vg/api/developer.py"}
+        # vg/api/insights.py: only the pure `report_ready` gate (spec 038 slice 5),
+        # so the report endpoint and the notice sender agree on "final".
+        allowed = {"vg/api/live.py", "vg/api/app.py", "vg/api/store.py", "vg/api/developer.py",
+                   "vg/api/insights.py"}
         offenders = []
         for path in sorted(root.rglob("*.py")):
             rel = path.relative_to(root.parent).as_posix()
@@ -887,6 +890,8 @@ class TestTheEngineWiresTheSender:
             "zone_channels": "store.zone_channels",
             # Quiet hours and the repeat window Settings saved, per event.
             "delivery": "store.delivery_settings",
+            # When the daily and weekly report notices may go (spec 038 slice 5).
+            "report_times": "store.report_times",
             # Spec 020: where phone notifications may go, and whose phones
             # still count (a disabled account's do not).
             "push": "{'allowed_hosts': cfg.push.allowed_hosts, 'user_active': user_active}",

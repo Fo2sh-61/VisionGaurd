@@ -41,6 +41,10 @@ from typing import Any, Callable
 from vg.alerts import catalogue, events, providers
 from vg.alerts.events import CHANNELS, AlertEvent
 from vg.alerts.store import AlertStore, Recipient
+# Pure helper that says which day a working week starts on; the report notice
+# and the report endpoint must agree on it (spec 038 slice 5).
+from vg.api.insights_rules import week_start_on_or_before
+from vg.settings_store import DEFAULT_DAILY_REPORT_TIME, DEFAULT_WEEKLY_REPORT_TIME
 
 log = logging.getLogger(__name__)
 
@@ -105,6 +109,12 @@ class AlertService:
         #: the developer console's "Off"). None = never switched off.
         self.switched_off: Callable[[], bool] | None = None
         self._report_day: str | None = None
+        #: The report notices (daily and weekly) already dealt with by this
+        #: process, and the day whose missed ones were last looked for.
+        self._reports_done: set[str] = set()
+        self._reports_missed_day: str | None = None
+        #: `(daily, weekly)` report times as "HH:MM", read at each tick.
+        self._report_times: Callable[[], tuple[str, str]] | None = None
         self._retention_day: str | None = None
         self.started_at: datetime = self._now()
         self._camera_name: Callable[[str], str | None] = lambda camera_id: None
@@ -125,6 +135,7 @@ class AlertService:
              hours: Callable[[], Any] | None = None,
              zone_channels: Callable[[str], frozenset[str] | None] | None = None,
              delivery: Callable[[], Any] | None = None,
+             report_times: Callable[[], tuple[str, str]] | None = None,
              push: dict | None = None) -> None:
         """What the sender needs from the rest of the engine, once it exists.
 
@@ -137,6 +148,8 @@ class AlertService:
             self._zone_channels = zone_channels
         if delivery is not None:
             self._delivery = delivery
+        if report_times is not None:
+            self._report_times = report_times
         if hours is not None:
             self.hours = hours
         if camera_name is not None:
@@ -419,6 +432,7 @@ class AlertService:
         now = self._now()
         self._tick_cameras(now)
         self._tick_report(now)
+        self._tick_reports(now)
         self._tick_retention(now)
 
     def _try_record(self, event: AlertEvent, tries: int) -> None:
@@ -751,6 +765,78 @@ class AlertService:
             self._skip_all(events.attendance_report(day_iso, now, ()),
                            "engine_down_at_noon", now)
         self._report_day = day_iso
+
+    def _report_times_now(self) -> tuple[str, str]:
+        if self._report_times is not None:
+            try:
+                return self._report_times()
+            except Exception:
+                log.exception("alerts: the report times could not be read; "
+                              "using the defaults")
+        return DEFAULT_DAILY_REPORT_TIME, DEFAULT_WEEKLY_REPORT_TIME
+
+    @staticmethod
+    def _reports_due(day, working: frozenset[int]) -> list[tuple[str, Any, Any]]:
+        """The report notices that belong to site date `day`: `(kind, date,
+        constructor)`. The daily one on a working day; the weekly one for the
+        last full working week on the first working day after it."""
+        out: list[tuple[str, Any, Any]] = []
+        if day.weekday() in working:
+            out.append(("daily", day, events.daily_report_ready))
+        if working:
+            week = week_start_on_or_before(day, working) - timedelta(days=7)
+            ready = week + timedelta(days=7)
+            while ready.weekday() not in working:
+                ready += timedelta(days=1)
+            if ready == day:
+                out.append(("weekly", week, events.weekly_report_ready))
+        return out
+
+    def _tick_reports(self, now: datetime) -> None:
+        """The daily and weekly report notices (spec 038 slice 5).
+
+        Fires when the shared gate `events.report_ready` turns true - the same
+        call the report endpoint makes for `final` - and stays open until
+        midnight site time: a report that is 90 minutes late is still true and
+        useful. Once, because the delivery log has a row. The first tick of
+        the next day looks back at yesterday: a notice that never went, with
+        the sender started after its time, gets one `skipped: reportMissed`
+        row per switched-on channel and is never sent into the next day.
+        """
+        if self.hours is None:
+            return
+        hours = self.hours()
+        working = frozenset(hours.working_days)
+        daily, weekly = self._report_times_now()
+        local = self.clock.local(now)
+        today = local.date()
+        # Keys of other days are no longer needed.
+        self._reports_done = {k for k in self._reports_done
+                              if k.endswith(today.isoformat())}
+        if self._reports_missed_day != today.isoformat():
+            self._reports_missed_day = today.isoformat()
+            yesterday = today - timedelta(days=1)
+            started = self.clock.local(self.started_at)
+            # A store with no history at all is a box that never ran before:
+            # it was not "down" yesterday, so there is nothing to log.
+            had_history = bool(self.store.recent(1))
+            for kind, day, make in self._reports_due(yesterday, working):
+                event = make(day.isoformat(), now)
+                at = daily if kind == "daily" else weekly
+                due = datetime.combine(yesterday, events._clock_time(at))
+                if (had_history and started > due
+                        and not self.store.has_rows(event.event_key)):
+                    self._skip_all(event, "reportMissed", now)
+        for kind, day, make in self._reports_due(today, working):
+            event = make(day.isoformat(), now)
+            key = event.event_key
+            if f"{key}|{today.isoformat()}" in self._reports_done:
+                continue
+            if not events.report_ready(kind, day, local, daily, weekly, working):
+                continue
+            if not self.store.has_rows(key):
+                self._record(event)
+            self._reports_done.add(f"{key}|{today.isoformat()}")
 
     def _tick_retention(self, now: datetime) -> None:
         day = self.clock.local_date(now)

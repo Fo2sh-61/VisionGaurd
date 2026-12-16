@@ -31,7 +31,8 @@ KEYS = ("name", "hours_from", "hours_to", "late_cutoff",
         "term_from", "term_to", "working_days",
         "timezone", "clip_retention_days",
         "quiet_on", "quiet_from", "quiet_to", "repeat_minutes",
-        "arrival_window", "pickup_window", "unknown_picture_days")
+        "arrival_window", "pickup_window", "unknown_picture_days",
+        "daily_report_time", "weekly_report_time")
 
 #: What Settings offers. A list, not free text: a typo in a time zone would
 #: put every time in the console hours out, and a retention nobody chose from
@@ -43,6 +44,10 @@ REPEAT_MINUTES = (5, 15, 30, 60)
 #: How long an unknown face's picture is kept (spec 038 slice 3). Rows stay.
 PICTURE_DAYS = (7, 14, 30, 60, 90)
 DEFAULT_PICTURE_DAYS = 30
+#: When the daily report is final and its notice may go (spec 038 slice 5),
+#: and when the weekly report is, on the first working day after its week.
+DEFAULT_DAILY_REPORT_TIME = "16:30"
+DEFAULT_WEEKLY_REPORT_TIME = "08:00"
 #: Minutes the default arrival window stays open after opening, and how long
 #: before closing the default pickup window opens.
 ARRIVAL_MINUTES = 90
@@ -116,6 +121,20 @@ def clip_days(default: int) -> int:
 def set_clip_days(days: int | None) -> None:
     global _clip_days
     _clip_days = days
+
+def report_times(saved: dict) -> tuple[str, str]:
+    """`(daily, weekly)` report times as "HH:MM": what was saved, else the
+    defaults. A bad saved row falls back, never raises."""
+    out = []
+    for key, default in (("daily_report_time", DEFAULT_DAILY_REPORT_TIME),
+                         ("weekly_report_time", DEFAULT_WEEKLY_REPORT_TIME)):
+        try:
+            out.append(_parse_time(str(saved.get(key) or default), key)
+                       .strftime("%H:%M"))
+        except (TypeError, ValueError):
+            out.append(default)
+    return out[0], out[1]
+
 
 def picture_retention_days(saved: dict) -> int:
     """Days an unknown face's picture is kept: what was saved, else 30."""
@@ -335,7 +354,7 @@ def checked_changes(base: HoursConfig, saved: dict, changes: dict) -> dict:
             changes[key] = f"{start}-{end}"
     if "quiet_on" in changes:
         changes["quiet_on"] = "1" if changes["quiet_on"] in (True, "1", 1) else "0"
-    for key in ("quiet_from", "quiet_to"):
+    for key in ("quiet_from", "quiet_to", "daily_report_time", "weekly_report_time"):
         if key in changes:
             changes[key] = _parse_time(str(changes[key]), key).strftime("%H:%M")
     pacing = delivery({**saved, **changes})

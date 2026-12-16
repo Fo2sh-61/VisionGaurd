@@ -63,6 +63,18 @@ LISTS_IN = {
 }
 
 
+# Pages built of blocks that each say "No data" with the engine's reason
+# instead of one page-wide empty list (spec 038 slice 5: Insights and the
+# Daily/Weekly report reader). The page must still mount the module that words
+# those states, and the module must still carry the "No data" message, so
+# deleting it trips the test.
+WEB = REPO / "web" / "src"
+STATES_IN = {
+    "Insights": ("app/insightsView", "v2.insights.noData"),
+    "Report": ("components/report/pages", "v2.report.noData"),
+}
+
+
 def _pages() -> list[Path]:
     return sorted(PAGES.glob("*.tsx"))
 
@@ -133,6 +145,19 @@ class TestPagesReportFailure:
     def test_a_page_that_loads_a_list_says_when_it_is_empty(self, page: Path):
         source = page.read_text(encoding="utf-8")
         if page.stem in NO_DATA or page.stem in PER_FIGURE or not _fetches(source):
+            return
+
+        if page.stem in STATES_IN:
+            module, key = STATES_IN[page.stem]
+            assert f"from '@/{module}'" in source, (
+                f"{page.stem} is listed as wording its states in {module}, but "
+                f"no longer mounts it. Remove it from STATES_IN.")
+            words = (WEB / f"{module}.tsx").read_text(encoding="utf-8") \
+                if (WEB / f"{module}.tsx").exists() \
+                else (WEB / f"{module}.ts").read_text(encoding="utf-8")
+            assert f"'{key}'" in words, (
+                f"{module} no longer says '{key}': a block with no data would "
+                f"draw nothing.")
             return
 
         mounted = ""

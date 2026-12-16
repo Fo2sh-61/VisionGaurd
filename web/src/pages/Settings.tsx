@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAccount } from '@/app/AuthContext';
 import { useLanguage } from '@/app/LanguageContext';
 import { useTheme } from '@/app/ThemeContext';
@@ -25,13 +25,13 @@ const WEEK = [6, 0, 1, 2, 3, 4, 5];
 const SUN_TO_THU = [6, 0, 1, 2, 3];
 
 /** One whole-width card with the design's title and lead. */
-function Section({ title, lead, children }: { title: string; lead?: string; children: ReactNode }) {
+function Section({ title, lead, children, id }: { title: string; lead?: string; children: ReactNode; id?: string }) {
   return (
-    <Card>
+    <div id={id}><Card>
       <div style={{ fontWeight: 700, fontSize: 15 }}>{title}</div>
       {lead && <div style={{ fontSize: 13, color: 'var(--tx2)', margin: '2px 0 6px' }}>{lead}</div>}
       {children}
-    </Card>
+    </Card></div>
   );
 }
 
@@ -108,6 +108,8 @@ export function Settings() {
   // engine refuses a non-manager's write whatever this page shows.
   const admin = useAccount().role === 'admin';
   const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const { hash } = useLocation();
   // Old links (`?tab=cameras&source=...`, `?tab=ai`) land on the Cameras &
   // recorders section at the foot of the page.
   const wantCameras = params.get('tab') === 'cameras' || params.get('tab') === 'ai';
@@ -118,6 +120,11 @@ export function Settings() {
   }, [admin, wantCameras]);
 
   const [profile, setProfile] = useState<SchoolProfile | null>(null);
+  // `/settings#reports` (from Ctrl K) lands on the Reports section, once the
+  // profile has loaded and the page above it has taken its size.
+  useEffect(() => {
+    if (admin && hash === '#reports') document.getElementById('reports')?.scrollIntoView({ block: 'start' });
+  }, [admin, hash, profile]);
   const [editKey, setEditKey] = useState<ProfileKey | null>(null);
   // What the open row is being changed to. Sent when the person presses Done.
   const draft = useRef<SiteSettingsUpdate>({});
@@ -539,10 +546,51 @@ export function Settings() {
 
       <AlertSettingsCards afterRules={deliveryCard} afterRecipients={whatsappCard} />
 
-      <Section title={t('v2.settings.reportsTitle')} lead={t('v2.settings.reportsLead')}>
-        <div role="status" style={{ fontSize: 13, color: 'var(--tx2)', background: 'var(--bg)', borderRadius: 8, padding: '9px 12px' }}>
-          {t('v2.settings.reportsNotice')}
-        </div>
+      <Section id="reports" title={t('v2.settings.reportsTitle')} lead={t('v2.settings.reportsLead')}>
+        {profile && profile.dailyReportTime !== undefined && profile.weeklyReportTime !== undefined ? (
+          <>
+            {([
+              ['daily', 'v2.report.set.dailyL', 'v2.report.set.dailyS', profile.dailyReportTime, 'dailyReportTime'],
+              ['weekly', 'v2.report.set.weeklyL', 'v2.report.set.weeklyS', profile.weeklyReportTime, 'weeklyReportTime'],
+            ] as const).map(([id, label, sub, time, field]) => (
+              <div className="st-row" key={id}>
+                <div className="st-row__text">
+                  <div className="st-row__l">{t(label)}</div>
+                  <div className="st-row__s">{t(sub)}</div>
+                </div>
+                <input
+                  className="st-time"
+                  type="time"
+                  defaultValue={time}
+                  key={`${id}-${time}`}
+                  aria-label={`${t(label)}: ${t('v2.report.set.timeLabel')}`}
+                  disabled={saving}
+                  onBlur={(e) => {
+                    if (e.target.value && e.target.value !== time) void save({ [field]: e.target.value });
+                  }}
+                />
+              </div>
+            ))}
+            <div className="st-row">
+              <div className="st-row__text">
+                <div className="st-row__l">{t('v2.report.set.emailL')}</div>
+                <div className="st-row__s">{t('v2.report.set.emailS')}</div>
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button type="button" className="linkbtn" onClick={() => navigate('/report/daily')}>
+                  {t('v2.report.set.preview')}
+                </button>
+                <button type="button" className="linkbtn" onClick={() => navigate('/report/weekly')}>
+                  {t('v2.report.set.previewWeek')}
+                </button>
+              </div>
+            </div>
+          </>
+        ) : (
+          <div role="status" style={{ fontSize: 13, color: 'var(--tx2)', background: 'var(--bg)', borderRadius: 8, padding: '9px 12px' }}>
+            {t('v2.report.set.noProfile')}
+          </div>
+        )}
       </Section>
 
       <Section title={t('v2.settings.privacyTitle')}>

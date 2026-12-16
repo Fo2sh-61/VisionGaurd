@@ -361,6 +361,7 @@
 
 .hm__qoshead b { font-size: 16px; }
 .hm__qoshead span { color: var(--tx3); font-size: 13px; }
+.hm__qoslink { margin-inline-start: auto; }
 
 .hm__qosgrid {
   display: grid;

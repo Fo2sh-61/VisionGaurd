@@ -106,6 +106,9 @@ PARITY_FILES = [
     "i18n/v2/rooms.ts",
     "i18n/v2/pickup.ts",
     "i18n/v2/incidents.ts",
+    "i18n/v2/insights.ts",
+    "i18n/v2/reports.ts",
+    "i18n/v2/search.ts",
     "i18n/v2/settings.ts",
 
     # Which tools exist, where each one lives, and which section it belongs
@@ -176,6 +179,7 @@ PARITY_FILES = [
     "app/roomsView.ts",
     "app/pickupView.ts",
     "app/incidentsView.ts",
+    "app/insightsView.ts",
     "app/areaRules.ts",
     "components/Plate.tsx",
 

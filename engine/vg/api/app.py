@@ -770,6 +770,7 @@ async def lifespan(app: FastAPI):
                                   hours=store.hours,
                                   zone_channels=store.zone_channels,
                                   delivery=store.delivery_settings,
+                                  report_times=store.report_times,
                                   push={"allowed_hosts": cfg.push.allowed_hosts,
                                         "user_active": user_active})
             try:
@@ -1793,6 +1794,8 @@ def _start_rooms(cfg, registry, roster, detector, face):
             pipeline=pipeline, gallery=gallery, rate_hz=rate, boost_hz=12.0,
             clock=clock_for(cfg.timezone), hours=lambda: cfg.hours,
             on_state=on_state, on_beat=store.touch,
+            on_sample=lambda room_id, lo, hi, staff, low, at:
+                store.add_sample(room_id, at, lo, hi, staff, low),
             on_alert=lambda room_id, kind, started, at:
                 store.raise_alert(room_id, kind, started, at),
             on_alert_end=store.end_alert,
@@ -4155,6 +4158,46 @@ def _mount(app: FastAPI) -> None:
         if not user.is_admin and (first != today or last != today):
             raise HTTPException(403, "Teachers see today only.")
         return first, last
+
+    # ------------------------------------------ insights and the reports
+    # Spec 038, slice 5 (contracts/insights-api.md). Read-only, Manager only by
+    # path (`/insights` and `/reports` in ADMIN_PREFIXES). Degradation is
+    # payload: a missing source is a block saying so, never a 5xx; 503 only
+    # when no room, alert or staff record is open at all. Opening a report
+    # writes its audit entry first, and the entry holds no name.
+    @app.get("/insights", response_model=S.Insights, tags=["insights"])
+    async def get_insights(
+        store: StoreDep, user: auth_deps.CurrentUser,
+        period: Annotated[S.InsightsPeriod, Query()],
+        on: Annotated[str, Query(alias="date")] = "",
+    ) -> S.Insights:
+        """Today, this working week so far, or this month so far."""
+        return _incident_call(store.insights, period, on or None)
+
+    @app.get("/reports/daily", response_model=S.DailyReport, tags=["insights"])
+    async def get_daily_report(
+        store: StoreDep, user: auth_deps.CurrentUser,
+        on: Annotated[str, Query(alias="date")] = "",
+    ) -> S.DailyReport:
+        """One day, rebuilt on every open. `final: false` until the report time."""
+        return _incident_call(store.daily_report, on or None, user.name)
+
+    @app.get("/reports/weekly", response_model=S.WeeklyReport, tags=["insights"])
+    async def get_weekly_report(
+        store: StoreDep, user: auth_deps.CurrentUser,
+        from_: Annotated[str, Query(alias="from")] = "",
+    ) -> S.WeeklyReport:
+        """One working week against the one before; default the last full week."""
+        return _incident_call(store.weekly_report, from_ or None, user.name)
+
+    @app.get("/reports", response_model=S.ReportList, tags=["insights"])
+    async def get_report_list(
+        store: StoreDep, user: auth_deps.CurrentUser,
+        kind: Annotated[Literal["daily", "weekly"] | None, Query()] = None,
+        limit: Annotated[int, Query(ge=1, le=60)] = 14,
+    ) -> S.ReportList:
+        """Which reports exist, newest first, and whether their notice went."""
+        return _incident_call(store.report_list, kind, limit)
 
     @app.get("/incidents", response_model=S.IncidentList, tags=["incidents"])
     async def get_incidents(

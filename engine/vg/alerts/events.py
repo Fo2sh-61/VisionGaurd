@@ -21,11 +21,11 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from types import MappingProxyType
 from typing import Any, Mapping
 
-#: The nine kinds an administrator can switch a channel on for. The last three
+#: The kinds an administrator can switch a channel on for. The last three
 #: are the nursery rooms (spec 038): children alone, no teacher confirmed, and
 #: more children than the target per teacher. The last two are the pickup
 #: doors: a child with an adult who is not allowed to collect them, and a door
@@ -33,7 +33,7 @@ from typing import Any, Mapping
 KINDS: tuple[str, ...] = ("weapon", "intrusion", "vehicles", "camera",
                           "attendance", "station", "roomAlone",
                           "roomUnconfirmed", "roomRatio",
-                          "pickupNotAllowed", "pickupNotSure")
+                          "pickupNotAllowed", "pickupNotSure", "report")
 
 #: The channels that leave the building. In-app is not one: it is Home's list.
 #: WhatsApp and SMS were removed on 11 Sep 2026. Push - a notification on a
@@ -264,6 +264,24 @@ def attendance_report(day: str, at: datetime,
     )
 
 
+def daily_report_ready(day: str, at: datetime) -> AlertEvent:
+    """The daily report for `day` can be read. Nothing but the date: no
+    number, no name, no picture (spec 038 N5-FR-003)."""
+    return AlertEvent(
+        kind="report", template="report.daily",
+        event_key=f"report:daily:{day}", at=at, groups=None,
+    )
+
+
+def weekly_report_ready(week_start: str, at: datetime) -> AlertEvent:
+    """The weekly report of the working week starting `week_start` can be
+    read. The date only, as for the daily one."""
+    return AlertEvent(
+        kind="report", template="report.weekly",
+        event_key=f"report:weekly:{week_start}", at=at, groups=None,
+    )
+
+
 def test_message(recipient_id: str, at: datetime) -> AlertEvent:
     return AlertEvent(
         kind="test", template="test",
@@ -333,3 +351,39 @@ def is_school_day(day: date, term_from: str, term_to: str,
     """
     return (report_state(day, term_from, term_to) == "scheduled"
             and day.weekday() in working_days)
+
+
+def _clock_time(value: "time | str") -> time:
+    if isinstance(value, time):
+        return value
+    hour, minute = str(value).split(":")[:2]
+    return time(int(hour), int(minute))
+
+
+def report_ready(kind: str, day: date, now_local: datetime,
+                 daily_time: "time | str", weekly_time: "time | str",
+                 working_days) -> bool:
+    """Whether a report is final (spec 038 slice 5, contract section 2).
+
+    One gate for the endpoints, the notice sender and the bell, so they cannot
+    disagree. Pure: `now_local` is the site's wall clock, naive.
+
+    - daily: a past date; or today, a working day, at or after `daily_time`.
+    - weekly: `day` is the week's start; ready from `weekly_time` on the first
+      working day on or after `day + 7`. No working day at all: never.
+    """
+    work = {d % 7 for d in working_days}
+    today = now_local.date()
+    if kind == "daily":
+        if day < today:
+            return True
+        return (day == today and today.weekday() in work
+                and now_local.time() >= _clock_time(daily_time))
+    if kind == "weekly":
+        if not work:
+            return False
+        ready = day + timedelta(days=7)
+        while ready.weekday() not in work:
+            ready += timedelta(days=1)
+        return now_local >= datetime.combine(ready, _clock_time(weekly_time))
+    raise ValueError(f"a report is daily or weekly, not {kind!r}")

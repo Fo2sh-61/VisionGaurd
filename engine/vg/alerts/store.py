@@ -144,6 +144,10 @@ DEFAULT_RULES = (
     ("roomRatio", 1, 0, 0, None, None, None),
     ("pickupNotAllowed", 1, 0, 0, None, None, None),
     ("pickupNotSure", 1, 0, 0, None, None, None),
+    # The daily and weekly report notice (spec 038 slice 5): in-app is the
+    # console's own bell, so not offered here; nothing goes out until a
+    # Manager ticks email or push.
+    ("report", None, 0, 0, None, None, None),
 )
 
 RULE_FLAGS = ("in_app", "email", "push",
@@ -823,6 +827,15 @@ class AlertStore:
                 " AND outcome != 'skipped' AND recipient_id IS NOT NULL",
                 (event_key,)).fetchall()
         return {(r["channel"], r["recipient_id"]) for r in rows}
+
+    def outcomes_of(self, event_key: str) -> list[tuple[str, datetime]]:
+        """`(outcome, when)` of every row filed under an event key, oldest
+        first. Read-only: the report list says whether a notice went."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT outcome, queued_at FROM alert_delivery "
+                "WHERE event_key = ? ORDER BY queued_at", (event_key,)).fetchall()
+        return [(r["outcome"], _parse(r["queued_at"])) for r in rows]
 
     def last_camera_events(self) -> dict[str, str]:
         """The newest word on each camera: `down` or `up`."""

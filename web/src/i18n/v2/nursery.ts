@@ -33,7 +33,6 @@ export const en = {
   'v2.nursery.pickup.lead': 'Which child left with which adult, and when. Faces are matched at the pickup door; VisionGuard only reports, the teacher decides.',
   'v2.nursery.insights.title': 'Insights',
   'v2.nursery.insights.lead': 'How the nursery is doing over time.',
-  'v2.nursery.insights.notRunning': 'Insights isn’t running yet.',
   'v2.nursery.notRunning.health': 'System health',
 
   // Sidebar status card
@@ -85,7 +84,6 @@ export const ar: Partial<Record<Key, string>> = {
   'v2.nursery.pickup.lead': 'أي طفل خرج مع أي شخص بالغ، ومتى. تتم مطابقة الوجوه عند باب الاستلام؛ VisionGuard يبلّغ فقط والمعلمة تقرر.',
   'v2.nursery.insights.title': 'الرؤى',
   'v2.nursery.insights.lead': 'كيف تسير الحضانة مع الوقت.',
-  'v2.nursery.insights.notRunning': 'الرؤى لا تعمل بعد.',
   'v2.nursery.notRunning.health': 'حالة النظام',
 
   'v2.nursery.statusCalm': '{name} هادئة',

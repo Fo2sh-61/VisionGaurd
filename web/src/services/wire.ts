@@ -921,6 +921,10 @@ export interface SchoolProfile {
   pickupWindow?: { from: string; to: string } | null;
   unknownPictureDays?: number;
   unknownPictureChoices?: number[];
+  /** When the daily and the weekly report are ready, "HH:MM" (slice 5). Absent
+   *  when the engine does not send them: Settings then draws no row for them. */
+  dailyReportTime?: string;
+  weeklyReportTime?: string;
 }
 
 /** `PATCH /settings/site`. Every field is optional; only what is sent changes.
@@ -943,6 +947,8 @@ export interface SiteSettingsUpdate {
   arrivalWindow?: { from: string; to: string };
   pickupWindow?: { from: string; to: string };
   unknownPictureDays?: number;
+  dailyReportTime?: string;
+  weeklyReportTime?: string;
 }
 
 /* ---------- alert delivery (spec 013) ----------
@@ -952,7 +958,8 @@ export interface SiteSettingsUpdate {
 
 export type AlertKind =
   | 'weapon' | 'intrusion' | 'vehicles' | 'camera' | 'attendance' | 'station'
-  | 'roomAlone' | 'roomUnconfirmed' | 'roomRatio' | 'pickupNotAllowed' | 'pickupNotSure';
+  | 'roomAlone' | 'roomUnconfirmed' | 'roomRatio' | 'pickupNotAllowed' | 'pickupNotSure'
+  | 'report';
 export type AlertChannel = 'email' | 'push';
 export type AlertLanguage = 'en' | 'ar';
 export type DeliveryOutcome = 'queued' | 'sent' | 'failed' | 'skipped';
@@ -961,6 +968,8 @@ export type DeliveryReason =
   | 'provider_missing'
   | 'recipient_off'
   | 'engine_down_at_noon'
+  /** A daily or weekly report notice the box could not send before midnight. */
+  | 'reportMissed'
   | 'attendance_unavailable'
   | 'queue_full'
   | 'engine_stopped'
@@ -2483,3 +2492,559 @@ export interface RollCandidate {
   roomName: string | null;
   team: string | null;
 }
+
+/* ---------- Insights, the Daily and Weekly reports (spec 038, slice 5) ----- */
+
+/** Mirrors `contracts/insights-api.md`. Every fraction is 0..1; every `*Pct`
+ *  inside a `Comment` is 0..100 with at most one decimal. `null` is "no data",
+ *  never 0. No sentence crosses the API: `app/insightsView.ts` words the
+ *  comments, the reasons and the targets. */
+
+export type BlockState = 'live' | 'unavailable' | 'noData';
+export type BlockReason =
+  | 'roomsOff' | 'noRooms' | 'restDay' | 'notEnoughRecorded' | 'samplesNotStarted'
+  | 'recognitionOff' | 'noArrivalDoor' | 'noPickupDoor' | 'noArrivalsRecorded'
+  | 'alertsOff' | 'zonesOff' | 'unknownAdultOff' | 'pickupWindowEndsEarly'
+  | 'timesheetCapped';
+export type CommentParams = Record<string, string | number>;
+
+export interface Block {
+  state: BlockState;
+  reason: BlockReason | null;
+  reasonParams: CommentParams | null;
+  /** How many of `days` this block had data for. */
+  recordedDays: number | null;
+}
+
+export interface Measure {
+  /** null = no data; never 0 for unknown. */
+  value: number | null;
+  unit: 'fraction' | 'minutes' | 'count' | 'seconds';
+  n: number | null;
+}
+
+export type UsualState = 'better' | 'worse' | 'usual' | 'higher' | 'lower' | 'noEarlier';
+export interface Usual {
+  state: UsualState;
+  usual: number | null;
+  diff: number | null;
+}
+
+export interface Target {
+  op: 'atLeast' | 'atMost';
+  value: number;
+  /** null = no value, or no target for this period. */
+  met: boolean | null;
+}
+
+export interface Targets {
+  supervised: number;
+  aloneDayMinutes: number;
+  aloneWeekMinutes: number;
+  staffOnTime: number;
+  latePickupsDay: number;
+  latePickupsWeek: number;
+  wrongAdult: number;
+  roomGood: number;
+  roomLow: number;
+}
+
+export interface Comment {
+  key: string;
+  params: CommentParams;
+}
+
+export type InsightsPeriod = 'today' | 'week' | 'month';
+
+export type RoomInsightStatus =
+  | 'good' | 'alone' | 'unconfirmed' | 'overRatio' | 'notWatched' | 'noData';
+
+export interface RoomInsight {
+  id: string;
+  name: string;
+  places: number;
+  targetRatio: number;
+  state: BlockState;
+  supervised: number | null;
+  measuredSeconds: number | null;
+  aloneSeconds: number | null;
+  aloneEpisodes: number | null;
+  cantConfirmSeconds: number | null;
+  belowRatio: number | null;
+  avgChildren: number | null;
+  avgLo: number | null;
+  avgHi: number | null;
+  peakChildren: number | null;
+  samples: number;
+  dailySupervised: (number | null)[];
+  dailyAloneSeconds: (number | null)[];
+  cameraStoppedAt: string | null;
+  status: RoomInsightStatus;
+}
+
+export interface SupervisionBlock extends Block {
+  overall: Measure;
+  vsBefore: Usual;
+  measuredSeconds: number | null;
+  rooms: RoomInsight[];
+  comment: Comment | null;
+}
+
+export interface HeatRow {
+  roomId: string;
+  name: string;
+  /** Alone minutes per slot; null = never measured in that slot. */
+  minutes: (number | null)[];
+}
+
+export interface HeatBlock extends Block {
+  slots: string[];
+  rows: HeatRow[];
+  totalAlone: Measure;
+  episodes: number | null;
+  comment: Comment | null;
+}
+
+export interface RatioBlock extends Block {
+  comment: Comment | null;
+}
+
+export interface OccupancyBlock extends Block {
+  scope: 'rooms';
+  samplesSince: string | null;
+  slots: string[];
+  building: (number | null)[];
+  peak: number | null;
+  peakAt: string | null;
+  peakDay: string | null;
+  comment: Comment | null;
+}
+
+export interface AlertDay {
+  date: string;
+  byKind: Partial<Record<IncidentKind, number>>;
+}
+
+/** The contract's `Response`: renamed, the DOM already has one. */
+export interface InsightsResponse {
+  averageSeconds: number | null;
+  answered: number;
+  slowestSeconds: number | null;
+  slowestDay: string | null;
+  slowestPlace: string | null;
+  slowestKind: IncidentKind | null;
+  total: number;
+  open: number;
+}
+
+export interface AlertsBlock extends Block {
+  byDay: AlertDay[];
+  kindsPresent: IncidentKind[];
+  unavailableKinds: IncidentKind[];
+  response: InsightsResponse;
+  comment: Comment | null;
+  responseComment: Comment | null;
+}
+
+export interface LateStaff {
+  personId: string;
+  name: string;
+  late: number;
+  absent: number;
+}
+
+export interface StaffBlock extends Block {
+  onTime: Measure[];
+  overall: Measure;
+  vsBefore: Usual;
+  lateStaff: LateStaff[];
+  comment: Comment | null;
+}
+
+export interface PickupsBlock extends Block {
+  bucketStarts: string[];
+  counts: (number | null)[];
+  total: Measure;
+  late: Measure;
+  lateReason: BlockReason | null;
+  wrongAdult: Measure;
+  windowEnd: string | null;
+  closing: string;
+  comment: Comment | null;
+}
+
+export type LiveWhy = 'alone' | 'unconfirmed' | 'ratio';
+export interface LiveRoom {
+  roomId: string;
+  name: string;
+  why: LiveWhy;
+  since: Instant | null;
+}
+export interface LiveStrip extends Block {
+  rooms: LiveRoom[];
+}
+
+export type ReportMeasureKey =
+  | 'supervision' | 'alone' | 'staffOnTime' | 'pickups' | 'unknownAdults';
+export interface ReportMeasure {
+  key: ReportMeasureKey;
+  state: BlockState;
+  reason: BlockReason | null;
+  value: Measure;
+  usual: Usual;
+  target: Target | null;
+  series: (number | null)[];
+  seriesDays: string[];
+  sub: Comment | null;
+  /** Weekly report only: the week before. */
+  before: Measure | null;
+}
+
+export interface Insights {
+  period: InsightsPeriod;
+  fromDate: string;
+  toDate: string;
+  generatedAt: Instant;
+  hoursFrom: string;
+  hoursTo: string;
+  days: string[];
+  targets: Targets;
+  measures: ReportMeasure[];
+  supervision: SupervisionBlock;
+  heat: HeatBlock;
+  ratio: RatioBlock;
+  occupancy: OccupancyBlock;
+  alerts: AlertsBlock;
+  staff: StaffBlock;
+  pickups: PickupsBlock;
+  live: LiveStrip;
+}
+
+/** The engine always sends the keys; a missing one is read as "no data". */
+const noMeasure = (unit: Measure['unit']): Measure => ({ value: null, unit, n: null });
+const parseMeasure = (m: Measure | null | undefined, unit: Measure['unit']): Measure =>
+  m ? { value: m.value ?? null, unit: m.unit ?? unit, n: m.n ?? null } : noMeasure(unit);
+const parseBlock = <B extends Block>(b: B): B => ({
+  ...b,
+  reason: b.reason ?? null,
+  reasonParams: b.reasonParams ?? null,
+  recordedDays: b.recordedDays ?? null,
+});
+const parseComment = (c: Comment | null | undefined): Comment | null =>
+  c ? { key: c.key, params: c.params ?? {} } : null;
+
+export function parseInsights(i: Insights): Insights {
+  return {
+    ...i,
+    measures: i.measures ?? [],
+    days: i.days ?? [],
+    supervision: {
+      ...parseBlock(i.supervision),
+      overall: parseMeasure(i.supervision.overall, 'fraction'),
+      measuredSeconds: i.supervision.measuredSeconds ?? null,
+      rooms: i.supervision.rooms ?? [],
+      comment: parseComment(i.supervision.comment),
+    },
+    heat: {
+      ...parseBlock(i.heat),
+      slots: i.heat.slots ?? [],
+      rows: i.heat.rows ?? [],
+      totalAlone: parseMeasure(i.heat.totalAlone, 'minutes'),
+      episodes: i.heat.episodes ?? null,
+      comment: parseComment(i.heat.comment),
+    },
+    ratio: { ...parseBlock(i.ratio), comment: parseComment(i.ratio.comment) },
+    occupancy: {
+      ...parseBlock(i.occupancy),
+      samplesSince: i.occupancy.samplesSince ?? null,
+      slots: i.occupancy.slots ?? [],
+      building: i.occupancy.building ?? [],
+      peak: i.occupancy.peak ?? null,
+      peakAt: i.occupancy.peakAt ?? null,
+      peakDay: i.occupancy.peakDay ?? null,
+      comment: parseComment(i.occupancy.comment),
+    },
+    alerts: {
+      ...parseBlock(i.alerts),
+      byDay: i.alerts.byDay ?? [],
+      kindsPresent: i.alerts.kindsPresent ?? [],
+      unavailableKinds: i.alerts.unavailableKinds ?? [],
+      comment: parseComment(i.alerts.comment),
+      responseComment: parseComment(i.alerts.responseComment),
+    },
+    staff: {
+      ...parseBlock(i.staff),
+      onTime: (i.staff.onTime ?? []).map((m) => parseMeasure(m, 'fraction')),
+      overall: parseMeasure(i.staff.overall, 'fraction'),
+      lateStaff: i.staff.lateStaff ?? [],
+      comment: parseComment(i.staff.comment),
+    },
+    pickups: {
+      ...parseBlock(i.pickups),
+      bucketStarts: i.pickups.bucketStarts ?? [],
+      counts: i.pickups.counts ?? [],
+      total: parseMeasure(i.pickups.total, 'count'),
+      late: parseMeasure(i.pickups.late, 'count'),
+      lateReason: i.pickups.lateReason ?? null,
+      wrongAdult: parseMeasure(i.pickups.wrongAdult, 'count'),
+      windowEnd: i.pickups.windowEnd ?? null,
+      comment: parseComment(i.pickups.comment),
+    },
+    live: { ...parseBlock(i.live), rooms: i.live.rooms ?? [] },
+  };
+}
+
+/* The reports. Types only here; the reader that draws them is a later task. */
+
+export interface FollowUp {
+  action: Comment;
+  why: Comment | null;
+}
+
+export interface RoomTimeline {
+  roomId: string;
+  name: string;
+  segments: RoomSegment[];
+}
+
+export interface ChildRoomRow {
+  roomId: string | null;
+  roomName: string | null;
+  enrolled: number;
+  came: number;
+  absent: number;
+  firstIn: string | null;
+}
+export interface ChildRef {
+  personId: string;
+  name: string;
+  roomName: string | null;
+}
+export interface MostAbsent {
+  personId: string;
+  name: string;
+  roomName: string | null;
+  daysAbsent: number;
+  ofDays: number;
+}
+
+export interface ChildrenSection extends Block {
+  enrolled: number | null;
+  came: number | null;
+  absent: number | null;
+  attendance: number | null;
+  absentDays: number | null;
+  avgArrival: string | null;
+  firstArrival: string | null;
+  arrivalSlots: string[];
+  arrivals: number[];
+  cameByDay: (number | null)[];
+  joined: number | null;
+  byRoom: ChildRoomRow[];
+  absentList: ChildRef[];
+  mostAbsent: MostAbsent[];
+  more: number;
+  occupancy: OccupancyBlock;
+  peakAtOnce: number | null;
+}
+
+export interface PickupException {
+  id: string;
+  at: Instant;
+  day: string;
+  childName: string;
+  roomName: string | null;
+  adultName: string | null;
+  relation: string | null;
+  result: PickupResult;
+  reason: string | null;
+  reasonDate: string | null;
+  late: boolean;
+  minutesLate: number | null;
+  checkedBy: string | null;
+  checkedAt: Instant | null;
+}
+export interface RelationCount {
+  relation: string | null;
+  count: number;
+}
+export interface PickupsSection extends Block {
+  home: number | null;
+  adults: number | null;
+  byFace: number | null;
+  byStaff: number | null;
+  wrongAdult: Measure;
+  late: Measure;
+  lateReason: BlockReason | null;
+  busiestSlot: string | null;
+  busiestCount: number | null;
+  slotStarts: string[];
+  bySlot: number[];
+  byRelation: RelationCount[];
+  exceptions: PickupException[];
+  lateList: PickupException[];
+  unknownAdults: 'off';
+}
+
+export type StaffDayStatus = 'onTime' | 'late' | 'absent' | 'excused' | 'notRecorded';
+export interface StaffRow {
+  personId: string;
+  name: string;
+  team: string | null;
+  firstIn: string | null;
+  lastOut: string | null;
+  hoursSeconds: number | null;
+  status: StaffDayStatus;
+  lateMinutes: number | null;
+}
+export interface StaffCell {
+  day: string;
+  status: StaffDayStatus;
+  firstIn: string | null;
+}
+export interface StaffWeekRow {
+  personId: string;
+  name: string;
+  team: string | null;
+  cells: StaffCell[];
+  hoursSeconds: number | null;
+  late: number;
+  absent: number;
+}
+export interface StaffSection extends Block {
+  came: number | null;
+  expected: number | null;
+  onTime: number | null;
+  late: number | null;
+  absent: number | null;
+  excused: number | null;
+  avgIn: string | null;
+  avgOut: string | null;
+  totalHoursSeconds: number | null;
+  rows: StaffRow[];
+  weekRows: StaffWeekRow[];
+  daysExpected: (number | null)[];
+}
+
+export interface DangerArea {
+  zoneId: string;
+  name: string;
+  entries: number | null;
+  times: string[];
+  byDay: (number | null)[];
+}
+export interface DangerSection extends Block {
+  areas: DangerArea[];
+}
+
+export interface ReportEvent {
+  id: string;
+  at: Instant;
+  day: string;
+  kind: IncidentKind;
+  status: IncidentStatus;
+  placeName: string;
+  acknowledgedBy: string | null;
+  seconds: number | null;
+  note: string | null;
+}
+export interface EventsSection extends Block {
+  items: ReportEvent[];
+  total: number;
+  answered: number;
+  open: number;
+  averageSeconds: number | null;
+  slowestSeconds: number | null;
+  byDayAverageSeconds: (number | null)[];
+}
+
+export type ReportKind = 'daily' | 'weekly';
+export type ReportSource = 'rooms' | 'staff' | 'arrival' | 'pickup';
+
+export interface ReportBase {
+  kind: ReportKind;
+  ref: string;
+  nurseryName: string;
+  initials: string;
+  dateFrom: string;
+  dateTo: string;
+  /** Weekly: the week before (from, to); null when there is none. */
+  comparedWith: [string, string] | null;
+  hoursFrom: string;
+  hoursTo: string;
+  /** false = "so far, as at HH:MM". */
+  final: boolean;
+  generatedAt: Instant;
+  sources: ReportSource[];
+  days: string[];
+  targets: Targets;
+  measures: ReportMeasure[];
+  summary: Comment[];
+  rooms: RoomInsight[];
+  roomsState: Block;
+  heat: HeatBlock | null;
+  children: ChildrenSection;
+  pickups: PickupsSection;
+  staff: StaffSection;
+  danger: DangerSection;
+  events: EventsSection;
+  followUps: FollowUp[];
+}
+
+export interface DailyReport extends ReportBase {
+  timelineFrom: Instant;
+  timelineTo: Instant;
+  timelines: RoomTimeline[];
+}
+
+export interface DayRow {
+  date: string | null;
+  childrenCame: number | null;
+  supervised: number | null;
+  aloneMinutes: number | null;
+  aloneEpisodes: number | null;
+  dangerEntries: number | null;
+  staffOnTime: number | null;
+  pickups: number | null;
+  latePickups: number | null;
+}
+
+export interface TargetsMet {
+  met: number;
+  of: number;
+  beforeMet: number | null;
+  beforeOf: number | null;
+}
+
+export interface WeeklyReport extends ReportBase {
+  targetsMet: TargetsMet;
+  dayRows: DayRow[];
+  weekRow: DayRow;
+  wentWell: Comment[];
+  needsAttention: Comment[];
+}
+
+export type NoticeState =
+  | 'sent' | 'failed' | 'skipped' | 'noRecipients' | 'sendingOff' | 'notDue' | 'notRecorded';
+export interface ReportListItem {
+  kind: ReportKind;
+  dateFrom: string;
+  dateTo: string;
+  ref: string;
+  final: boolean;
+  readyAt: Instant | null;
+  notice: NoticeState;
+  noticeAt: Instant | null;
+}
+export interface ReportList {
+  items: ReportListItem[];
+  dailyTime: string;
+  weeklyTime: string;
+}
+
+export const parseReportList = (l: ReportList): ReportList => ({
+  ...l,
+  items: (l.items ?? []).map((i) => ({
+    ...i, readyAt: i.readyAt ?? null, noticeAt: i.noticeAt ?? null,
+  })),
+});

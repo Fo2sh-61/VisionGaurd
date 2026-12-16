@@ -146,6 +146,9 @@ const ROW_PLAN: readonly {
   { id: 'camera', kind: 'camera', name: 'v2.settings.ruleCamera', sub: 'v2.settings.ruleCameraSub' },
   // The engine's daily attendance message is the design's "Daily report".
   { id: 'report', kind: 'attendance', name: 'settings.alerts.kind.attendance', sub: 'settings.alerts.kind.attendance.sub' },
+  // "Report ready": the note with a link when the daily or weekly report is ready
+  // (slice 5). Off until a Manager ticks e-mail; no name and no figure in it.
+  { id: 'reportReady', kind: 'report', name: 'v2.report.alertName', sub: 'v2.report.alertSub' },
 ];
 
 export function AlertSettingsCards({

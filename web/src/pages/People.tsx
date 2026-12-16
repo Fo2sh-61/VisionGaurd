@@ -45,6 +45,9 @@ export function People() {
   const [params, setParams] = useSearchParams();
   const [query, setQuery] = useState(params.get('query') ?? '');
   const group = params.get('group') ?? '';
+  // Ctrl K searches while this page is already showing: follow the address.
+  const askedQuery = params.get('query');
+  useEffect(() => { if (askedQuery !== null) setQuery(askedQuery); }, [askedQuery]);
   useEffect(() => {
     // A link that names a group is a link to the people in it.
     if (params.get('group')) setView('list');

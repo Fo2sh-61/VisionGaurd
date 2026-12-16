@@ -291,6 +291,12 @@ function QualityStrip({ isManager, rooms, pickup }: { isManager: boolean; rooms:
       <div className="hm__qoshead">
         <b>{t('v2.home.qosTitle')}</b>
         <span>{t('v2.home.qosSub')}</span>
+        {isManager && (
+          <button type="button" className="linkbtn hm__qoslink" title={t('v2.report.homeLinkHint')}
+            onClick={() => navigate('/report/daily')}>
+            {t('v2.report.homeLink')}
+          </button>
+        )}
       </div>
       <div className="hm__qosgrid">
         {tiles.map((k) => {

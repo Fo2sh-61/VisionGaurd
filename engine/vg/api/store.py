@@ -219,6 +219,12 @@ class Store(Protocol):
     def set_incident_note(self, incident_id: str, text: str,
                           actor: str) -> S.Incident | None: ...
     def incidents_csv(self, from_date: str, to_date: str, actor: str) -> str: ...
+    # -- insights and the reports (spec 038, slice 5) --
+    def insights(self, period: str, on: str | None = None) -> S.Insights: ...
+    def daily_report(self, on: str | None, actor: str) -> S.DailyReport: ...
+    def weekly_report(self, start: str | None, actor: str) -> S.WeeklyReport: ...
+    def report_list(self, kind: str | None = None,
+                    limit: int = 14) -> S.ReportList: ...
     def rollcall_current(self) -> S.RollCall | None: ...
     def rollcall_start(self, actor: str) -> S.RollCall: ...
     def rollcall_mark(self, call_id: str, person_id: str, out: bool,
@@ -899,6 +905,28 @@ class MockStore:
     def incidents_csv(self, from_date: str, to_date: str, actor: str) -> str:
         raise self._no_incidents()
 
+    # -- insights and the reports: demo mode has none (rule 4). No sample
+    # figure, no sample report; the engine says why.
+
+    @staticmethod
+    def _no_insights():
+        return SubsystemUnavailable(
+            "Insights and the reports are worked out from what the cameras "
+            "recorded; demo mode recorded nothing, so there is nothing to show.")
+
+    def insights(self, period: str, on: str | None = None) -> S.Insights:
+        raise self._no_insights()
+
+    def daily_report(self, on: str | None, actor: str) -> S.DailyReport:
+        raise self._no_insights()
+
+    def weekly_report(self, start: str | None, actor: str) -> S.WeeklyReport:
+        raise self._no_insights()
+
+    def report_list(self, kind: str | None = None,
+                    limit: int = 14) -> S.ReportList:
+        raise self._no_insights()
+
     def rollcall_current(self) -> S.RollCall | None:
         return None
 
@@ -1447,6 +1475,7 @@ class MockStore:
         ("audit", "Audit trail"),
         ("attention", "Alerts"),
         ("incidents", "Incidents"),
+        ("insights", "Insights and reports"),
         ("ask", "Ask"),
     )
 
@@ -1774,6 +1803,8 @@ class MockStore:
             quiet_on=pacing.quiet_on, quiet_from=pacing.quiet_from,
             quiet_to=pacing.quiet_to, repeat_minutes=pacing.repeat_minutes,
             repeat_choices=list(site_store.REPEAT_MINUTES),
+            daily_report_time=site_store.report_times(self._site)[0],
+            weekly_report_time=site_store.report_times(self._site)[1],
         )
 
     def save_site_settings(self, actor: str,
