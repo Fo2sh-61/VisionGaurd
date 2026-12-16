@@ -22,7 +22,7 @@ from fastapi.testclient import TestClient
 from vg import config as vgconfig
 from vg.api import app as app_module
 from vg.api.app import create_app
-from vg.api.store import MockStore
+from fixture_store import MockStore
 from vg.auth import deps as auth_deps
 from vg.remote import channel as ch
 from vg.remote import gateway
@@ -125,7 +125,10 @@ def test_a_media_request_with_a_session_cookie_gets_past_the_door(app, sign_in):
     assert client.get("/cameras/cam-1/snapshot").status_code == 404
 
 
-def test_the_public_paths_are_exactly_three():
+def test_the_public_paths_are_exactly_these_five():
     # /auth/website (spec 033) takes only a ticket signed by the website, never a password.
-    assert auth_deps.PUBLIC_PATHS == frozenset({"/healthz", "/auth/login", "/auth/website"})
+    # /setup and /setup/first-admin (spec 038 empty start): the second refuses
+    # once any account exists and never works through the relay.
+    assert auth_deps.PUBLIC_PATHS == frozenset({
+        "/healthz", "/auth/login", "/auth/website", "/setup", "/setup/first-admin"})
     assert auth_deps.PUBLIC_PREFIXES == ()

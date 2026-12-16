@@ -1,12 +1,13 @@
 # VisionGuard AI — web console
 
-School campus vision system, built from `VisionGuard.dc.html` in `../design/`.
-This is the **front end only**: every number, camera frame and detection on
-screen comes from fixtures. Nothing talks to a model yet.
+Nursery vision system, built from `VisionGuard.dc.html` in `../design/`.
+This is the front end: the console talks to the engine and shows only what
+it reports. A new install starts empty: no cameras, rooms or people until
+they are really added.
 
 There's also a separate mobile app in `../mobile/` — its own build, its own
 shell, see `../mobile/README.md`. The two apps share the same design tokens and
-demo data but are deliberately not one responsive codebase, because the
+data types but are deliberately not one responsive codebase, because the
 mobile design (bottom tabs, one generic tool screen, an Account tab) is a
 genuinely different shell from this sidebar console.
 
@@ -50,8 +51,8 @@ Two files are the entire boundary:
   question to a tool. Today it's keyword matching; swapping in an LLM intent
   call means keeping the `(question, role) => AskOutcome` signature.
 
-`src/services/mockData.ts` is the fixture file. When the backend is real, it
-goes away.
+There is no fixture file: the console never invents data. Fixtures exist only
+as test data under `engine/tests`.
 
 Detection overlays are described in percentages of the frame
 (`DetectionBox`, `CameraZone` in `types.ts`), so a real detector's normalised

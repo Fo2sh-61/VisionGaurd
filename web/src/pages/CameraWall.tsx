@@ -29,6 +29,7 @@ import { CameraView } from '@/components/cameras/CameraView';
 import { filterLabelKey, select } from '@/components/cameras/board';
 import { GRID_SIZES, useBoardParams } from '@/components/cameras/useBoardParams';
 import { formatCount } from '@/services/format';
+import { NoCamerasYet } from '@/components/NoCamerasYet';
 
 /** The site's clock: weekday, day, month and time, in the chosen language. */
 function useWallClock(language: string, offsetMinutes: number | null): string {
@@ -191,7 +192,9 @@ export function CameraWall() {
 
       {tiles.length === 0 ? (
         <div className="cb-wall__empty">
-          {board.status === 'ready' ? t('v2.cameras.wallEmpty') : ''}
+          {board.status !== 'ready' ? ''
+            : board.entries.length === 0 ? <NoCamerasYet />
+              : t('v2.cameras.wallEmpty')}
         </div>
       ) : (
         <div

@@ -110,6 +110,7 @@ PARITY_FILES = [
     "i18n/v2/reports.ts",
     "i18n/v2/search.ts",
     "i18n/v2/settings.ts",
+    "i18n/v2/setup.ts",
 
     # Which tools exist, where each one lives, and which section it belongs
     # to. A data table, not a sidebar: the console renders it down the left,

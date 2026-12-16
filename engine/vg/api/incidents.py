@@ -1,7 +1,7 @@
 """Incidents and the emergency roll call, as `LiveStore` serves them (spec 038, slice 4).
 
 Contract: `specs/038-nursery-console/contracts/incidents-api.md`. A mixin, so
-`LiveStore(IncidentsMixin, MockStore)` overrides the demo store's empties
+`LiveStore(IncidentsMixin, StoreBase)` serves incidents
 without growing `live.py` any further.
 
 **Incidents are derived on every read** from rows the engine already keeps

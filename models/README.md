@@ -45,7 +45,7 @@ the RTX 2080 — the same as the person model — and reports **zero** knives ov
 sampled frames of the walk-through clip.
 
 **But the rules do not remove every false alarm, and the planning figures said they
-would.** Running the whole pipeline live against that same clip (`.\dev.ps1 up -Clip`)
+would.** Running the whole pipeline live against that same clip (when that was measured)
 produced **one** entry: a 12.5-second scene peaking at 0.76 confidence, on footage
 containing no knife. Three more loops of the clip produced nothing further. The
 sampled-frame analysis that set these thresholds looked at every 5th frame; the live

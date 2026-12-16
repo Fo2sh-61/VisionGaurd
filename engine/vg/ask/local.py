@@ -853,9 +853,9 @@ def _free_port() -> int:
 
 def _log_file():
     """The server's own log, for when it will not load. Never the console."""
-    from vg.config import REPO_DIR
+    from vg.config import data_dir
 
-    folder = REPO_DIR / "engine" / "data" / "logs"
+    folder = data_dir() / "logs"
     try:
         folder.mkdir(parents=True, exist_ok=True)
         return open(folder / "ask-model.log", "ab")

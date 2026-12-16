@@ -46,6 +46,12 @@ import numpy as np
 ENGINE_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ENGINE_DIR))
 
+
+def vgconfig_data_dir() -> Path:
+    from vg import config as vgconfig
+    return vgconfig.data_dir()
+
+
 #: Coordinates are rounded to this many decimal places before comparing.
 #:
 #: Not a tolerance for real movement - it is 1/10000th of the frame, well
@@ -56,7 +62,7 @@ PLACES = 4
 
 
 def _frames(limit: int) -> list[np.ndarray]:
-    clips = sorted(glob.glob(str(ENGINE_DIR / "data" / "footage" / "*.mp4")))
+    clips = sorted(glob.glob(str(vgconfig_data_dir() / "footage" / "*.mp4")))
     walk = [c for c in clips if "walk-through" in c] or clips
     if not walk:
         raise SystemExit(
@@ -311,7 +317,7 @@ def wake_check(rate_hz: float = 2.0) -> int:
     from datetime import datetime, timedelta, timezone
 
     print(f"\nMotion wake-up check - every check vs wake on motion, {rate_hz:g}/s\n")
-    clips = sorted(glob.glob(str(ENGINE_DIR / "data" / "footage" / "*.mp4")))
+    clips = sorted(glob.glob(str(vgconfig_data_dir() / "footage" / "*.mp4")))
     if not clips:
         raise SystemExit("no clip in engine/data/footage - nothing to check against")
 
@@ -382,9 +388,7 @@ def record(path: Path, limit: int, skip_faces: bool, skip_plates: bool) -> int:
 
             pipeline = FacePipeline()
             cfg = vgconfig.load()
-            database = Path(str(cfg.storage.database_url).replace("sqlite:///", ""))
-            if not database.is_absolute():
-                database = vgconfig.REPO_DIR / database
+            database = vgconfig.database_path(cfg)
             if database.is_file():
                 gallery = FaceGallery(database, model=pipeline.model_name,
                                       threshold=pipeline.threshold)

@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from vg.alerts.store import AlertStore
-from vg.api.store import MockStore
+from fixture_store import MockStore
 from vg.areas import AreaStore
 from vg.events.zones import SceneStore
 from vg.ingest.store import CameraStore

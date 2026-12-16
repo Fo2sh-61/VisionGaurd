@@ -3,6 +3,7 @@ import { AppShell } from './AppShell';
 import { useAuth } from './AuthContext';
 import { needsSiteLink } from './useConnection';
 import { Login } from '@/pages/Login';
+import { Setup } from '@/pages/Setup';
 import { Pair } from '@/pages/Pair';
 import { Open } from '@/pages/Open';
 import { Home } from '@/pages/Home';
@@ -107,7 +108,7 @@ function OpenSiteLink() {
 }
 
 export function AppRoutes() {
-  const { account, checking } = useAuth();
+  const { account, checking, needsAdmin } = useAuth();
   const { pathname, hash } = useLocation();
 
   // Opened from the website (`#/open?link=...&ticket=...`, spec 033). It gets a
@@ -134,7 +135,21 @@ export function AppRoutes() {
       <Route path="/open" element={<Open />} />
       <Route
         path="/login"
-        element={checking ? <SigningIn /> : account ? <Navigate to="/" replace /> : <Login />}
+        element={
+          checking ? <SigningIn />
+            : account ? <Navigate to="/" replace />
+              : needsAdmin ? <Navigate to="/first-start" replace /> : <Login />
+        }
+      />
+      {/* First start only (spec 038): no account exists yet. Once one does,
+          this address leads to sign-in. Not `/setup`: that is an API path. */}
+      <Route
+        path="/first-start"
+        element={
+          checking ? <SigningIn />
+            : account ? <Navigate to="/" replace />
+              : needsAdmin ? <Setup /> : <Navigate to="/login" replace />
+        }
       />
 
       <Route element={<RequireSignIn><AppShell /></RequireSignIn>}>

@@ -27,6 +27,7 @@ import * as insights from './insights';
 import * as reports from './reports';
 import * as search from './search';
 import * as settings from './settings';
+import * as setup from './setup';
 
 export type V2Key =
   | shell.Key
@@ -53,7 +54,8 @@ export type V2Key =
   | insights.Key
   | reports.Key
   | search.Key
-  | settings.Key;
+  | settings.Key
+  | setup.Key;
 
 export const v2En: Record<V2Key, string> = {
   ...shell.en,
@@ -81,6 +83,7 @@ export const v2En: Record<V2Key, string> = {
   ...reports.en,
   ...search.en,
   ...settings.en,
+  ...setup.en,
 };
 
 export const v2Ar: Partial<Record<V2Key, string>> = {
@@ -109,4 +112,5 @@ export const v2Ar: Partial<Record<V2Key, string>> = {
   ...reports.ar,
   ...search.ar,
   ...settings.ar,
+  ...setup.ar,
 };

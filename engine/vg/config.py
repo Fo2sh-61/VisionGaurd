@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import os
 import re
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import time as dtime
 from functools import lru_cache
 from pathlib import Path
@@ -25,6 +25,44 @@ import yaml
 
 ENGINE_DIR = Path(__file__).resolve().parents[1]
 REPO_DIR = ENGINE_DIR.parent
+
+
+def data_dir() -> Path:
+    """The one root of everything the engine writes: database, clips, footage,
+    logs, developer files, the remote key.
+
+    `VG_DATA_DIR` moves all of it, so a smoke run, CI, or a by-eye check on a
+    throwaway empty box never touches this PC's own `engine/data`. Read at call
+    time (not import time) so a test can set it after the module is loaded. A
+    relative value is relative to the repository.
+    """
+    raw = os.environ.get("VG_DATA_DIR", "").strip()
+    if not raw:
+        return ENGINE_DIR / "data"
+    p = Path(raw)
+    return p if p.is_absolute() else REPO_DIR / p
+
+
+def config_path() -> Path:
+    """The yaml the engine reads: `VG_CONFIG` if set, else `engine/engine.yaml`."""
+    raw = os.environ.get("VG_CONFIG", "").strip()
+    if not raw:
+        return ENGINE_DIR / "engine.yaml"
+    p = Path(raw)
+    return p if p.is_absolute() else REPO_DIR / p
+
+
+def database_path(cfg=None) -> Path:
+    """Where the SQLite file actually is.
+
+    A relative `database_url` is relative to the repository, not to whatever
+    directory the engine happened to be started from. `VG_DATA_DIR` wins over
+    the yaml, and is what a config that failed to load falls back to.
+    """
+    if os.environ.get("VG_DATA_DIR", "").strip() or cfg is None:
+        return data_dir() / "visionguard.db"
+    raw = Path(str(cfg.storage.database_url).replace("sqlite:///", ""))
+    return raw if raw.is_absolute() else REPO_DIR / raw
 
 SourceType = Literal["NVR", "DVR", "IP camera", "RTSP", "Webcam", "File"]
 Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
@@ -1709,45 +1747,20 @@ class EngineConfig:
         return tuple(z for z in self.zones if z.camera_id == camera_id)
 
 
-def _apply_camera_override(cameras: tuple[CameraConfig, ...]) -> tuple[CameraConfig, ...]:
-    """`VG_CAMERAS=cam-clip,cam-2` — run only these, whatever the file says.
-
-    Exists so `dev.ps1 up -Clip` can switch from the webcam to the recorded
-    test clip without rewriting engine.yaml. Rewriting a config file to change
-    a runtime choice destroys its comments and turns a typo into a failed
-    restart, so the override is an environment variable and the file stays the
-    single readable description of the site.
-
-    Unknown ids are a hard error. Silently running zero cameras because of a
-    typo looks exactly like every camera being offline.
-    """
-    raw = os.environ.get("VG_CAMERAS", "").strip()
-    if not raw:
-        return cameras
-
-    wanted = [c.strip() for c in raw.split(",") if c.strip()]
-    known = {c.id for c in cameras}
-    unknown = [c for c in wanted if c not in known]
-    if unknown:
-        raise ConfigError(
-            f"VG_CAMERAS names unknown camera(s): {', '.join(unknown)}. "
-            f"Known: {', '.join(sorted(known)) or 'none'}"
-        )
-
-    return tuple(
-        replace(c, enabled=c.id in wanted) for c in cameras
-    )
-
-
 def load(path: Path | str | None = None) -> EngineConfig:
     """Read engine.yaml, expand env vars, validate, return a frozen config."""
-    cfg_path = Path(path) if path else ENGINE_DIR / "engine.yaml"
+    cfg_path = Path(path) if path else config_path()
     if not cfg_path.is_file():
         raise ConfigError(f"no config at {cfg_path}")
 
     _load_dotenv(ENGINE_DIR / ".env")
 
-    raw = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+    try:
+        raw = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError as exc:
+        # A file that is not valid YAML at all is still "the configuration is
+        # not valid": say so plainly instead of a parser traceback.
+        raise ConfigError(f"{cfg_path.name} is not valid YAML: {exc}") from exc
     raw = _expand(raw, "engine.yaml")
 
     cameras = tuple(
@@ -1756,9 +1769,7 @@ def load(path: Path | str | None = None) -> EngineConfig:
     )
     _reject_duplicates([c.id for c in cameras], "camera")
 
-    # Checked against the whole file, not the running subset: `VG_CAMERAS`
-    # narrows what starts, and a neighbour pointing at a camera that exists
-    # but is not running today is correct config, not a typo.
+    # Checked against the whole file.
     defined = {c.id for c in cameras}
     for camera in cameras:
         for neighbour in camera.neighbours:
@@ -1772,8 +1783,6 @@ def load(path: Path | str | None = None) -> EngineConfig:
                 raise ConfigError(
                     f"camera {camera.id!r} lists itself as a neighbour"
                 )
-
-    cameras = _apply_camera_override(cameras)
 
     zones = tuple(
         ZoneConfig.parse(z, f"zones[{i}]")
@@ -1808,7 +1817,13 @@ def load(path: Path | str | None = None) -> EngineConfig:
             )
 
     api_raw = raw.get("api") or {}
-    store_raw = raw.get("storage") or {}
+    store_raw = dict(raw.get("storage") or {})
+    if os.environ.get("VG_DATA_DIR", "").strip():
+        # One variable moves every data path, whatever the yaml says.
+        root = data_dir()
+        store_raw["database_url"] = f"sqlite:///{root / 'visionguard.db'}"
+        store_raw["clips_dir"] = str(root / "clips")
+        store_raw["footage_dir"] = str(root / "footage")
 
     return EngineConfig(
         # Blank is a real answer: no site named. `or ""` also catches the

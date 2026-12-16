@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAccount } from '@/app/AuthContext';
+import { useCameras } from '@/app/CameraContext';
 import { useCapability, type Capability } from '@/app/CapabilityContext';
 import { useLanguage, type Translate } from '@/app/LanguageContext';
 import { useSite } from '@/app/SiteContext';
@@ -57,7 +58,8 @@ export interface StatusLine {
   title: string;
 }
 
-function statusLine(t: Translate, feed: Feed, open: AttentionItem[], count: string): StatusLine {
+function statusLine(t: Translate, feed: Feed, open: AttentionItem[], count: string,
+                    noCameras: boolean): StatusLine {
   switch (feed) {
     case 'down':
       return { color: 'var(--rd)', glyph: '!', title: t('topbar.engineUnreachable') };
@@ -68,6 +70,10 @@ function statusLine(t: Translate, feed: Feed, open: AttentionItem[], count: stri
     case 'off':
       return { color: 'var(--am)', glyph: '!', title: t('bell.off') };
     default:
+      // Nothing is watching, so "all clear" would be untrue: say so neutrally.
+      if (open.length === 0 && noCameras) {
+        return { color: 'var(--tx3)', glyph: null, title: t('v2.setup.noCamTitle') };
+      }
       if (open.length === 0) return { color: 'var(--ac)', glyph: '✓', title: t('bell.calm') };
       return {
         color: open.some((i) => i.tone === 'bad') ? 'var(--rd)' : 'var(--am)',
@@ -133,7 +139,7 @@ export interface AlertFeed {
   feed: Feed;
   /** The sentence that says what the bell knows, and its colour. */
   line: StatusLine;
-  /** The attention feed's capability: its reason when off, `demo` when demo. */
+  /** The attention feed's capability: its reason when off. */
   capability: Capability | null;
   /** Every open item, worded in the reader's language. Empty unless `ready`. */
   items: AttentionItem[];
@@ -163,6 +169,10 @@ export function useAlertFeed(open: boolean): AlertFeed {
   const account = useAccount();
   const { error: engineError } = useSite();
   const capability = useCapability('attention');
+  const roster = useCameras();
+  // Same rule as useNoCameras: only when the engine answered and the roster is empty.
+  const noCameras = !roster.loading && !roster.error && !roster.degraded
+    && roster.cameras.length === 0;
   const request = useAsync(
     // Acknowledged items stay in the history, but somebody has dealt with them.
     () => getAttention().then((items) => items.filter((i) => !i.acknowledged)),
@@ -176,7 +186,7 @@ export function useAlertFeed(open: boolean): AlertFeed {
     () => (feed === 'ready' ? request.data.map((i) => toAttentionItem(i, t, language)) : []),
     [feed, request.data, t, language],
   );
-  const line = statusLine(t, feed, items, formatCount(items.length, language));
+  const line = statusLine(t, feed, items, formatCount(items.length, language), noCameras);
 
   const { seen, markSeen } = useSeen(account.id);
   const unread = items.filter((i) => !seen.includes(i.id));

@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '@/app/LanguageContext';
 import { useAlertFeed } from '@/app/useAlertFeed';
+import { useNoCameras } from '@/components/NoCamerasYet';
 import type { AttentionItem, Tone } from '@/types';
 
 /** The tag pill's modifier: good has none, anything unknown reads neutral. */
@@ -29,6 +30,7 @@ export function Alerts() {
   const { t } = useLanguage();
   const navigate = useNavigate();
   const { feed, line, capability, items, newGroup, seenGroup } = useAlertFeed(true);
+  const noCameras = useNoCameras();
 
   function go(item: AttentionItem) {
     navigate(item.link, { state: { autoRun: true } });
@@ -37,8 +39,8 @@ export function Alerts() {
   return (
     <>
       {/* The feed's own state, only when it is not simply a list: checking,
-          off, failed or engine down - never an all-clear - and demo data. */}
-      {(feed !== 'ready' || capability?.state === 'demo') && (
+          off, failed or engine down - never an all-clear. */}
+      {feed !== 'ready' && (
       <div className="card stack" role="status" style={{ gap: 6 }}>
         <div className="hstack" style={{ color: line.color, fontWeight: 700 }}>
           {line.glyph && <span className="glyph" style={{ background: line.color }}>{line.glyph}</span>}
@@ -52,14 +54,11 @@ export function Alerts() {
             {capability?.reason && <div className="note">{capability.reason}</div>}
           </>
         )}
-        {feed === 'ready' && capability?.state === 'demo' && (
-          <div className="note" style={{ color: 'var(--am)' }}>{t('state.demoData')}</div>
-        )}
       </div>
       )}
 
       {feed === 'ready' && items.length === 0 && (
-        <div className="pnone">{t('v2.phone.noAlerts')}</div>
+        <div className="pnone">{t(noCameras ? 'v2.setup.noCamTitle' : 'v2.phone.noAlerts')}</div>
       )}
 
       {items.length > 0 && newGroup.length > 0 && (

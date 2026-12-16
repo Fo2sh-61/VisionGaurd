@@ -1,4 +1,5 @@
 import '@/styles/cameras.css';
+import { NoCamerasYet } from '@/components/NoCamerasYet';
 import { useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '@/app/LanguageContext';
@@ -96,7 +97,9 @@ export function CameraWall() {
       </div>
 
       {tiles.length === 0 ? (
-        <div className="cx__note">{board.status === 'ready' ? t('v2.cameras.wallEmpty') : ''}</div>
+        board.status === 'ready' && board.entries.length === 0
+          ? <NoCamerasYet />
+          : <div className="cx__note">{board.status === 'ready' ? t('v2.cameras.wallEmpty') : ''}</div>
       ) : (
         <div className="cx-grid cx-grid--wall">
           {tiles.map((entry) => (

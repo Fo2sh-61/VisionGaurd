@@ -518,7 +518,7 @@ class TestGone:
         assert response.status_code == 503
 
     def test_the_demo_store_answers_503_too(self, user_store, authed):
-        from vg.api.store import MockStore
+        from fixture_store import MockStore
 
         app_module.set_store(MockStore())
         application = create_app()

@@ -37,7 +37,7 @@ const API_PATHS = [
   '/attendance', '/attention', '/audit', '/auth', '/breaches', '/cameras',
   '/count', '/docs', '/enrolment', '/groups', '/healthz', '/intrusion',
   '/licence', '/lost-items', '/openapi.json', '/path', '/people', '/push', '/redoc', '/remote', '/settings',
-  '/site', '/sources', '/stations', '/system', '/track', '/tracking', '/users', '/vehicles',
+  '/setup', '/site', '/sources', '/stations', '/system', '/track', '/tracking', '/users', '/vehicles',
   '/weapons', '/zones',
 ];
 

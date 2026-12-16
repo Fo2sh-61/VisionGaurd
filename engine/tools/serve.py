@@ -5,7 +5,7 @@
     python engine/tools/serve.py --reload        # opt-in; orphans on Windows
 
 It reads engine.yaml and brings up whatever is configured there. It does NOT
-serve fixtures — the startup log says what actually loaded, and that is the
+serve fixtures (there are none outside the tests) — the startup log says what actually loaded, and that is the
 line to trust.
 
 Then, in another terminal:
@@ -61,9 +61,12 @@ def main(argv: list[str] | None = None) -> int:
         site = cfg.site_name
         remote_cfg = cfg.remote
     except vgconfig.ConfigError as exc:
-        print(f"warning: {exc}", file=sys.stderr)
-        host_default, port_default, site = "127.0.0.1", 8000, "VisionGuard"
-        remote_cfg = None
+        # VG cannot run empty without a config: there is nothing to say what
+        # is connected, where the data lives or who may sign in. Stop, and say
+        # why, rather than start something that looks healthy and is not.
+        print(f"error: VisionGuard cannot start - the configuration is not "
+              f"valid.\n  {exc}", file=sys.stderr)
+        return 2
 
     p = argparse.ArgumentParser(description="Run the VisionGuard API.")
     p.add_argument("--host", default=host_default)

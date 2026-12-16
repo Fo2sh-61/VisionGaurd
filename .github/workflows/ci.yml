@@ -9,7 +9,8 @@
 #              swallowed by a broad except and the console served invented
 #              attendance for days.
 #   pytest     the suite, including the labelled-clip regressions.
-#   smoke      boot the real process with VG_STRICT=1 and ask it one question.
+#   smoke      boot the real process on a throwaway empty box and ask it one
+#              question.
 #              Catches what unit tests structurally cannot: a startup that
 #              fails after the app object is built.
 #   tsc        `-b --force`, never `--noEmit`. Both front ends use project
@@ -90,9 +91,10 @@ jobs:
         if: '!cancelled()'
         run: python -m pytest engine
 
-      - name: strict-mode smoke start
-        # VG_MOCK=1 + VG_STRICT=1, set by the script itself. No camera, no
-        # model weights, no GPU — none of which CI has.
+      - name: smoke start (empty box)
+        # An empty yaml and an empty data folder (VG_CONFIG, VG_DATA_DIR), made
+        # by the script itself. No camera, no model weights, no GPU — none of
+        # which CI has, so VG_STRICT is not set.
         if: '!cancelled()'
         run: python engine/tools/smoke.py
 

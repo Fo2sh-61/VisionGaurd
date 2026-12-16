@@ -1,6 +1,10 @@
 """Test setup: import path, and keeping hardware tests opt-in."""
 
+import atexit
+import os
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -8,6 +12,20 @@ import pytest
 ENGINE_DIR = Path(__file__).resolve().parents[1]
 if str(ENGINE_DIR) not in sys.path:
     sys.path.insert(0, str(ENGINE_DIR))
+
+# The shipped engine.yaml is an empty box (no cameras, no areas). Tests that
+# need a site read this copy: its cameras, zones, areas and stations are TEST
+# DATA and live under tests/, nowhere else. Set before any `vg` import, so
+# module-level paths see it too.
+os.environ["VG_CONFIG"] = str(ENGINE_DIR / "tests" / "data" / "engine.test.yaml")
+
+# Nothing a test starts may write into this PC's own `engine/data`: the
+# database, clips, logs, developer files and the remote key all go to one
+# throwaway folder, removed when the run ends. A test that wants its own folder
+# still passes one explicitly.
+_DATA = tempfile.mkdtemp(prefix="vg-test-data-")
+os.environ["VG_DATA_DIR"] = _DATA
+atexit.register(shutil.rmtree, _DATA, ignore_errors=True)
 
 
 @pytest.fixture(autouse=True)

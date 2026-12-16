@@ -54,6 +54,11 @@ PUBLIC_PATHS: frozenset[str] = frozenset({
     # body is the only credential. It never takes a password, and the dev
     # sign-in does not apply to it.
     "/auth/website",
+    # First-start setup (spec 038): whether the box still needs its first
+    # administrator, and making that one account. The second refuses (409)
+    # the moment any account exists, and never works through the relay.
+    "/setup",
+    "/setup/first-admin",
 })
 
 #: Prefixes that are public. Kept separate from exact paths so a new route

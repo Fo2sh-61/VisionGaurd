@@ -23,7 +23,7 @@ from vg.api import app as app_module  # noqa: E402
 from vg.api import schemas as S  # noqa: E402
 from vg.api.app import create_app  # noqa: E402
 from vg.api.live import LiveStore  # noqa: E402
-from vg.api.store import MockStore  # noqa: E402
+from fixture_store import MockStore  # noqa: E402
 from vg.auth import dev_signin  # noqa: E402
 from vg.auth.deps import requires_admin  # noqa: E402
 from vg.auth.store import LastAdmin  # noqa: E402
@@ -801,7 +801,17 @@ class TestLinuxScripts:
     def test_the_launcher_serves_the_console_from_the_engine(self):
         text = (vgconfig.REPO_DIR / "launch.sh").read_text()
         assert "VG_CONSOLE_DIR" in text and "pdeathsig" in text
-        assert "--mock" in text and "--clip" in text and "--no-browser" in text
+        assert "--no-browser" in text
+        assert "--mock" not in text and "--clip" not in text
+        assert "VG_MOCK" not in text and "VG_CAMERAS" not in text
+
+    @pytest.mark.parametrize("name", ["dev.ps1", "launch.ps1", "launch.sh"])
+    def test_no_launcher_offers_fixtures_or_the_clip_camera(self, name):
+        """Empty start: a new install shows only really connected cameras."""
+        text = (vgconfig.REPO_DIR / name).read_text(encoding="utf-8")
+        for gone in ("VG_MOCK", "VG_CAMERAS", "cam-clip", "-Mock", "-Clip",
+                     "--mock", "--clip"):
+            assert gone not in text, f"{name} still mentions {gone}"
 
     def test_an_engine_already_running_gets_a_window_not_an_error(self):
         """Regression, first production Jetson 25 Nov 2026: the engine runs as
@@ -813,8 +823,7 @@ class TestLinuxScripts:
         assert "--app=" in already, "it opens the console window"
         assert "serve.py" not in already, "it starts no second engine"
         assert "stop_engine" not in already, "closing the window stops nothing"
-        assert "fail" in already and "--clip" in already, \
-            "a --clip/--mock it cannot honour still says so"
+        assert "--clip" not in already and "--mock" not in already
 
     def test_the_icon_is_in_assets(self):
         assert (vgconfig.REPO_DIR / "assets" / "visionguard.png").is_file()

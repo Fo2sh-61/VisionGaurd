@@ -48,7 +48,6 @@ from vg.api.store import (
     TZ_OFFSET_MINUTES,
     AlreadyBusy,
     IncidentRefused,
-    MockStore,
     NotAffordable,
     NothingThere,
     PickupRefused,
@@ -59,7 +58,7 @@ from vg.api.store import (
 )
 from vg.identity.links import LinkError
 from vg.auth.passwords import WeakPassword
-from vg.auth.store import REMEMBER_HOURS, EmailTaken, LastAdmin, email_key
+from vg.auth.store import REMEMBER_HOURS, EmailTaken, LastAdmin, SetupDone, email_key
 
 log = logging.getLogger(__name__)
 
@@ -221,7 +220,10 @@ def _term_start(term_from: str | None, clock) -> datetime | None:
     return local - timedelta(minutes=clock.offset_minutes(local))
 
 
-_store: Store = MockStore()
+#: The store the routes read. Until the lifespan sets the real one this is a
+#: bare `LiveStore`: nothing connected, so every page says "nothing yet" or
+#: why it cannot. Never fixtures. Built on first use (see `get_store`).
+_store: Store | None = None
 
 # Set the instant shutdown begins, before anything else is torn down.
 #
@@ -247,12 +249,23 @@ def _tile_width(requested: int) -> int:
     return next((w for w in TILE_WIDTHS if w >= requested), TILE_WIDTHS[-1])
 
 
+def _bare_store() -> Store:
+    """A `LiveStore` with no cameras and no subsystems: empty and honest."""
+    from vg.api.live import LiveStore
+    from vg.ingest.registry import CameraRegistry
+
+    return LiveStore(config=vgconfig.load(), registry=CameraRegistry([]))
+
+
 def get_store() -> Store:
+    global _store
+    if _store is None:
+        _store = _bare_store()
     return _store
 
 
-def set_store(store: Store) -> None:
-    """Swap the mock for the live engine. The only line that changes at go-live."""
+def set_store(store: Store | None) -> None:
+    """Put the engine's own store in place. `None` goes back to the bare one."""
     global _store
     _store = store
 
@@ -273,8 +286,7 @@ def window_days(label: str) -> int:
 async def lifespan(app: FastAPI):
     """Open the cameras, serve, then shut them down cleanly.
 
-    Set `VG_MOCK=1` to skip capture entirely and serve fixtures — useful for
-    front-end work on a machine with no camera attached.
+    A box with nothing connected starts empty and says so on every page.
     """
     app.state.registry = None
     try:
@@ -282,12 +294,11 @@ async def lifespan(app: FastAPI):
         app.state.config = cfg
         log.info("loaded config for %s (%d cameras)", cfg.site_name, len(cfg.cameras))
     except vgconfig.ConfigError as exc:
-        # A bad config must not stop the API from starting. System Health is the
-        # page an operator opens to find out what is broken; it cannot be the
-        # page that fails to load because something is broken.
-        log.error("config failed to load, serving fixtures: %s", exc)
-        app.state.config = None
-        cfg = None
+        # No config, no engine: nothing says what is connected, where the data
+        # lives or who may sign in, and there are no fixtures to fall back on.
+        # Stop with the reason; the launchers show start errors.
+        log.error("config failed to load: %s", exc)
+        raise RuntimeError(f"VisionGuard cannot start - the configuration is not valid: {exc}") from exc
 
     app.state.recogniser = None
     app.state.gallery = None
@@ -300,22 +311,18 @@ async def lifespan(app: FastAPI):
     app.state.users = None
     app.state.users_error = None
     try:
-        from pathlib import Path
 
         from vg.auth.store import UserStore
 
-        users_db = vgconfig.REPO_DIR / "engine" / "data" / "visionguard.db"
-        if cfg is not None:
-            raw_url = str(cfg.storage.database_url).replace("sqlite:///", "")
-            candidate = Path(raw_url)
-            users_db = candidate if candidate.is_absolute() else vgconfig.REPO_DIR / candidate
+        users_db = vgconfig.database_path(cfg)
         app.state.users = UserStore(users_db)
         if app.state.users.count() == 0:
             # Not a failure - a fresh install. But it is worth saying loudly,
             # because nobody can sign in and the console will look broken.
             log.warning(
-                "no accounts exist yet - nobody can sign in. Create the first "
-                "administrator with: python engine/tools/create_user.py"
+                "no accounts exist yet - nobody can sign in. Open the "
+                "console: its first-start page creates the first "
+                "administrator (fallback: python engine/tools/create_user.py)"
             )
     except Exception as exc:
         log.exception("authentication failed to start")
@@ -371,18 +378,15 @@ async def lifespan(app: FastAPI):
     app.state.licence = None
     app.state.licence_stop = None
     app.state.developer = None
-    app.state.developer_error = "the engine runs without its database (demo mode)"
+    app.state.developer_error = "the engine runs without its database"
 
-    if cfg is not None and os.getenv("VG_MOCK") != "1":
-        from pathlib import Path
+    if cfg is not None:
 
         from vg.api.live import LiveStore
         from vg.ingest.registry import CameraRegistry
         from vg.ingest.store import CameraStore, merge_cameras
 
-        database = Path(str(cfg.storage.database_url).replace("sqlite:///", ""))
-        if not database.is_absolute():
-            database = vgconfig.REPO_DIR / database
+        database = vgconfig.database_path(cfg)
 
         # The roster is engine.yaml plus whatever the console has added since.
         # Stored cameras win a clash so an edit made in the UI is not silently
@@ -650,7 +654,11 @@ async def lifespan(app: FastAPI):
         # at all until somebody asks to watch a stop — an idle engine spends
         # nothing on this.
         app.state.archive, app.state.archive_error = _start_archive(
-            cfg, people, face=(face_pipeline, gallery))
+            cfg, people, face=(face_pipeline, gallery),
+            # The roster, not engine.yaml: a console-added door camera keeps
+            # its identity bar when a sweep reads its recorded video.
+            camera_of=lambda cid: next(
+                (c for c in registry.configs() if c.id == cid), None))
 
         store = LiveStore(
             cfg, registry, gallery, sightings, recogniser, cameras, people,
@@ -727,6 +735,17 @@ async def lifespan(app: FastAPI):
             app.state.pickup_store.on_alert = _pickup_alert_hook(
                 app.state.alerts)
         store.site_settings_error = site_settings_error
+        # The audit trail, in the database so a restart keeps it. Entries made
+        # before this point (none by design) stay in memory only. If the file
+        # will not open the trail is in memory and the capability says why.
+        try:
+            from vg.audit_store import AuditStore
+
+            app.state.audit_store = AuditStore(_database(cfg))
+            store.audit_store = app.state.audit_store
+        except Exception as exc:                       # noqa: BLE001
+            log.exception("audit trail failed to open; keeping it in memory")
+            store.audit_error = _reason(exc)
         # Ask's daily token count, in the database so a restart does not hand
         # the day's allowance back. In memory if the file will not open:
         # answering matters more than the meter surviving a restart.
@@ -832,12 +851,10 @@ async def lifespan(app: FastAPI):
         if not store.recognition_live:
             log.critical(
                 "FACE RECOGNITION IS NOT RUNNING - attendance, the people "
-                "directory and the live boxes are DEMO FIXTURES, not real "
-                "data. Reason: %s",
+                "directory and the live boxes are empty, not real data. "
+                "Reason: %s",
                 app.state.recognition_error or "no camera has the 'attendance' feature",
             )
-    else:
-        log.info("serving mock fixtures (VG_MOCK=1 or no config)")
 
     # A box that serves its console keeps it current from the website by
     # itself (owner, 7 Dec 2026). Signed, checked, swapped whole; never the
@@ -955,6 +972,9 @@ async def lifespan(app: FastAPI):
         ask_ledger = getattr(app.state, "ask_ledger", None)
         if ask_ledger is not None:
             ask_ledger.close_db()
+        audit_store = getattr(app.state, "audit_store", None)
+        if audit_store is not None:
+            audit_store.close_db()
         ask_chat_store = getattr(app.state, "ask_chat_store", None)
         if ask_chat_store is not None:
             ask_chat_store.close_db()
@@ -1022,15 +1042,12 @@ def _start_people(cfg, registry, roster):
     watches only the cameras that asked for a body feature, and watches
     nothing — starting no threads — when none did.
 
-    None with no error means there is nothing enabled to look at, which is
-    the one case where loading the model would be pure waste.
+    **An empty roster still builds it** (spec 038, empty start). A new box
+    ships with no camera; the first one is added in the console, and its
+    counting, zones, tracking and knife checks need this detector without a
+    restart. The worker watches nothing and starts no thread until then.
     """
     # Zones here are vg.config.ZoneConfig - polygons in frame fractions.
-
-    enabled = [c.id for c in roster if c.enabled]
-    if not enabled:
-        log.info("no camera is enabled; not loading person detection")
-        return None, None
 
     cameras = [
         c.id for c in roster
@@ -1077,8 +1094,8 @@ def _start_people(cfg, registry, roster):
             )
         else:
             log.info(
-                "person model loaded for knife detection; no camera asks "
-                "for counting, intrusion or track"
+                "person model loaded and waiting; no camera asks for "
+                "counting, intrusion, track or knife detection yet"
             )
         return worker, None
     except Exception as exc:
@@ -1110,22 +1127,25 @@ def _start_recognition(cfg, registry, roster=None, face=None, tracking=None,
         c.id for c in all_cameras
         if c.enabled and (c.faces or "attendance" in c.features)
     ]
-    if not cameras:
-        log.info("no camera has the 'attendance' feature or `faces: true`; "
-                 "identity recognition is off")
+    if not cameras and (face is None or face[0] is None):
+        log.info("no camera has the 'attendance' feature or `faces: true`, "
+                 "and the face model is not loaded; identity recognition is off")
         return None, None, None, None
+    if not cameras:
+        # The face model is up (enrolment needs it), so the tier is built
+        # idle: the first camera added with attendance or faces is handed to
+        # it by `LiveStore._apply_features` with no restart (empty start).
+        log.info("no camera asks for identity recognition yet; the worker "
+                 "waits for one")
 
     try:
-        from pathlib import Path
 
         from vg.events.sightings import SightingStore
         from vg.features.recognition import RecognitionWorker
         from vg.identity.gallery import FaceGallery
         from vg.infer.faces import FacePipeline
 
-        database = Path(str(cfg.storage.database_url).replace("sqlite:///", ""))
-        if not database.is_absolute():
-            database = vgconfig.REPO_DIR / database
+        database = vgconfig.database_path(cfg)
 
         # Share the pipeline and gallery that enrolment already built. Two
         # FaceGallery objects over the same SQLite file would each keep their
@@ -1158,8 +1178,8 @@ def _start_recognition(cfg, registry, roster=None, face=None, tracking=None,
 
         # The worker itself. Without this line `recogniser` is undefined, the
         # NameError below is swallowed by the except, and the whole console
-        # silently falls back to MockStore fixtures — real cameras, invented
-        # attendance. Recognition is the one thing a face model cannot do from
+        # silently leaves attendance empty — real cameras, nothing
+        # recognised. Recognition is the one thing a face model cannot do from
         # the API layer, so it has to be constructed here.
         recogniser = RecognitionWorker(
             registry.bus,
@@ -1302,13 +1322,10 @@ def _start_counts(cfg, registry, roster, people):
 
     try:
         import threading
-        from pathlib import Path
 
         from vg.events.counts import SAMPLE_SECONDS, AreaCountStore
 
-        database = Path(str(cfg.storage.database_url).replace("sqlite:///", ""))
-        if not database.is_absolute():
-            database = vgconfig.REPO_DIR / database
+        database = vgconfig.database_path(cfg)
 
         store = AreaCountStore(database, cfg.timezone)
         stop = threading.Event()
@@ -1349,8 +1366,7 @@ def _database(cfg) -> Path:
     once. A relative `database_url` is relative to the repository, not to
     whatever directory the engine happened to be started from.
     """
-    raw = Path(str(cfg.storage.database_url).replace("sqlite:///", ""))
-    return raw if raw.is_absolute() else vgconfig.REPO_DIR / raw
+    return vgconfig.database_path(cfg)
 
 
 def _start_alerts(cfg, registry):
@@ -1431,7 +1447,7 @@ def _start_site_settings(cfg):
         return None, f"the site settings database could not be opened: {_reason(exc)}"
 
 
-def _face_finder(cfg, pipeline, gallery):
+def _face_finder(cfg, pipeline, gallery, camera_of=None):
     """What a sweep looks for in a fetched segment: a face, at the same bar.
 
     The same `AnchorAccumulator` the live tiers use, applied to recorded
@@ -1452,7 +1468,7 @@ def _face_finder(cfg, pipeline, gallery):
     from vg.events.anchors import AnchorAccumulator, FaceMatch
 
     def find(clip, camera_id, at, person_id):
-        camera = cfg.camera(camera_id)
+        camera = (camera_of or cfg.camera)(camera_id)
         gates = cfg.tracking.gates_for(camera) if camera else cfg.tracking.patrol
         accumulator = AnchorAccumulator(gates)
 
@@ -1503,7 +1519,7 @@ def _face_finder(cfg, pipeline, gallery):
     return find
 
 
-def _start_archive(cfg, people, face=None):
+def _start_archive(cfg, people, face=None, camera_of=None):
     """The recorded-video runner. Absent is a normal, sayable state.
 
     A site with no DVR and no footage folder simply cannot play back a stop,
@@ -1512,6 +1528,9 @@ def _start_archive(cfg, people, face=None):
 
     The person detector is shared, not a second one: outlines burnt into a
     chunk come from the same model the live features use.
+
+    `camera_of(camera_id)` finds a camera in the running roster (engine.yaml
+    plus the console's); without it only engine.yaml's cameras are known.
     """
     try:
         from vg.ingest.archive import ArchiveRunner, backend_for
@@ -1531,7 +1550,7 @@ def _start_archive(cfg, people, face=None):
             chunk_seconds=cfg.archive.chunk_seconds,
             keep_legs=cfg.archive.keep_legs,
             detector=getattr(getattr(people, "detector", None), "detector", None),
-            finder=_face_finder(cfg, *(face or (None, None))),
+            finder=_face_finder(cfg, *(face or (None, None)), camera_of=camera_of),
         )
         log.info("archive ready - %s backend, %.0fs chunks",
                  cfg.archive.backend, cfg.archive.chunk_seconds)
@@ -1578,8 +1597,10 @@ def _start_patrol(cfg, registry, roster, identity_cameras, shared, anchors):
         if c.enabled and c.id not in set(identity_cameras)
     ]
     if not cameras:
-        log.info("every enabled camera is in the identity tier; no patrol needed")
-        return None, None
+        # Built idle, not skipped: a camera added later that is not in the
+        # identity tier is handed to this worker, and with none here it would
+        # silently get no path anchors (empty start).
+        log.info("no camera needs patrol recognition yet; the worker waits")
 
     try:
         from vg.features.recognition import RecognitionWorker
@@ -1615,28 +1636,26 @@ def _start_tracking(cfg, registry, roster, detector, recorder=None):
 
     Takes the person detector that `_start_people` already built rather than
     loading a second copy — one YOLO pass per frame, fanned out (DEV_PLAN
-    §3.4). Returns `(worker, error)`; a None worker with a None error simply
-    means no camera asked for it.
+    §3.4). Returns `(worker, error)`. With no `track` camera yet the worker is
+    still built, idle, so a camera given `track` later needs no restart.
     """
     cameras = [c.id for c in roster if c.enabled and "track" in c.features]
     if not cameras:
-        log.info("no camera has the 'track' feature; tracking is off")
-        return None, None
+        # Built idle: the first camera given `track` is handed to it with no
+        # restart (empty start).
+        log.info("no camera has the 'track' feature yet; tracking waits")
 
     if detector is None:
         return None, "person detection is not running, so tracking cannot start"
 
     try:
-        from pathlib import Path
 
         from vg.events.appearance import AppearanceStore
         from vg.features.tracking import TrackingWorker
         from vg.identity.appearance import AppearanceTracker
         from vg.infer.tracking import TrackerPool
 
-        database = Path(str(cfg.storage.database_url).replace("sqlite:///", ""))
-        if not database.is_absolute():
-            database = vgconfig.REPO_DIR / database
+        database = vgconfig.database_path(cfg)
 
         rate = min((c.fps for c in roster if c.id in cameras), default=2.0)
         worker = TrackingWorker(
@@ -1989,15 +2008,12 @@ def _start_zones(cfg, registry, roster, detector, cameras_store, areas=None):
         )
 
     try:
-        from pathlib import Path
 
         from vg.events.zones import SceneStore
         from vg.features.zones import ZonesWorker
         from vg.ingest.recorder import Recorder
 
-        database = Path(str(cfg.storage.database_url).replace("sqlite:///", ""))
-        if not database.is_absolute():
-            database = vgconfig.REPO_DIR / database
+        database = vgconfig.database_path(cfg)
 
         scenes = SceneStore(database)
         # A scene left open by a killed process would otherwise show somebody
@@ -2071,10 +2087,10 @@ def _start_weapons(cfg, registry, roster, detector):
     """
     watched = _weapons_cameras(roster)
     if not watched:
-        log.info("no camera has 'weapons'; knives are not being checked")
-        return None, None, (
-            "No camera is set to check for knives, so nothing is being "
-            "checked. Add 'weapons' to a camera to start.")
+        # No longer an error. On an empty install the first camera with
+        # 'weapons' is added at runtime, so the worker starts idle and
+        # `LiveStore._apply_features` hands the camera to `watch()`.
+        log.info("no camera has 'weapons' yet; knives wait for a camera")
 
     if detector is None:
         # The exact sentence the page shows. Knives are looked for *on people*,
@@ -2174,9 +2190,9 @@ def _start_vehicles(cfg, registry, roster):
 
     gates = [c for c in roster if c.enabled and c.is_gate]
     if not gates:
-        return None, store, (
-            "No camera is set up as a gate, so no plates are being read. "
-            "A gate camera needs a gate number and a direction.")
+        # No longer an error: the worker starts idle so the first gate camera
+        # added at runtime has something to hand it to (empty start).
+        log.info("no gate camera yet; plate reading waits for one")
 
     try:
         from vg.features.vehicles import VehiclesWorker
@@ -2209,7 +2225,13 @@ def _start_vehicles(cfg, registry, roster):
             accelerate=False,
         )
 
-        by_camera = {c.id: c for c in gates}
+        def gate_of(camera_id: str):
+            # Looked up when a plate is read, not captured at start: a gate
+            # added from the console after boot must still be recorded.
+            for c in registry.configs():
+                if c.id == camera_id and c.is_gate:
+                    return c
+            return None
         clock = clock_for(cfg.timezone)
 
         # The last time old plate images were swept, so a machine nobody
@@ -2226,7 +2248,7 @@ def _start_vehicles(cfg, registry, roster):
             reading better a few frames later corrects that row instead of
             adding a second one.
             """
-            camera = by_camera.get(camera_id)
+            camera = gate_of(camera_id)
             if camera is None:
                 return None
             # The photograph first, so its path goes onto the row rather than
@@ -2326,15 +2348,12 @@ def _start_enrolment(cfg):
     every other page keeps working.
     """
     try:
-        from pathlib import Path
 
         from vg.identity.enrolment import EnrolmentService
         from vg.identity.gallery import FaceGallery
         from vg.infer.faces import FacePipeline
 
-        database = Path(str(cfg.storage.database_url).replace("sqlite:///", ""))
-        if not database.is_absolute():
-            database = vgconfig.REPO_DIR / database
+        database = vgconfig.database_path(cfg)
 
         pipeline = FacePipeline()
         gallery = FaceGallery(
@@ -2372,10 +2391,9 @@ def _start_lost(cfg, registry, roster):
     """
     watched = _lost_cameras(roster)
     if not watched:
-        log.info("no camera has 'lostitems'; bag search has nothing to look at")
-        return None, (
-            "No camera is set up for lost items, so there is nothing to "
-            "search. Add 'lostitems' to a camera to start.")
+        # No longer an error: the watch starts idle (empty start) and the
+        # first camera given 'lostitems' is handed to it at runtime.
+        log.info("no camera has 'lostitems' yet; bag search waits for one")
 
     try:
         from vg.features.lostbag import BagWatch
@@ -2998,6 +3016,77 @@ def _mount(app: FastAPI) -> None:
             "lockedUntil": _site_instant(until).model_dump(mode="json", by_alias=True),
         })
 
+    @app.get("/setup", response_model=S.SetupState, tags=["auth"], summary="Does this box need its first administrator")
+    async def setup_state(request: Request) -> S.SetupState:
+        """Public. True only while there is not a single account.
+
+        Always 200: when accounts are not running the answer is false with a
+        `reason`, because nobody can be made until they are.
+        """
+        store = getattr(request.app.state, "users", None)
+        if store is None:
+            return S.SetupState(needs_admin=False,
+                                reason="Accounts are not running. See System Health.")
+        try:
+            return S.SetupState(needs_admin=store.count() == 0)
+        except Exception:  # noqa: BLE001 - degradation is payload, not a 5xx
+            log.exception("setup state could not be read")
+            return S.SetupState(needs_admin=False,
+                                reason="Accounts could not be read. See System Health.")
+
+    @app.post("/setup/first-admin", tags=["auth"], summary="Make the first administrator")
+    async def first_admin(request: Request, body: S.FirstAdminRequest, response: Response,
+                          audit: StoreDep):
+        """Public, once. Makes the first administrator and signs them in.
+
+        Works only while zero accounts exist: the check and the create are one
+        atomic step in the accounts store, so a second call (even at the same
+        moment) gets 409 "Setup is already done." and never a second admin.
+        Never through the relay (403): whoever holds the box in front of them
+        sets it up. Same name, email and password rules as `POST /users`
+        (422); the audit entry is written before the account; the answer and
+        cookie are exactly those of `POST /auth/login`. Counted in the same
+        per-address throttle as sign-in: a refused attempt (409) counts as a
+        failure, and a blocked address gets 429.
+        """
+        users = getattr(request.app.state, "users", None)
+        if users is None:
+            raise HTTPException(
+                status_code=503, detail="Accounts are not running. See System Health.")
+        if remote.is_remote(request):
+            raise HTTPException(
+                status_code=403, detail="Setup is done on the box itself, not remotely.")
+        limits = _auth_config(request)
+        address = _signin_address(request)
+        where = remote.where_from(request)
+        failures = request.app.state.signin_failures
+        if failures.blocked(address):
+            raise HTTPException(
+                status_code=429,
+                detail="Too many attempts from this device. "
+                       f"Wait {limits.lockout_min:g} minutes, then try again.")
+        name = body.name.strip()
+        email = body.email.strip()
+        if not name or len(name) > MAX_NAME:
+            raise HTTPException(422, f"Enter a name, up to {MAX_NAME} characters.")
+        if not _looks_like_an_email(email):
+            raise HTTPException(422, "Enter a valid email address.")
+        try:
+            user = users.create_first_admin(
+                email, name, body.password,
+                before=lambda: audit.log_access(
+                    name, "account.created.first", email, where))
+        except WeakPassword as weak:
+            raise HTTPException(422, str(weak)) from weak
+        except SetupDone as done:
+            failures.fail(address, limits.address_attempts,
+                          timedelta(minutes=limits.lockout_window_min),
+                          timedelta(minutes=limits.lockout_min))
+            raise HTTPException(409, str(done)) from done
+        audit.log_access(user.name, "signin", user.email, where)
+        return _issue_session(users, user, response,
+                              lifetime_s=REMEMBER_HOURS * 3600 if body.remember else None)
+
     @app.post("/auth/website", tags=["auth"], summary="Sign in with a ticket from the website")
     async def website_signin(request: Request, body: S.WebsiteTicketRequest,
                              response: Response, audit: StoreDep):
@@ -3501,7 +3590,7 @@ def _mount(app: FastAPI) -> None:
             try:
                 result = reader(camera_id, feature, colour, boost)
             except TypeError:
-                # A store that predates the colour filter (MockStore) still
+                # A store that predates the colour filter (an older store) still
                 # answers the question it does understand.
                 result = reader(camera_id, feature)
             if (feature == "stations" and caller is not None
@@ -4453,14 +4542,16 @@ def _mount(app: FastAPI) -> None:
     async def get_attendance(
         store: StoreDep,
         mode: Annotated[str, Query(pattern="^(group|person)$")] = "group",
-        subject: Annotated[str, Query()] = "Grade 8",
-        date: Annotated[str, Query(description="ISO date")] = "2026-07-29",
+        subject: Annotated[str | None, Query(
+            description="A group's name; left out means the whole site")] = None,
+        date: Annotated[str | None, Query(
+            description="ISO date; left out means today at the site")] = None,
         type: Annotated[
             S.PersonType | None,
             Query(description="Only this kind of person; the counts follow"),
         ] = None,
     ) -> S.AttendanceResult:
-        return store.attendance(mode, subject, date,
+        return store.attendance(mode, subject or "", date or store.site_today(),
                                 type=type.value if type else None)
 
     @app.get("/attendance/timesheet", response_model=S.Timesheet,
@@ -4527,7 +4618,8 @@ def _mount(app: FastAPI) -> None:
         store: StoreDep,
         mode: Annotated[str, Query(pattern="^(group|person)$")] = "group",
         subject: Annotated[str, Query()] = "Everyone",
-        date: Annotated[str, Query(description="ISO date")] = "2026-07-29",
+        date: Annotated[str | None, Query(
+            description="ISO date; left out means today at the site")] = None,
         type: Annotated[S.PersonType | None, Query()] = None,
     ) -> Response:
         """The register for one day, as a spreadsheet.
@@ -4543,6 +4635,7 @@ def _mount(app: FastAPI) -> None:
         import csv
         import io as _io
 
+        date = date or store.site_today()
         result = store.attendance(mode, subject, date,
                                   type=type.value if type else None)
 
@@ -4603,10 +4696,12 @@ def _mount(app: FastAPI) -> None:
     @app.get("/count", response_model=S.CountResult, tags=["counting"])
     async def get_count(
         store: StoreDep,
-        place: Annotated[str, Query()] = "Cafeteria",
+        place: Annotated[str | None, Query(
+            description="An area's name; left out means every area added up",
+        )] = None,
         when: Annotated[str, Query(description="Right now | Today by hour | This week by day")] = "Right now",
     ) -> S.CountResult:
-        return store.count(place, when)
+        return store.count(place or "All", when)
 
     # ----------------------------------------------------------------- track
     @app.post("/track", response_model=S.TrackResult, tags=["track"])

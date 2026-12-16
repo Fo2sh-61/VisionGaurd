@@ -109,6 +109,10 @@ class EmailTaken(ValueError):
     """
 
 
+class SetupDone(ValueError):
+    """First-start setup was asked for but an account already exists."""
+
+
 class LastAdmin(ValueError):
     """The change would leave the system with no enabled administrator.
 
@@ -239,6 +243,37 @@ class UserStore:
             # constraint is the only answer that cannot be interleaved.
             raise EmailTaken("That email already has an account.") from exc
         log.info("created %s account for %s", role, user.email)
+        return user
+
+    def create_first_admin(self, email: str, name: str, password: str,
+                           before=None) -> User:
+        """First-start setup (spec 038): make the first administrator, and only
+        while there are no accounts at all.
+
+        The check and the insert happen under one lock on the one connection,
+        so two callers at once cannot both pass it: the second gets `SetupDone`.
+        `before` runs after the check and before the write (the audit entry);
+        if it raises, nothing is written. Raises `WeakPassword` as `create_user`
+        does, before anything else.
+        """
+        language = self.default_language() if callable(self.default_language) else "en"
+        if language not in ("en", "ar"):
+            language = "en"
+        user = User(id=secrets.token_hex(8), email=email.strip(), name=name.strip(),
+                    role="admin", language=language)
+        password_hash = hash_password(password)
+        with self._lock:
+            if self._conn.execute("SELECT COUNT(*) AS n FROM app_user").fetchone()["n"]:
+                raise SetupDone("Setup is already done.")
+            if before is not None:
+                before()
+            self._conn.execute(
+                "INSERT INTO app_user (id, email, name, role, password_hash,"
+                " created_at, language) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (user.id, user.email, user.name, user.role,
+                 password_hash, _now().isoformat(), user.language))
+            self._conn.commit()
+        log.info("created the first administrator %s", user.email)
         return user
 
     def set_one_time_password(self, user_id: str) -> str:

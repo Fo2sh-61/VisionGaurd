@@ -5,6 +5,7 @@ import { needsSiteLink } from './useConnection';
 import { useT } from './LanguageContext';
 import { useLicence } from './LicenceContext';
 import { Login } from '@/pages/Login';
+import { Setup } from '@/pages/Setup';
 import { Reenter } from '@/pages/Reenter';
 import { servedFromWebsite } from '@/services/websiteAccount';
 import { Pair } from '@/pages/Pair';
@@ -141,7 +142,7 @@ function OpenSiteLink() {
 }
 
 export function AppRoutes() {
-  const { account, checking, unreachable } = useAuth();
+  const { account, checking, unreachable, needsAdmin } = useAuth();
   const { pathname, hash } = useLocation();
 
   // Opened from the website (`#/open?link=...&ticket=...`, spec 033). It gets a
@@ -176,7 +177,20 @@ export function AppRoutes() {
         element={
           checking
             ? (unreachable !== null && servedFromWebsite() ? <Reenter /> : <SigningIn />)
-            : account ? <Navigate to="/" replace /> : servedFromWebsite() ? <Reenter /> : <Login />
+            : account ? <Navigate to="/" replace />
+              : needsAdmin && !servedFromWebsite() ? <Navigate to="/first-start" replace />
+                : servedFromWebsite() ? <Reenter /> : <Login />
+        }
+      />
+      {/* First start only (spec 038): no account exists yet. Once one does,
+          this address leads to sign-in. Not `/setup`: that is an API path.
+          Setup is done on the box, never through the relay. */}
+      <Route
+        path="/first-start"
+        element={
+          checking ? <SigningIn />
+            : account ? <Navigate to="/" replace />
+              : needsAdmin && !servedFromWebsite() ? <Setup /> : <Navigate to="/login" replace />
         }
       />
 

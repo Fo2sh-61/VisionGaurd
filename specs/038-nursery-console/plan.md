@@ -132,7 +132,7 @@ tools/check_parity.py       # D8
 2. **Shared console files** (add-only), mirrored to mobile, and the parity list.
 3. **Shell**: nav, sidebar, top bar, user menu, sign-in, routes, NotRunning, and the deletions.
 4. **Pages**: Home → Danger areas → Staff attendance → Cameras → Health and Accounts → Settings.
-5. **Checks**: pytest, tsc (web and mobile), pyflakes, parity. Then a by-eye run with `-Clip -DevSignIn admin` and `-DevSignIn it`.
+5. **Checks**: pytest, tsc (web and mobile), pyflakes, parity. Then a by-eye run with `-DevSignIn admin` on a real camera and `-DevSignIn it`.
 6. **Jetson**: after Mohamed's OK. Back up `web/dist` and `engine/`, deliver, restart the service, run `/healthz`.
 
 ## Complexity Tracking

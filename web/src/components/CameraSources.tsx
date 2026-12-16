@@ -34,6 +34,7 @@ const MODE_LABEL: Record<SourceMode, MessageKey> = {
   dvr: 'source.mode.dvr',
   ip: 'source.mode.ip',
   rtsp: 'source.mode.rtsp',
+  usb: 'v2.setup.modeUsb',
 };
 
 function badgeFor(status: CameraSource['status']) {
@@ -55,6 +56,8 @@ interface ConnectForm {
   username: string;
   password: string;
   rtspUrl: string;
+  /** USB mode: which camera plugged into this box, 0 being the first. */
+  usbIndex: string;
   /** The path after the host, for IP-camera mode. Visible and editable
    *  because it CANNOT be guessed: every brand spells it differently.
    *  It used to be hardcoded to `/stream1` where nobody could see it, so
@@ -83,6 +86,13 @@ interface ConnectForm {
   enabled: boolean;
 }
 
+/** The source string for a camera plugged into this box: the engine's own
+ *  `webcam:N` (N a whole number, 0 the first). */
+function usbSource(form: ConnectForm): string {
+  const n = Number.parseInt(form.usbIndex, 10);
+  return `webcam:${Number.isInteger(n) && n >= 0 ? n : 0}`;
+}
+
 /** Blank on purpose. Every address, user name and path here belongs to the
  *  person adding the camera; the form used to open with a made-up host,
  *  stream address and recorder channels already typed in, so pressing Test
@@ -96,6 +106,7 @@ const EMPTY_FORM: ConnectForm = {
   username: '',
   password: '',
   rtspUrl: '',
+  usbIndex: '0',
   streamPath: '',
   area: '',
   features: ['rooms'],
@@ -463,7 +474,9 @@ export function CameraSources({ openId }: {
     // which the engine could only read as a filename - so Test failed with
     // "no such file" on a camera that was merely unreachable.
     void testConnection(
-      mode === 'rtsp'
+      mode === 'usb'
+        ? { source: usbSource(form) }
+        : mode === 'rtsp'
         ? { source: form.rtspUrl }
         : { source: ipUrl(form), username: form.username, password: form.password },
       language,
@@ -484,14 +497,16 @@ export function CameraSources({ openId }: {
 
     // The engine speaks one source vocabulary — the same strings engine.yaml
     // uses — so what is typed here is exactly what a config file would hold.
-    const source = mode === 'rtsp' ? form.rtspUrl : ipUrl(form);
+    const source = mode === 'usb' ? usbSource(form) : mode === 'rtsp' ? form.rtspUrl : ipUrl(form);
 
     void addCamera({
-      name: form.name || (mode === 'rtsp'
+      name: form.name || (mode === 'usb'
+        ? t('v2.setup.defaultUsbName')
+        : mode === 'rtsp'
         ? t('v2.health.defaultRtspName')
         : t('v2.health.defaultCameraName', { host: form.host })),
       source,
-      kind: mode === 'rtsp' ? 'RTSP' : 'IP camera',
+      kind: mode === 'usb' ? 'Webcam' : mode === 'rtsp' ? 'RTSP' : 'IP camera',
       // Empty, not the word "Unassigned": absence is absence, and CamGrid
       // supplies the heading. Storing the English word would put cameras in
       // two different groups meaning the same thing.
@@ -1161,13 +1176,18 @@ export function CameraSources({ openId }: {
         </div>
       )}
 
-      {(mode === 'ip' || mode === 'rtsp') && (
+      {(mode === 'ip' || mode === 'rtsp' || mode === 'usb') && (
         <div style={{ background: 'var(--bg)', borderRadius: 12, padding: '16px 18px', marginTop: 14 }}>
           {test === 'idle' && (
             <>
               {mode === 'rtsp' && (
                 <div style={{ fontSize: 13.5, color: 'var(--tx2)', marginBottom: 12 }}>
                   {t('source.rtspLead')}
+                </div>
+              )}
+              {mode === 'usb' && (
+                <div style={{ fontSize: 13.5, color: 'var(--tx2)', marginBottom: 12 }}>
+                  {t('v2.setup.usbLead')}
                 </div>
               )}
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
@@ -1190,6 +1210,19 @@ export function CameraSources({ openId }: {
                       <input className="input" dir="ltr" placeholder="/…" style={{ width: 220, fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 12.5 }} {...field('streamPath')} />
                     </Labeled>
                   </>
+                ) : mode === 'usb' ? (
+                  <Labeled label={t('v2.setup.usbNumber')}>
+                    <select
+                      className="input"
+                      style={{ width: 120 }}
+                      value={form.usbIndex}
+                      onChange={(e) => setForm((c) => ({ ...c, usbIndex: e.target.value }))}
+                    >
+                      {[0, 1, 2, 3].map((n) => (
+                        <option key={n} value={String(n)}>{n}</option>
+                      ))}
+                    </select>
+                  </Labeled>
                 ) : (
                   <Labeled label={t('v2.health.rtspAddress')}>
                     <input
@@ -1206,11 +1239,11 @@ export function CameraSources({ openId }: {
                   className="btn"
                   style={{ whiteSpace: 'nowrap' }}
                   onClick={runTest}
-                  disabled={mode === 'rtsp'
+                  disabled={mode === 'usb' ? false : mode === 'rtsp'
                     ? !form.rtspUrl.trim()
                     : !form.host.trim() || !form.streamPath.trim()}
                 >
-                  {t(mode === 'ip' ? 'source.testConnection' : 'source.testStream')}
+                  {t(mode === 'ip' ? 'source.testConnection' : mode === 'usb' ? 'v2.setup.usbTest' : 'source.testStream')}
                 </button>
               </div>
               {mode === 'ip' && (
@@ -1243,7 +1276,7 @@ export function CameraSources({ openId }: {
           {test === 'run' && (
             <>
               <div style={{ fontWeight: 600, fontSize: 14 }}>
-                {t(mode === 'ip' ? 'source.fetchingFrame' : 'source.openingStream')}
+                {t(mode === 'ip' || mode === 'usb' ? 'source.fetchingFrame' : 'source.openingStream')}
               </div>
               <div className="progress" style={{ marginTop: 10 }}>
                 <div className="progress__scanner" />

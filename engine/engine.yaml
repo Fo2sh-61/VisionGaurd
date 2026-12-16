@@ -27,8 +27,8 @@ hours:
   from: "06:30"
   to: "16:00"
   late_cutoff: "08:00"
-  term_from: "2025-09-01"
-  term_to: "2026-06-20"
+  term_from: ""
+  term_to: ""
 
 api:
   host: 127.0.0.1
@@ -185,9 +185,9 @@ ask:
 
   # On a real box the licence decides this, not this line (spec 028): Pro is
   # unlimited; Free, or a Pro licence that has ended, answers until the day's
-  # `daily_tokens` are used, then says so until the site's midnight. Only the
-  # demo console (-Mock) still reads `plan`. Tokens are what the parser itself
-  # reports for each question, whichever model it is.
+  # `daily_tokens` are used, then says so until the site's midnight.
+  # Tokens are what the parser itself reports for each question, whichever
+  # model it is.
   plan: unlimited
   # The Free plan's daily allowance. 50,000 is about 14 questions a day on the
   # local model: each question counts ~3,450 tokens, almost all of it the
@@ -283,7 +283,7 @@ archive:
   # template without them would fetch the same video every time.
   # playback_url: "rtsp://${VG_DVR_USER}:${VG_DVR_PASS}@10.0.0.5:554/Streaming/tracks/{channel}?starttime={start}&endtime={end}"
   # channels:
-  #   cam-rtsp-1: "101"
+  #   cam-1: "101"
 
   # How much video one processed piece covers. Playback starts as soon as the
   # first piece lands, so this is also "how long until I see anything".
@@ -465,9 +465,10 @@ models:
 # because a percentage of an invented denominator reads as precise and means
 # nothing. Fill these in with real numbers for the rooms you actually have.
 # ---------------------------------------------------------------------------
-areas:
-  Main entrance:
-    capacity: 40             # measured: the entrance hall comfortably holds ~40
+areas: {}
+  # Example, for reading only:
+  #   Main entrance:
+  #     capacity: 40
 
 # ---------------------------------------------------------------------------
 # Cameras
@@ -496,104 +497,42 @@ areas:
 # the decode rate until the engine was restarted. Both are fixed;
 # `FeatureWorker.set_rate` is where the rate now lives.
 # ---------------------------------------------------------------------------
-cameras:
-  - id: cam-laptop
-    name: Laptop webcam
-    source: webcam:0
-    kind: Webcam
-    # The area name is what People Counting groups by, so this is the line that
-    # makes the webcam *be* the main entrance. Counting reads live numbers for
-    # any area a camera actually watches, and falls back to demo figures for
-    # the rest.
-    area: Main entrance
-    fps: 5
-    # `attendance` turns on face recognition for this camera. Faces need to be
-    # ~80px wide to be identified, so this belongs on entrance cameras where
-    # people pass close, not on wide corridor views.
-    #
-    # Each feature costs models. Drop one and its model stops loading:
-    #   attendance  YuNet + SFace   ~44 ms   who arrived
-    #   counting    YOLO person     ~23 ms   how many in frame  (GPU)
-    #   intrusion   YOLO person     shared with counting, free once loaded
-    #   track       ByteTrack       ~2 ms    follow one person across cameras
-    #   vehicles    2 plate models  ~6 ms    read plates; needs gate+direction
-    #   weapons     YOLO knife      only on frames with a person in them
-    #   lostitems   YOLO bag        only while somebody is watching the tile
-    # `[attendance]` alone runs 2 models and no GPU at all.
-    #
-    # These seven names are the whole vocabulary (`FEATURES` in vg/config.py)
-    # and an unknown one is refused at startup rather than silently ignored -
-    # `weapon` instead of `weapons` used to mean no knife detection on that
-    # camera, for ever, with nothing anywhere to say why.
-    #
-    # The list is now what actually decides. Until 1 Sep 2026 `weapons`,
-    # `intrusion` and `lostitems` ignored it and ran on every enabled camera,
-    # so ticking them changed nothing.
-    #
-    # `track` follows one person across cameras. On the webcam only for
-    # now: it costs ~2 ms of CPU per frame on top of the person detector it
-    # shares, and its rows are dense.
-    features: [attendance, counting, intrusion, track, vehicles]
-    # Gate 1, entry. One camera cannot honestly claim both directions - the
-    # Gate project's own docs call inferring direction from plate size
-    # "noticeably less reliable" - so a camera states what it watches and
-    # `direction: both` is rejected outright. Pairing an exit to an entry
-    # needs a second camera; until one exists the Movements tab says so
-    # rather than printing a figure it cannot compute.
-    gate: 1
-    direction: entry
-    # The identity tier. `faces: true` says people look at this camera from
-    # close enough to be identified, so it gets the recogniser at full rate
-    # and the stricter `tracking.identity` bar. Every other camera is patrol.
-    faces: true
-    # Where somebody can walk to from here. Only ever a hint: it tells the
-    # archive layer which camera to warm up next while you watch this one.
-    # Left empty until the real layout is known — an empty list falls back to
-    # the rest of the same `area`, which is honest; a guessed list is not.
-    # neighbours: [cam-rtsp-1]
-
-  # The deterministic test camera. Prefer this over the webcam for everything
-  # except final confirmation: it is identical every run, locks no device, runs
-  # while you read the logs, and any change in its output is your code rather
-  # than the lighting. Files loop automatically.
-  #
-  # The sidecar walk-through_*.json holds 21 hand-marked ground-truth points
-  # (`event` / `negative`, by frame number) — that is a regression suite you
-  # already own, and it is what Model Manager benchmarks against in Phase 3b.
-  #
-  # Off by default so a normal start does not run two cameras. Turn it on with
-  # `.\dev.ps1 up -Clip`, which flips this and disables the webcam.
-  - id: cam-clip
-    name: Walk-through clip
-    source: file:engine/data/footage/walk-through_cam-laptop_20260805-121705.mp4
-    kind: File
-    area: Development
-    fps: 5
-    enabled: false
-    # `track` here so the tracking work has a deterministic camera to run
-    # against: same frames every run, no device locked, and 21 hand-marked
-    # ground-truth points in the sidecar json to check against.
-    features: [attendance, counting, intrusion, track]
-    # Deliberately NOT `faces: true`. With two cameras running this is the one
-    # in the patrol tier, so both bars get exercised on a normal `-Clip` start.
-
-  - id: cam-rtsp-1
-    name: Test camera 1
-    source: ${VG_RTSP_1:rtsp://127.0.0.1:8554/unset}
-    kind: RTSP
-    area: Development
-    # 2, not 5, and this camera is the worked example of why. It counts and
-    # watches a zone, and neither question needs the moment - a person does
-    # not cross a room between two frames a second apart. The other two
-    # cameras stay at 5 because they carry `track` (and `vehicles`), where a
-    # moment IS the answer: a body has to be followed between frames and a
-    # plate is only readable while the car is in front of the camera.
-    #
-    # The saving is exactly the ratio: 2/5 of the person pass on this camera,
-    # for no loss of accuracy at either job.
-    fps: 2
-    enabled: true              # VG_RTSP_1 is set in engine/.env
-    features: [intrusion, counting]
+# A new box ships with NO cameras. Add each one from Settings -> Cameras &
+# recorders; the console stores it in the database, which is the source of
+# truth. This list is only a seed for a site that prefers a file. An example,
+# for reading only:
+#
+#   cameras:
+#     - id: entrance
+#       name: Front door
+#       source: rtsp://user:${CAMERA_PASSWORD}@192.168.1.20:554/stream1
+#       kind: RTSP
+#       area: Main entrance
+#       # 2, not 5, for a camera that counts and watches a zone: neither
+#       # question needs the moment (a person does not cross a room between
+#       # two frames a second apart), and the saving is exactly the ratio: 2/5
+#       # of the person pass on this camera, for no loss of accuracy. Keep 5
+#       # where a moment IS the answer: following somebody, a weapon, a plate.
+#       fps: 2
+#       # Each feature costs models. Drop one and its model stops loading:
+#       #   attendance  YuNet + SFace   who arrived
+#       #   counting    YOLO person     how many in frame  (GPU)
+#       #   intrusion   YOLO person     shared with counting, free once loaded
+#       #   track       ByteTrack       follow one person across cameras
+#       #   vehicles    2 plate models  read plates; needs gate+direction
+#       #   weapons     YOLO knife      only on frames with a person in them
+#       #   lostitems   YOLO bag        only while somebody is watching the tile
+#       # The list is what decides: an unknown name is refused at startup.
+#       features: [attendance, counting]
+#       # `faces: true` says people look at this camera from close enough to be
+#       # identified (~80 px wide faces): the stricter `tracking.identity` bar.
+#       # faces: true
+#       # A gate states one direction (entry or exit), never both.
+#       # gate: 1
+#       # direction: entry
+#       # Where somebody can walk to from here; only ever a hint.
+#       # neighbours: [other-camera-id]
+cameras: []
 
 # ---------------------------------------------------------------------------
 # Zones
@@ -607,27 +546,7 @@ cameras:
 #   inside    restricted DURING the window   (an exam hall, in session)
 #   always    restricted at all times        (a server room)
 # ---------------------------------------------------------------------------
-zones:
-  - id: zone-desk
-    name: Test restricted area
-    camera: cam-laptop
-    rect: [0.10, 0.18, 0.52, 0.62]
-    enabled: true
-    min_dwell_seconds: 2.0     # ignore someone walking through the edge of frame
-    schedule:
-      mode: always             # always-on so it can be tested at any hour
-
-  - id: zone-chem
-    name: Chemistry lab
-    camera: cam-rtsp-1
-    rect: [0.15, 0.20, 0.60, 0.65]
-    enabled: true
-    min_dwell_seconds: 3.0
-    schedule:
-      mode: outside
-      days: [mon, tue, wed, thu, fri]
-      from: "08:00"
-      to: "16:00"
+zones: []
 
 # ---------------------------------------------------------------------------
 # Work stations (spec 025). The stations themselves are drawn in the console

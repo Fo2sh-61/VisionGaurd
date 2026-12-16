@@ -69,8 +69,10 @@ def make_backup(serial: str | None, version: str | None, engine_dir: Path | None
     import zipfile
     from datetime import datetime, timezone
 
+    # Files under `data/` follow VG_DATA_DIR when the caller names no folder.
+    moved = engine_dir is None
     engine_dir = engine_dir or vgconfig.ENGINE_DIR
-    database = database or engine_dir / DATABASE
+    database = database or (vgconfig.database_path() if moved else engine_dir / DATABASE)
     out = io.BytesIO()
     with tempfile.TemporaryDirectory() as tmp:
         copy = Path(tmp) / "visionguard.db"
@@ -85,7 +87,8 @@ def make_backup(serial: str | None, version: str | None, engine_dir: Path | None
             zf.write(copy, DATABASE)
             included = [DATABASE]
             for rel in BACKUP_FILES:
-                path = engine_dir / rel
+                path = (vgconfig.data_dir() / rel[len("data/"):]
+                        if moved and rel.startswith("data/") else engine_dir / rel)
                 if path.is_file():
                     zf.write(path, rel)
                     included.append(rel)

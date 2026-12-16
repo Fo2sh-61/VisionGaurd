@@ -9,7 +9,7 @@ import pytest
 
 from vg import config as vgconfig
 from vg.api import schemas as S
-from vg.api.store import MockStore
+from fixture_store import MockStore
 from vg.ask.chats import KEEP_PER_ACCOUNT, AskChats, title_of
 from vg.ask.parser import HISTORY_CHARS, history_block, memory_of
 

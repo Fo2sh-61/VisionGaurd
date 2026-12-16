@@ -18,6 +18,7 @@
  *  live. */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useAuth } from '@/app/AuthContext';
 import { getCapabilities } from '@/services/api';
 import type { Capability, DataState } from '@/services/wire';
 
@@ -38,6 +39,9 @@ export function CapabilityProvider({ children }: { children: ReactNode }) {
   const [all, setAll] = useState<Capability[]>([]);
   const [loading, setLoading] = useState(true);
   const [tick, setTick] = useState(0);
+  // Asked again when somebody signs in: before that (the sign-in or first-start
+  // page) every answer is a 401, and keeping it would read as "not answering".
+  const signedInAs = useAuth().account?.id ?? null;
 
   useEffect(() => {
     let cancelled = false;
@@ -49,7 +53,7 @@ export function CapabilityProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [tick]);
+  }, [tick, signedInAs]);
 
   // A subsystem can come back — a camera reconnects, a model finishes loading.
   // Same cadence as the camera tally, for the same reason.

@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 
 from vg.api import schemas as S
-from vg.api.store import MockStore
+from fixture_store import MockStore
 from vg.ask import Dictionary, find
 from vg.ask.writer import facts_for
 

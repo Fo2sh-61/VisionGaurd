@@ -11,6 +11,7 @@
  *  zero or a placeholder. An engine that cannot be reached is said plainly,
  *  never drawn as an empty grid. */
 
+import { NoCamerasYet } from '@/components/NoCamerasYet';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '@/app/LanguageContext';
@@ -123,7 +124,7 @@ export function Cameras() {
       {board.status === 'error' && board.entries.length === 0 && (
         <div className="cb-note">{t('v2.cameras.loadFailed')}</div>
       )}
-      {noCameras && <div className="cb-note">{t('v2.cameras.noneSetUp')}</div>}
+      {noCameras && <NoCamerasYet />}
       {board.status === 'ready' && !noCameras && selection.length === 0 && (
         <div className="cb-note">
           {t('v2.cameras.noMatch')}

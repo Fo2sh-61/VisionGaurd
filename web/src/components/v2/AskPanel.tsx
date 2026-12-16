@@ -34,6 +34,7 @@ import {
 import { AskBlocks, LiveLine, useLiveAnswer } from '@/components/AskBlocks';
 import { ChatsButton, ChatsSidebar, MemoryNote, MemoryRing } from '@/components/AskChats';
 import { Plate } from '@/components/Plate';
+import { useNoCameras } from '@/components/NoCamerasYet';
 import { DetailSlotContext } from '@/components/v2/DetailPanel';
 import type { Language } from '@/i18n';
 import { formatCount, formatDuration, formatTime } from '@/services/format';
@@ -110,6 +111,8 @@ export function AskPanel({ brief, briefReady, briefLine }: {
   }
 
   const shownBrief = brief.slice(0, 3);
+  // No camera, no all-clear: an empty brief then only means nothing is watched.
+  const noCameras = useNoCameras();
   // The suggestions the brief did not already ask, filtered by role and plan.
   const starters = askStarters(shownBrief, isAdmin, runs('vehicles'));
 
@@ -193,6 +196,8 @@ export function AskPanel({ brief, briefReady, briefLine }: {
                   </div>
                   {!briefReady ? (
                     <div className="ask__briefrow ask__briefrow--static">{briefLine}</div>
+                  ) : shownBrief.length === 0 && noCameras ? (
+                    <div className="ask__briefrow ask__briefrow--static">{t('v2.setup.noCamTitle')}</div>
                   ) : shownBrief.length === 0 ? (
                     <div className="ask__briefrow ask__briefrow--static">
                       <span className="ask__dot" style={{ background: 'var(--ac)' }} />

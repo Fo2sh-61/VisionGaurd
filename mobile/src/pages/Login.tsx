@@ -23,7 +23,7 @@ export function Login() {
   // The website's Download button may open the app here: its install card shows too.
   const installCard = useInstallOffer();
   const siteName = useSiteName();
-  const { signIn } = useAuth();
+  const { signIn, setupReason } = useAuth();
   const { t } = useLanguage();
   const navigate = useNavigate();
   // Empty, not prefilled: a real address and password were once typed into
@@ -132,6 +132,12 @@ export function Login() {
                 {t('login.rememberMe')}
               </label>
           </div>
+
+          {setupReason && (
+            <div role="status" className="notice" style={{ marginTop: 14 }}>
+              {t('v2.setup.accountsOff', { reason: setupReason })}
+            </div>
+          )}
 
           {error && (
             <div role="alert" className="notice notice--bad" style={{ marginTop: 14 }}>

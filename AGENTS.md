@@ -40,7 +40,7 @@ If a document disagrees with the code, the code wins and the document gets fixed
 | 1 | `engine/vg/infer/<model>.py` | Load weights, return typed detections. Copy `infer/persons.py` |
 | 2 | `engine/vg/features/<feature>.py` | Subclass `FeatureWorker`, implement `analyse(frame)`. Threading, rate limiting and boost are inherited — **write no concurrency code** |
 | 3 | `engine/vg/events/<feature>.py` | Persist events. Copy `events/sightings.py` |
-| 4 | `engine/vg/api/live.py` | Override the store method that currently returns fixtures |
+| 4 | `engine/vg/api/live.py` | Add the store method on `LiveStore` (and to the `Store` protocol); it answers from real data or says why it cannot |
 
 Then add a `models:` entry in `engine.yaml` and the feature name to the camera's `features:` list. The API contract and both front ends stay untouched.
 
@@ -54,7 +54,7 @@ Then add a `models:` entry in `engine.yaml` and the feature name to the camera's
 | `engine/vg/features/` | One file per product feature |
 | `engine/vg/events/` | Database writes |
 | `engine/vg/api/app.py` | Every endpoint |
-| `engine/vg/api/store.py` | `MockStore` — the fixtures |
+| `engine/vg/api/store.py` | The `Store` protocol and the small shared base. No fixtures live here; test fixtures are in `engine/tests/fixture_store.py` |
 | `engine/vg/api/live.py` | `LiveStore` — **what it doesn't override is the to-do list** |
 | `engine/vg/developer/` | Developer access (spec 032): signed commands, box list, panel sections. The console itself is `engine/tools/dev_console.py` + `web/src/devconsole/`, owner's PC only |
 | `web/src/services/api.ts` | The only place the UI talks to the engine |
@@ -121,14 +121,18 @@ turns a six-line change into a whole-file diff. Read/write bytes, or check
 
 ```powershell
 .\dev.ps1 doctor          # pre-flight
-.\dev.ps1 up -Mock        # UI work — starts in under a second, no models
-.\dev.ps1 up -Clip        # pipeline work — deterministic, uses the labelled clip
+.\dev.ps1 up              # the engine and the console, empty, on this PC's own data
 .\dev.ps1 down            # frees ports 8000 / 5173
 ```
 
+**VG starts empty.** A new install has no cameras, rooms, people or events, and
+there is no fixture mode: no `-Mock`, no `-Clip`, no `VG_MOCK`. Only cameras
+that are really connected exist (webcam, USB, RTSP, NVR), added in Settings.
+Fixture data may live only under `engine/tests`.
+
 **There is no `.venv` yet** (DEV_PLAN.md 1.4, blocked on the re-ID handover),
 so every `dev.ps1` command that starts the engine needs `-AllowSystemPython`
-or it refuses outright. That is why the two commands were long run by hand.
+or it refuses outright.
 
 `.\launch.ps1` — or the **VisionGuard desktop shortcut**, which is the same
 thing double-clickable — wraps `dev.ps1 up` and adds the two things a
@@ -136,7 +140,7 @@ double-click needs: it detects the missing venv and passes the flag itself,
 and it puts itself in a Win32 job object marked `KILL_ON_JOB_CLOSE`, so
 **closing the window really does stop everything** — which `dev.ps1`'s
 `finally` cannot promise when somebody clicks the X. It opens the console
-once `/healthz` answers, never before. `-Clip`, `-Mock`, `-Mobile` and
+once `/healthz` answers, never before. `-Mobile` and
 `-NoBrowser` pass through; the **VisionGuard Mobile** shortcut is the same
 launcher with `-Mobile`, and its tab opens on the phone app instead. Re-create
 the shortcuts with `.\tools\install-shortcut.ps1` (`-Mobile` for the phone
@@ -148,7 +152,6 @@ Windows shortcuts, the Jetson's desktop). Replace the pack, run it again.
 
 ```bash
 ./launch.sh                 # engine + the built console, in its own window
-./launch.sh --clip          # the labelled recording; --mock for fixtures
 ./launch.sh --no-browser    # start it, open nothing
 tools/install-shortcut.sh   # menu entry + trusted Desktop icon (--remove undoes it)
 ```
@@ -168,7 +171,22 @@ on it or connect to it from a task; the launcher is checked on the new board.
 On Windows nothing changes: `VG_CONSOLE_DIR` is unset and Media Foundation is
 still the first encoder.
 
-- **Debug against the recorded clip, not the webcam.** It is identical every run, locks no device, and has 21 labelled ground-truth points. Use the webcam only for final confirmation.
+- **Tests use the recorded footage as test data.** `engine/data/footage/` (the clip and its 21 labelled ground-truth marks) is the regression suite, read by `pytest`. No launcher plays it. It is not in git, so tests that need it skip where it is missing.
+- **By-eye checks use a real connected camera, on a throwaway empty box.** Never test on this PC's own `engine/data`. `VG_CONFIG` names the yaml and `VG_DATA_DIR` moves every data path (database, clips, logs, keys), so the box starts empty and your own data is not touched. From the repository root (build the console once with `cd web; npm run build`):
+
+  ```powershell
+  $box = Join-Path $env:TEMP 'vg-box'
+  New-Item -ItemType Directory -Force "$box\data" | Out-Null
+  Set-Content -Path "$box\engine.yaml" -Value 'cameras: []' -Encoding ascii
+  $env:VG_CONFIG       = "$box\engine.yaml"
+  $env:VG_DATA_DIR     = "$box\data"
+  $env:VG_CONSOLE_DIR  = "$PWD\web\dist"
+  $env:VG_CONSOLE_UPDATES = '0'
+  $env:VG_DEV_SIGNIN   = 'admin'      # optional, development only: opens signed in
+  python engine\tools\serve.py --port 8100
+  ```
+
+  Open `http://127.0.0.1:8100`. The first screen asks for the administrator; then add the webcam in Settings, Cameras & recorders ("Camera plugged into this box (USB)", number 0). Stop it with Ctrl+C, then `Remove-Item -Recurse -Force $box`. This does not use ports 8000 / 5173, so it can run beside `dev.ps1 up`.
 - **Tests beat hot reload.** Write a test and run `pytest` — milliseconds, no server. Do not enable `--reload` on the engine; it orphans processes on Windows.
 - Check types with `npx tsc -b --force`, never `tsc --noEmit` (project references make it a silent no-op).
 - Every fix to a known bug ships **with its regression test in the same commit**.
@@ -182,7 +200,7 @@ Before calling any task done:
 1. `python -m pytest engine` — must be green, and the count must not drop.
 2. `cd web; npx tsc -b --force` — must be clean.
 3. `python -m pyflakes engine/vg engine/tools engine/tests` — catches the exact bug class that once silently killed face recognition.
-4. For anything touching the pipeline: `.\dev.ps1 up -Clip` and confirm the behaviour on the recorded clip.
+4. For anything touching the pipeline: run the footage tests (`python -m pytest engine`), then start the throwaway empty box above, add a real connected camera, and confirm the behaviour on it. If no camera is connected, say so; do not fake one.
 
 If a test fails and you did not cause it, say so plainly rather than fixing it quietly — a pre-existing failure is information.
 

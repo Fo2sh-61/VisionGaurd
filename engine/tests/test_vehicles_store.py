@@ -311,12 +311,13 @@ class TestImport:
 
     def test_the_template_round_trips_through_the_reader(self, store):
         """The blank template must itself import, or the first thing a school
-        does with it fails."""
+        does with it fails. It carries no invented person: heading row only."""
         rows = read_csv(template_csv())
 
         result = store.import_rows(rows)
 
-        assert result["added"] == 1, result["problems"]
+        assert rows == []
+        assert result["added"] == 0 and result["problems"] == []
 
     def test_an_empty_file_is_not_an_error(self, store):
         assert store.import_rows([]) == {

@@ -1,5 +1,10 @@
 """Measure how fast this machine actually handles recorded video.
 
+This tool reads the cameras in engine.yaml, which ships empty. To measure
+against the recorded footage, point it at the test file first:
+    VG_CONFIG=engine/tests/data/engine.test.yaml VG_DATA_DIR=engine/data
+(PowerShell: $env:VG_CONFIG = 'engine/tests/data/engine.test.yaml').
+
 Every waiting time the Track page quotes comes from the row this writes. Until
 it has been run, the page says the wait is unknown and sweeps are refused —
 which is the point. A number typed by a developer on a different machine is
@@ -18,7 +23,7 @@ Two numbers, both measured against whatever `archive.backend` is configured:
 
     python engine/tools/measure_track.py                    measure and store
     python engine/tools/measure_track.py --seconds 120      a longer sample
-    python engine/tools/measure_track.py --camera cam-clip  a specific camera
+    python engine/tools/measure_track.py --camera <camera-id>  a specific camera
     python engine/tools/measure_track.py --show             print what is stored
 
 The measurement is deliberately end-to-end: it fetches through the configured
@@ -58,8 +63,7 @@ SWEEP_BUDGET_SECONDS = 15 * 60.0
 
 
 def database(cfg) -> Path:
-    raw = Path(str(cfg.storage.database_url).replace("sqlite:///", ""))
-    return raw if raw.is_absolute() else vgconfig.REPO_DIR / raw
+    return vgconfig.database_path(cfg)
 
 
 def pick_span(source, cameras, wanted: float):

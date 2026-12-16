@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import pytest
 
 from vg import config as vgconfig
-from vg.api.store import MockStore
+from fixture_store import MockStore
 from vg.developer import ops
 from vg.licence import Snapshot
 from vg.remote import channel as ch

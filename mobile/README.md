@@ -23,7 +23,7 @@ npm run build    # typecheck + production build
 Or, from the repository root, both front ends and the engine at once:
 
 ```powershell
-.\dev.ps1 up -Clip -Mobile -AllowSystemPython
+.\dev.ps1 up -Mobile -AllowSystemPython
 ```
 
 Sign in with a real account. If nobody has one yet, nothing can sign in on

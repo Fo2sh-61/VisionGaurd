@@ -319,7 +319,7 @@ class TestNoPrivateReachIn:
 
     def test_both_stores_offer_the_public_overlay(self):
         """Mock and live must answer the same call, or callers must branch."""
-        from vg.api.store import MockStore
+        from fixture_store import MockStore
 
         assert callable(getattr(MockStore, "overlay", None)), (
             "MockStore needs `overlay` so callers have one interface"

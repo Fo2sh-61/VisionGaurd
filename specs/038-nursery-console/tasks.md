@@ -196,7 +196,7 @@ Goal: acceptance scenarios 1, 3 and 4.
   - `python -m pyflakes engine/vg engine/tools engine/tests`;
   - `python tools/check_parity.py`;
   - `git diff --stat`, to catch line-ending rewrites.
-- [x] T028 By eye, before showing Mohamed: `.\dev.ps1 up -Clip -AllowSystemPython -DevSignIn admin`, then `-DevSignIn it`. Walk `quickstart.md` §2 in the browser pane, in EN and AR, light and dark. Fix what you find, then hand over to Mohamed.
+- [x] T028 By eye, before showing Mohamed: `.\dev.ps1 up -AllowSystemPython -DevSignIn admin` (real camera added in Settings), then `-DevSignIn it`. Walk `quickstart.md` §2 in the browser pane, in EN and AR, light and dark. Fix what you find, then hand over to Mohamed.
 - [x] T029 Update `STATUS.md` (CRLF) with a short "Nursery console slice 1" entry. Commit on `038-nursery-console` only, never `main`. Remove the node_modules junctions at the end.
 - [ ] T030 After Mohamed's OK only: deliver to the Jetson over SSH. Back up `engine/` and `web/dist` first, restart the service, and check `/healthz` and that the console opens. Then remind him about the GPU FP16 face engine, without starting it.
 

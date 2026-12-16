@@ -13,6 +13,7 @@ import {
 } from '@/app/askWords';
 import { AskBlocks, LiveLine, useLiveAnswer } from '@/components/AskBlocks';
 import { ChatsButton, ChatsSidebar, MemoryNote, MemoryRing } from '@/components/AskChats';
+import { useNoCameras } from '@/components/NoCamerasYet';
 import { Plate } from '@/components/Plate';
 import type { Language } from '@/i18n';
 import { formatCount, formatDuration, formatTime } from '@/services/format';
@@ -69,6 +70,8 @@ export function Ask() {
 
   const briefReady = alerts.feed === 'ready';
   const shownBrief = alerts.items.slice(0, 3);
+  // No camera, no all-clear: an empty brief then only means nothing is watched.
+  const noCameras = useNoCameras();
   const starters = askStarters(shownBrief, isAdmin, runs('vehicles'));
   const empty = chat.messages.length === 0 && !chat.busy;
   const lastBotId = [...chat.messages].reverse().find((m) => m.who === 'bot')?.id;
@@ -109,6 +112,8 @@ export function Ask() {
                 </div>
                 {!briefReady ? (
                   <div className="pask__briefrow pask__briefrow--static">{alerts.line.title}</div>
+                ) : shownBrief.length === 0 && noCameras ? (
+                  <div className="pask__briefrow pask__briefrow--static">{t('v2.setup.noCamTitle')}</div>
                 ) : shownBrief.length === 0 ? (
                   <div className="pask__briefrow pask__briefrow--static">
                     <span className="pask__dot" style={{ background: 'var(--ac)' }} />

@@ -57,8 +57,8 @@ STREAM_PATH = re.compile(r"^/cameras/[^/]+/stream$")
 #: The relay forwards a request body at most this big.
 MAX_ENVELOPE = 8 * 1024 * 1024
 
-SITE_KEY_PATH = vgconfig.ENGINE_DIR / "data" / "remote" / "site_key.pem"
-TRAFFIC_PATH = vgconfig.ENGINE_DIR / "data" / "remote" / "traffic.json"
+SITE_KEY_PATH = vgconfig.data_dir() / "remote" / "site_key.pem"
+TRAFFIC_PATH = vgconfig.data_dir() / "remote" / "traffic.json"
 #: The running listener's traffic count, for System Health in the same process.
 LIVE_BUDGET: "TrafficBudget | None" = None
 

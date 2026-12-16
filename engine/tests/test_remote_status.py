@@ -10,7 +10,7 @@ import pytest
 from vg import config as vgconfig
 from vg.api import app as app_module
 from vg.api.app import create_app
-from vg.api.store import MockStore
+from fixture_store import MockStore
 from vg.remote import channel as ch
 from vg.remote import gateway
 from vg.remote.probe import CHECK_EVERY_S, RelayProbe

@@ -1,4 +1,5 @@
 import '@/styles/cameras.css';
+import { NoCamerasYet } from '@/components/NoCamerasYet';
 import { useEffect, useMemo, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useLanguage } from '@/app/LanguageContext';
@@ -131,7 +132,7 @@ export function Cameras() {
           <LoadError error={board.error} onRetry={board.reload} what="load.cameraList" />
         </>
       ) : board.entries.length === 0 ? (
-        <div className="cx__note">{t('v2.cameras.noneSetUp')}</div>
+        <NoCamerasYet />
       ) : selection.length === 0 ? (
         <div className="cx__note">{t('v2.cameras.noMatch')}</div>
       ) : (

@@ -1308,12 +1308,10 @@ def read_xlsx(data: bytes) -> list[dict]:
 
 
 def template_csv() -> bytes:
-    """The blank import template, with one example row."""
+    """The blank import template: the heading row only, no invented person."""
     buffer = io.StringIO()
     writer = csv.writer(buffer)
     writer.writerow(list(HEADINGS))
-    writer.writerow(["ب ج د 1234", "Tarek Nassar", "01012345678", "IT",
-                     "staff", "Hyundai Elantra", "grey", "", ""])
     return buffer.getvalue().encode("utf-8-sig")
 
 

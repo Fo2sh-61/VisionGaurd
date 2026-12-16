@@ -79,7 +79,7 @@ export function attentionLink(item: WireAttentionItem): string {
  *  always empty. The console's alert bell words its list with it too. */
 export function toAttentionItem(item: WireAttentionItem, t: Translate, language: Language): AttentionItem {
   // What happened: the engine's note, worded here in the reader's language,
-  // or the demo store's own detail line.
+  // or the engine's own detail line.
   const said = noteText(t, item.note) || item.detail;
   const when = formatEventTime(item.at, language);
   const link = attentionLink(item);

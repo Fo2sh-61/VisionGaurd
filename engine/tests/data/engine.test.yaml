@@ -1,0 +1,684 @@
+# VisionGuard engine configuration.
+#
+# What the system is. Secrets are NOT here — reference them as ${VAR} and put
+# the values in engine/.env (gitignored). See .env.example.
+
+# The name of the site this engine watches — a school, a campus, a company,
+# whichever it is. Left blank on purpose: VisionGuard ships without a customer
+# baked into it. Fill it in per deployment and the console shows it under the
+# product name; leave it blank and the console shows nothing there.
+site_name:
+timezone: Africa/Cairo
+
+# School hours, in site-local time.
+#
+# `from`/`to` bound what counts as arriving. A sighting outside this window is
+# still recorded — it is real, and it matters for tracking a person — but it is
+# not an arrival, so the night caretaker does not get marked present.
+#
+# `late_cutoff` is the line between on-time and late.
+#
+# TESTING AT NIGHT: these are now REAL hours, so a sighting at 01:14 is
+# correctly not an arrival. If you are testing outside 06:30-16:00 and want
+# arrivals to register, widen to `from: "00:00"` / `to: "23:59"` — and change
+# it back before anyone sees a register. `dev.ps1 doctor` prints the current
+# window every time so this can never be a silent surprise.
+hours:
+  from: "06:30"
+  to: "16:00"
+  late_cutoff: "08:00"
+  term_from: "2025-09-01"
+  term_to: "2026-06-20"
+
+api:
+  host: 127.0.0.1
+  port: 8000
+  # Vite dev servers for web/ and mobile/
+  cors_origins:
+    - http://localhost:5173
+    - http://localhost:5174
+  poll_seconds: 5.0
+
+storage:
+  database_url: sqlite:///engine/data/visionguard.db
+  clips_dir: engine/data/clips
+  footage_dir: engine/data/footage
+  clip_pre_roll_seconds: 5.0
+  clip_post_roll_seconds: 10.0
+  clip_retention_days: 30
+
+# ---------------------------------------------------------------------------
+# Tracking — the bar for putting a name on a body, and the patrol tier
+#
+# A gallery match already clears SFace's own threshold and margin. That is
+# enough to say "this frame looks like Sara". It is NOT enough to write her
+# name on a body, because one lucky frame doing exactly that is how every
+# person on screen once read as a single name.
+#
+# So there is a second bar, and it asks for evidence over time rather than a
+# bigger number: the same person, several separate looks, spread over seconds,
+# with a real gap between them. Five frames inside a third of a second are one
+# look at one moment, not five pieces of evidence.
+#
+# Two tiers, because a corridor camera sees faces smaller and more side-on
+# than a doorway does. A bar sized for the doorway would mean corridors never
+# identify anybody, which is the same as not having the feature.
+#
+#   identity   cameras with `faces: true` — people pass close and look at it
+#   patrol     everything else — easier to clear, and the evidence count
+#              carries the weight the raw score gives up
+#
+# Every value below is the default and is here to be seen, not because it must
+# be set. Delete the whole section and nothing changes.
+# ---------------------------------------------------------------------------
+tracking:
+  # How often the patrol recogniser looks at a non-`faces:` camera. 0 switches
+  # the patrol tier off entirely, and 0 is now the default.
+  #
+  # OFF because it was measured, not because it was disliked. Patrol ran the
+  # face pipeline on every camera that is NOT `faces: true` - which is most of
+  # them, and they are exactly the cameras whose faces are too small and too
+  # side-on to identify anybody. It was the largest single processor line in
+  # the engine and almost nothing read its answer.
+  #
+  # What is lost: "Track a person" no longer attaches names from corridor
+  # cameras, only from the doorway ones. The page says so rather than quietly
+  # returning fewer named stops. Set any value 0 < x <= 30 to bring it back.
+  patrol_hz: 0
+
+  identity:
+    # Measured with engine/tools/calibrate_faces.py: the enrolled person
+    # scores 0.725-0.812 against themselves. 0.45 left the whole 0.45-0.72
+    # band open, and a stranger was named inside it. Re-run that tool after
+    # enrolling a real roll rather than trusting this number.
+    score: 0.60          # cosine similarity the best match must reach
+    margin: 0.10         # how far clear of the runner-up
+    matches: 3           # how many separate looks
+    seconds: 1.5         # spread over at least this long
+    gap_seconds: 0.3     # closer together than this is one look, not two
+    # face_px cannot go below 80. Measured, not chosen: at 40px the same
+    # person scores 0.23-0.48 against themselves. Raising it is allowed.
+    face_px: 80
+
+  patrol:
+    # NOT raised with the identity tier above. A real corridor look scores
+    # ~0.44; a higher bar here means corridor cameras never anchor and
+    # "Track a person" stops working outside doorways. Patrol earns its
+    # lower bar through evidence - three looks, spread over seconds.
+    score: 0.40
+    margin: 0.07
+    matches: 3
+    seconds: 2.0
+    gap_seconds: 0.4
+    face_px: 80
+
+# ---------------------------------------------------------------------------
+# Vehicle gate — how long the same car is one arrival
+#
+# A repeated read of the same plate at the same camera inside this window is
+# one pass, not several. A car sits at a barrier for twenty seconds, so 60 is
+# comfortably clear of that: without it, every frame the car is read in
+# becomes another arrival and the log turns into noise.
+#
+# **Turn this down to 3 while testing with a plate in your hand.** Holding the
+# same plate up twice is exactly what the window is built to ignore, and at 60
+# the second attempt looks like the reader failing. 0 records every settled
+# read as its own pass.
+#
+# It does not affect reading. A plate in view is read, boxed and labelled on
+# the tile continuously whatever this says; the window only decides when a new
+# row is written.
+# ---------------------------------------------------------------------------
+vehicles:
+  dedupe_seconds: 60
+
+  # The same window for a plate that is only NEARLY the same.
+  #
+  # The reader wobbles by a character, so a car whose plate is briefly
+  # hidden can be picked up again and settle one character off - two
+  # rows for one car. Matching loosely fixes that and risks something
+  # worse: two different cars whose plates differ by one character
+  # would collapse into one row and the second car would go
+  # unrecorded. A blacklisted car vanishing is worse than a duplicate.
+  #
+  # Time separates them. A re-acquired car returns within two to four
+  # seconds; a genuinely different car has to drive up, which is ten
+  # at least. Five sits between. Set to 0 to match on the exact plate
+  # only, which is what this did before 28 Aug 2026.
+  near_dedupe_seconds: 5
+
+# ---------------------------------------------------------------------------
+# Ask — the natural-language query console (P12)
+#
+# Ask does not answer questions. It works out which EXISTING query a question
+# is, runs that query, and shows its real result. The model is a translator
+# between a sentence and a menu id, and it never sees a face, a frame or a
+# record — only a masked sentence with the names and plates taken out.
+#
+# The key is GEMINI_API_KEY in engine/.env, never here. With no key Ask says
+# so on System Health and every other feature is untouched.
+#
+# Changing `model` is the only thing needed to move to a different Gemini
+# model. Moving to a different PROVIDER is one new class in vg/ask/parser.py;
+# nothing else in Ask knows who answered.
+# ---------------------------------------------------------------------------
+ask:
+  enabled: true
+
+  # gemini-3.5-flash-lite, and the reason is measured rather than preferred.
+  #
+  # gemini-3.7-flash is the better model and is NOT usable on the free tier:
+  # Google's API returns `limit: 20` requests for it, against a corpus of 37,
+  # so it cannot answer a day's questions at a school and cannot even complete
+  # one accuracy run. flash-lite has a materially larger allowance and scored
+  # 91.9% on the corpus — the only measured number either model has.
+  #
+  # Confirm the id against the live model list rather than trusting this line;
+  # Gemini ids move quickly. A wrong one fails loudly at the first question.
+  # `python engine/tools/ask_corpus.py` is what settles a change of model, and
+  # `specs/010-ask/evidence/routing.md` holds the figures.
+  model: gemini-3.5-flash-lite
+
+  # A question is a person waiting at a screen. Better to say "temporarily
+  # unavailable" after eight seconds than to leave them looking at a spinner.
+  timeout_seconds: 8
+
+  # On a real box the licence decides this, not this line (spec 028): Pro is
+  # unlimited; Free, or a Pro licence that has ended, answers until the day's
+  # `daily_tokens` are used, then says so until the site's midnight. Only the
+  # old fixture console read `plan`. Tokens are what the parser itself
+  # reports for each question, whichever model it is.
+  plan: unlimited
+  # The Free plan's daily allowance. 50,000 is about 14 questions a day on the
+  # local model: each question counts ~3,450 tokens, almost all of it the
+  # fixed instructions the model re-reads every time (measured 16 Nov 2026).
+  # Set by Mohamed (was 20,000 until 16 Nov 2026).
+  daily_tokens: 50000
+
+  # Where questions are read. `local` = a model on this machine: no internet,
+  # nothing leaves the site, no key. `cloud` = Gemini (`model` above).
+  #
+  # Local needs two things per machine, neither of them in git:
+  #   - the llama.cpp server program in runtime/llama.cpp/ (or on PATH)
+  #   - the model file below
+  # Missing either, Ask says which on System Health; nothing else is affected.
+  # Measured with `python engine/tools/ask_corpus.py --provider local`.
+  provider: local
+  local:
+    # Gemma 4 E2B, Google's own 4-bit file (Apache 2.0): 3.3 GB on disk.
+    # Chosen 16 Nov 2026 over Nile-Chat-4B and Qwen3.5-4B, measured on the
+    # same prompt: 95.0% / 94.2% (query / query + details) on the 260-question
+    # corpus, 98% / 96% on 50 held-out questions. Figures in models/README.md.
+    weights: models/ask/gemma-4-E2B_q4_0-it.gguf
+    # gpu: ~0.4–0.7 s a question on the dev PC; the model's memory is held.
+    # cpu: leaves the graphics chip to detection, several seconds a question.
+    device: gpu
+
+# ---------------------------------------------------------------------------
+# Alerts — how the engine tells people by email (P9)
+#
+# Only how the sender behaves. WHO is told about WHAT is set in Settings and
+# kept in the database; nothing here adds an address.
+#
+# The Gmail keys are NOT here: GMAIL_USER and GMAIL_APP_PASSWORD go in
+# engine/.env. Without them email says so in Settings and System Health,
+# every would-be message is logged as skipped, and detection carries on
+# untouched.
+#
+# Google sees the text of every email. What leaves is facts only - what
+# happened, where, when, how sure, who decided - and never a student's name,
+# a face or a picture (specs/013-alert-delivery).
+# ---------------------------------------------------------------------------
+alerts:
+  # false: nothing goes out by email. The Home list still works.
+  enabled: true
+
+  # NO SIGNAL for this long sends "camera offline". A camera reads down after
+  # ten seconds without a frame; five minutes keeps a hiccup off people's phones.
+  camera_offline_minutes: 5
+
+  # The daily attendance report, site time, on school days: Sunday to Thursday
+  # inside hours.term_from .. hours.term_to above.
+  report_time: "12:00"
+
+  # Per call to Gmail, and how many tries before a message is logged
+  # failed with the courier's own reason.
+  timeout_seconds: 10
+  retries: 3
+
+  # Between the cameras and the one sender thread. It only fills when a courier
+  # has been down a long while; the oldest is then dropped and logged failed.
+  queue_size: 200
+
+  # Delivery-log rows are deleted after this many days. Nothing else is.
+  log_retention_days: 90
+
+  # The Arabic wording has not been read by a native speaker yet, so Arabic
+  # recipients get English. true sends the draft - only to review it on a phone.
+  send_draft_arabic: false
+
+  # The console's address, for the link in each message, e.g.
+  # "http://192.168.1.20:5173". Empty: messages carry no link.
+  console_url: ""
+
+# ---------------------------------------------------------------------------
+# Archive — where recorded video comes from when somebody asks to watch a leg
+#
+#   footage   slice files already on disk under storage.footage_dir. Needs no
+#             hardware, identical every run, and it is what the tests use.
+#   dvr       pull a time range off the recorder with ffmpeg. Needs
+#             playback_url, and every DVR spells that URL differently, which
+#             is why it is a template rather than code.
+#
+# Switching to a real DVR is this section plus a run of
+# `python engine/tools/measure_track.py`, which measures how fast that
+# recorder actually hands video over. Until it has been run, the page says
+# waiting times are unavailable rather than guessing at them.
+# ---------------------------------------------------------------------------
+archive:
+  backend: footage
+
+  # For backend: dvr. {channel} is filled from `channels:` below, {start} and
+  # {end} from the span asked for. Both {start} and {end} are required — a
+  # template without them would fetch the same video every time.
+  # playback_url: "rtsp://${VG_DVR_USER}:${VG_DVR_PASS}@10.0.0.5:554/Streaming/tracks/{channel}?starttime={start}&endtime={end}"
+  # channels:
+  #   cam-rtsp-1: "101"
+
+  # How much video one processed piece covers. Playback starts as soon as the
+  # first piece lands, so this is also "how long until I see anything".
+  # measure_track.py says whether this machine sustains 30s; drop to 15 if not.
+  chunk_seconds: 30
+
+  # How many legs' worth of processed video to keep per camera. A leg can
+  # always be derived again from the archive, so this is a cache, not a record.
+  keep_legs: 3
+
+
+# ---------------------------------------------------------------------------
+# Models
+#
+# See models/README.md for what each of these actually is. Two things worth
+# repeating here:
+#   - `weapons` is the owner's knife model: one class, fine-tuned, trained
+#     13 Aug 2026. It is not zero-shot any more. Its accuracy on school CCTV is
+#     still unmeasured, which is why every detection waits for a person to decide.
+#   - Always point at a .pt. A .engine is compiled for one GPU and one TensorRT
+#     version; it is a build output, not an artifact.
+# ---------------------------------------------------------------------------
+models:
+  person:
+    task: detect
+    weights: models/yolov8s.pt
+    imgsz: 640
+    conf: 0.35
+    iou: 0.45
+    classes: [person]          # COCO class 0 only — everything else is discarded
+    half: true
+    version: coco-yolov8s
+
+  weapons:
+    task: detect
+    weights: models/knifebest.pt
+    imgsz: 640
+    conf: 0.5                  # a starting value from two recorded clips, not a promise
+    iou: 0.45
+    half: true
+    version: knife-v3-2026-08-13
+
+  # Trained closed-set alternative for weapons. Scored against the same golden
+  # clips as `weapons` — it may well win, and it is 50x smaller.
+  weapons_oiv7:
+    task: detect
+    weights: models/yolov8n-oiv7.pt
+    imgsz: 640
+    conf: 0.30
+    classes: [Handgun, Rifle, Shotgun, Knife, Kitchen knife, Dagger, Sword, Axe, Weapon]
+    version: oiv7-baseline
+
+  # yolov8m-worldv2 prompted with ten words - person, bag, backpack, handbag,
+  # suitcase, duffel bag, shopping bag, tote bag, luggage, briefcase - and then
+  # stripped of its CLIP text encoder by engine/tools/strip_clip.py so it loads
+  # without the clip package. `person` is filtered out in the model call; the
+  # nine bag words are all treated as one thing.
+  #
+  # Chosen over the fine-tuned models/bagbest.pt on measurement: on the two
+  # clips with no bag in them, bagbest gave 17 false bags (a black office chair
+  # read as a suitcase at 0.88, held for seconds) and this gives 1.
+  bags:
+    task: detect
+    weights: models/bagsearch.pt
+    imgsz: 640
+    conf: 0.4
+    iou: 0.45
+    half: true
+    version: bagsearch-worldv2-10prompt-2026-08-10
+
+  # History. The zero-shot search model the Lost items page was first designed
+  # around; `bags` replaced it on 23 Aug 2026 and nothing loads this entry.
+  search:
+    task: detect
+    weights: models/yolov8m-worldv2-search.pt
+    imgsz: 960
+    conf: 0.25
+    version: worldv2-search-2026-05-09
+
+  # Egyptian plates: letters and Indic digits, in a font no general OCR reads.
+  # Two models in a fixed order - find the plate, then read its characters -
+  # and the second only ever runs on a crop the first returned. Same gating
+  # that makes knife detection affordable.
+  #
+  # From the MIT-licensed ACLPR project, fine-tuned on the Egyptian EALPR set.
+  # Supplied by the owner; nothing here was sourced or trained.
+  # These two run EXACTLY as gate-anpr runs them, and every value below is
+  # matched to that project rather than to this file's usual defaults.
+  #
+  # The reason is measured, not cautious. Ported into this engine the same
+  # weights read plates that were close but wrong, and the differences were
+  # all in how the model was CALLED, not in the porting: this engine asked
+  # for FP16 and a TensorRT plan, and set NMS at 0.45 where ultralytics
+  # defaults to 0.7. A person detector has room for that. A model deciding
+  # which of 38 characters a twenty-pixel glyph is has less.
+  #
+  # Cost of matching: about 6 ms a frame on the plate detector, and the
+  # character model only ever runs on crops the detector returned, so the
+  # frames with no car in them cost nothing either way.
+  #
+  # Before changing any of these back, run:
+  #     python engine/tools/compare_plates.py --camera 0 --frames 20
+  # It reads the same frames four ways - theirs, ours at FP32, ours at FP16,
+  # ours on TensorRT - and names which change costs which reading.
+  plates:
+    task: detect
+    weights: models/plate_detector.pt
+    imgsz: 640
+    conf: 0.35                 # gate-anpr's min_detect_conf, exactly
+    iou: 0.7                   # ultralytics' default, which gate-anpr uses
+    half: false                # FP32, as trained
+    accelerate: false          # the .pt, not the TensorRT plan
+    classes: [car_plate]       # the model's only class
+    version: aclpr-plate-2026-08-24
+
+  # 38 classes: 10 digits + 28 Arabic letters, named as Latin transliterations
+  # (`alif`, `baa`, `7aa`) rather than Arabic glyphs. CHAR_GLYPHS in
+  # infer/plates.py is the map. A replacement model must follow the same names
+  # or emit Arabic directly.
+  plate_chars:
+    task: detect
+    weights: models/char_detector.pt
+    imgsz: 640
+    # Not used for the character pass: `infer/plates.py` calls this model at
+    # ALT_CONF (0.10) and filters at DETECT_CONF (0.25) afterwards, which is
+    # gate-anpr's two-tier rule - a weak box may only ever be an alternative
+    # reading of a character already found, never an extra character.
+    conf: 0.25
+    iou: 0.7                   # ultralytics' default, which gate-anpr uses
+    half: false                # FP32. This is the accuracy-critical model
+    accelerate: false          # the .pt, not the TensorRT plan
+    version: aclpr-chars-2026-08-24
+
+  pose:
+    task: pose
+    weights: models/yolov8s-pose.pt
+    imgsz: 640
+    conf: 0.35
+    version: coco-pose-yolov8s
+
+  # Face recognition. SETTLED — SFace stays; see DEV_PLAN.md §0.2. Recorded
+  # here so the Model Manager (Phase 3b) has a row to bind to and so every
+  # model the system uses is visible in one place. Currently DECLARATIVE ONLY:
+  # FacePipeline() still constructs itself with its own defaults and does not
+  # read this section, so editing it changes nothing yet.
+  #
+  # Changing these weights invalidates every enrolled face. Embeddings from
+  # different face models are not comparable — gallery.py refuses to mix them,
+  # by design.
+  face:
+    task: embed
+    weights: models/face_recognition_sface_2021dec.onnx
+    device: cpu               # 37 MB ONNX; the GPU is busy with detection
+    version: sface-2021dec
+
+  # Body re-identification, for track-a-person (Phase 6).
+  #
+  # DELIBERATELY UNSET. models/osnet_x1_0_market1501.pth is present, but
+  # models/README.md records that osnet_x1_0 and osnet_ain_x1_0 are DIFFERENT
+  # architectures and are not interchangeable — so the file being here proves
+  # nothing about which one the code will need. Fill this in when the real
+  # re-ID model is handed over, along with its architecture and how it loads.
+  # An entry pointing at the wrong architecture fails at load time in a way
+  # that reads like a corrupt file.
+  #
+  # reid:
+  #   task: embed
+  #   weights: models/<the-one-you-hand-over>.pth
+  #   version: <architecture>-<dataset>
+
+# ---------------------------------------------------------------------------
+# Areas
+#
+# A named place and how many people safely belong in it. Cameras join an area
+# through their `area:` field, and People Counting groups by it.
+#
+# `capacity` drives the "% of capacity" figure. Leave it out (or set 0) and the
+# page shows the headcount with NO percentage — which is the honest answer,
+# because a percentage of an invented denominator reads as precise and means
+# nothing. Fill these in with real numbers for the rooms you actually have.
+# ---------------------------------------------------------------------------
+areas:
+  Main entrance:
+    capacity: 40             # measured: the entrance hall comfortably holds ~40
+
+# ---------------------------------------------------------------------------
+# Cameras
+#
+# `source` accepts:
+#   webcam:0            local capture device by index
+#   rtsp://user:pass@…  network stream (put the password in .env)
+#   file:path/to.mp4    recorded clip, looped — used for offline testing
+#
+# `fps` is the ANALYTICS rate only — how often models run. It does NOT throttle
+# capture: frames are read at the camera's own rate so the live view stays
+# current, and only the analytics pipeline is sampled down. Raising this costs
+# GPU; it does not make the live view smoother, which is already at the
+# camera's native rate.
+#
+# It is PER CAMERA and it is a multiplier. What a camera costs every second is
+# its rate times what one frame costs the models it runs, so 5/sec on a
+# counting camera is five person passes a second and 2/sec is two. Turning
+# plain counting and zone cameras down to 2 or 3 is the cheapest room this
+# product has; leave 5 where a moment matters - following somebody, a weapon,
+# a moving plate. System Health shows the running total against the machine.
+#
+# Until 2 Sep 2026 this was not per camera in practice. Every worker was built
+# with `min(fps)` across its cameras, so one camera at 2 pulled every other
+# camera on that worker down to 2, and an edit from the console changed only
+# the decode rate until the engine was restarted. Both are fixed;
+# `FeatureWorker.set_rate` is where the rate now lives.
+# ---------------------------------------------------------------------------
+cameras:
+  - id: cam-laptop
+    name: Laptop webcam
+    source: webcam:0
+    kind: Webcam
+    # The area name is what People Counting groups by, so this is the line that
+    # makes the webcam *be* the main entrance. Counting reads live numbers for
+    # any area a camera actually watches, and falls back to demo figures for
+    # the rest.
+    area: Main entrance
+    fps: 5
+    # `attendance` turns on face recognition for this camera. Faces need to be
+    # ~80px wide to be identified, so this belongs on entrance cameras where
+    # people pass close, not on wide corridor views.
+    #
+    # Each feature costs models. Drop one and its model stops loading:
+    #   attendance  YuNet + SFace   ~44 ms   who arrived
+    #   counting    YOLO person     ~23 ms   how many in frame  (GPU)
+    #   intrusion   YOLO person     shared with counting, free once loaded
+    #   track       ByteTrack       ~2 ms    follow one person across cameras
+    #   vehicles    2 plate models  ~6 ms    read plates; needs gate+direction
+    #   weapons     YOLO knife      only on frames with a person in them
+    #   lostitems   YOLO bag        only while somebody is watching the tile
+    # `[attendance]` alone runs 2 models and no GPU at all.
+    #
+    # These seven names are the whole vocabulary (`FEATURES` in vg/config.py)
+    # and an unknown one is refused at startup rather than silently ignored -
+    # `weapon` instead of `weapons` used to mean no knife detection on that
+    # camera, for ever, with nothing anywhere to say why.
+    #
+    # The list is now what actually decides. Until 1 Sep 2026 `weapons`,
+    # `intrusion` and `lostitems` ignored it and ran on every enabled camera,
+    # so ticking them changed nothing.
+    #
+    # `track` follows one person across cameras. On the webcam only for
+    # now: it costs ~2 ms of CPU per frame on top of the person detector it
+    # shares, and its rows are dense.
+    features: [attendance, counting, intrusion, track, vehicles]
+    # Gate 1, entry. One camera cannot honestly claim both directions - the
+    # Gate project's own docs call inferring direction from plate size
+    # "noticeably less reliable" - so a camera states what it watches and
+    # `direction: both` is rejected outright. Pairing an exit to an entry
+    # needs a second camera; until one exists the Movements tab says so
+    # rather than printing a figure it cannot compute.
+    gate: 1
+    direction: entry
+    # The identity tier. `faces: true` says people look at this camera from
+    # close enough to be identified, so it gets the recogniser at full rate
+    # and the stricter `tracking.identity` bar. Every other camera is patrol.
+    faces: true
+    # Where somebody can walk to from here. Only ever a hint: it tells the
+    # archive layer which camera to warm up next while you watch this one.
+    # Left empty until the real layout is known — an empty list falls back to
+    # the rest of the same `area`, which is honest; a guessed list is not.
+    # neighbours: [cam-rtsp-1]
+
+  # The deterministic test camera. Prefer this over the webcam for everything
+  # except final confirmation: it is identical every run, locks no device, runs
+  # while you read the logs, and any change in its output is your code rather
+  # than the lighting. Files loop automatically.
+  #
+  # The sidecar walk-through_*.json holds 21 hand-marked ground-truth points
+  # (`event` / `negative`, by frame number) — that is a regression suite you
+  # already own, and it is what Model Manager benchmarks against in Phase 3b.
+  #
+  # Off by default so a normal start does not run two cameras. Turn it on with
+  # a recorded-clip run, which flips this and disables the webcam.
+  - id: cam-clip
+    name: Walk-through clip
+    source: file:engine/data/footage/walk-through_cam-laptop_20260805-121705.mp4
+    kind: File
+    area: Development
+    fps: 5
+    enabled: false
+    # `track` here so the tracking work has a deterministic camera to run
+    # against: same frames every run, no device locked, and 21 hand-marked
+    # ground-truth points in the sidecar json to check against.
+    features: [attendance, counting, intrusion, track]
+    # Deliberately NOT `faces: true`. With two cameras running this is the one
+    # in the patrol tier, so both bars get exercised on a normal recorded-clip start.
+
+  - id: cam-rtsp-1
+    name: Test camera 1
+    source: ${VG_RTSP_1:rtsp://127.0.0.1:8554/unset}
+    kind: RTSP
+    area: Development
+    # 2, not 5, and this camera is the worked example of why. It counts and
+    # watches a zone, and neither question needs the moment - a person does
+    # not cross a room between two frames a second apart. The other two
+    # cameras stay at 5 because they carry `track` (and `vehicles`), where a
+    # moment IS the answer: a body has to be followed between frames and a
+    # plate is only readable while the car is in front of the camera.
+    #
+    # The saving is exactly the ratio: 2/5 of the person pass on this camera,
+    # for no loss of accuracy at either job.
+    fps: 2
+    enabled: true              # VG_RTSP_1 is set in engine/.env
+    features: [intrusion, counting]
+
+# ---------------------------------------------------------------------------
+# Zones
+#
+# Geometry is NORMALISED — fractions of the frame, origin top-left. Same units
+# the front end renders in, so nothing needs to know the camera resolution.
+# Give either `polygon: [[x,y], …]` or the shorthand `rect: [x, y, w, h]`.
+#
+# schedule.mode:
+#   outside   restricted OUTSIDE the window  (a lab, locked after hours)
+#   inside    restricted DURING the window   (an exam hall, in session)
+#   always    restricted at all times        (a server room)
+# ---------------------------------------------------------------------------
+zones:
+  - id: zone-desk
+    name: Test restricted area
+    camera: cam-laptop
+    rect: [0.10, 0.18, 0.52, 0.62]
+    enabled: true
+    min_dwell_seconds: 2.0     # ignore someone walking through the edge of frame
+    schedule:
+      mode: always             # always-on so it can be tested at any hour
+
+  - id: zone-chem
+    name: Chemistry lab
+    camera: cam-rtsp-1
+    rect: [0.15, 0.20, 0.60, 0.65]
+    enabled: true
+    min_dwell_seconds: 3.0
+    schedule:
+      mode: outside
+      days: [mon, tue, wed, thu, fri]
+      from: "08:00"
+      to: "16:00"
+
+# ---------------------------------------------------------------------------
+# Work stations (spec 025). The stations themselves are drawn in the console
+# and live in the database; this block is only how a station decides somebody
+# is there or has gone. Starting values, tuned on the recorded clip.
+# ---------------------------------------------------------------------------
+stations:
+  # Mohamed, 15 Nov 2026: leaving must show at once, as in his reference video.
+  # 1.5 s still ignores one missed detection. Coming back can be no slower than
+  # leaving (config.py refuses that), so it is 1.5 s too.
+  leave_confirm_seconds: 1.5   # nobody this long = Away
+  return_confirm_seconds: 1.5  # somebody this long = back
+  gap_tolerance_seconds: 2     # a missed detection shorter than this does not break a run
+  stall_seconds: 10            # no frame this long = not watched
+  min_face_px: 80              # below this, faces are too small to check an assignee
+
+# Remote access through a relay (spec 020). The engine runs a second listener
+# on 127.0.0.1 that answers only sealed calls; zrok forwards the public address
+# to it. Off until a site sets it up - see specs/020-private-remote-access.
+remote:
+  enabled: false
+  port: 8002                    # the relay listener, 127.0.0.1 only
+  public_url: ""                # https://<name>.shares.zrok.io once reserved
+  app_origin: https://www.vision-guard.org   # where the apps are installed from (the site's own address: the bare name redirects here)
+  tile_interval_s: 0.5          # a remote tile: one picture this often...
+  tile_width: 320               # ...at most this wide
+  live_width: 720               # a remote live view: this wide...
+  live_fps: 10                  # ...this many pictures a second
+  live_views: 2                 # live views one account may hold at once
+  live_view_seconds: 120        # a live view pauses after this, until tapped
+  daily_budget_mb: 3500         # live views refused past this per 24 h (zrok stops at 5,000)
+
+# Sign-in lockout (spec 020): this many wrong passwords for one account within
+# the window lock it for lockout_min. One address failing this often across
+# any accounts waits too. Defaults; the block may be left out.
+auth:
+  lockout_attempts: 5
+  lockout_window_min: 15
+  lockout_min: 15
+  address_attempts: 20
+
+# The status report to the website (spec 033): sent only after an administrator
+# pastes a link code in Settings. Never pictures, names or plates.
+website:
+  report_every_s: 60            # 1 to 3600
+
+# Where phone notifications may be sent (spec 020): the browsers' own push
+# services only. Never an address, never anything on the factory network.
+push:
+  allowed_hosts:
+    - fcm.googleapis.com
+    - "*.push.services.mozilla.com"
+    - "*.notify.windows.com"
+    - web.push.apple.com

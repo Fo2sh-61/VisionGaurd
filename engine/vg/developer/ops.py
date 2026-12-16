@@ -28,7 +28,7 @@ from typing import Any
 from vg import config as vgconfig
 
 HELPER = vgconfig.REPO_DIR / "tools" / "vg-helper.sh"
-DATA = vgconfig.ENGINE_DIR / "data" / "developer"
+DATA = vgconfig.data_dir() / "developer"
 RESULT = DATA / "helper-result.json"
 
 _check_lock = threading.Lock()

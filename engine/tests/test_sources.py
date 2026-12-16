@@ -25,7 +25,7 @@ from fastapi.testclient import TestClient
 
 from vg.api import schemas as S
 from vg.api.live import LiveStore
-from vg.api.store import MockStore
+from fixture_store import MockStore
 
 #: A password that appears nowhere else in the repository, so a single grep
 #: over a response proves redaction rather than merely suggesting it.
@@ -182,18 +182,15 @@ class TestTheRecorderIsNotAFixture:
     def test_live_store_does_not_inherit_the_dvr_fixture(self):
         """The bug this whole feature came from.
 
-        `LiveStore` subclasses `MockStore` and never overrode `connect_dvr`,
-        so the live engine answered from the fixture: sixteen channels, "ok",
+        `LiveStore` used to inherit `connect_dvr` from the fixture store, so
+        the live engine answered from the fixture: sixteen channels, "ok",
         704x576, whatever the recorder was and whether or not it answered.
-
-        Shaped after the `LiveStore.ask is MockStore.ask` assertion in
-        `test_ask.py`, which exists for the same class of mistake - there
-        asserting sameness deliberately, here the opposite.
+        It now has no fixture parent; the method must be its own.
         """
-        assert LiveStore.connect_dvr is not MockStore.connect_dvr
+        assert "connect_dvr" in vars(LiveStore)
 
     def test_live_store_does_not_inherit_the_scan_fixture(self):
-        assert LiveStore.scan is not MockStore.scan
+        assert "scan" in vars(LiveStore)
 
     def request(self, **kw) -> S.DvrConnectRequest:
         """A recorder that answers nothing, failing FAST.

@@ -15,7 +15,7 @@ import pytest
 from vg import config as vgconfig
 from vg.api import notes
 from vg.api import schemas as S
-from vg.api.store import MockStore
+from fixture_store import MockStore
 from vg.ask.parser import Parsed, ParserUnavailable
 from vg.ask.usage import AskUsageLedger
 

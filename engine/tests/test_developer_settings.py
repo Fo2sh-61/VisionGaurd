@@ -198,7 +198,7 @@ def test_a_hidden_page_is_refused_to_it_and_open_to_admin(app, dev, sign_in):
 
 
 def test_ask_switched_off_answers_unavailable_with_the_reason(app, dev):
-    from vg.api.store import MockStore
+    from fixture_store import MockStore
 
     _apply(dev, features=[{"id": "ask", "mode": "off"}])
     store = MockStore()

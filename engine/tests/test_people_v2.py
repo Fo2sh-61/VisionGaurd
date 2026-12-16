@@ -531,7 +531,7 @@ class TestWeek:
         days = {d.date: d for d in world.store.week("p-layla", D)}
 
         assert days["2026-08-17"].status == S.AttendanceStatus.ON_TIME
-        assert days["2026-08-17"].location == "cam-door"  # as the table names it
+        assert days["2026-08-17"].location == "Main entrance"  # the roster's name for it
         assert days["2026-08-17"].seen_at is not None
         assert days["2026-08-16"].status == S.AttendanceStatus.LATE
         assert days["2026-08-16"].minutes_late == 20

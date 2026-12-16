@@ -259,7 +259,7 @@ def a_frame() -> Frame:
 def preview_app(user_store):
     """build(faces=..., frame=...) gives an app with enrolment and one camera."""
     from vg.api import app as app_module
-    from vg.api.store import MockStore
+    from fixture_store import MockStore
     from vg.identity.enrolment import EnrolmentService
 
     # Closed before the directory is removed: an open SQLite handle keeps the

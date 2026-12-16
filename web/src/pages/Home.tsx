@@ -28,6 +28,7 @@ import { getAttendanceToday } from '@/services/homeSummary';
 import type { Language, MessageKey } from '@/i18n';
 import type { Camera, Room, RoomsSummary } from '@/types';
 import type { PickupRow, PickupSummary } from '@/services/wire';
+import { NoCamerasYet, useNoCameras } from '@/components/NoCamerasYet';
 
 /** Good morning until noon, afternoon until 6pm, evening after. */
 function greetingKey(hour: number): MessageKey {
@@ -68,6 +69,7 @@ export function Home() {
   // board is read once too: it says whether any door is being watched, because
   // a 0 from a log with no door would read as "nobody came".
   const board = useCameraBoard();
+  const noCameras = useNoCameras();
   const doorsNow = useDoors();
   const pickupSummary = useAsync<PickupSummary | null>(() => getPickupSummary(), [], null, 15_000);
   // The summary's authorised / not-authorised / waiting counts cover arrivals
@@ -104,6 +106,7 @@ export function Home() {
         </div>
       </div>
 
+      {noCameras && <NoCamerasYet />}
       <QualityStrip isManager={isManager} rooms={roomsView} pickup={pickupView} />
       <RoomsToday rooms={roomsView} />
 
@@ -620,6 +623,7 @@ function Attention({ alerts }: { alerts: AlertFeed }) {
   // the list rather than the next poll.
   const { feed, line, homeItems: feedItems } = alerts;
   const { acknowledge } = useAttention();
+  const noCameras = useNoCameras();
   const [gone, setGone] = useState<string[]>([]);
   const items = feedItems.filter((i) => !gone.includes(i.id));
   const ready = feed === 'ready';
@@ -644,7 +648,9 @@ function Attention({ alerts }: { alerts: AlertFeed }) {
           {line.title}
         </div>
       ) : items.length === 0 ? (
-        <div className="hm__empty">✓ {t('v2.home.attnNone')}</div>
+        noCameras
+          ? <div className="hm__empty">{t('v2.setup.noCamTitle')}</div>
+          : <div className="hm__empty">✓ {t('v2.home.attnNone')}</div>
       ) : (
         <div className="hm__alerts">
           {items.map((item) => (

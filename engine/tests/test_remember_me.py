@@ -20,7 +20,7 @@ sys.path.insert(0, str(ENGINE_DIR))
 from vg import config as vgconfig  # noqa: E402
 from vg.api import app as app_module  # noqa: E402
 from vg.api.live import LiveStore  # noqa: E402
-from vg.api.store import MockStore  # noqa: E402
+from fixture_store import MockStore  # noqa: E402
 from vg.auth.store import REMEMBER_HOURS, SESSION_HOURS  # noqa: E402
 from vg.ingest.registry import CameraRegistry  # noqa: E402
 

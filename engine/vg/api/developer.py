@@ -469,8 +469,7 @@ def one_time_password(request: Request, user_id: str) -> dict:
 def _engine_paths():
     from vg import config as vgconfig
 
-    engine = vgconfig.ENGINE_DIR
-    return engine, engine / "data" / "visionguard.db"
+    return vgconfig.ENGINE_DIR, vgconfig.database_path()
 
 
 @router.post("/backup")
@@ -602,6 +601,7 @@ class ClearRequest(Wire):
 
 @router.post("/clear")
 def clear(request: Request, body: ClearRequest) -> dict:
+    from vg import config as vgconfig
     from vg.developer import data
 
     if body.confirm != "CLEAR":
@@ -610,7 +610,7 @@ def clear(request: Request, body: ClearRequest) -> dict:
     if not database.is_file():
         raise HTTPException(409, detail="This box has no database file.")
     entry = logged(request, "clear", "clear test data (events, clips, attendance)")
-    removed = data.clear_test_data(database, engine / "data")
+    removed = data.clear_test_data(database, vgconfig.data_dir())
     total = sum(v for k, v in removed.items() if k != "files")
     store_of(request).finish(entry, f"done: {total} rows, {removed.get('files', 0)} files")
     return {"removed": removed, "rows": total,
@@ -880,7 +880,7 @@ def parts_of(request: Request):
 
     parts = getattr(request.app.state, "developer_parts", None)
     if parts is None:
-        parts = Parts(vgconfig.ENGINE_DIR / "data" / "developer" / "parts")
+        parts = Parts(vgconfig.data_dir() / "developer" / "parts")
         request.app.state.developer_parts = parts
     return parts
 

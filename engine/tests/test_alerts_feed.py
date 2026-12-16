@@ -27,7 +27,7 @@ import pytest
 from vg.alerts.store import AlertStore
 from vg.api import schemas as S
 from vg.api.live import LiveStore
-from vg.api.store import MockStore
+from fixture_store import MockStore
 from vg.clock import FixedClock
 from vg.events.vehicles import VehicleStore
 from vg.events.weapons import WeaponSceneStore
@@ -274,4 +274,4 @@ class TestHonestState:
 
     @pytest.mark.parametrize("name", ["attention", "acknowledge"])
     def test_live_answers_for_itself(self, name):
-        assert getattr(LiveStore, name) is not getattr(MockStore, name)
+        assert name in vars(LiveStore)

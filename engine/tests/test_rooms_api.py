@@ -20,7 +20,7 @@ from vg import config as vgconfig
 from vg.alerts.store import AlertStore
 from vg.api import app as app_module
 from vg.api.live import LiveStore
-from vg.api.store import MockStore
+from fixture_store import MockStore
 from vg.areas import AreaStore
 from vg.events.rooms import RoomStore
 from vg.features.rooms import (CountRange, RoomBody, RoomSources, RoomStatus,

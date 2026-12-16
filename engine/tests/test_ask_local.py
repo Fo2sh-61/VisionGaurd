@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from vg import config as vgconfig
-from vg.api.store import MockStore
+from fixture_store import MockStore
 from vg.ask import local as local_module
 from vg.ask.local import LocalModel, LocalParser, merge_names, tidy
 # Captured at import, before conftest's autouse guard replaces it per test.

@@ -33,7 +33,7 @@ from fastapi.testclient import TestClient
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from vg.api.app import create_app  # noqa: E402
-from vg.api.store import MockStore  # noqa: E402
+from fixture_store import MockStore  # noqa: E402
 from vg.auth import deps as auth_deps  # noqa: E402
 
 # Methods that are safe to probe. A route table walk must not POST to
@@ -287,18 +287,20 @@ class TestRolesAreServerSide:
 class TestPublicListIsTight:
     """The allowlist is the whole attack surface. It should be hard to widen."""
 
-    def test_only_the_three_agreed_paths_are_public(self):
-        """Three, and each one was argued for.
+    def test_only_the_agreed_paths_are_public(self):
+        """Five, and each one was argued for.
 
         `/healthz` a load balancer cannot authenticate. `/auth/login` is how
         a token is obtained. Open sign-up (`/auth/register`) was closed in
         spec 038: a manager makes accounts with `POST /users`. `/auth/website` (spec 033) opens a site from the website:
         its only credential is a ticket signed by the website's directory, it
         takes no password, and the dev sign-in never applies to it
-        (`test_website_ticket.py`).
+        (`test_website_ticket.py`). `/setup` and `/setup/first-admin` (spec 038)
+        are first-start setup: they work only while there is no account at all
+        (409 after), never through the relay (`test_first_setup.py`).
         """
         assert auth_deps.PUBLIC_PATHS == frozenset({
-            "/healthz", "/auth/login", "/auth/website",
+            "/healthz", "/auth/login", "/auth/website", "/setup", "/setup/first-admin",
         }), (
             "adding a public path is a security decision - if it is deliberate, "
             "update this test and say why in the commit"

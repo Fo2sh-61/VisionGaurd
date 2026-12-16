@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from vg import config as vgconfig
 from vg.api import schemas as S
-from vg.api.store import MockStore
+from fixture_store import MockStore
 from vg.ask.parser import Parsed
 from vg.ask.writer import split_pieces
 

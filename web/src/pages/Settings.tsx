@@ -115,11 +115,13 @@ export function Settings() {
   const wantCameras = params.get('tab') === 'cameras' || params.get('tab') === 'ai';
   const openSource = params.get('source');
   const camerasRef = useRef<HTMLDivElement | null>(null);
+  const [profile, setProfile] = useState<SchoolProfile | null>(null);
+  // Again once the profile has loaded: the sections above it grow then, and
+  // the first scroll would leave the page at the nursery profile instead.
   useEffect(() => {
     if (admin && wantCameras) camerasRef.current?.scrollIntoView({ block: 'start' });
-  }, [admin, wantCameras]);
+  }, [admin, wantCameras, profile]);
 
-  const [profile, setProfile] = useState<SchoolProfile | null>(null);
   // `/settings#reports` (from Ctrl K) lands on the Reports section, once the
   // profile has loaded and the page above it has taken its size.
   useEffect(() => {

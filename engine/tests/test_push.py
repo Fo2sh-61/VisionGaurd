@@ -377,7 +377,7 @@ class TestSending:
 def live(tmp_path, user_store):
     from vg.api import app as app_module
     from vg.api.live import LiveStore
-    from vg.api.store import MockStore
+    from fixture_store import MockStore
     from vg.ingest.registry import CameraRegistry
 
     alerts = AlertStore(tmp_path / "alerts.db")

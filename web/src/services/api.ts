@@ -165,7 +165,7 @@ function toSource(s: W.CameraSource): CameraSource {
 export async function addCamera(params: {
   name: string;
   source: string;
-  kind?: 'NVR' | 'DVR' | 'IP camera' | 'RTSP';
+  kind?: 'NVR' | 'DVR' | 'IP camera' | 'RTSP' | 'Webcam';
   area?: string;
   fps?: number;
   features?: string[];
@@ -1760,6 +1760,29 @@ export async function signIn(email: string, password: string, remember = false):
     if (!remember || !(caught instanceof ApiError) || caught.status !== 422) throw caught;
     result = await post<W.LoginResult>('/auth/login', { email, password });
   }
+  setSessionToken(result.token);
+  return toAccount(result.user);
+}
+
+/** First start: does this box still need its first administrator? Public.
+ *  An engine that does not know the question (older, or a relay that does not
+ *  pass it) is read as "no": sign-in is then what the person sees. */
+export async function getSetup(): Promise<W.SetupState> {
+  try {
+    return await get<W.SetupState>('/setup');
+  } catch (caught) {
+    if (caught instanceof ApiError) return { needsAdmin: false, reason: null };
+    throw caught;
+  }
+}
+
+/** Create the first administrator. Works only while no account exists (the
+ *  engine says 409 afterwards) and answers like a sign-in, so the person is in. */
+export async function createFirstAdmin(
+  name: string, email: string, password: string, remember = false,
+): Promise<Account> {
+  const result = await post<W.LoginResult>('/setup/first-admin',
+    remember ? { name, email, password, remember } : { name, email, password });
   setSessionToken(result.token);
   return toAccount(result.user);
 }

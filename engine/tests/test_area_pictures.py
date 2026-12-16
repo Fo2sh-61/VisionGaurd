@@ -8,7 +8,7 @@ station - another feature's overlay on the page (rule 3) - and a Zones card
 showed a stale rectangle beside the polygon actually being watched.
 
 The demo store also drew its two stations on cameras it does not have
-("i-lobby", "i-lab"), so `-Mock` showed both cards as "This camera is no longer
+("i-lobby", "i-lab"), so the demo console showed both cards as "This camera is no longer
 on the site".
 
 The first half is a source check, for the reason `test_page_states.py` gives:
@@ -21,7 +21,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from vg.api.store import MockStore
+from fixture_store import MockStore
 
 WEB = Path(__file__).resolve().parents[2] / "web" / "src"
 

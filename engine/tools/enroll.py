@@ -64,11 +64,9 @@ def slugify(name: str) -> str:
 def open_gallery(pipeline: FacePipeline) -> FaceGallery:
     try:
         cfg = vgconfig.load()
-        db = Path(str(cfg.storage.database_url).replace("sqlite:///", ""))
-        if not db.is_absolute():
-            db = ENGINE_DIR.parent / db
+        db = vgconfig.database_path(cfg)
     except vgconfig.ConfigError:
-        db = ENGINE_DIR / "data" / "visionguard.db"
+        db = vgconfig.database_path()
 
     return FaceGallery(db, model=pipeline.model_name, threshold=pipeline.threshold)
 

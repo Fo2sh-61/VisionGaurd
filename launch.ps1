@@ -19,9 +19,7 @@
 #
 # Usage (the desktop shortcut passes no arguments):
 #
-#     .\launch.ps1              webcam - the same thing you run by hand
-#     .\launch.ps1 -Clip        the labelled recording instead of the webcam
-#     .\launch.ps1 -Mock        fixtures only, no models, no camera
+#     .\launch.ps1              the cameras connected in Settings (none on a new install)
 #     .\launch.ps1 -Mobile      the phone app too, on 5174, and the tab opens on it
 #     .\launch.ps1 -NoBrowser   start it, do not open a tab
 #
@@ -30,8 +28,6 @@
 
 [CmdletBinding()]
 param(
-    [switch]$Clip,
-    [switch]$Mock,
     [switch]$Mobile,
     [switch]$NoBrowser
 )
@@ -245,7 +241,7 @@ if (-not $NoBrowser) {
 # dev.ps1 does the actual work: frees the ports, starts both, streams both
 # logs into this one window. Duplicating any of that here would be a second
 # copy to keep in step.
-# Named, not splatted. `& dev.ps1 @('up','-Mock')` passes "-Mock" as dev.ps1's
+# Named, not splatted. `& dev.ps1 @('up','-Mobile')` passes "-Mobile" as dev.ps1's
 # SECOND POSITIONAL argument, which it does not accept - the switch never
 # arrives and the whole thing fails on a message that names the switch and not
 # the reason. `-Switch:$false` is how PowerShell passes "off" explicitly.
@@ -261,7 +257,7 @@ if ($system) {
 }
 
 try {
-    & (Join-Path $Root 'dev.ps1') up -Clip:$Clip -Mock:$Mock -Mobile:$Mobile `
+    & (Join-Path $Root 'dev.ps1') up -Mobile:$Mobile `
         -AllowSystemPython:$system
     $code = $LASTEXITCODE
 } catch {

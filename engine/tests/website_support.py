@@ -103,7 +103,7 @@ def open_box(tmp_path, users, sender=None):
 
 def close_box(box) -> None:
     from vg.api import app as app_module
-    from vg.api.store import MockStore
+    from fixture_store import MockStore
 
     box.website.stop()
     app_module.set_store(MockStore())

@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from vg.api import app as app_module  # noqa: E402
 from vg.api.app import create_app  # noqa: E402
-from vg.api.store import MockStore  # noqa: E402
+from fixture_store import MockStore  # noqa: E402
 from vg.auth import deps as auth_deps  # noqa: E402
 
 VEHICLE_READS = (
@@ -92,7 +92,7 @@ class TestNothingIsRunning:
 
 
 class TestTheMockStoreDoesNotInventVehicles:
-    """`VG_MOCK=1` means the whole store is fixtures and says so. This feature
+    """The test fixture store is all invented rows. This feature
     still answers "not configured" there, because the design it was built from
     carries invented figures and a mock serving those would put them on screen
     in the one mode nobody expects to be lying differently."""
@@ -280,7 +280,8 @@ class TestTheRegisterOverTheWire:
             files={"file": ("template.csv", template.content, "text/csv")})
 
         assert loaded.status_code == 200
-        assert loaded.json()["added"] == 1, loaded.json()["problems"]
+        assert loaded.json()["added"] == 0, loaded.json()["problems"]
+        assert len(template.content.decode("utf-8-sig").splitlines()) == 1
 
     def test_an_import_reports_every_rejected_row(self, register_app, authed):
         """A silent partial import is the worst outcome: the office believes

@@ -1,5 +1,10 @@
 """How fast the models run on this machine, and what that means for 208 cameras.
 
+This tool reads the cameras in engine.yaml, which ships empty. To measure
+against the recorded footage, point it at the test file first:
+    VG_CONFIG=engine/tests/data/engine.test.yaml VG_DATA_DIR=engine/data
+(PowerShell: $env:VG_CONFIG = 'engine/tests/data/engine.test.yaml').
+
 Run:  python engine/tools/benchmark.py
       python engine/tools/benchmark.py --site 100     # size a whole site
       python engine/tools/benchmark.py --decode       # what capture costs
@@ -317,7 +322,8 @@ def _clip(path: str | None = None) -> Path | None:
             # the one asked for.
             raise SystemExit(f"no such clip: {path}")
         return Path(path)
-    clips = sorted(glob.glob(str(ENGINE_DIR / "data" / "footage" / "*.mp4")))
+    from vg import config as vgconfig
+    clips = sorted(glob.glob(str(vgconfig.data_dir() / "footage" / "*.mp4")))
     walk = [c for c in clips if "walk-through" in c] or clips
     return Path(walk[0]) if walk else None
 

@@ -27,7 +27,7 @@ from vg.alerts import providers
 from vg.alerts.service import AlertService
 from vg.alerts.store import AlertStore
 from vg.api.live import LiveStore
-from vg.api.store import MockStore
+from fixture_store import MockStore
 from vg.clock import clock_for
 from vg.config import AlertsConfig
 
@@ -362,8 +362,8 @@ class TestLiveIsNotMock:
         "delete_deliveries", "clear_deliveries", "restore_deliveries",
     ])
     def test_live_answers_for_itself(self, name):
-        assert getattr(LiveStore, name) is not getattr(MockStore, name), (
-            f"LiveStore.{name} is MockStore's - the live path would serve fixtures")
+        assert name in vars(LiveStore), (
+            f"LiveStore.{name} is not its own - the live path would have no answer")
 
     def test_the_mock_never_pretends_to_send(self):
         mock = MockStore()

@@ -1,5 +1,10 @@
 """Record footage from a camera, with live labelling.
 
+This tool reads the cameras in engine.yaml, which ships empty. To measure
+against the recorded footage, point it at the test file first:
+    VG_CONFIG=engine/tests/data/engine.test.yaml VG_DATA_DIR=engine/data
+(PowerShell: $env:VG_CONFIG = 'engine/tests/data/engine.test.yaml').
+
 There is no test footage for this project. Every model claim — "the weapons
 detector works", "intrusion has no false alarms overnight" — is unverifiable
 until there are clips to check it against. This tool exists to fix that, and it
@@ -18,13 +23,13 @@ folder of unlabelled video is only slightly more useful than no video.
 Usage
 -----
     # from the configured camera, 30 seconds
-    python engine/tools/record.py --camera cam-laptop --seconds 30 --label walk-in
+    python engine/tools/record.py --camera <camera-id> --seconds 30 --label walk-in
 
     # any source, no config needed
     python engine/tools/record.py --source webcam:0 --label baseline-empty
 
     # overlay the zones so you can see what you are actually testing
-    python engine/tools/record.py --camera cam-laptop --show-zones
+    python engine/tools/record.py --camera <camera-id> --show-zones
 
 Keys (in the preview window)
     SPACE   mark this moment  (e.g. "person entered the zone")

@@ -13,7 +13,7 @@
 export type Severity = 'info' | 'warn' | 'critical';
 export type MatchKind = 'face' | 'appearance' | 'none';
 export type SourceStatus = 'ok' | 'down' | 'auth';
-export type SourceType = 'NVR' | 'DVR' | 'IP camera' | 'RTSP';
+export type SourceType = 'NVR' | 'DVR' | 'IP camera' | 'RTSP' | 'Webcam';
 export type PersonType = 'Student' | 'Staff' | 'Visitor' | 'Child' | 'Adult';
 export type ReviewVerdict = 'pending' | 'confirmed' | 'dismissed';
 export type BreachStatus = 'open' | 'authorised' | 'resolved';
@@ -406,8 +406,8 @@ export interface CountArea {
   w: number;
   h: number;
   severity: Severity;
-  /** True when a camera measured this. False means it is a demo figure, and
-   *  the page has to say so rather than let it pass as real. */
+  /** True when a camera measured this. False means no camera watches the
+   *  area, and the page has to say so rather than let it pass as real. */
   live: boolean;
 }
 
@@ -509,8 +509,8 @@ export interface PipelineStage {
 /** Where a page's data came from. There is no fourth answer.
  *
  *  'live' is measured. 'unavailable' is an honest refusal and always carries a
- *  reason. 'demo' is invented on purpose and only reachable with VG_MOCK=1. */
-export type DataState = 'live' | 'unavailable' | 'demo';
+ *  reason. There is no invented state: nothing in VG is ever made up. */
+export type DataState = 'live' | 'unavailable';
 
 export interface Recording {
   id: string;
@@ -675,6 +675,9 @@ export interface CameraSource {
   /** An arrival door or a pickup door; null when the camera has not been given
    *  one, and then it does no pickup work (spec 038 slice 3). */
   doorKind?: DoorKind | null;
+  /** Only in the answer to adding a camera: the chosen features that are not
+   *  running, and why. A listing sends an empty list. */
+  featureNotes?: FeatureNote[];
 }
 
 export interface FeatureNote {
@@ -1446,6 +1449,15 @@ export interface Account {
   devSignIn?: boolean;
   /** Spec 032: pages turned off for this role on this site. */
   hiddenPages?: string[];
+}
+
+/** `GET /setup`: public, always 200. `needsAdmin` is true only while there is
+ *  not a single account; then the one-time "Create the administrator" page is
+ *  shown instead of sign-in. When accounts are not running it is false and
+ *  `reason` says why. */
+export interface SetupState {
+  needsAdmin: boolean;
+  reason: string | null;
 }
 
 export interface LoginResult {

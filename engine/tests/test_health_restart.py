@@ -19,7 +19,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from vg.api.store import MockStore  # noqa: E402
+from fixture_store import MockStore  # noqa: E402
 
 
 class FakeWorker:
@@ -86,7 +86,7 @@ def test_no_stage_offers_a_restart(bare_live_store, state):
 
 
 def test_nor_does_the_mock():
-    """`up -Mock` is where console work happens, so a Restart shown there
+    """The fixture store is where console tests run, so a Restart shown there
     is one somebody builds a page around."""
     offered = [s.name for s in MockStore().health().pipeline if s.restartable]
     assert offered == []

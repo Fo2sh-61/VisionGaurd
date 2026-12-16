@@ -471,7 +471,7 @@ def client(gallery, authed):
     """
 
     from vg.api.app import create_app
-    from vg.api.store import MockStore
+    from fixture_store import MockStore
     from vg.api import app as app_module
 
     app_module.set_store(MockStore())

@@ -10,7 +10,7 @@ from vg.auth import deps
 from vg.api.live import LiveStore
 from vg import config as vgconfig
 from vg.api import app as app_module
-from vg.api.store import MockStore
+from fixture_store import MockStore
 from vg.ingest.registry import CameraRegistry
 
 PASSWORD = "a-long-enough-test-password"

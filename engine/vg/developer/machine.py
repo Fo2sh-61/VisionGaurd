@@ -47,7 +47,7 @@ def engine_host() -> str | None:
 LOG_CANDIDATES = (
     lambda: os.environ.get("VG_LOG_FILE") or None,
     lambda: str(Path.home() / ".local" / "state" / "visionguard" / "engine.log"),
-    lambda: str(vgconfig.ENGINE_DIR / "data" / "logs" / "engine.log"),
+    lambda: str(vgconfig.data_dir() / "logs" / "engine.log"),
 )
 
 ERROR_WORDS = re.compile(r"ERROR|Traceback|failed|exception|CRITICAL", re.IGNORECASE)
@@ -269,10 +269,10 @@ def support_bundle(health: dict[str, Any] | None = None,
         path = log_file()
         if path is not None:
             zf.writestr("engine.log", redact("\n".join(_tail(path, 5000))) + "\n")
-        ask_log = vgconfig.ENGINE_DIR / "data" / "logs" / "ask-model.log"
+        ask_log = vgconfig.data_dir() / "logs" / "ask-model.log"
         if ask_log.is_file():
             zf.writestr("ask-model.log", redact("\n".join(_tail(ask_log, 2000))) + "\n")
-        yaml_file = vgconfig.ENGINE_DIR / "engine.yaml"
+        yaml_file = vgconfig.config_path()
         if yaml_file.is_file():
             zf.writestr("engine.yaml", redact(yaml_file.read_text(encoding="utf-8", errors="replace")))
         zf.writestr("versions.json", json.dumps(versions(), indent=2))

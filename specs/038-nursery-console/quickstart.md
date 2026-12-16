@@ -15,9 +15,11 @@ python tools/check_parity.py                  # green
 ## 2. By eye (Mohamed)
 
 ```powershell
-.\dev.ps1 up -Clip -AllowSystemPython -DevSignIn admin    # Manager
-.\dev.ps1 up -Clip -AllowSystemPython -DevSignIn it       # Teacher (after down)
+.\dev.ps1 up -AllowSystemPython -DevSignIn admin    # Manager
+.\dev.ps1 up -AllowSystemPython -DevSignIn it       # Teacher (after down)
 ```
+
+The box starts empty. Add a real camera in Settings, Cameras & recorders ("Camera plugged into this box (USB)", number 0, for this PC's webcam). To keep this PC's own data untouched, use the throwaway empty box in `AGENTS.md` (How to work); it runs on port 8100 with `VG_CONFIG` and `VG_DATA_DIR`.
 
 | Scenario | Expected |
 |---|---|
@@ -27,7 +29,7 @@ python tools/check_parity.py                  # green
 | Sign-in page | No "create account" link |
 | Accounts → Add account (Manager) | The account is created, and an audit row is written first |
 | Home | Greeting with the real name. Staff on time is real; the other KPI tiles read "—" with "Not running yet". The Pickup card shows today's real counts (slice 3); the Rooms card follows slice 2. Live cameras and Needs your attention are real. |
-| Danger areas | Draw an area on the clip. Someone walks in: the card goes red, an entry is counted, and Acknowledge works for a Teacher. The Teacher sees no Add, Pause or Edit. |
+| Danger areas | Draw an area on a connected camera. Someone walks in: the card goes red, an entry is counted, and Acknowledge works for a Teacher. The Teacher sees no Add, Pause or Edit. |
 | Staff attendance | Staff rows only. Excuse with a reason. Last week and Last month show the timesheet, with hours labelled "first to last seen". |
 | Cameras | Chips All / Rooms / Danger areas / Pickup door / Staff entrance / No signal. A pickup camera is set to an arrival or pickup door in its source settings; with no door kind it reads "Not set. This door is not watched." |
 | System health | Danger areas, Staff attendance and Pickup rows are real; "Pickup: adult or child engine" reads "Off · no model supplied". Still 200 when the engine is degraded. |

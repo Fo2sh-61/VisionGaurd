@@ -303,7 +303,7 @@ class TestHousekeeping:
 
 import numpy as np
 
-from vg.api.store import MockStore
+from fixture_store import MockStore
 from vg.identity.appearance import AppearanceSighting
 from vg.ingest.source import Frame
 

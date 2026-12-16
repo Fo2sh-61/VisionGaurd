@@ -176,7 +176,6 @@ export function DataNotice({ capability }: { capability: Capability | null }) {
   const t = useT();
   if (!capability || capability.state === 'live') return null;
 
-  const demo = capability.state === 'demo';
   return (
     <div
       role="status"
@@ -188,7 +187,7 @@ export function DataNotice({ capability }: { capability: Capability | null }) {
       }}
     >
       <span style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
-        {t(demo ? 'state.demoData' : 'state.notAvailable')}
+        {t('state.notAvailable')}
       </span>
       <span>
         {capability.reason

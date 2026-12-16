@@ -208,7 +208,7 @@ def test_the_endpoint_answers_for_it_and_carries_camel_case(
 def test_demo_mode_says_it_has_no_cameras_instead_of_inventing_some(authed):
     from vg.api import app as app_module
     from vg.api.app import create_app
-    from vg.api.store import MockStore
+    from fixture_store import MockStore
 
     app_module.set_store(MockStore())
     client = authed(create_app())
@@ -219,7 +219,7 @@ def test_demo_mode_says_it_has_no_cameras_instead_of_inventing_some(authed):
 def test_detections_accepts_boost_false(authed):
     from vg.api import app as app_module
     from vg.api.app import create_app
-    from vg.api.store import MockStore
+    from fixture_store import MockStore
 
     app_module.set_store(MockStore())
     client = authed(create_app())
@@ -230,7 +230,7 @@ def test_detections_accepts_boost_false(authed):
 def test_face_overlay_is_empty_for_an_it_account(authed):
     from vg.api import app as app_module
     from vg.api.app import create_app
-    from vg.api.store import MockStore
+    from fixture_store import MockStore
 
     app_module.set_store(MockStore())
     client = authed(create_app(), role="it")

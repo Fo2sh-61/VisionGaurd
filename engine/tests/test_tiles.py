@@ -156,7 +156,7 @@ class TestPictureCache:
 def snapshot_app(user_store):
     """An app whose one camera has a 1920x1080 frame and no capture thread."""
     from vg.api import app as app_module
-    from vg.api.store import MockStore
+    from fixture_store import MockStore
     from vg.config import CameraConfig
     from vg.ingest.registry import CameraRegistry
 

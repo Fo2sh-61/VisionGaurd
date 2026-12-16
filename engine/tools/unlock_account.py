@@ -28,11 +28,9 @@ def _database() -> Path:
 
     try:
         cfg = vgconfig.load()
-        raw = str(cfg.storage.database_url).replace("sqlite:///", "")
-        path = Path(raw)
-        return path if path.is_absolute() else vgconfig.REPO_DIR / path
+        return vgconfig.database_path(cfg)
     except Exception:
-        return vgconfig.REPO_DIR / "engine" / "data" / "visionguard.db"
+        return vgconfig.database_path()
 
 
 def main(argv: list[str] | None = None, users=None) -> int:

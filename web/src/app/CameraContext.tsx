@@ -27,6 +27,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { useAuth } from '@/app/AuthContext';
 import { useLanguage } from '@/app/LanguageContext';
 import { getCameras } from '@/services/api';
 import type { Camera } from '@/types';
@@ -98,6 +99,9 @@ export function CameraProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  // Asked again when somebody signs in: before that (the sign-in or first-start
+  // page) every answer is a 401, and keeping it would read as "not answering".
+  const signedInAs = useAuth().account?.id ?? null;
 
   // Keeps the last good roster available to the failure path without making
   // the polling effect re-run every time the cameras change.
@@ -132,7 +136,7 @@ export function CameraProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [tick]);
+  }, [tick, signedInAs]);
 
   useEffect(() => {
     const timer = setInterval(() => setTick((n) => n + 1), ROSTER_REFRESH_MS);

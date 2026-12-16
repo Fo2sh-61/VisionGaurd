@@ -10,6 +10,7 @@
  *  attendance register belongs to. */
 
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useAuth } from '@/app/AuthContext';
 import { getSite } from '@/services/api';
 import { formatLongDate, formatTime } from '@/services/format';
 import type { SiteInfo } from '@/services/wire';
@@ -35,6 +36,9 @@ export function SiteProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  // Asked again when somebody signs in: before that (the sign-in or first-start
+  // page) every answer is a 401, and keeping it would read as "not answering".
+  const signedInAs = useAuth().account?.id ?? null;
 
   useEffect(() => {
     let cancelled = false;
@@ -54,7 +58,7 @@ export function SiteProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [tick]);
+  }, [tick, signedInAs]);
 
   // The camera tally in the top bar goes stale quickly. Re-fetch periodically
   // so an operator does not see "192 online" for an hour after one drops.

@@ -25,7 +25,7 @@ import {
   type ReactNode,
 } from 'react';
 import {
-  getMe, signIn as apiSignIn, signInWithWebsite, signOut as apiSignOut,
+  createFirstAdmin as apiCreateFirstAdmin, getMe, getSetup, signIn as apiSignIn, signInWithWebsite, signOut as apiSignOut,
 } from '@/services/api';
 import { clearChat } from '@/app/askChat';
 import { ApiError, setUnauthorisedHandler } from '@/services/http';
@@ -65,6 +65,14 @@ interface AuthValue {
   /** Ask again now instead of waiting for the next automatic try. */
   retryNow: () => void;
   signIn: (email: string, password: string, remember?: boolean) => Promise<void>;
+  /** True while the box has no account at all: the one-time "Create the
+   *  administrator" page is shown instead of sign-in (first start). */
+  needsAdmin: boolean;
+  /** Why accounts are not running, when the engine said so; else null. */
+  setupReason: string | null;
+  /** Create the first administrator and sign in as them. Throws the engine's
+   *  own words when it refuses (weak password, already set up). */
+  createFirstAdmin: (name: string, email: string, password: string, remember?: boolean) => Promise<void>;
   /** Opened from the website: sign in with its access token (spec 035) or
    *  one-time ticket (spec 033).
    *  Resolves with the site's own words when it refuses, null once signed in.
@@ -78,6 +86,8 @@ const AuthContext = createContext<AuthValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [account, setAccount] = useState<Account | null>(null);
   const [checking, setChecking] = useState(true);
+  const [needsAdmin, setNeedsAdmin] = useState(false);
+  const [setupReason, setSetupReason] = useState<string | null>(null);
 
   // Ask the engine who we are. On a fresh load this is what turns the cookie
   // back into a session. Only a 401 means nobody is signed in. Anything else -
@@ -92,9 +102,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (retryTimer.current) clearTimeout(retryTimer.current);
     retryTimer.current = null;
     const mine = ++attemptId.current;
-    getMe()
+    // First start: with no account at all there is nobody to ask about, and
+    // the one-time setup page is the answer. Asked before /auth/me.
+    getSetup()
+      .then((setup) => {
+        if (mine !== attemptId.current) return null;
+        setNeedsAdmin(setup.needsAdmin);
+        setSetupReason(setup.reason ?? null);
+        if (setup.needsAdmin) {
+          setAccount(null);
+          setUnreachable(null);
+          setChecking(false);
+          return null;
+        }
+        return getMe();
+      })
       .then((me) => {
-        if (mine !== attemptId.current) return;
+        if (me === null || mine !== attemptId.current) return;
         setAccount(me);
         setUnreachable(null);
         setChecking(false);
@@ -143,6 +167,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAccount(me);
   }, []);
 
+  const createFirstAdmin = useCallback(async (
+    name: string, email: string, password: string, remember = false,
+  ) => {
+    try {
+      const me = await apiCreateFirstAdmin(name, email, password, remember);
+      attemptId.current++;
+      setNeedsAdmin(false);
+      setAccount(me);
+    } catch (caught) {
+      // 409: somebody else finished setup first. Ask again, so this page
+      // gives way to sign-in instead of staying up.
+      if (caught instanceof ApiError && caught.status === 409) attempt();
+      throw caught;
+    }
+  }, [attempt]);
+
   const openWithWebsite = useCallback(async (credential: OpenCredential) => {
     const outcome = await signInWithWebsite(credential);
     if ('refused' in outcome) return outcome.refused;
@@ -172,9 +212,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       account, checking, unreachable, retryNow: attempt, signIn,
+      needsAdmin, setupReason, createFirstAdmin,
       signInWithWebsite: openWithWebsite, signOut,
     }),
-    [account, checking, unreachable, attempt, signIn, openWithWebsite, signOut],
+    [account, checking, unreachable, attempt, signIn, needsAdmin, setupReason,
+      createFirstAdmin, openWithWebsite, signOut],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -3,11 +3,11 @@
 The rule these defend is constitution rule 4: **never show anything untrue.**
 If something is unavailable, say so plainly with a reason.
 
-`LiveStore` subclasses `MockStore`, which was a good decision — it let each
-capability move to real data on its own instead of everything having to land at
-once. But it left a trap. Ten live methods called `super()` when their own data
-was missing, so a page showed measured numbers and then, the moment a camera
-dropped off or a model failed to load, silently showed invented ones instead.
+`LiveStore` once subclassed the fixture store, which left a trap. Ten live
+methods called `super()` when their own data was missing, so a page showed
+measured numbers and then, the moment a camera dropped off or a model failed
+to load, silently showed invented ones instead. It now subclasses `StoreBase`
+(no fixtures) and the fixture double lives in `fixture_store.py`, tests only.
 
 Intermittent is worse than permanent here. A page that is always fake gets
 noticed and distrusted. A page that is real until the moment it matters gets
@@ -78,7 +78,7 @@ def test_every_capability_declares_itself(bare_live_store):
     caps = bare_live_store.capabilities()
     assert caps, "the capability list is empty"
     for cap in caps:
-        assert cap.state in (S.DataState.LIVE, S.DataState.UNAVAILABLE, S.DataState.DEMO)
+        assert cap.state in (S.DataState.LIVE, S.DataState.UNAVAILABLE)
 
 
 def test_an_unavailable_capability_says_why(bare_live_store):
@@ -98,13 +98,18 @@ def test_a_live_capability_offers_no_excuse(live_ish_store):
             assert cap.reason is None, f"{cap.key} is live but explains itself"
 
 
-def test_demo_mode_is_labelled_demo_not_live():
-    """VG_MOCK serves fixtures on purpose. It must still admit to it."""
-    from vg.api.store import MockStore
+def test_there_is_no_invented_data_state():
+    """VG serves no fixtures, so there is no state that says "invented"."""
+    assert {s.value for s in S.DataState} == {"live", "unavailable"}
+
+
+def test_the_test_double_never_reports_itself_live():
+    """The double serves fixtures on purpose. It must not pass for live."""
+    from fixture_store import MockStore
 
     caps = MockStore().capabilities()
     assert caps, "MockStore must declare its capabilities too"
-    assert all(c.state == S.DataState.DEMO for c in caps), \
+    assert all(c.state == S.DataState.UNAVAILABLE and c.reason for c in caps), \
         "fixtures reported themselves as live"
 
 
@@ -161,3 +166,59 @@ def test_the_audit_trail_is_real_even_though_it_is_unavailable(bare_live_store):
 
     assert len(after) == before + 1, "a search that found nothing was not logged"
     assert after[-1].action == "track.search"
+
+
+# -- spec 038: empty start ---------------------------------------------------
+
+
+def test_the_live_store_carries_no_fixture_state(bare_live_store):
+    """The fixture lists left with `MockStore`; none may creep back."""
+    for name in ("_zones", "_breaches", "_weapons", "_attention", "_sources",
+                 "_people", "_rng", "_site", "_seed_hours", "_follow",
+                 "_follow_audit"):
+        assert not hasattr(bare_live_store, name), f"LiveStore.{name} is back"
+    assert not [n for n in dir(bare_live_store) if n.startswith("_build_")]
+
+
+def test_the_live_store_does_not_inherit_the_fixture_double():
+    from fixture_store import MockStore
+    from vg.api.live import LiveStore
+    from vg.api.store import StoreBase
+
+    assert issubclass(LiveStore, StoreBase)
+    assert not issubclass(LiveStore, MockStore)
+    # Ask is shared on purpose: one orchestration, whichever store is mounted.
+    assert LiveStore.ask is StoreBase.ask
+
+
+def test_the_default_store_is_bare_and_live_not_fixtures():
+    """A process that never called set_store serves nothing invented."""
+    from vg.api import app as app_module
+    from vg.api.live import LiveStore
+
+    app_module.set_store(None)
+    try:
+        store = app_module.get_store()
+        assert isinstance(store, LiveStore)
+        assert store.people() == []
+        assert store.zones() == []
+        assert store.site().areas == []
+    finally:
+        app_module.set_store(None)
+
+
+def test_no_product_module_imports_the_fixture_store():
+    """Fixtures exist only under engine/tests."""
+    import pathlib
+    import re
+
+    engine = pathlib.Path(__file__).resolve().parents[1]
+    offenders = [
+        str(path.relative_to(engine))
+        for folder in ("vg", "tools")
+        for path in (engine / folder).rglob("*.py")
+        if re.search(r"fixture_store|import[^\n]*MockStore|MockStore\(",
+                     path.read_text(encoding="utf-8", errors="ignore"))
+    ]
+    assert offenders == [], f"fixtures referenced from product code: {offenders}"
+

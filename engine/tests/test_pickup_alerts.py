@@ -25,7 +25,7 @@ from vg.alerts.service import AlertService
 from vg.alerts.store import AlertStore, DEFAULT_RULES
 from vg.api import app as app_module
 from vg.api.live import LiveStore
-from vg.api.store import MockStore
+from fixture_store import MockStore
 from vg.clock import FixedClock
 from vg.config import AlertsConfig, CameraConfig
 from vg.events.pickups import PickupStore

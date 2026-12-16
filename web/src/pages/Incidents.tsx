@@ -17,6 +17,7 @@ import { useLanguage, useT } from '@/app/LanguageContext';
 import { useLinkedItem, LINKED_STYLE } from '@/app/useLinkedItem';
 import { useSite } from '@/app/SiteContext';
 import { CHIP } from '@/app/zonesView';
+import { NoCamerasYet, useNoCameras } from '@/components/NoCamerasYet';
 import {
   CHIP_KINDS, averageText, countKind, countOpen, coverText, filterIncidents, kindLabel,
   periodRange, placeLabel, placeOptions, slowestFirst, statusText, statusTone, whenText,
@@ -129,6 +130,7 @@ export function Incidents() {
   // chip or tile, so it is not announced here.
   const off = (list?.tiles.unavailable ?? []).filter((k) => k !== 'unknownAdult');
 
+  const noCameras = useNoCameras();
   const pick = (next: IncidentKind) => { setKind(kind === next ? 'all' : next); setSelectedId(null); };
 
   async function exportCsv() {
@@ -289,10 +291,13 @@ export function Incidents() {
           ))}
 
           {!loading && !error && list !== null && rows.length === 0 && (
-            // Never demo rows: nothing happened, and that is said plainly.
+            // Nothing happened, said plainly - but with no camera at all,
+            // "nothing needed attention" would be untrue: nothing is watching.
+            noCameras ? <NoCamerasYet /> : (
             <Empty className="inc__empty">
               {t(effective === 'today' ? 'v2.incidents.emptyToday' : 'v2.incidents.empty')}
             </Empty>
+            )
           )}
           {rows.length > 0 && shown.length === 0 && (
             <div className="inc__empty">{t('v2.incidents.noMatch')}</div>

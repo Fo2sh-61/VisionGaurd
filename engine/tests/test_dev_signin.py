@@ -22,7 +22,7 @@ from fastapi.testclient import TestClient
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from vg.api.app import create_app  # noqa: E402
-from vg.api.store import MockStore  # noqa: E402
+from fixture_store import MockStore  # noqa: E402
 from vg.auth import dev_signin  # noqa: E402
 
 HERE = ("127.0.0.1", 50000)

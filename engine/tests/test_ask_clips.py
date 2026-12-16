@@ -19,7 +19,8 @@ from pathlib import Path
 import pytest
 
 from vg.api import schemas as S
-from vg.api.store import MockStore, _closing_question
+from fixture_store import MockStore
+from vg.api.store import _closing_question
 from vg.ask.menu import minutes_of, within
 from vg.ask.parser import Parsed
 from vg.ingest.archive import ArchiveRunner, LegJob
@@ -175,8 +176,7 @@ def test_a_plain_clip_is_the_recording_as_recorded(tmp_path):
 # endpoints
 # ---------------------------------------------------------------------------
 
-def test_demo_mode_says_it_has_no_recorded_video(authed, monkeypatch):
-    monkeypatch.setenv("VG_MOCK", "1")
+def test_a_box_with_no_recorder_says_it_has_no_recorded_video(authed):
     from vg.api import app as app_module
 
     client = authed(app_module.create_app(), role="it")

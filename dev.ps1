@@ -4,8 +4,6 @@
 
 .DESCRIPTION
     .\dev.ps1 up            engine + web together, colour-tagged, Ctrl-C stops both
-    .\dev.ps1 up -Mock      VG_MOCK=1 - instant start, no models, no camera. UI work
-    .\dev.ps1 up -Clip      the recorded clip instead of the webcam. Pipeline work
     .\dev.ps1 up -Mobile    the phone app too, on 5174, against the same engine
     .\dev.ps1 up -DevSignIn admin   TEMPORARY: opens signed in, no password (or: it)
     .\dev.ps1 engine        engine only
@@ -27,13 +25,6 @@ param(
     # Start the phone app alongside the console. Both talk to the same engine
     # and both proxy to it, so a change made on one shows up on the other.
     [switch]$Mobile,
-
-    # Serve fixtures. Starts in under a second, loads no models, opens no camera.
-    [switch]$Mock,
-
-    # Swap the webcam for the labelled walk-through clip. Deterministic, and it
-    # locks no device - a crashed run cannot leave the webcam busy.
-    [switch]$Clip,
 
     # Run even without a project venv, on whatever `python` resolves to.
     [switch]$AllowSystemPython,
@@ -90,7 +81,7 @@ function Get-Python {
     Write-Info 'the Python version and a PyTorch wheel is ~2.5 GB to redo.'
     Write-Info ''
     Write-Info 'To run anyway on whatever python is on PATH:'
-    Write-Info '    .\dev.ps1 up -Mock -AllowSystemPython'
+    Write-Info '    .\dev.ps1 up -AllowSystemPython'
     return $null
 }
 
@@ -221,6 +212,7 @@ for cam in cfg.cameras:
     print("CAM", cam.id, "on" if cam.enabled else "off", ",".join(cam.features))
 db = pathlib.Path(str(cfg.storage.database_url).replace("sqlite:///", ""))
 print("DB", db, db.is_file())
+print("CAMCOUNT", len(cfg.cameras))
 '@
     $probeFile = Join-Path $env:TEMP 'vg_doctor_probe.py'
     Set-Content -Path $probeFile -Value $probe -Encoding utf8
@@ -261,9 +253,16 @@ print("DB", db, db.is_file())
 
     # -- enrolment ----------------------------------------------------------
     # Zero enrolled looks exactly like broken recognition, from the console.
-    $enrolled = & $py -c "import sys; sys.path.insert(0,'engine'); import sqlite3; print(sqlite3.connect('engine/data/visionguard.db').execute('select count(*) from person').fetchone()[0])" 2>&1
+    # Read the same database the config probe printed (it follows VG_DATA_DIR),
+    # never a hard-wired path.
+    $dbLine = $out | Where-Object { $_ -match '^DB (.+) (True|False)$' } | Select-Object -First 1
+    $camLine = $out | Where-Object { $_ -match '^CAMCOUNT (\d+)$' } | Select-Object -First 1
+    $dbPath = if ($dbLine -match '^DB (.+) (True|False)$') { $Matches[1] } else { 'engine/data/visionguard.db' }
+    $noCameras = ($camLine -match '^CAMCOUNT (\d+)$') -and ([int]$Matches[1] -eq 0)
+    $enrolled = & $py -c "import sqlite3,sys,pathlib; print(sqlite3.connect(pathlib.Path(sys.argv[1]).resolve().as_uri() + '?mode=ro', uri=True).execute('select count(*) from person').fetchone()[0])" $dbPath 2>&1
     if ($LASTEXITCODE -eq 0) {
-        if ([int]$enrolled -eq 0) { Write-Warn 'enrolled      0 people - recognition will match nobody' }
+        if ([int]$enrolled -eq 0 -and $noCameras) { Write-Info 'enrolled      nothing added yet (no cameras, no people)' }
+        elseif ([int]$enrolled -eq 0) { Write-Warn 'enrolled      0 people - recognition will match nobody' }
         else { Write-Ok "enrolled      $enrolled people" }
     } else {
         Write-Warn 'enrolled      no person table yet'
@@ -314,13 +313,6 @@ function Invoke-Up([bool]$WithEngine, [bool]$WithWeb, [bool]$WithMobile) {
     Clear-Ports
 
     $env:PYTHONUNBUFFERED = '1'
-    if ($Mock) {
-        $env:VG_MOCK = '1'
-        Write-Warn 'VG_MOCK=1 - fixtures only. No models, no cameras.'
-    } else {
-        Remove-Item Env:\VG_MOCK -ErrorAction SilentlyContinue
-    }
-
     # DEV-SIGNIN: temporary. Set only when asked for, and cleared again in
     # `finally`, so a later run in this terminal cannot inherit it unasked.
     if ($DevSignIn) {
@@ -328,13 +320,6 @@ function Invoke-Up([bool]$WithEngine, [bool]$WithWeb, [bool]$WithMobile) {
         Write-Warn "VG_DEV_SIGNIN=$DevSignIn - the console opens signed in, no password. Development only."
     } else {
         Remove-Item Env:\VG_DEV_SIGNIN -ErrorAction SilentlyContinue
-    }
-
-    if ($Clip) {
-        $env:VG_CAMERAS = 'cam-clip'
-        Write-Ok 'cameras       cam-clip only (the labelled walk-through recording)'
-    } else {
-        Remove-Item Env:\VG_CAMERAS -ErrorAction SilentlyContinue
     }
 
     $jobs = @()
@@ -486,8 +471,8 @@ function Invoke-Test {
 
     # Boot the real process, ask it one question, stop it. Unit tests start the
     # app object; this starts the program, which is where a startup that fails
-    # after the app is built shows up. VG_MOCK, so it opens no camera and needs
-    # no weights - safe to run with an engine already up on 8000.
+    # after the app is built shows up. An empty throwaway box, so it opens no
+    # camera and needs no weights - safe to run with an engine already up on 8000.
     Write-Head 'smoke'
     & $py engine/tools/smoke.py
     if ($LASTEXITCODE -ne 0) { $failed++ }
@@ -524,8 +509,6 @@ function Show-Help {
     Write-Head 'VisionGuard'
     Write-Host @'
   .\dev.ps1 up            engine + web, one window, Ctrl-C stops both
-  .\dev.ps1 up -Mock      instant start, fixtures only. UI work
-  .\dev.ps1 up -Clip      the labelled recording instead of the webcam
   .\dev.ps1 up -Mobile    the phone app too, on 5174, same engine
   .\dev.ps1 engine        engine only
   .\dev.ps1 web           front end only

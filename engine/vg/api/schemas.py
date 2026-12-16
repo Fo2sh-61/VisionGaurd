@@ -79,6 +79,9 @@ class SourceType(str, Enum):
     DVR = "DVR"
     IP_CAMERA = "IP camera"
     RTSP = "RTSP"
+    #: A USB camera on the box itself (`webcam:N`). Added later, so the
+    #: console may still send "IP camera" for one; both are accepted.
+    WEBCAM = "Webcam"
 
 
 class PersonType(str, Enum):
@@ -770,7 +773,7 @@ class WeaponReview(Wire):
     verdict: Literal[ReviewVerdict.CONFIRMED, ReviewVerdict.DISMISSED]
     # Optional because the live engine records the signed-in account and
     # ignores whatever the body claims — a caller cannot review as somebody
-    # else. `MockStore` still reads it, so demo mode keeps working.
+    # else. the old fixture store read it; it stays for older callers.
     actor: str | None = None
     reason: str | None = None
 
@@ -1089,13 +1092,11 @@ class DataState(str, Enum):
 
     The distinction the UI has to draw is not "good/bad", it is "believe this
     or do not". LIVE is measured. UNAVAILABLE is an honest refusal and always
-    carries a reason. DEMO is invented on purpose, for showing the console to
-    someone without cameras, and must never appear outside demo mode.
+    carries a reason. There is no invented-data state: VG serves no fixtures.
     """
 
     LIVE = "live"
     UNAVAILABLE = "unavailable"
-    DEMO = "demo"
 
 
 class Capability(Wire):
@@ -1349,6 +1350,10 @@ class CameraSource(Wire):
     #: An arrival door or a pickup door (spec 038, slice 3); None when the
     #: camera has not been given one, and then it does no pickup work.
     door_kind: DoorKind | None = None
+    #: Set only in the answer to adding a camera: which chosen features are not
+    #: running, and why (empty start: the first camera on a new box). A listing
+    #: sends an empty list.
+    feature_notes: list[FeatureNote] = Field(default_factory=list)
 
 
 class AddCameraRequest(Wire):
@@ -2941,6 +2946,26 @@ class LoginRequest(Wire):
     password: str
     #: "Remember me": the session lasts REMEMBER_HOURS (7 days) instead of
     #: SESSION_HOURS (12 hours). Older clients leave it out.
+    remember: bool = False
+
+
+class SetupState(Wire):
+    """`GET /setup`: does this box still need its first administrator?
+
+    `reason` is set only when the answer is "no, and nobody can be made right
+    now" because accounts are not running.
+    """
+
+    needs_admin: bool
+    reason: str | None = None
+
+
+class FirstAdminRequest(Wire):
+    """`POST /setup/first-admin`: the one-time administrator."""
+
+    name: str
+    email: str
+    password: str
     remember: bool = False
 
 

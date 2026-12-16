@@ -21,7 +21,7 @@ from fastapi.testclient import TestClient
 
 from vg.api import app as app_module
 from vg.api.app import create_app
-from vg.api.store import MockStore
+from fixture_store import MockStore
 
 
 @pytest.fixture

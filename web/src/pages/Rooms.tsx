@@ -18,6 +18,7 @@ import { useToast } from '@/app/ToastContext';
 import { useNavigate } from 'react-router-dom';
 import { formatCount, formatPercent } from '@/services/format';
 import { CHIP } from '@/app/zonesView';
+import { NoCamerasYet, useNoCameras } from '@/components/NoCamerasYet';
 import {
   chipText, matchesFilter, overPlaces, rangeText, ratioText, roomTone, roomTotals, whyText, type RoomFilter,
 } from '@/app/roomsView';
@@ -51,6 +52,7 @@ export function Rooms() {
   const toast = useToast();
   const navigate = useNavigate();
   const isAdmin = useAccount().role === 'admin';   // a hint; the server decides
+  const noCameras = useNoCameras();
   const now = useNow();
   // An alert lands here on one room: `?room=` is the one the engine named.
   const linked = useLinkedItem('room');
@@ -258,6 +260,7 @@ export function Rooms() {
         )}
         {!roomsLoading && !roomsError && rooms.length === 0 && (
           // Never demo rooms. None drawn is an empty list, said plainly.
+          noCameras ? <NoCamerasYet /> : (
           <Empty>
             <div>{t(notRunning ? 'v2.rooms.off' : isAdmin ? 'v2.rooms.emptyManager' : 'v2.rooms.emptyTeacher')}</div>
             {isAdmin && (
@@ -266,6 +269,7 @@ export function Rooms() {
               </button>
             )}
           </Empty>
+          )
         )}
         {rooms.length > 0 && shown.length === 0 && <div className="zn__state">{t('v2.rooms.noMatch')}</div>}
 

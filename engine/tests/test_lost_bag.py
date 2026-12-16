@@ -724,7 +724,7 @@ class TestTheEndpoint:
         """The poll is what starts the work - and it must not wake the face
         model, which is the lesson the knife page paid for."""
         from vg.api import app as app_module
-        from vg.api.store import MockStore
+        from fixture_store import MockStore
 
         registry, marks = make_registry(("cam-a", marked("cam-a", 1, 500)))
         detector = FakeBags(marks=marks, boxes_by_camera={"cam-a": [bag()]})
@@ -752,7 +752,7 @@ class TestTheEndpoint:
 
     def test_the_colour_query_narrows_the_overlay(self, tmp_path, authed):
         from vg.api import app as app_module
-        from vg.api.store import MockStore
+        from fixture_store import MockStore
 
         registry, marks = make_registry(("cam-a", marked("cam-a", 1, 500)))
         detector = FakeBags(marks=marks, boxes_by_camera={"cam-a": [bag()]})
@@ -784,7 +784,7 @@ class TestTheEndpoint:
 
     def test_demo_mode_does_not_pretend_to_detect(self):
         """`MockStore` has no model to point at a camera, and says nothing."""
-        from vg.api.store import MockStore
+        from fixture_store import MockStore
 
         store = MockStore()
         store.note_lost_interest("cam-a")

@@ -1,16 +1,10 @@
 """The store, with real cameras in it.
 
-`LiveStore` subclasses `MockStore` and overrides only what is genuinely live.
-Everything else keeps returning demo data.
-
-That hybrid is deliberate. The alternative — one big switch from mock to real —
-means nothing works until everything works, and every feature has to land at
-once. This way each capability moves across on its own: today the camera list,
-health and snapshots are real while weapons and alerts are still unbuilt,
-and the console does not care. When intrusion goes live it overrides
-`breaches()` and nothing else changes.
-
-The methods still inherited from MockStore are the honest to-do list.
+`LiveStore` is the one store VG serves. It is built on `StoreBase`
+(audit, the capability catalogue, Ask) and holds no fixtures: a box with
+nothing connected answers every page with an empty list or says plainly why it
+cannot (`SubsystemUnavailable`). Test-only fixture stores live under
+`engine/tests` and are never imported here.
 """
 
 from __future__ import annotations
@@ -47,13 +41,13 @@ from vg.api.insights import InsightsMixin
 from vg.api.notes import note
 from vg.api.store import (
     AlreadyBusy,
-    MockStore,
     NoPlacesLeft,
     NotAffordable,
     NothingThere,
     NotInPlan,
     PickupRefused,
     RoomRefused,
+    StoreBase,
     SubsystemUnavailable,
     TodayOnly,
     _recount,
@@ -242,8 +236,8 @@ class _Rolled(NamedTuple):
     group: str | None
 
 
-class LiveStore(InsightsMixin, IncidentsMixin, MockStore):
-    """Real cameras; demo data for everything not yet built."""
+class LiveStore(InsightsMixin, IncidentsMixin, StoreBase):
+    """Real cameras and real data. What is not connected is empty or unavailable."""
 
     def __init__(
         self,
@@ -1119,7 +1113,7 @@ class LiveStore(InsightsMixin, IncidentsMixin, MockStore):
         self._reconcile_roster()
         notes = self._apply_features(config, previous=current)
         return S.EditCameraResult(
-            camera=self._source_view(config, feature_notes=notes),
+            camera=self._source_view(config),
             shadows_config=shadows,
             restarted=restarted,
             feature_notes=notes,
@@ -1154,6 +1148,24 @@ class LiveStore(InsightsMixin, IncidentsMixin, MockStore):
             worker.config = config
         elif config.id in self.registry.disabled:
             self.registry.disabled[config.id] = config
+
+    def _roster_cameras(self) -> list[CameraConfig]:
+        """Every camera this box knows: engine.yaml's, plus the ones added in
+        the console, minus the yaml ones removed there. The product's answer to
+        "which cameras are there" (empty start: a new box has none in the yaml,
+        so a lookup that reads only the yaml refuses every real camera)."""
+        try:
+            removed = self.cameras.removed_configured() if self.cameras else set()
+        except Exception:  # noqa: BLE001
+            log.exception("the removed-camera list could not be read")
+            removed = set()
+        roster = {c.id: c for c in self.config.cameras if c.id not in removed}
+        for c in self.registry.configs():
+            roster[c.id] = c
+        return list(roster.values())
+
+    def _roster_camera(self, camera_id: str) -> CameraConfig | None:
+        return next((c for c in self._roster_cameras() if c.id == camera_id), None)
 
     def _config_for(self, camera_id: str) -> CameraConfig | None:
         """The camera as the engine currently sees it, YAML or stored."""
@@ -1192,6 +1204,9 @@ class LiveStore(InsightsMixin, IncidentsMixin, MockStore):
             from_config=config.id not in stored,
             over_limit=config.id in self._over_limit,
             door_kind=self._door_of(config.id),
+            # Only an add carries them: the answer to "is it being analysed",
+            # given while the operator can still act. A listing sends [].
+            feature_notes=list(feature_notes or []),
         )
 
     def _door_of(self, camera_id: str):
@@ -1871,7 +1886,7 @@ class LiveStore(InsightsMixin, IncidentsMixin, MockStore):
     def site(self) -> S.SiteInfo:
         """The app chrome. Built outright, not copied from the fixtures.
 
-        It used to start from `MockStore.site()` and overwrite seven of the
+        It used to start from a fixture site and overwrite seven of the
         eight fields. The eighth was `areas`, so every dropdown in the console
         offered rooms this school does not have.
         """
@@ -4255,7 +4270,7 @@ class LiveStore(InsightsMixin, IncidentsMixin, MockStore):
         """How many people are in each area, right now.
 
         Built from the configured areas alone. It used to start from
-        `MockStore.count()` and paint real numbers over the demo ones, which
+        a fixture count and paint real numbers over the invented ones, which
         left every area nobody watches sitting on the plan with an invented
         headcount beside it. `live` marked the difference, but a number on a
         plan is read long before the flag beside it is.
@@ -4317,7 +4332,12 @@ class LiveStore(InsightsMixin, IncidentsMixin, MockStore):
                      value=selected_count if live else None,
                      unit="count" if live else "text",
                      text=None if live else "No camera is counting this area"),
-            S.Metric(key="capacity", label="Safe capacity", value=selected_cap),
+            # Rule 5: a capacity nobody set is "not set", never a zero that
+            # reads as a real capacity of nothing.
+            (S.Metric(key="capacity", label="Safe capacity", value=selected_cap)
+             if selected_cap else
+             S.Metric(key="capacity", label="Safe capacity", unit="text",
+                      text="Not set")),
         ]
         if selected_cap and live:
             metrics.append(S.Metric(key="fill", label="Of capacity",
@@ -4460,7 +4480,7 @@ class LiveStore(InsightsMixin, IncidentsMixin, MockStore):
 
     # -- not built yet ------------------------------------------------------
     #
-    # These override MockStore purely to stop it answering. Each is a feature
+    # These exist purely so the page answers. Each is a feature
     # the console has a page for and the engine cannot yet serve, so the page
     # gets nothing plus a reason from `capabilities()` rather than a plausible
     # row somebody might act on.
@@ -4518,8 +4538,8 @@ class LiveStore(InsightsMixin, IncidentsMixin, MockStore):
             email=email, name=name, role=role, password=password))
 
     def audit(self, limit: int) -> list[S.AuditEntry]:
-        # Real entries, from this process. They are lost on restart and
-        # `capabilities()` says so, but what is here actually happened.
+        # Real entries, from the database when it is open; otherwise from
+        # this process only, and `capabilities()` says so.
         return super().audit(limit)
 
     def _roster_name(self, camera_id: str | None) -> str | None:
@@ -5103,9 +5123,7 @@ class LiveStore(InsightsMixin, IncidentsMixin, MockStore):
         both arrive as zero rows. Guessing misleads in both directions — an
         empty day read as a fault, or a dead subsystem read as "nobody came".
 
-        Nothing here reports DEMO. `LiveStore` no longer serves a fixture
-        under any condition, so demo is `MockStore`'s answer and only reachable
-        with VG_MOCK=1, where the whole store is fixtures and says so.
+        `LiveStore` serves no fixture under any condition.
         """
         # Why a subsystem is down, when the lifespan told us. Beats a generic
         # sentence: "weights not found: yolov8s.pt" is actionable, "not
@@ -5152,9 +5170,10 @@ class LiveStore(InsightsMixin, IncidentsMixin, MockStore):
             "users": live(
                 self.users_store is not None,
                 "The accounts database is not loaded, so nobody can sign in."),
-            "audit": (S.DataState.UNAVAILABLE,
-                      "The audit trail is kept in memory only and is lost when "
-                      "the engine restarts."),
+            "audit": live(
+                self.audit_store is not None,
+                "The audit trail is kept in memory only and is lost when the "
+                "engine restarts.", self.audit_error),
             # Home's list (spec 013). Needs the alert database only; whether
             # email can send is System Health's alert row.
             "attention": self._attention_state(),
@@ -5217,7 +5236,7 @@ class LiveStore(InsightsMixin, IncidentsMixin, MockStore):
     def _ask_today(self) -> str:
         """The site's today, from the site's clock.
 
-        `MockStore` answers with its own demo date. This is the one piece of
+        `StoreBase` answers with the date the process started. This is the one piece of
         `ask` that has to know where it is running, and it is a date rather
         than a decision — which is why it is an override and the orchestration
         above it is not.
@@ -5251,7 +5270,7 @@ class LiveStore(InsightsMixin, IncidentsMixin, MockStore):
     def _cameras_at(self, place: str) -> list:
         """Every configured camera in an area, matched on the area's name."""
         wanted = (place or "").strip().casefold()
-        return [c for c in self.config.cameras
+        return [c for c in self._roster_cameras()
                 if wanted and (self._area_of(c.id) or "").casefold() == wanted]
 
     def seen_at(self, place: str, day: str) -> list[S.AskRow]:
@@ -5336,7 +5355,7 @@ class LiveStore(InsightsMixin, IncidentsMixin, MockStore):
         Audited before the work starts, like every look at recorded video.
         """
         runner = self._runner()
-        if self.config.camera(req.camera_id) is None:
+        if self._roster_camera(req.camera_id) is None:
             raise NothingThere(f"There is no camera {req.camera_id!r}.")
         seconds = (req.end - req.start).total_seconds()
         if seconds <= 0:
@@ -5896,9 +5915,11 @@ class LiveStore(InsightsMixin, IncidentsMixin, MockStore):
             self._pickup_age_stage(),
             S.PipelineStage(
                 key="ingest", name="Camera ingest",
-                detail=(f"{online} of {total} streams decoding"
+                # An empty box is the expected first state, not a fault.
+                detail=("No cameras connected yet" if total == 0 else
+                        f"{online} of {total} streams decoding"
                         + (f" - {disabled} switched off" if disabled else "")),
-                healthy=online == total and total > 0,
+                healthy=online == total,
                 severity=S.Severity.INFO if online == total else S.Severity.WARN,
                 restartable=False,
             ),
@@ -6147,7 +6168,7 @@ class LiveStore(InsightsMixin, IncidentsMixin, MockStore):
             return S.PipelineStage(
                 key="detect", name="Person detection",
                 detail=f"Failed to start - {self.people_error}. "
-                       f"Counting and intrusion are showing DEMO DATA.",
+                       f"Counting and intrusion are not running.",
                 healthy=False, severity=S.Severity.CRITICAL, restartable=False,
             )
 
@@ -7528,7 +7549,7 @@ class LiveStore(InsightsMixin, IncidentsMixin, MockStore):
     def _camera_name(self, camera_id: str | None) -> str | None:
         if not camera_id:
             return None
-        camera = self.config.camera(camera_id)
+        camera = self._roster_camera(camera_id)
         return camera.name if camera else camera_id
 
     # -- the video behind a stop --------------------------------------------
@@ -7544,7 +7565,7 @@ class LiveStore(InsightsMixin, IncidentsMixin, MockStore):
     def start_leg(self, req: S.LegRequest, actor: str) -> S.LegJob:
         """Queue the video for one stop, and start answering with its pieces."""
         runner = self._runner()
-        if self.config.camera(req.camera_id) is None:
+        if self._roster_camera(req.camera_id) is None:
             raise NothingThere(f"There is no camera {req.camera_id!r}.")
 
         seconds = (req.end - req.start).total_seconds()
@@ -7600,7 +7621,7 @@ class LiveStore(InsightsMixin, IncidentsMixin, MockStore):
             return None
         from vg.ingest.archive import next_to_warm
 
-        target = next_to_warm(anchors, index, list(self.config.cameras), camera_id)
+        target = next_to_warm(anchors, index, self._roster_cameras(), camera_id)
         return target
 
     def _descriptor_at(self, point: S.ChunkPoint):
@@ -7777,7 +7798,7 @@ class LiveStore(InsightsMixin, IncidentsMixin, MockStore):
     SWEEP_BUDGET_SECONDS = 15 * 60.0
 
     def _sweep_cameras(self, req: S.SweepRequest) -> list[str]:
-        known = {c.id: c for c in self.config.cameras if c.enabled}
+        known = {c.id: c for c in self._roster_cameras() if c.enabled}
         if req.camera_ids:
             chosen = [c for c in req.camera_ids if c in known]
             if not chosen:
@@ -8184,7 +8205,7 @@ class LiveStore(InsightsMixin, IncidentsMixin, MockStore):
     def group(self, name: str) -> S.GroupDetail | None:
         """One group's register for today.
 
-        `MockStore`'s version built the roster from an unfiltered register, so
+        The old fixture version built the roster from an unfiltered register, so
         every group showed the whole school. Here the filter is the same one
         `groups()` counted with, which is what makes the header and the list
         agree.
@@ -8362,7 +8383,7 @@ class LiveStore(InsightsMixin, IncidentsMixin, MockStore):
     def start_recording(self, camera_id: str, actor: str) -> S.RecordingResult:
         if self.recorder is None:
             return S.RecordingResult(ok=False, reason=self.NO_RECORDER)
-        if self.config.camera(camera_id) is None:
+        if self._roster_camera(camera_id) is None:
             return S.RecordingResult(
                 ok=False, reason=f"There is no camera {camera_id!r}.")
         worker = self.registry.worker(camera_id)
@@ -8491,8 +8512,8 @@ class LiveStore(InsightsMixin, IncidentsMixin, MockStore):
     def connect_dvr(self, req: S.DvrConnectRequest) -> S.DvrConnectResult:
         """Ask a recorder which of its channels actually have a camera.
 
-        **This override is the point of the feature.** Without it `LiveStore`
-        inherited `MockStore.connect_dvr`, so a real recorder - switched off,
+        **This override is the point of the feature.** Without it a store
+        would have answered from a fixture, so a real recorder - switched off,
         wrong password, unplugged - always reported sixteen channels at
         704x576 and a green tick.
 
@@ -8690,7 +8711,8 @@ def _source_type(kind: str) -> S.SourceType:
         "RTSP": S.SourceType.RTSP,
         "DVR": S.SourceType.DVR,
         "NVR": S.SourceType.NVR,
+        "Webcam": S.SourceType.WEBCAM,
     }
-    # Webcams and files have no place in the front end's SourceType vocabulary;
-    # 'IP camera' is the closest honest label for a single direct stream.
+    # A file has no place in the SourceType vocabulary; 'IP camera' is the
+    # closest label for a single direct stream.
     return mapping.get(kind, S.SourceType.IP_CAMERA)

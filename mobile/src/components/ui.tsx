@@ -5,7 +5,7 @@
  *  `web/src/components/ui.tsx` and stays as close to it as a phone permits,
  *  because two of these components are how the product tells the truth.
  *
- *  `DataNotice` says a feature is demo or absent. `LoadError` says a request
+ *  `DataNotice` says a feature is not running. `LoadError` says a request
  *  failed. Both render `null` when there is nothing to say, so a page mounts
  *  them unconditionally and *cannot forget to*. A phone version that dropped
  *  either — or quietly returned `null` always — would compile, look fine, and
@@ -254,7 +254,6 @@ export function DataNotice({ capability }: { capability: Capability | null }) {
   const t = useT();
   if (!capability || capability.state === 'live') return null;
 
-  const demo = capability.state === 'demo';
   return (
     <div
       role="status"
@@ -266,7 +265,7 @@ export function DataNotice({ capability }: { capability: Capability | null }) {
       }}
     >
       <span style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
-        {t(demo ? 'state.demoData' : 'state.notAvailable')}
+        {t('state.notAvailable')}
       </span>
       <span>
         {capability.reason

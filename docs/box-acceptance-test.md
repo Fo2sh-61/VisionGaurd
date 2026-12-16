@@ -9,7 +9,7 @@ Every number this test produces replaces an estimate on that page.
 
 ## Before the box arrives (on the laptop, 10 minutes)
 
-Record what the laptop sees on the labelled clip. This is the reference the box
+Record what the laptop sees on the labelled test footage (`engine/data/footage`, kept on the owner's PC). This is the reference the box
 must match.
 
 ```powershell

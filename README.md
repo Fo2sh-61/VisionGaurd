@@ -2,12 +2,12 @@
 
 A campus vision system for schools and organisations — a console that answers questions about activity on site (attendance, headcounts, restricted zones, weapons, lost items, where a person went) with the footage attached.
 
-It is not built for one customer. Each deployment names its own site, cameras and zones in `engine/engine.yaml`; the product ships with that name blank.
+It is not built for one customer. A new install is empty: no cameras, rooms, people or events, and no fixture mode. The first screen creates the administrator, and cameras are added in Settings. The site name is blank until set.
 
 ```
 engine/    Python FastAPI + OpenCV/YOLO backend — the vision engine and API
 web/       React desktop console — wired to the engine
-mobile/    React phone app — still on fixtures
+mobile/    React phone app — wired to the engine, same empty start
 models/    Model weights (untracked) + what each one actually is
 design/    Design documents the apps were built from
 docs/      Plan, architecture decisions, and archived history
@@ -17,9 +17,7 @@ docs/      Plan, architecture decisions, and archived history
 
 ```powershell
 .\dev.ps1 doctor                     # pre-flight checks — run first
-.\dev.ps1 up -Mock                   # UI work: instant start, no models, no camera
-.\dev.ps1 up -Clip                   # pipeline work: deterministic recorded clip
-.\dev.ps1 up -AllowSystemPython      # real cameras
+.\dev.ps1 up -AllowSystemPython      # starts empty; add your real cameras in Settings
 .\dev.ps1 down                       # stop everything, free the ports
 ```
 

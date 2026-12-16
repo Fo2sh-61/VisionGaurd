@@ -44,10 +44,11 @@ contract.** If the front end and the engine disagree, it decides.
 
 ## Where the data comes from
 
-Right now: `vg/api/store.py::MockStore` — fixtures in the wire shape, no models
-running. `Store` is a Protocol, so going live means implementing it against the
-real database and calling `set_store()`. Nothing in `vg/api/app.py` changes, and
-features can switch over one at a time.
+`vg/api/live.py::LiveStore` answers from the real database and the running
+workers. A new install is empty: no cameras, people or events, and no fixtures
+anywhere in `engine/vg`. When a subsystem is not running, the answer says so
+with a reason. Test fixtures live only in `engine/tests/fixture_store.py`.
+`Store` is a Protocol in `vg/api/store.py`.
 
 ## Configuration
 
@@ -71,10 +72,12 @@ Two conventions worth knowing:
 
 ```bash
 python engine/tools/serve.py            # the API
-python engine/tools/record.py --list    # configured cameras
-python engine/tools/record.py --camera cam-laptop --label walk-in --show-zones
+python engine/tools/record.py --list    # cameras added on this box
+python engine/tools/record.py --camera <camera-id> --label walk-in --show-zones
 python engine/tools/audit_models.py     # regenerate models/MODELS.md
 ```
+
+The measuring tools (`measure_track`, `record`, `benchmark`, `calibrate_faces`) read the cameras in `engine.yaml`, which ships empty. To measure against the recorded footage, set `VG_CONFIG=engine/tests/data/engine.test.yaml` and `VG_DATA_DIR=engine/data` first.
 
 ### Recording footage
 

@@ -1,10 +1,11 @@
 """Measure Ask's writer on the real local model (spec 031).
 
-    python engine/tools/ask_write.py                  # every question once
-    python engine/tools/ask_write.py --repeat 5       # variety: same question 5x
-    python engine/tools/ask_write.py --set smalltalk  # one set only
+    python engine/tests/ask_write.py                  # every question once
+    python engine/tests/ask_write.py --repeat 5       # variety: same question 5x
+    python engine/tests/ask_write.py --set smalltalk  # one set only
 
-Runs real questions through `MockStore.ask` (the demo site's data) with the
+Runs real questions through `MockStore.ask` (the test fixture site's data, so
+this lives with the tests and is never run on a customer box) with the
 real `LocalParser`, so the chooser, the lookup, the writer and the truth
 check all run exactly as they do on a site. Prints every reply and, at the
 end:
@@ -124,7 +125,7 @@ def main() -> int:
     args = ap.parse_args()
 
     from vg import config as vgconfig
-    from vg.api.store import MockStore
+    from fixture_store import MockStore
     from vg.ask.local import (LOAD_SECONDS, LocalParser, menu_for, model_for,
                               stop_all)
     from vg.ask.menu import PARAM_NAMES, QUERIES, QUERY_IDS

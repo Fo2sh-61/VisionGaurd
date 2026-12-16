@@ -22,7 +22,7 @@ import pytest
 
 from vg.alerts.store import AlertStore
 from vg.api.live import LiveStore
-from vg.api.store import MockStore
+from fixture_store import MockStore
 
 BASE = datetime(2026, 11, 10, 8, 0, tzinfo=timezone.utc)
 

@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 
 from vg.api import schemas as S
 from vg.api.app import app, create_app
-from vg.api.store import MockStore
+from fixture_store import MockStore
 
 
 @pytest.fixture

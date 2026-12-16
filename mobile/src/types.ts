@@ -257,7 +257,7 @@ export interface CountQuery {
 export interface CountBarPart {
   name: string;
   value: number;
-  /** Whether a camera measured this area, or it is a demo figure. */
+  /** Whether a camera measured this area. */
   live: boolean;
   /** This area's share of its bar, 0–100. */
   pct: number;
@@ -285,7 +285,7 @@ export interface CountArea {
   y: number;
   w: number;
   h: number;
-  /** Measured by a camera, as opposed to a demo figure. */
+  /** Measured by a camera. */
   live: boolean;
   /** Empty .. Over capacity. Absent when no capacity is set. */
   level?: PopulationLevel;
@@ -860,7 +860,7 @@ export interface SchoolProfile {
 /* ---------- camera sources (System health) ---------- */
 
 export type SourceStatus = 'ok' | 'down' | 'auth';
-export type SourceType = 'NVR' | 'DVR' | 'IP camera' | 'RTSP';
+export type SourceType = 'NVR' | 'DVR' | 'IP camera' | 'RTSP' | 'Webcam';
 
 export interface CameraSource {
   id: string;
@@ -958,7 +958,7 @@ export interface ScanResult {
   devices: FoundDevice[];
 }
 
-export type SourceMode = 'scan' | 'dvr' | 'ip' | 'rtsp';
+export type SourceMode = 'scan' | 'dvr' | 'ip' | 'rtsp' | 'usb';
 
 /* ---------- rooms (spec 038 slice 2) ---------- */
 

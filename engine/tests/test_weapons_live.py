@@ -762,7 +762,7 @@ class TestOverlay:
         # weapons overlay never reads a face. Rule 9, and the cost argument.
         from vg.api import app as app_module
         from vg.api.app import create_app
-        from vg.api.store import MockStore
+        from fixture_store import MockStore
 
         class Boostable:
             def __init__(self):
@@ -933,9 +933,10 @@ class TestStandsAlone:
         # ...and it watches nothing, because no camera asked it to count.
         assert people.cameras == []
 
-    def test_a_roster_with_no_enabled_camera_loads_nothing(self, no_model):
-        # The other direction: nothing enabled means nothing to look at, and
-        # the person model must not be loaded for the sake of it.
+    def test_a_roster_with_no_enabled_camera_still_builds_the_detector(self, no_model):
+        # Empty start: a new box has no camera, and the first one added in the
+        # console needs counting, zones, tracking and knives without a restart.
+        # The detector is built and waits; the worker watches nothing.
         from vg.api.app import _start_people
         from vg.ingest.registry import CameraRegistry
         from vg import config as vgconfig
@@ -945,7 +946,10 @@ class TestStandsAlone:
         registry = CameraRegistry(roster)
         people, error = _start_people(vgconfig.load(), registry, roster)
 
-        assert (people, error) == (None, None)
+        assert error is None
+        assert people is not None
+        assert getattr(people, "detector", None) is not None
+        assert people.cameras == []
 
 
 # ---------------------------------------------------------------------------
@@ -1059,7 +1063,7 @@ class TestClipEndpoint:
         # not become a way to read the disk.
         from vg.api import app as app_module
         from vg.api.app import create_app
-        from vg.api.store import MockStore
+        from fixture_store import MockStore
 
         store = live_store(tmp_path, scene_store=scenes)
         root = store.config.storage.weapon_clips_dir
@@ -1116,7 +1120,7 @@ class TestReview:
     def app_and_store(self, user_store, tmp_path, scenes):
         from vg.api import app as app_module
         from vg.api.app import create_app
-        from vg.api.store import MockStore
+        from fixture_store import MockStore
 
         store = live_store(tmp_path, scene_store=scenes)
         app_module.set_store(store)
@@ -1302,7 +1306,7 @@ class TestWindows:
             self, tmp_path, scenes, user_store, authed):
         from vg.api import app as app_module
         from vg.api.app import create_app
-        from vg.api.store import MockStore
+        from fixture_store import MockStore
 
         store = live_store(tmp_path, scene_store=scenes)
         app_module.set_store(store)

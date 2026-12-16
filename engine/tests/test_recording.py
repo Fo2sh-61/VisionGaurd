@@ -278,7 +278,7 @@ class TestWhatTheConsoleIsTold:
     def test_demo_mode_refuses_rather_than_pretending(self):
         """A fake save is worse than a dead button: it sends somebody looking
         for a file during an incident."""
-        from vg.api.store import MockStore
+        from fixture_store import MockStore
 
         store = MockStore()
         for result in (store.start_recording(CAMERA, "mohamed"),

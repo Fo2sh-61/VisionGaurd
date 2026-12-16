@@ -362,7 +362,7 @@ def test_a_refused_camera_add_is_a_422_with_the_reason(free, authed):
 
 
 def test_the_demo_store_never_claims_pro(authed):
-    from vg.api.store import MockStore
+    from fixture_store import MockStore
 
     app_module.set_store(MockStore())
     admin = authed(create_app(), "admin")

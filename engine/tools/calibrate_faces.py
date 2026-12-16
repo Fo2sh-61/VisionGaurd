@@ -1,5 +1,10 @@
 """Measure what the recognition threshold should actually be.
 
+This tool reads the cameras in engine.yaml, which ships empty. To measure
+against the recorded footage, point it at the test file first:
+    VG_CONFIG=engine/tests/data/engine.test.yaml VG_DATA_DIR=engine/data
+(PowerShell: $env:VG_CONFIG = 'engine/tests/data/engine.test.yaml').
+
 The 0.363 default is OpenCV Zoo's published operating point, measured on
 benchmark photography. Your cameras, your lighting and your population are not
 that benchmark, so the number has to be re-measured here or every confidence
@@ -42,10 +47,9 @@ from vg.ingest.source import CameraSource  # noqa: E402
 def database_path() -> Path:
     try:
         cfg = vgconfig.load()
-        db = Path(str(cfg.storage.database_url).replace("sqlite:///", ""))
-        return db if db.is_absolute() else ENGINE_DIR.parent / db
+        return vgconfig.database_path(cfg)
     except vgconfig.ConfigError:
-        return ENGINE_DIR / "data" / "visionguard.db"
+        return vgconfig.database_path()
 
 
 def load_vectors(model: str) -> dict[str, list[np.ndarray]]:

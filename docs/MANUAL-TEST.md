@@ -1,11 +1,11 @@
-# Manual test — 15 minutes, no cameras needed
+# Manual test — 15 minutes, one real camera
 
 A walkthrough of the console by hand. Run it after any change that touches the
 pipeline, and before showing the system to anyone.
 
-It uses the **recorded clip**, not a webcam. The clip is identical every run,
-locks no device, and has known ground truth — so a difference is a real
-difference, not the lighting.
+It uses a **real connected camera** (this PC's webcam is enough). VG starts
+empty and has no fixture or clip mode, so the first thing you do is add the
+camera yourself. The recorded footage is test data for `pytest` only.
 
 **The most important instruction in this document:** several steps below are
 supposed to say "not available". Those are passes, not failures. A page that
@@ -40,10 +40,16 @@ python engine/tools/create_user.py --list
 ## Start it
 
 ```powershell
-.\dev.ps1 up -Clip
+.\dev.ps1 up -AllowSystemPython
 ```
 
 Wait for both lines to appear, then open **http://localhost:5173**.
+
+The box is empty. On a brand-new database the first screen asks you to create
+the administrator. Then go to Settings, Cameras & recorders, and add your
+camera ("Camera plugged into this box (USB)", number 0, for this PC's webcam). To test on a throwaway empty
+box instead of this PC's own data, use the recipe in `AGENTS.md` (How to work);
+it serves on **http://127.0.0.1:8100**.
 
 Leave the terminal visible. If something goes wrong the reason is usually
 there before it is on screen.
@@ -79,7 +85,7 @@ nothing.
 
 Go to **Cameras** (or Home → the camera tile).
 
-- [ ] The clip is playing, not a frozen frame
+- [ ] The picture is live, not a frozen frame
 - [ ] A person walking through gets a box drawn around them
 - [ ] The box follows them, and does not lag several seconds behind
 
@@ -90,7 +96,7 @@ is open.
 - [ ] It shows the last frame it received, clearly marked — **not** a frozen
       image pretending to be live
 
-Restart with `.\dev.ps1 up -Clip` and the tile should recover on its own.
+Restart with `.\dev.ps1 up -AllowSystemPython` and the tile should recover on its own.
 
 ---
 

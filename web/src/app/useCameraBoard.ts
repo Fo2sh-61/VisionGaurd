@@ -10,8 +10,7 @@
  *  like an empty grid:
  *
  *    loading  the first answer has not come
- *    error    the engine could not be reached (or answered with a refusal,
- *             which includes demo mode, which has no cameras); the last good
+ *    error    the engine could not be reached (or answered with a refusal); the last good
  *             cameras, if any, stay in `entries`
  *    ready    answered; `entries` may truly be empty - nothing is set up */
 

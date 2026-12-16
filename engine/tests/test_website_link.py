@@ -206,7 +206,7 @@ class TestSystemHealthRow:
 
     def test_a_row_exists_on_the_demo_store_too(self, sign_in):
         from vg.api import app as app_module
-        from vg.api.store import MockStore
+        from fixture_store import MockStore
         app_module.set_store(MockStore())
         app = app_module.create_app()
         token = sign_in(app, "admin")

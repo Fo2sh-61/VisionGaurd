@@ -10,7 +10,7 @@ import { useSiteName } from '@/app/SiteContext';
 
 export function Login() {
   const siteName = useSiteName();
-  const { signIn } = useAuth();
+  const { signIn, setupReason } = useAuth();
   const { t } = useLanguage();
   const navigate = useNavigate();
   // Empty, not prefilled: a real address and password were once typed into
@@ -93,6 +93,12 @@ export function Login() {
             />
             {t('login.rememberMe')}
           </label>
+
+        {setupReason && (
+          <div role="status" className="login__limited">
+            {t('v2.setup.accountsOff', { reason: setupReason })}
+          </div>
+        )}
 
         {error && (
           <div role="alert" className="login__error">

@@ -17,7 +17,7 @@ from datetime import date
 import pytest
 
 from vg.api import schemas as S
-from vg.api.store import MockStore
+from fixture_store import MockStore
 from vg.ask.local import LocalModel, LocalParser, merge_names
 from vg.ask.menu import PARAM_NAMES, QUERY_IDS
 from vg.ask.parser import (CloudParser, Parsed, UnavailableParser,

@@ -12,6 +12,7 @@ import { useLanguage, useT } from '@/app/LanguageContext';
 import { periodText, reportLink } from '@/app/insightsView';
 import { getInsights } from '@/services/api';
 import { ApiError } from '@/services/http';
+import { NoCamerasYet, useNoCameras } from '@/components/NoCamerasYet';
 import type { Insights as InsightsData, InsightsPeriod } from '@/services/wire';
 
 /** The slow figures change over minutes, not seconds. */
@@ -27,6 +28,7 @@ const REFRESH_MS = 60_000;
  *  history says "No data yet", and while the engine does not answer no figure
  *  is drawn at all (an old number would look current). */
 export function Insights() {
+  const noCameras = useNoCameras();
   const t = useT();
   const { language } = useLanguage();
   const navigate = useNavigate();
@@ -84,6 +86,7 @@ export function Insights() {
         )}
       />
 
+      {noCameras && <NoCamerasYet />}
       <LoadError error={error} onRetry={reload} what="v2.insights.loadWhat" />
       {down && <div className="ins__down" role="status">{t('v2.insights.down')}</div>}
       {!failed && loading && shown === null && (

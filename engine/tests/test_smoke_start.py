@@ -22,9 +22,10 @@ for each:
      forgot to call `_reraise_if_strict` re-opens the hole, and it would look
      completely normal in review.
 
-`VG_MOCK=1` is set for the boot tests deliberately: it skips camera capture, so
-this suite opens no device and needs no model weights. It runs identically on a
-laptop with the webcam in use and on a CI box with neither camera nor GPU.
+The boot tests run on a throwaway empty box (`VG_CONFIG` = a yaml with no
+cameras, `VG_DATA_DIR` = a temporary folder): no device is opened and nothing on
+this machine's real data is touched. They run identically on a laptop with the
+webcam in use and on a CI box with neither camera nor GPU or model weights.
 """
 
 from __future__ import annotations
@@ -45,6 +46,17 @@ from vg.api.app import create_app  # noqa: E402
 APP_SOURCE = Path(app_module.__file__)
 
 
+@pytest.fixture
+def empty_box(tmp_path, monkeypatch):
+    """A box with nothing connected: an empty yaml and an empty data folder."""
+    yaml_path = tmp_path / "engine.yaml"
+    yaml_path.write_text("cameras: []\n", encoding="utf-8")
+    monkeypatch.setenv("VG_CONFIG", str(yaml_path))
+    monkeypatch.setenv("VG_DATA_DIR", str(tmp_path))
+    monkeypatch.delenv("VG_STRICT", raising=False)
+    return tmp_path
+
+
 # ---------------------------------------------------------------------------
 # 1. it starts and answers
 # ---------------------------------------------------------------------------
@@ -57,7 +69,7 @@ class TestSmokeStart:
     is the part that broke.
     """
 
-    def test_the_app_starts_and_healthz_answers(self, monkeypatch):
+    def test_the_app_starts_and_healthz_answers(self, empty_box):
         """Startup, a request, shutdown. The whole cycle, not a route call.
 
         `with TestClient(...)` is what makes this a smoke start rather than a
@@ -65,16 +77,13 @@ class TestSmokeStart:
         Constructing the client without `with` skips both, which is why the
         other API tests could never have caught a startup failure.
         """
-        monkeypatch.setenv("VG_MOCK", "1")
-        monkeypatch.setenv("VG_STRICT", "1")
-
         with TestClient(create_app()) as client:
             response = client.get("/healthz")
 
         assert response.status_code == 200
         assert response.json()["ok"] is True
 
-    def test_system_health_is_reachable_on_a_bare_engine(self, monkeypatch, authed):
+    def test_system_health_is_reachable_on_a_bare_engine(self, empty_box, authed):
         """Health must answer when everything it describes is broken.
 
         Constitution rule 7: degradation is payload, never a 5xx. System Health
@@ -86,9 +95,6 @@ class TestSmokeStart:
         The 401 case is test_authorisation.py's job; what is checked here is
         that a broken engine answers rather than erroring.
         """
-        monkeypatch.setenv("VG_MOCK", "1")
-        monkeypatch.setenv("VG_STRICT", "1")
-
         app = create_app()
         with TestClient(app):          # runs the lifespan
             client = authed(app)       # a real session against the started app
@@ -96,14 +102,36 @@ class TestSmokeStart:
 
         assert response.status_code == 200
 
-    def test_shutdown_releases_the_streams(self, monkeypatch):
+    def test_a_missing_face_model_does_not_stop_an_empty_box(self, empty_box, monkeypatch):
+        """No weights on this machine: the box still starts and says so."""
+        from vg.infer import faces
+
+        def no_weights(*a, **k):
+            raise FileNotFoundError("face model weights not found")
+
+        monkeypatch.setattr(faces, "FacePipeline", no_weights)
+        with TestClient(create_app()) as client:
+            assert client.get("/healthz").status_code == 200
+
+    def test_a_missing_face_model_stops_a_strict_box(self, empty_box, monkeypatch):
+        """...unless VG_STRICT is set: then the start is refused, loudly."""
+        from vg.infer import faces
+
+        def no_weights(*a, **k):
+            raise FileNotFoundError("face model weights not found")
+
+        monkeypatch.setattr(faces, "FacePipeline", no_weights)
+        monkeypatch.setenv("VG_STRICT", "1")
+        with pytest.raises(RuntimeError, match="VG_STRICT"):
+            with TestClient(create_app()):
+                pass
+
+    def test_shutdown_releases_the_streams(self, empty_box):
         """Leaving the lifespan must set the flag open MJPEG streams watch.
 
         Without it uvicorn waits for a response that never completes by design,
         and the engine cannot be stopped while a camera view is open.
         """
-        monkeypatch.setenv("VG_MOCK", "1")
-
         app_module.SHUTTING_DOWN.clear()
         with TestClient(create_app()):
             assert not app_module.SHUTTING_DOWN.is_set()

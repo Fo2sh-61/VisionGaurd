@@ -13,15 +13,17 @@ difference has caught things pytest structurally cannot:
   - a startup that raises after the app object is built
   - a process that starts but never becomes reachable
 
-It runs with `VG_MOCK=1` and `VG_STRICT=1`:
+It runs on a throwaway empty box:
 
-  VG_MOCK   skips camera capture, so this opens no device and needs no model
-            weights. It runs on a laptop with the webcam already busy and on a
-            CI box that has neither camera nor GPU.
-  VG_STRICT turns any subsystem failure into a refusal to start instead of a
-            quiet degrade to fixtures. Under mock there is nothing to fail, so
-            this is belt and braces — but it is free, and it means the flag is
-            exercised on the same path CI uses.
+  VG_CONFIG / VG_DATA_DIR
+            point at an empty yaml (no cameras) and an empty folder made for
+            this run, so it opens no device, needs no model weights and never
+            touches this machine's real data. It runs on a laptop with the
+            webcam already busy and on a CI box with neither camera nor GPU.
+
+`VG_STRICT` is deliberately not set: an empty box on a CI machine has no model
+weights, and without strict that is a stated "unavailable", not a refusal. Set
+`VG_STRICT=1` yourself, where the weights are, to make any failure fatal.
 
 A non-default port keeps this from colliding with an engine the developer
 already has running on 8000.
@@ -32,6 +34,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -89,14 +92,24 @@ def _stop(proc: subprocess.Popen) -> None:
 
 
 def main() -> int:
-    env = {**os.environ, "VG_MOCK": "1", "VG_STRICT": "1"}
+    with tempfile.TemporaryDirectory(prefix="vg-smoke-") as box:
+        return _run(Path(box))
+
+
+def _run(box: Path) -> int:
+    empty_yaml = box / "engine.yaml"
+    empty_yaml.write_text("cameras: []\n", encoding="utf-8")
+    env = {**os.environ,
+           "VG_CONFIG": str(empty_yaml), "VG_DATA_DIR": str(box),
+           "VG_CONSOLE_UPDATES": "0"}
+    env.pop("VG_CONSOLE_DIR", None)
     # Unbuffered, so a traceback from the child is not lost in a pipe buffer
     # when we terminate it. A smoke failure with no output is barely a signal.
     env["PYTHONUNBUFFERED"] = "1"
 
     print(f"  smoke  {sys.executable}")
     print(f"  smoke  starting {SERVE.name} on {HOST}:{PORT} "
-          f"(VG_MOCK=1, VG_STRICT=1)")
+          f"(empty box)")
 
     proc = subprocess.Popen(
         [sys.executable, str(SERVE), "--host", HOST, "--port", str(PORT),

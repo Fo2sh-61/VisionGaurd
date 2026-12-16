@@ -206,10 +206,6 @@ export function AlertBell() {
             </div>
           )}
 
-          {feed === 'ready' && capability?.state === 'demo' && (
-            <div className="bell__note bell__lead">{t('state.demoData')}</div>
-          )}
-
           {items.length > 0 && (
             <div className="bell__list">
               {items.map((item) => (

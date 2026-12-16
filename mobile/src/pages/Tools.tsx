@@ -25,7 +25,7 @@ import type { NavEntry } from '@/app/navigation';
  *    never a buy prompt: the lock tag only appears for an admin.
  *  - An unknown licence (not loaded) draws no Pro or Paused tag, never "Free".
  *  - An open tool whose engine capability is not live says so on its row
- *    (demo data, or not running), exactly as `DataNotice` would word it, so a
+ *    (not running), exactly as `DataNotice` would word it, so a
  *    tool that is not measuring the real thing never reads as a working one.
  *  - A count badge shows only for a number above zero; nothing is drawn for
  *    zero or unknown, as in the console's sidebar. */
@@ -105,7 +105,7 @@ export function Tools() {
                   {notLive && (
                     <span className="prow__note">
                       <span style={{ fontWeight: 600 }}>
-                        {t(capability!.state === 'demo' ? 'state.demoData' : 'state.notAvailable')}
+                        {t('state.notAvailable')}
                       </span>
                       {': '}
                       {capability!.reason

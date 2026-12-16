@@ -15,6 +15,7 @@ import { useAttention } from '@/app/useAttention';
 import { Plate } from '@/components/Plate';
 import { LiveStrip } from '@/components/v2/LiveStrip';
 import { formatCount, formatEventTime } from '@/services/format';
+import { NoCamerasYet, useNoCameras } from '@/components/NoCamerasYet';
 import { getAttendanceToday, getGatesToday, getPopulationNow } from '@/services/homeSummary';
 import type { MessageKey } from '@/i18n';
 
@@ -62,6 +63,7 @@ export function Home() {
   // Car plates is a Pro feature: the card goes when the plan does not run it
   // (an unknown plan hides nothing). Ask goes when the owner switches it off.
   const { runs, askOn } = useLicence();
+  const noCameras = useNoCameras();
 
   return (
     <div className="hm">
@@ -70,6 +72,7 @@ export function Home() {
         <div className="hm__lead">{t(leadKey(hour))}</div>
       </div>
 
+      {noCameras && <NoCamerasYet />}
       <LiveStrip />
       {askOn && <AskCard />}
 
@@ -305,6 +308,7 @@ function Attention({ alerts }: { alerts: AlertFeed }) {
   const toast = useToast();
   const { feed, line, items: feedItems } = alerts;
   const { acknowledge } = useAttention();
+  const noCameras = useNoCameras();
   // An item acknowledged here leaves at once, so the count and the all-clear
   // follow the list rather than the next poll.
   const [gone, setGone] = useState<string[]>([]);
@@ -334,7 +338,9 @@ function Attention({ alerts }: { alerts: AlertFeed }) {
           {line.title}
         </div>
       ) : items.length === 0 ? (
-        <div className="hm__empty">✓ {t('v2.home.attnNone')}</div>
+        noCameras
+          ? <div className="hm__empty">{t('v2.setup.noCamTitle')}</div>
+          : <div className="hm__empty">✓ {t('v2.home.attnNone')}</div>
       ) : (
         <div className="hm__alerts">
           {items.map((item) => (

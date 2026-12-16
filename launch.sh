@@ -4,9 +4,7 @@
 # The same job launch.ps1 does on Windows: start the engine, open the console
 # once the engine answers, and stop everything when the window is closed.
 #
-#   ./launch.sh                webcam / configured cameras
-#   ./launch.sh --clip         the labelled recording instead of the webcam
-#   ./launch.sh --mock         fixtures only, no models, no camera
+#   ./launch.sh                the cameras connected in Settings (none on a new install)
 #   ./launch.sh --no-browser   start it, open nothing
 #
 # One address: the engine serves the built console (web/dist) itself, so there
@@ -29,15 +27,11 @@ WAIT_SECONDS=90
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/visionguard"
 LOG="$STATE/engine.log"
 
-MOCK=0
-CLIP=0
 BROWSER=1
 for arg in "$@"; do
   case "$arg" in
-    --mock) MOCK=1 ;;
-    --clip) CLIP=1 ;;
     --no-browser) BROWSER=0 ;;
-    -h|--help) sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "launch.sh: unknown option $arg (try --help)" >&2; exit 2 ;;
   esac
 done
@@ -81,13 +75,8 @@ browser_bin() {  # the first Chromium-family browser on PATH, or nothing
 
 # Already running - on a deployed box that is the systemd service, started at
 # power-on. Then the icon's job is only to show the console: open the window
-# and leave the engine alone, closing the window stops nothing. A --clip or
-# --mock asked of an engine that is already running cannot be honoured, so
-# that still says so instead of quietly showing something else.
+# and leave the engine alone, closing the window stops nothing.
 if answers "$URL/healthz"; then
-  if [[ $MOCK -eq 1 || $CLIP -eq 1 ]]; then
-    fail "VisionGuard is already running on port $PORT, so it cannot be started with --clip or --mock. Stop it first (on a deployed box: sudo systemctl stop visionguard)."
-  fi
   [[ $BROWSER -eq 1 ]] || { echo "VisionGuard: already running at $URL"; exit 0; }
   if BROWSER_BIN="$(browser_bin)"; then
     exec "$BROWSER_BIN" --app="$URL" --user-data-dir="$HOME/.config/visionguard-window" \
@@ -102,8 +91,6 @@ fi
 mkdir -p "$STATE"
 export PYTHONUNBUFFERED=1
 export VG_CONSOLE_DIR="$ROOT/web/dist"
-[[ $MOCK -eq 1 ]] && export VG_MOCK=1
-[[ $CLIP -eq 1 ]] && export VG_CAMERAS=cam-clip
 
 # setpriv is part of util-linux. Without it the trap below still stops the
 # engine on a normal exit; only a killed launcher could leave it running.

@@ -606,3 +606,56 @@ def test_plain_http_app_origin_only_for_this_machine(origin, ok):
     else:
         with pytest.raises(cfg.ConfigError, match="remote.app_origin"):
             cfg.RemoteConfig.parse({"app_origin": origin}, "remote")
+
+
+# --- VG_CONFIG / VG_DATA_DIR (empty start, E-D5) ----------------------------
+
+def test_data_dir_defaults_to_engine_data(monkeypatch):
+    monkeypatch.delenv("VG_DATA_DIR", raising=False)
+    assert cfg.data_dir() == cfg.ENGINE_DIR / "data"
+
+
+def test_data_dir_is_read_at_call_time_and_relative_means_repo(monkeypatch, tmp_path):
+    monkeypatch.setenv("VG_DATA_DIR", str(tmp_path))
+    assert cfg.data_dir() == tmp_path
+    monkeypatch.setenv("VG_DATA_DIR", "somewhere/else")
+    assert cfg.data_dir() == cfg.REPO_DIR / "somewhere" / "else"
+
+
+def test_config_path_follows_vg_config(monkeypatch, tmp_path):
+    monkeypatch.delenv("VG_CONFIG", raising=False)
+    assert cfg.config_path() == cfg.ENGINE_DIR / "engine.yaml"
+    yaml_file = tmp_path / "other.yaml"
+    yaml_file.write_text("site_name: Elsewhere\ncameras: []\n", encoding="utf-8")
+    monkeypatch.setenv("VG_CONFIG", str(yaml_file))
+    assert cfg.config_path() == yaml_file
+    loaded = cfg.load()
+    assert loaded.site_name == "Elsewhere" and loaded.cameras == ()
+
+
+def test_vg_data_dir_moves_every_storage_path_whatever_the_yaml_says(monkeypatch, tmp_path):
+    yaml_file = tmp_path / "c.yaml"
+    yaml_file.write_text(
+        "storage:\n  database_url: sqlite:///engine/data/visionguard.db\n"
+        "  clips_dir: engine/data/clips\n  footage_dir: engine/data/footage\n",
+        encoding="utf-8")
+    monkeypatch.delenv("VG_DATA_DIR", raising=False)
+    plain = cfg.load(yaml_file)
+    assert cfg.database_path(plain) == cfg.REPO_DIR / "engine" / "data" / "visionguard.db"
+
+    root = tmp_path / "box"
+    monkeypatch.setenv("VG_DATA_DIR", str(root))
+    moved = cfg.load(yaml_file)
+    assert moved.storage.clips_dir == root / "clips"
+    assert moved.storage.footage_dir == root / "footage"
+    assert cfg.database_path(moved) == root / "visionguard.db"
+    # the fallback used when a config fails to load follows it too
+    assert cfg.database_path() == root / "visionguard.db"
+
+
+def test_session_runs_on_the_test_config_and_a_throwaway_data_dir():
+    """conftest points both at test data, so a test never reads or writes the PC's own."""
+    import os
+    assert Path(os.environ["VG_CONFIG"]).name == "engine.test.yaml"
+    assert cfg.data_dir() != cfg.ENGINE_DIR / "data"
+    assert cfg.load().cameras, "the test config carries the test cameras"

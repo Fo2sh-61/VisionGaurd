@@ -26,7 +26,7 @@ import numpy as np
 import pytest
 
 from vg.api import schemas as S
-from vg.api.store import MockStore
+from fixture_store import MockStore
 from vg.events.zones import SceneStore
 from vg.infer.persons import DetectedPerson
 from vg.ingest.source import Frame
@@ -417,7 +417,7 @@ class TestCameraList:
     def test_no_invented_zone_names_from_live_store(self, store_and_cameras):
         # The P0-01 bug class, with its own guard. "Server room" is the name of
         # a MockStore fixture, and it has no business on a live screen.
-        from vg.api.store import MockStore
+        from fixture_store import MockStore
 
         store, _ = store_and_cameras
         invented = {z.name for z in MockStore().zones()}

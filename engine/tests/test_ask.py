@@ -20,7 +20,8 @@ import yaml
 
 from vg.api import notes
 from vg.api import schemas as S
-from vg.api.store import MockStore, SubsystemUnavailable
+from fixture_store import MockStore
+from vg.api.store import SubsystemUnavailable
 from vg.ask import Dictionary, mask, normalise, skeleton, unrecognised
 from vg.ask.menu import QUERIES, QUERY_IDS, find
 from vg.ask.parser import Parsed, ParserUnavailable, UnavailableParser, schema_for
@@ -611,13 +612,14 @@ class TestReadOnlyAndAudited:
 
         `ask` holds no data — it calls `self.<query>()`, which resolves to
         whichever store is mounted. Overriding it on LiveStore would create a
-        second copy to keep in step, and the MockStore one would rot silently
-        because the tests use it.
+        second copy to keep in step.
         """
         from vg.api.live import LiveStore
 
-        assert LiveStore.ask is MockStore.ask
-        assert LiveStore._ask_today is not MockStore._ask_today, (
+        from vg.api.store import StoreBase
+
+        assert LiveStore.ask is StoreBase.ask
+        assert "_ask_today" in vars(LiveStore), (
             "LiveStore must answer 'today' from the site's clock")
 
 

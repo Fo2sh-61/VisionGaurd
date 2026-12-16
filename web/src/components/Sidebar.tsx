@@ -8,6 +8,7 @@ import { useNavBadges } from '@/app/useNavBadges';
 import { formatCount } from '@/services/format';
 import type { ToolId } from '@/types';
 import { Logo } from './Logo';
+import { useNoCameras } from './NoCamerasYet';
 
 /* Text only, as in the design: the label on the start side, a count on the end.
    The nursery sidebar has no plan chip and no Pro / Paused groups (spec 038).
@@ -26,6 +27,8 @@ export function Sidebar() {
   const { language, t } = useLanguage();
   const badges = useNavBadges();
   const { feed, line, homeItems: items } = useAlertFeed(false);
+  // With no camera there is nothing to be calm about: no tick, no "All is calm".
+  const noCameras = useNoCameras();
 
   // The number says how many; the tooltip and screen readers say of what.
   const badgeTitle = (id: ToolId, count: number) =>
@@ -55,6 +58,8 @@ export function Sidebar() {
         : t('v2.nursery.statusAttentionN', { n: formatCount(attention, language) }),
       sub: t('v2.nursery.statusAttentionSub'),
     };
+  } else if (feed === 'ready' && noCameras) {
+    card = { kind: 'other', color: line.color, title: line.title, sub: null };
   } else if (feed === 'ready') {
     card = {
       kind: 'calm', color: 'var(--ac)',
