@@ -91,12 +91,53 @@ class TestWorker:
         assert st.sources.adults_by_model == 1
         assert st.adult_check_off is None
 
-    def test_one_batched_call_per_check_with_every_body(self):
+    def test_one_batched_call_with_every_due_body_and_the_reading_cap(self):
+        """The reading cap (17 Dec 2026): bodies are read together, and each
+        at most once every 2.5 s, not on every check."""
         reader = FakeReader([0.9, 0.9, 0.05])
         rig = rig_with(reader)
-        rig.run(5, children=2, adults=1)
+        rig.run(10, children=2, adults=1)
+        checks = rig.w._machines["r1"].checks
         assert reader.calls and set(reader.calls) == {3}
-        assert len(reader.calls) == rig.w._machines["r1"].checks
+        assert checks == 20 and len(reader.calls) == 4     # 0, 2.5, 5, 7.5 s
+
+    def test_the_cap_still_finds_a_sure_adult_within_ten_seconds(self):
+        rig = rig_with(FakeReader([0.05]))
+        rig.run(5.5, adults=1)                   # reads at 0, 2.5, 5 s
+        assert rig.status.state == "withTeacher"
+        assert rig.status.sources.adults_by_model == 1
+
+    def test_between_reads_a_sure_adult_still_counts(self):
+        rig = rig_with(FakeReader([0.05]))
+        rig.run(5.5, adults=1)
+        for _ in range(4):                       # checks with no read due
+            rig.run(0.5, adults=1)
+            assert rig.status.sources.adults_by_model == 1
+
+    def test_no_reads_while_a_staff_face_is_fresh_and_not_a_zero(self):
+        reader = FakeReader([0.05])
+        rig = rig_with(reader)
+        rig.pipe.faces, rig.gal.person = [100], STAFF
+        rig.run(10, adults=1)
+        assert rig.status.teacher_by == "face"
+        assert reader.calls == []               # the face already says it
+        assert rig.status.sources.adults_by_model is None   # not measured now
+
+    def test_reads_resume_before_the_face_hold_ends(self):
+        """The face is gone at 10 s; reads resume 45 s after it, so the model
+        has a sure adult before the face's 60 s hold runs out: no gap."""
+        reader = FakeReader([0.05])
+        rig = rig_with(reader)
+        rig.pipe.faces, rig.gal.person = [100], STAFF
+        rig.run(10, adults=1)
+        rig.pipe.faces = []
+        seen = set()
+        for _ in range(130):                     # 65 s, every check
+            rig.run(0.5, adults=1, wrap=40)      # stays on the floor
+            seen.add(rig.status.state)
+        assert seen == {"withTeacher"}
+        assert rig.status.teacher_by == "model"
+        assert reader.calls                     # reading resumed
 
     def test_presence_by_model_holds_twenty_seconds_then_drops(self):
         rig = rig_with(FakeReader([0.05]))
@@ -122,7 +163,7 @@ class TestWorker:
         first = rig.status
         assert first.teacher_by == "face" and first.teacher_by_since is not None
         rig.pipe.faces = []                      # the face is gone, the adult stays
-        rig.run(60, adults=1)
+        rig.run(65, adults=1, wrap=40)           # stays on the floor
         later = rig.status
         assert later.state == "withTeacher" and later.teacher_by == "model"
         assert later.since == first.since        # one stretch of withTeacher
@@ -242,21 +283,16 @@ class TestWhereItRuns:
 
 class TestAdultReadsDoNotCarryOver:
     def test_a_child_taking_an_adults_place_is_not_a_sure_adult(self):
-        class Swap(FakeReader):
-            """Adult reads for 10 s, then child reads for the same body."""
-            def __init__(self):
-                super().__init__([0.05])
-                self.n = 0
-
-            def chances(self, crops):
-                self.n += 1
-                return [0.05 if self.n <= 20 else 0.9 for _ in crops]
-        rig = rig_with(Swap())
-        rig.run(10, adults=1)
+        reader = FakeReader([0.05])              # adult reads at 0, 2.5, 5 s ...
+        rig = rig_with(reader)
+        rig.run(5.5, adults=1)
         assert rig.w._machines["r1"].last_adult_at is not None
+        reader.values = [0.9]                    # ... then a child at 5.5 s, same spot
+        rig.run(10, adults=1)
         last = rig.w._machines["r1"].last_adult_at
-        rig.run(5, adults=1)                    # child reads now, same spot
-        assert rig.w._machines["r1"].last_adult_at == last   # not refreshed
+        # The cap's only lag: the next read is due at 7.5 s, so the last
+        # refresh is the check before it, less than one cap after the swap.
+        assert 0 <= (last - at(5.5)).total_seconds() < R.ADULT_READ_EVERY_SECONDS
         assert rig.status.sources.adults_by_model == 0
 
     def test_one_stray_adult_read_from_a_child_is_not_a_sure_adult(self):
@@ -265,20 +301,94 @@ class TestAdultReadsDoNotCarryOver:
         class Script(FakeReader):
             def __init__(self):
                 super().__init__([0.05])
-                self.n = 0
+                self.queue = []
 
             def chances(self, crops):
-                self.n += 1
-                # 20 adult reads, 4 child reads, then one stray low read.
-                v = 0.05 if self.n <= 20 or self.n == 25 else 0.9
+                v = self.queue.pop(0) if self.queue else self.values[-1]
                 return [v for _ in crops]
-        rig = rig_with(Script())
+        reader = Script()
+        rig = rig_with(reader)
         rig.run(10, adults=1)
+        assert rig.w._machines["r1"].last_adult_at is not None
+        reader.values = [0.9]
+        reader.queue = [0.9, 0.9, 0.05]          # two child reads, one stray low
+        while reader.queue:
+            rig.run(0.5, adults=1)
         last = rig.w._machines["r1"].last_adult_at
-        assert last is not None
-        rig.run(2.5, adults=1)                  # reads 21..25, the last is low
+        rig.run(0.5, adults=1)                   # right after the stray read
         assert rig.w._machines["r1"].last_adult_at == last
         assert rig.status.sources.adults_by_model == 0
+
+
+class TestReadingCapEdges:
+    """The reading cap's edges (review of 17 Dec 2026)."""
+
+    class ByHeight(FakeReader):
+        """Answers per body, from the crop's height: tall crops are adults.
+        So a result given to the wrong body shows."""
+
+        def __init__(self):
+            super().__init__([0.05])
+            self.heights = []
+
+        def chances(self, crops):
+            self.calls.append(len(crops))
+            self.heights.append([c.shape[0] for c in crops])
+            return [0.05 if c.shape[0] > 20 else 0.9 for c in crops]
+
+    def test_a_body_that_arrives_mid_run_is_read_at_once_alone(self):
+        reader = self.ByHeight()
+        rig = rig_with(reader)
+        rig.run(6, children=1)                   # the child: reads at 0, 2.5, 5 s
+        assert reader.calls == [1, 1, 1]
+        rig.run(0.5, children=1, adults=1)       # the adult walks in at 6 s
+        assert reader.calls[-1] == 1             # read at once, the child waits
+        assert reader.heights[-1][0] > 20        # ... and it was the adult's crop
+        rig.run(1.5, children=1, adults=1)       # 7.5 s: the child alone is due
+        assert reader.calls[-1] == 1 and reader.heights[-1][0] <= 20
+        rig.run(5, children=1, adults=1)
+        assert rig.status.sources.adults_by_model == 1   # the adult, not the child
+        assert rig.status.state == "withTeacher"
+
+    def test_due_but_unreadable_drops_the_old_adult_reads(self):
+        reader = FakeReader([0.05])
+        rig = rig_with(reader)
+        rig.run(5.5, adults=1)                   # sure: reads at 0, 2.5, 5 s
+        assert rig.status.sources.adults_by_model == 1
+        reader.values = [None]                   # too small from now on
+        rig.run(2.5, adults=1)                   # the read due at 7.5 s
+        assert rig.status.sources.adults_by_model == 0
+        last = rig.w._machines["r1"].last_adult_at
+        assert last < at(7.5)                    # not refreshed on old reads
+
+    def test_a_reader_that_raises_is_throttled_and_counts_no_adult(self):
+        class Boom(FakeReader):
+            def chances(self, crops):
+                self.calls.append(len(crops))
+                raise RuntimeError("cuda hiccup")
+        reader = Boom([0.05])
+        rig = rig_with(reader)
+        rig.run(5, adults=1)
+        assert len(reader.calls) == 2            # 0 and 2.5 s, not every check
+        assert rig.status.sources.adults_by_model == 0
+
+    def test_reading_pauses_45_seconds_after_the_last_staff_face(self):
+        reader = FakeReader([0.05])
+        rig = rig_with(reader)
+        rig.pipe.faces, rig.gal.person = [100], STAFF
+        rig.run(10, adults=1, wrap=40)
+        rig.pipe.faces = []
+        last_face = rig.w._machines["r1"].last_staff_at
+        assert last_face is not None and reader.calls == []
+        first_read = None
+        for _ in range(110):                     # 55 s
+            before = len(reader.calls)
+            sent_at = rig.now
+            rig.run(0.5, adults=1, wrap=40)
+            if first_read is None and len(reader.calls) > before:
+                first_read = sent_at
+        gap = first_read - (last_face - at(0)).total_seconds()
+        assert R.ADULT_PAUSE_FOR_FACE_SECONDS <= gap < R.ADULT_PAUSE_FOR_FACE_SECONDS + 0.5
 
 
 class TestNoBodySizeRule:

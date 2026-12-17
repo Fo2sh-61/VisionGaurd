@@ -109,6 +109,15 @@ ADULT_SHARE = 2 / 3
 ADULT_WINDOW_SECONDS = 10.0
 ADULT_HOLD_SECONDS = 20.0
 
+#: The reading cap (owner, 17 Dec 2026), so the GPU holds many classrooms on
+#: the Jetson. Each followed body is read at most once every
+#: `ADULT_READ_EVERY_SECONDS` (three reads still fit the 10 s window), and no
+#: body is read while a staff face was seen within `ADULT_PAUSE_FOR_FACE_SECONDS`
+#: - the face already says "Teacher in class". Reading resumes 15 s before the
+#: face's 60 s hold ends, so the model has its reads ready if the face is gone.
+ADULT_READ_EVERY_SECONDS = 2.5
+ADULT_PAUSE_FOR_FACE_SECONDS = 45.0
+
 #: A room is sampled (children, adults, below ratio) at most this often.
 SAMPLE_SECONDS = 60.0
 
@@ -529,6 +538,8 @@ class _Follow:
     measured: bool = False
     #: `(time, chance of a child)` from the child/adult model, last 10 s.
     reads: deque = field(default_factory=lambda: deque(maxlen=60))
+    #: When this body was last sent to the model (the reading cap).
+    read_at: datetime | None = None
 
 
 @dataclass
@@ -925,39 +936,62 @@ class RoomsWorker(FeatureWorker[RoomsResult]):
         return reader.reason or "starting"
 
     def _read_adults(self, m: _Machine, frame: Frame, inside, now: datetime
-                     ) -> int:
-        """Read every body on the floor in ONE batched call and return how many
-        are sure adults now. The reads stay on the followed body only. A body
-        that is too small, or a reader that is not ready, gives no read."""
+                     ) -> int | None:
+        """Read the bodies that are due, in ONE batched call, and return how
+        many bodies on the floor are sure adults now (None while reading is
+        paused for a staff face: not measured, never a zero). The reads stay
+        on the followed body only. A body that is too small, or a reader that
+        is not ready, gives no read."""
         reader = self.reader
         if reader is None or not reader.ready or not inside:
             return 0
-        crops = []
-        for person in inside:
-            # The box exactly as it is: the model was measured on unpadded
-            # crops, and a pad pulls in the body standing next to it.
-            cut = person_crops(frame.image,
-                               [(person.x, person.y, person.w, person.h)],
-                               pad=0.0)
-            crops.append(cut[0][0] if cut else None)
-        try:
-            chances = reader.chances(crops)
-        except Exception:
-            log.exception("the child/adult check failed")
-            return 0
+        if (m.last_staff_at is not None and (now - m.last_staff_at).total_seconds()
+                < ADULT_PAUSE_FOR_FACE_SECONDS):
+            return None
         current = m.current
+        due = [i for i, f in enumerate(current)
+               if f.read_at is None
+               or (now - f.read_at).total_seconds() >= ADULT_READ_EVERY_SECONDS]
+        chances: list = []
+        if due:
+            crops = []
+            for i in due:
+                person = inside[i]
+                # The box exactly as it is: the model was measured on unpadded
+                # crops, and a pad pulls in the body standing next to it.
+                cut = person_crops(frame.image,
+                                   [(person.x, person.y, person.w, person.h)],
+                                   pad=0.0)
+                crops.append(cut[0][0] if cut else None)
+            try:
+                chances = reader.chances(crops)
+            except Exception:
+                log.exception("the child/adult check failed")
+                chances = [None] * len(due)     # unread: treated as below
+        read_now = dict(zip(due, chances))
         sure = 0
-        for f, chance in zip(current, chances):
+        for i, f in enumerate(current):
             while f.reads and (now - f.reads[0][0]).total_seconds() > ADULT_WINDOW_SECONDS:
                 f.reads.popleft()
-            if chance is not None:
-                f.reads.append((now, float(chance)))
+            if i in read_now:
+                f.read_at = now
+                chance = read_now[i]
+                if chance is None:
+                    # Due and not readable (too small, no crop, a failed
+                    # read): older reads must not keep it an adult.
+                    f.reads.clear()
+                else:
+                    f.reads.append((now, float(chance)))
             # The newest TWO reads must themselves say adult: a body that has
             # just changed (a child stepping onto an adult's spot within the
             # grace time) must not inherit the adult's older reads, and one
             # stray low read from the child must not be enough.
-            if (chance is not None and float(chance) < ADULT_BELOW
-                    and len(f.reads) >= 2 and f.reads[-2][1] < ADULT_BELOW
+            # ... and the newest must be recent: no older than one cap
+            # interval and a check, so a body is never an adult on old reads.
+            fresh = (f.reads and (now - f.reads[-1][0]).total_seconds()
+                     <= ADULT_READ_EVERY_SECONDS + 1.0)
+            if (fresh and len(f.reads) >= 2 and f.reads[-1][1] < ADULT_BELOW
+                    and f.reads[-2][1] < ADULT_BELOW
                     and is_sure_adult(f.reads, now)):
                 sure += 1
         return sure
