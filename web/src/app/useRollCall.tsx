@@ -31,6 +31,10 @@ interface RollCallValue {
   busy: boolean;
   /** Why the last action failed, or null. */
   actionError: string | null;
+  /** Counts up each time something (the search) asks the Start button to open
+   *  its confirm. Asking never starts a call: a person still has to confirm. */
+  startRequests: number;
+  requestStart: () => void;
   start: () => Promise<boolean>;
   mark: (personId: string, out: boolean) => Promise<void>;
   add: (personId: string) => Promise<void>;
@@ -54,6 +58,8 @@ export function RollCallProvider({ children }: { children: ReactNode }) {
   const [pollError, setPollError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [startRequests, setStartRequests] = useState(0);
+  const requestStart = useCallback(() => setStartRequests((n) => n + 1), []);
   const flying = useRef(false);
   // The call this console last showed, so a call that vanishes is noticed.
   const shownCall = useRef<RollCall | null>(null);
@@ -124,7 +130,7 @@ export function RollCallProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const value = useMemo<RollCallValue>(() => ({
-    call, final, endedElsewhere, known, pollError, busy, actionError,
+    call, final, endedElsewhere, known, pollError, busy, actionError, startRequests, requestStart,
     start: async () => {
       const next = await act(() => startRollCall());
       if (next) { setFinal(null); setEndedElsewhere(false); shownCall.current = next; setCall(next); }
@@ -147,7 +153,7 @@ export function RollCallProvider({ children }: { children: ReactNode }) {
     },
     closeFinal: () => { setFinal(null); setEndedElsewhere(false); },
     clearActionError: () => setActionError(null),
-  }), [call, final, endedElsewhere, known, pollError, busy, actionError, act]);
+  }), [call, final, endedElsewhere, known, pollError, busy, actionError, startRequests, requestStart, act]);
 
   return <RollCallContext.Provider value={value}>{children}</RollCallContext.Provider>;
 }

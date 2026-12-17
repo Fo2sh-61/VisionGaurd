@@ -8,9 +8,18 @@ import { useRollCall } from '@/app/useRollCall';
  *  is not drawn then. */
 export function RollCallStartButton() {
   const { t } = useLanguage();
-  const { call, known, busy, actionError, start, clearActionError } = useRollCall();
+  const { call, known, busy, actionError, start, clearActionError, startRequests } = useRollCall();
   const [asking, setAsking] = useState(false);
   const yes = useRef<HTMLButtonElement>(null);
+
+  // Ctrl K's "Start roll call" asks for this same confirm; it never starts one.
+  // Requests made before this button was drawn are not replayed.
+  const seen = useRef(startRequests);
+  useEffect(() => {
+    if (startRequests === seen.current) return;
+    seen.current = startRequests;
+    if (known && !call) { clearActionError(); setAsking(true); }
+  }, [startRequests, known, call, clearActionError]);
 
   useEffect(() => {
     if (!asking) return;

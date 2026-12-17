@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { IncidentPanel } from '@/components/incidents/IncidentPanel';
 import { KindIcon } from '@/components/incidents/KindIcon';
 import { DataNotice, Empty, LoadError } from '@/components/ui';
@@ -48,7 +48,8 @@ export function Incidents() {
 
   // Insights links here with what its card showed: `?period=&kind=&room=&sort=`.
   // Read once, on arrival; a value this page does not know is ignored.
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const visit = useLocation().key;
   const askedPeriod = params.get('period');
   const askedKind = params.get('kind');
   const askedRoom = params.get('room');
@@ -65,6 +66,16 @@ export function Incidents() {
     const ok = (d: string | null): d is string => d !== null && /^\d{4}-\d{2}-\d{2}$/.test(d);
     return isAdmin && ok(from) && ok(to) && from <= to ? { from, to } : null;
   });
+  // The same link arriving while this page is already open (Ctrl K, a day
+  // result) moves the range; a link with no dates leaves it alone.
+  const linkFrom = params.get('from');
+  const linkTo = params.get('to');
+  useEffect(() => {
+    const ok = (d: string | null): d is string => d !== null && /^\d{4}-\d{2}-\d{2}$/.test(d);
+    if (isAdmin && ok(linkFrom) && ok(linkTo) && linkFrom <= linkTo) {
+      setLinkedRange((now) => (now && now.from === linkFrom && now.to === linkTo ? now : { from: linkFrom, to: linkTo }));
+    }
+  }, [isAdmin, linkFrom, linkTo]);
   const [openOnly, setOpenOnly] = useState(false);
   const [slowest, setSlowest] = useState(() => params.get('sort') === 'slowest');
   const [place, setPlace] = useState(() => (askedRoom ? `room:${askedRoom}` : ''));
@@ -88,19 +99,39 @@ export function Incidents() {
   // An alert lands here on one incident: `?incident=` is the id the engine named.
   // `opened` is only claimed once, and the fetch is never cancelled by a
   // refresh or a re-render: its answer is dropped only when the link changed.
+  // Claimed once per visit (the router's location key) so picking the same
+  // incident again from Ctrl K opens it again after the panel was closed.
   const opened = useRef<string | null>(null);
   const wanted = useRef<string | null>(null);
+  // Set while the address is being rewritten without `clip`: that rewrite is
+  // not a new visit.
+  const stripping = useRef<string | null>(null);
   const [gone, setGone] = useState<string | null>(null);
+  // The incident whose clip a link asked to play; `clip=1` is consumed here.
+  const [clipFor, setClipFor] = useState<string | null>(null);
+  const wantsClip = params.get('clip') === '1';
   wanted.current = linked.id ?? null;
   useEffect(() => {
     const id = linked.id;
-    if (!id || opened.current === id || loading || list === null) return;
-    opened.current = id;
+    if (!id) return;
+    const claim = `${visit}|${id}`;
+    if (opened.current === claim) return;
+    if (stripping.current === id && !wantsClip) { stripping.current = null; opened.current = claim; return; }
+    if (loading || list === null) return;
+    opened.current = claim;
+    setGone(null);
+    if (wantsClip) {
+      setClipFor(id);
+      const next = new URLSearchParams(params);
+      next.delete('clip');
+      stripping.current = id;
+      setParams(next, { replace: true });
+    } else setClipFor(null);
     if (rows.some((r) => r.id === id)) { setSelectedId(id); return; }
     getIncident(id)
       .then((one) => { if (wanted.current === id) { setExtra(one); setSelectedId(one.id); } })
       .catch(() => { if (wanted.current === id) setGone(id); });
-  }, [linked.id, list, loading, rows]);
+  }, [linked.id, visit, list, loading, rows, wantsClip, params, setParams]);
 
   const places = useMemo(() => placeOptions(rows, t), [rows, t]);
   // A chosen place that this list does not have would filter with no visible cause.
@@ -318,9 +349,10 @@ export function Incidents() {
         <IncidentPanel
           incident={selected}
           isAdmin={isAdmin}
-          onClose={() => setSelectedId(null)}
+          onClose={() => { setSelectedId(null); setClipFor(null); }}
           onChanged={changed}
           onOpenPickup={(id) => navigate(`/pickup?pickup=${encodeURIComponent(id)}`)}
+          openClip={clipFor === selected.id}
         />
       )}
     </>

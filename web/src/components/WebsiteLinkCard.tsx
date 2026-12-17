@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useLanguage } from '@/app/LanguageContext';
+import { settingId } from '@/app/settingsIndex';
 import { useToast } from '@/app/ToastContext';
 import { useAsync } from '@/app/useAsync';
 import { Badge, Card, LoadError } from '@/components/ui';
@@ -61,7 +62,7 @@ export function WebsiteLinkCard() {
   }
 
   return (
-    <Card>
+    <div id={settingId('section-website')}><Card>
       <div style={{ fontWeight: 700, fontSize: 15 }}>{t('v2.website.cardTitle')}</div>
       <div style={{ fontSize: 13, color: 'var(--tx2)', margin: '2px 0 6px' }}>{t('v2.website.cardLead')}</div>
       <LoadError error={link.error} onRetry={link.reload} />
@@ -92,7 +93,7 @@ export function WebsiteLinkCard() {
         </div>
       )}
       {data && (
-        <div className="st-row">
+        <div className="st-row" id={settingId('website-code')}>
           <div className="st-row__text" style={{ minWidth: 0 }}>
             <label className="st-row__l" htmlFor="website-code">{t('v2.website.codeLabel')}</label>
             <input
@@ -119,6 +120,6 @@ export function WebsiteLinkCard() {
           </button>
         </div>
       )}
-    </Card>
+    </Card></div>
   );
 }

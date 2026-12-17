@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAccount } from '@/app/AuthContext';
+import { WEEK, dayName as dayNameOf, daysText, isFocusKey, settingId, zoneText, type SectionKey } from '@/app/settingsIndex';
 import { useLanguage } from '@/app/LanguageContext';
 import { useTheme } from '@/app/ThemeContext';
 import { useToast } from '@/app/ToastContext';
@@ -15,23 +16,25 @@ import { getRemoteLink, getSchoolProfile, updateSiteSettings } from '@/services/
 import { useAsync } from '@/app/useAsync';
 import { formatDayMonthYear } from '@/services/format';
 import type { RemoteLink, SchoolProfile, SiteSettingsUpdate } from '@/services/wire';
-import type { MessageKey } from '@/i18n/keys';
 
 type ProfileKey = 'name' | 'hours' | 'days' | 'calendar' | 'cutoff' | 'arrival' | 'pickup';
 
-/** Python weekday numbers in the order a week is read here: Sunday first. */
-const WEEK = [6, 0, 1, 2, 3, 4, 5];
-/** Sunday to Thursday, the design's working week. */
-const SUN_TO_THU = [6, 0, 1, 2, 3];
+/** Each profile row's key in the settings table (app/settingsIndex.ts). */
+const ROW_ID = {
+  name: 'nursery-name', hours: 'hours', days: 'working-days', calendar: 'term',
+  cutoff: 'late-cutoff', arrival: 'arrival-window', pickup: 'pickup-window',
+} as const;
 
 /** One whole-width card with the design's title and lead. */
-function Section({ title, lead, children, id }: { title: string; lead?: string; children: ReactNode; id?: string }) {
+function Section({ title, lead, children, id, anchor }: {
+  title: string; lead?: string; children: ReactNode; id?: string; anchor?: SectionKey;
+}) {
   return (
-    <div id={id}><Card>
+    <div id={id}><div id={anchor && settingId(anchor)}><Card>
       <div style={{ fontWeight: 700, fontSize: 15 }}>{title}</div>
       {lead && <div style={{ fontSize: 13, color: 'var(--tx2)', margin: '2px 0 6px' }}>{lead}</div>}
       {children}
-    </Card></div>
+    </Card></div></div>
   );
 }
 
@@ -68,7 +71,7 @@ function RemoteAccessCard() {
   );
 
   return (
-    <Card>
+    <div id={settingId('section-remote')}><Card>
       <div style={{ fontWeight: 700, fontSize: 15 }}>{t('v2.remote.cardTitle')}</div>
       <div style={{ fontSize: 13, color: 'var(--tx2)', margin: '2px 0 6px' }}>{t('v2.remote.cardLead')}</div>
       <LoadError error={link.error} onRetry={link.reload} />
@@ -96,7 +99,7 @@ function RemoteAccessCard() {
           </div>
         </>
       )}
-    </Card>
+    </Card></div>
   );
 }
 
@@ -109,13 +112,15 @@ export function Settings() {
   const admin = useAccount().role === 'admin';
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const { hash } = useLocation();
+  const { hash, key: visit } = useLocation();
   // Old links (`?tab=cameras&source=...`, `?tab=ai`) land on the Cameras &
   // recorders section at the foot of the page.
   const wantCameras = params.get('tab') === 'cameras' || params.get('tab') === 'ai';
   const openSource = params.get('source');
   const camerasRef = useRef<HTMLDivElement | null>(null);
   const [profile, setProfile] = useState<SchoolProfile | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const focus = params.get('focus');
   // Again once the profile has loaded: the sections above it grow then, and
   // the first scroll would leave the page at the nursery profile instead.
   useEffect(() => {
@@ -127,6 +132,53 @@ export function Settings() {
   useEffect(() => {
     if (admin && hash === '#reports') document.getElementById('reports')?.scrollIntoView({ block: 'start' });
   }, [admin, hash, profile]);
+
+  // `/settings?focus=<key>` (from Ctrl K) lands on one row or section, and lights
+  // it (three pulses, then the ring stays until the next landing or the page
+  // is left). It lands again on every visit, even to the same row. The sections above it grow while the profile and the alert
+  // rules load, so it waits for the profile (as `#reports` does), scrolls, and
+  // looks again twice in case the page moved, unless the person has scrolled.
+  // A key Settings does not know, or a row this role does not draw, lights nothing.
+  const ready = !admin || profile !== null || loadError !== null;
+  useEffect(() => {
+    if (!isFocusKey(focus) || !ready) return;
+    // The alert rules, the delivery card and the remote card load on their own
+    // reads, so the row may not be there yet: look again for a few seconds.
+    let cleanup: (() => void) | null = null;
+    let poll: number | undefined;
+    const land = (el: HTMLElement) => {
+      el.scrollIntoView({ block: 'start' });
+      el.classList.remove('set-focus');
+      void el.offsetWidth;   // so a second landing on the same row pulses again
+      el.classList.add('set-focus');
+      let moved = false;
+      const stop = () => { moved = true; };
+      const events = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
+      events.forEach((e) => window.addEventListener(e, stop, { passive: true }));
+      const again = [350, 900].map((ms) => window.setTimeout(() => {
+        if (!moved) el.scrollIntoView({ block: 'start' });
+      }, ms));
+      cleanup = () => {
+        again.forEach(window.clearTimeout);
+        events.forEach((e) => window.removeEventListener(e, stop));
+        el.classList.remove('set-focus');
+      };
+    };
+    const first = document.getElementById(settingId(focus));
+    if (first) land(first);
+    else {
+      let tries = 0;
+      poll = window.setInterval(() => {
+        const el = document.getElementById(settingId(focus));
+        if (el) { window.clearInterval(poll); land(el); }
+        else if (++tries >= 40) window.clearInterval(poll);   // 6 s: a row this role does not draw
+      }, 150);
+    }
+    return () => {
+      if (poll !== undefined) window.clearInterval(poll);
+      cleanup?.();
+    };
+  }, [focus, ready, visit]);
   const [editKey, setEditKey] = useState<ProfileKey | null>(null);
   // What the open row is being changed to. Sent when the person presses Done.
   const draft = useRef<SiteSettingsUpdate>({});
@@ -136,7 +188,6 @@ export function Settings() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
@@ -206,27 +257,9 @@ export function Settings() {
   }
 
   const n = (v: number) => v.toLocaleString(language === 'ar' ? 'ar-EG' : 'en-GB');
-  const dayName = (py: number) =>
-    // 2024-01-01 was a Monday, Python's day 0.
-    new Date(Date.UTC(2024, 0, 1 + py)).toLocaleDateString(language === 'ar' ? 'ar-EG' : 'en-GB',
-      { weekday: 'short', timeZone: 'UTC' });
-  const daysDisplay = (days: number[]) => {
-    const set = new Set(days);
-    if (set.size === SUN_TO_THU.length && SUN_TO_THU.every((d) => set.has(d))) return t('v2.settings.daysSunThu');
-    return WEEK.filter((d) => set.has(d)).map(dayName).join(', ');
-  };
-  const tzLabel = (zone: string) => {
-    let offset = '';
-    try {
-      offset = new Intl.DateTimeFormat('en-GB', { timeZone: zone, timeZoneName: 'shortOffset' })
-        .formatToParts(new Date()).find((p) => p.type === 'timeZoneName')?.value ?? '';
-    } catch {
-      offset = '';
-    }
-    const key = `v2.health.tz.${zone}` as MessageKey;
-    const name = t(key) === key ? zone : t(key);
-    return offset ? `${name} (${offset})` : name;
-  };
+  const dayName = (py: number) => dayNameOf(py, language);
+  const daysDisplay = (days: number[]) => daysText(days, language, t);
+  const tzLabel = (zone: string) => zoneText(zone, t);
   const bytes = (b: number) => {
     const tb = b / 1e12;
     if (tb >= 1) return `${tb.toLocaleString(language === 'ar' ? 'ar-EG' : 'en-GB', { maximumFractionDigits: 1 })} TB`;
@@ -326,9 +359,9 @@ export function Settings() {
   // Quiet hours and how often a repeat may be sent: real engine settings, kept
   // next to the Alerts card they belong to.
   const deliveryCard = profile && (
-    <Card>
+    <div id={settingId('section-delivery')}><Card>
       <div className="st-card__t" style={{ marginBottom: 6 }}>{t('v2.health.delTitle')}</div>
-      <div className="st-row">
+      <div className="st-row" id={settingId('quiet-hours')}>
         <div className="st-row__text">
           <div className="st-row__l">{t('v2.health.quietL')}</div>
           <div className="st-row__s">{t('v2.health.quietS')}</div>
@@ -360,7 +393,7 @@ export function Settings() {
           />
         </div>
       )}
-      <div className="st-row">
+      <div className="st-row" id={settingId('repeat-alert')}>
         <div className="st-row__text">
           <div className="st-row__l">{t('v2.health.repL')}</div>
           <div className="st-row__s">{t('v2.health.repS')}</div>
@@ -377,7 +410,7 @@ export function Settings() {
           ))}
         </select>
       </div>
-    </Card>
+    </Card></div>
   );
 
   // Parent messages by WhatsApp. Nothing sends them, so the card says that and
@@ -403,16 +436,16 @@ export function Settings() {
 
   const appearance = (
     <>
-      <Card>
+      <div id={settingId('section-appearance')}><Card>
         <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>{t('v2.settings.appearanceTitle')}</div>
-        <div className="st-row st-row--first" style={{ paddingTop: 9 }}>
+        <div className="st-row st-row--first" id={settingId('dark-mode')} style={{ paddingTop: 9 }}>
           <div className="st-row__text">
             <div className="st-row__l">{t('settings.dark')}</div>
             <div className="st-row__s">{t('settings.dark.lead')}</div>
           </div>
           <Toggle on={dark} onToggle={toggle} label={t('settings.dark')} />
         </div>
-        <div className="st-row">
+        <div className="st-row" id={settingId('language')}>
           <div className="st-row__text">
             <div className="st-row__l">{t('settings.language')}</div>
             <div className="st-row__s">{t('v2.health.languageSub')}</div>
@@ -430,7 +463,7 @@ export function Settings() {
             ))}
           </div>
         </div>
-      </Card>
+      </Card></div>
     </>
   );
 
@@ -457,9 +490,9 @@ export function Settings() {
         </div>
       )}
 
-      <Section title={t('v2.settings.profileTitle')} lead={t('v2.settings.profileSub')}>
+      <Section anchor="section-profile" title={t('v2.settings.profileTitle')} lead={t('v2.settings.profileSub')}>
         {rows.map((row) => (
-          <div key={row.key} className="edit-row">
+          <div key={row.key} className="edit-row" id={settingId(ROW_ID[row.key])}>
             <span style={{ color: 'var(--tx2)' }}>{row.label}</span>
 
             {editKey === row.key && profile ? (
@@ -548,14 +581,14 @@ export function Settings() {
 
       <AlertSettingsCards afterRules={deliveryCard} afterRecipients={whatsappCard} />
 
-      <Section id="reports" title={t('v2.settings.reportsTitle')} lead={t('v2.settings.reportsLead')}>
+      <Section id="reports" anchor="section-reports" title={t('v2.settings.reportsTitle')} lead={t('v2.settings.reportsLead')}>
         {profile && profile.dailyReportTime !== undefined && profile.weeklyReportTime !== undefined ? (
           <>
             {([
-              ['daily', 'v2.report.set.dailyL', 'v2.report.set.dailyS', profile.dailyReportTime, 'dailyReportTime'],
-              ['weekly', 'v2.report.set.weeklyL', 'v2.report.set.weeklyS', profile.weeklyReportTime, 'weeklyReportTime'],
-            ] as const).map(([id, label, sub, time, field]) => (
-              <div className="st-row" key={id}>
+              ['daily', 'v2.report.set.dailyL', 'v2.report.set.dailyS', profile.dailyReportTime, 'dailyReportTime', 'daily-report-time'],
+              ['weekly', 'v2.report.set.weeklyL', 'v2.report.set.weeklyS', profile.weeklyReportTime, 'weeklyReportTime', 'weekly-report-time'],
+            ] as const).map(([id, label, sub, time, field, anchor]) => (
+              <div className="st-row" key={id} id={settingId(anchor)}>
                 <div className="st-row__text">
                   <div className="st-row__l">{t(label)}</div>
                   <div className="st-row__s">{t(sub)}</div>
@@ -573,7 +606,7 @@ export function Settings() {
                 />
               </div>
             ))}
-            <div className="st-row">
+            <div className="st-row" id={settingId('report-email')}>
               <div className="st-row__text">
                 <div className="st-row__l">{t('v2.report.set.emailL')}</div>
                 <div className="st-row__s">{t('v2.report.set.emailS')}</div>
@@ -606,7 +639,7 @@ export function Settings() {
       {/* Where the old Cameras and AI analysis tabs went. System health links
           here (`?tab=cameras&source=`, `?tab=ai`). */}
       <div ref={camerasRef} style={{ display: 'flex', flexDirection: 'column', gap: 14, scrollMarginTop: 16 }}>
-        <Section title={t('v2.settings.camerasTitle')} lead={t('v2.settings.camerasLead')}>
+        <Section anchor="section-cameras" title={t('v2.settings.camerasTitle')} lead={t('v2.settings.camerasLead')}>
           <span />
         </Section>
         <CameraSources openId={openSource} />
@@ -614,9 +647,9 @@ export function Settings() {
         <RemoteAccessCard />
         <WebsiteLinkCard />
         {profile && (
-          <Card>
+          <div id={settingId('section-recording')}><Card>
             <div className="st-card__t" style={{ marginBottom: 6 }}>{t('v2.health.recTitle')}</div>
-            <div className="st-row">
+            <div className="st-row" id={settingId('clip-retention')}>
               <div className="st-row__text">
                 <div className="st-row__l">{t('v2.health.clipL')}</div>
                 <div className="st-row__s">{t('v2.health.clipS')}</div>
@@ -634,7 +667,7 @@ export function Settings() {
               </select>
             </div>
             {profile.unknownPictureDays !== undefined && (profile.unknownPictureChoices ?? []).length > 0 && (
-              <div className="st-row">
+              <div className="st-row" id={settingId('unknown-pictures')}>
                 <div className="st-row__text">
                   <div className="st-row__l">{t('v2.pickup.settingsPicDays')}</div>
                   <div className="st-row__s">{t('v2.pickup.settingsPicDaysSub')}</div>
@@ -669,7 +702,7 @@ export function Settings() {
                 <div className="st-disk__s">{t('v2.health.diskUnread')}</div>
               )}
             </div>
-            <div className="st-row">
+            <div className="st-row" id={settingId('time-zone')}>
               <div className="st-row__text">
                 <div className="st-row__l">{t('v2.health.tzL')}</div>
                 <div className="st-row__s">{t('v2.health.tzS')}</div>
@@ -686,7 +719,7 @@ export function Settings() {
                 ))}
               </select>
             </div>
-          </Card>
+          </Card></div>
         )}
       </div>
     </div>

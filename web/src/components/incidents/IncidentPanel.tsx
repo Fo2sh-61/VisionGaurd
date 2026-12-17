@@ -22,20 +22,22 @@ import {
  *  read the note; only a Manager writes it. There is no Resolve button: the
  *  engine marks an incident resolved when it is acknowledged and over. No clip
  *  is drawn unless the incident carries one; otherwise the reason is said. */
-export function IncidentPanel({ incident, isAdmin, onClose, onChanged, onOpenPickup }: {
+export function IncidentPanel({ incident, isAdmin, onClose, onChanged, onOpenPickup, openClip = false }: {
   incident: Incident;
   isAdmin: boolean;
   onClose: () => void;
   /** The engine's answer after a write: the page reads the list again. */
   onChanged: (updated: Incident) => void;
   onOpenPickup: (pickupId: string) => void;
+  /** Ctrl K's "play clip": the clip is open when the panel is. */
+  openClip?: boolean;
 }) {
   const t = useT();
   const { language } = useLanguage();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [clipOpen, setClipOpen] = useState(false);
+  const [clipOpen, setClipOpen] = useState(openClip && !!incident.clip);
   const [draft, setDraft] = useState(incident.note?.text ?? '');
   const [saving, setSaving] = useState(false);
   const [noteError, setNoteError] = useState<string | null>(null);
@@ -44,7 +46,8 @@ export function IncidentPanel({ incident, isAdmin, onClose, onChanged, onOpenPic
   // again only when the saved one changes, so a refresh never eats typing.
   const savedText = incident.note?.text ?? '';
   const savedAt = incident.note?.at.utc ?? '';
-  useEffect(() => { setClipOpen(false); setError(null); setNoteError(null); }, [incident.id]);
+  const hasClip = !!incident.clip;
+  useEffect(() => { setClipOpen(openClip && hasClip); setError(null); setNoteError(null); }, [incident.id, openClip, hasClip]);
   useEffect(() => { setDraft(savedText); }, [incident.id, savedText, savedAt]);
 
   const title = `${kindLabel(t, incident.kind)} · ${placeLabel(t, incident)}`;

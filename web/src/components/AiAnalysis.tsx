@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Card, Empty, LoadError } from '@/components/ui';
 import { analysisView, type RateRow } from '@/app/healthView';
 import { useAccount } from '@/app/AuthContext';
+import { settingId } from '@/app/settingsIndex';
 import { useCameras } from '@/app/CameraContext';
 import { useLanguage } from '@/app/LanguageContext';
 import { useToast } from '@/app/ToastContext';
@@ -75,7 +76,7 @@ export function AiAnalysis() {
     <>
       <LoadError error={sources.error} onRetry={sources.reload} />
       {failed && <div role="alert" className="lk-notice">{failed}</div>}
-      <Card>
+      <div id={settingId('section-ai')}><Card>
         <div className="st-card__head" data-tone={view.tone}>
           <span className="st-card__t">{t('v2.health.aiCountT')}</span>
           <span className="hx-chip">{view.status}</span>
@@ -123,7 +124,7 @@ export function AiAnalysis() {
             {view.people.map(rateRow)}
           </>
         )}
-      </Card>
+      </Card></div>
       {view.others.length > 0 && (
         <Card>
           <div className="st-card__t">{t('v2.health.aiOtherT')}</div>

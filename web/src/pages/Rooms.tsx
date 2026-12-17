@@ -15,7 +15,7 @@ import { useCameraBoard } from '@/app/useCameraBoard';
 import { useLinkedItem } from '@/app/useLinkedItem';
 import { useLanguage, useT } from '@/app/LanguageContext';
 import { useToast } from '@/app/ToastContext';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { formatCount, formatPercent } from '@/services/format';
 import { CHIP } from '@/app/zonesView';
 import { NoCamerasYet, useNoCameras } from '@/components/NoCamerasYet';
@@ -81,6 +81,19 @@ export function Rooms() {
     opened.current = linked.id;
     setSelectedId(linked.id);
   }, [linked.id, rooms]);
+
+  // Ctrl K's "Draw a room" lands as `?new=1`. Read once, then dropped from the
+  // address so a refresh does not open the editor again. A Teacher never gets
+  // the editor, so for them it is only dropped.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const wantsNew = searchParams.get('new') === '1';
+  useEffect(() => {
+    if (!wantsNew) return;
+    if (isAdmin) { setEditing('new'); setFormError(null); }
+    const next = new URLSearchParams(searchParams);
+    next.delete('new');
+    setSearchParams(next, { replace: true });
+  }, [wantsNew, isAdmin, searchParams, setSearchParams]);
 
   const cameraOf = (id: string) => cameras.find((c) => c.id === id);
   // A link (a bell item, an old bookmark) names a room that is gone: say so.

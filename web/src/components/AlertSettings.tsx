@@ -19,6 +19,7 @@ import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useAccount } from '@/app/AuthContext';
 import { useLanguage } from '@/app/LanguageContext';
+import { settingId, type SettingKey } from '@/app/settingsIndex';
 import { useToast } from '@/app/ToastContext';
 import { useAsync } from '@/app/useAsync';
 import { Badge, Card, Empty, Field, Select, Toggle } from '@/components/ui';
@@ -127,6 +128,8 @@ function Chip({
  *  it shows no switch that would look like it works (rule 4). */
 const ROW_PLAN: readonly {
   id: string;
+  /** Its row in the settings table (app/settingsIndex.ts). */
+  anchor: SettingKey;
   kind?: AlertKind;
   name: MessageKey;
   sub: MessageKey;
@@ -134,21 +137,21 @@ const ROW_PLAN: readonly {
   /** A line the rule must carry: it has not been checked on a real room. */
   untested?: MessageKey;
 }[] = [
-  { id: 'alone', kind: 'roomAlone', name: 'v2.settings.ruleAlone', sub: 'v2.settings.ruleAloneSub', untested: 'v2.rooms.untested' },
-  { id: 'unconf', kind: 'roomUnconfirmed', name: 'v2.settings.ruleUnconf', sub: 'v2.settings.ruleUnconfSub' },
-  { id: 'ratio', kind: 'roomRatio', name: 'v2.settings.ruleRatio', sub: 'v2.settings.ruleRatioSub' },
-  { id: 'danger', kind: 'intrusion', name: 'v2.settings.ruleDanger', sub: 'v2.settings.ruleDangerSub' },
+  { id: 'alone', anchor: 'alert-alone', kind: 'roomAlone', name: 'v2.settings.ruleAlone', sub: 'v2.settings.ruleAloneSub', untested: 'v2.rooms.untested' },
+  { id: 'unconf', anchor: 'alert-unconfirmed', kind: 'roomUnconfirmed', name: 'v2.settings.ruleUnconf', sub: 'v2.settings.ruleUnconfSub' },
+  { id: 'ratio', anchor: 'alert-ratio', kind: 'roomRatio', name: 'v2.settings.ruleRatio', sub: 'v2.settings.ruleRatioSub' },
+  { id: 'danger', anchor: 'alert-danger', kind: 'intrusion', name: 'v2.settings.ruleDanger', sub: 'v2.settings.ruleDangerSub' },
   // The unknown-adult alarm waits for the owner's adult-or-child model: it is
   // a slot with no switch, and says so.
-  { id: 'unknown', name: 'v2.settings.ruleUnknown', sub: 'v2.settings.ruleUnknownSub', arrives: 'v2.settings.ruleUnknownOff' },
-  { id: 'notauth', kind: 'pickupNotAllowed', name: 'v2.settings.ruleNotauth', sub: 'v2.settings.ruleNotauthSub' },
-  { id: 'pkunsure', kind: 'pickupNotSure', name: 'v2.settings.rulePkunsure', sub: 'v2.settings.rulePkunsureSub' },
-  { id: 'camera', kind: 'camera', name: 'v2.settings.ruleCamera', sub: 'v2.settings.ruleCameraSub' },
+  { id: 'unknown', anchor: 'alert-unknown', name: 'v2.settings.ruleUnknown', sub: 'v2.settings.ruleUnknownSub', arrives: 'v2.settings.ruleUnknownOff' },
+  { id: 'notauth', anchor: 'alert-notauth', kind: 'pickupNotAllowed', name: 'v2.settings.ruleNotauth', sub: 'v2.settings.ruleNotauthSub' },
+  { id: 'pkunsure', anchor: 'alert-pkunsure', kind: 'pickupNotSure', name: 'v2.settings.rulePkunsure', sub: 'v2.settings.rulePkunsureSub' },
+  { id: 'camera', anchor: 'alert-camera', kind: 'camera', name: 'v2.settings.ruleCamera', sub: 'v2.settings.ruleCameraSub' },
   // The engine's daily attendance message is the design's "Daily report".
-  { id: 'report', kind: 'attendance', name: 'settings.alerts.kind.attendance', sub: 'settings.alerts.kind.attendance.sub' },
+  { id: 'report', anchor: 'alert-attendance', kind: 'attendance', name: 'settings.alerts.kind.attendance', sub: 'settings.alerts.kind.attendance.sub' },
   // "Report ready": the note with a link when the daily or weekly report is ready
   // (slice 5). Off until a Manager ticks e-mail; no name and no figure in it.
-  { id: 'reportReady', kind: 'report', name: 'v2.report.alertName', sub: 'v2.report.alertSub' },
+  { id: 'reportReady', anchor: 'alert-report-ready', kind: 'report', name: 'v2.report.alertName', sub: 'v2.report.alertSub' },
 ];
 
 export function AlertSettingsCards({
@@ -262,7 +265,7 @@ export function AlertSettingsCards({
 
   return (
     <>
-      <Card>
+      <div id={settingId('section-alerts')}><Card>
         <div style={title}>{t('v2.settings.alertsTitle')}</div>
         <div style={lead}>{t('v2.settings.alertsLead')}</div>
         {!admin && <div style={readOnly}>{t('v2.health.alertsReadOnly')}</div>}
@@ -281,7 +284,7 @@ export function AlertSettingsCards({
           const rule = plan.kind ? s?.rules.find((r) => r.kind === plan.kind) : undefined;
           if (plan.kind && !rule) return null;
           return (
-            <div key={plan.id} style={{ padding: '13px 0', borderBottom: '1px solid var(--line)' }}>
+            <div key={plan.id} id={settingId(plan.anchor)} style={{ padding: '13px 0', borderBottom: '1px solid var(--line)' }}>
               <div
                 style={{
                   display: 'flex',
@@ -339,11 +342,11 @@ export function AlertSettingsCards({
             </div>
           );
         })}
-      </Card>
+      </Card></div>
 
       {afterRules}
 
-      <Card>
+      <div id={settingId('section-recipients')}><Card>
         <div style={title}>{t('v2.settings.recipientsTitle')}</div>
         <div style={lead}>{t('v2.settings.recipientsLead')}</div>
 
@@ -477,7 +480,7 @@ export function AlertSettingsCards({
             </button>
           </form>
         )}
-      </Card>
+      </Card></div>
 
       {afterRecipients}
 
