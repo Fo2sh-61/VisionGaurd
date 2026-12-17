@@ -317,6 +317,16 @@ models:
     half: true
     version: coco-yolov8s
 
+  # Child or adult: the chance a person crop is a child (teacher in class, spec 038).
+  # One ONNX (SigLIP2 + the taught step); TensorRT engine is built on the machine, GPU only.
+  # Not a detector: imgsz/conf/iou do not apply. Credits in models/child_adult/NOTICE.md.
+  child_adult:
+    task: classify
+    weights: models/child_adult/child_adult.onnx
+    imgsz: 224
+    half: true                 # FP16 is inside the ONNX
+    version: siglip2-childadult-2026-12-16
+
   weapons:
     task: detect
     weights: models/knifebest.pt

@@ -58,7 +58,7 @@ export const en = {
 
   'v2.insights.liveTitle': 'Rooms that need a look right now',
   'v2.insights.liveAlone': 'Alone right now',
-  'v2.insights.liveUnconfirmed': 'Teacher not confirmed',
+  'v2.insights.liveUnconfirmed': 'No teacher seen',
   'v2.insights.liveRatio': 'Over its target ratio',
   'v2.insights.liveSince': 'since {time}',
 
@@ -129,8 +129,8 @@ export const en = {
   'v2.insights.reason.pickupWindowEndsEarly': 'Late pickups cannot be counted: the pickup window ends at {windowEnd}, before closing at {closing}.',
   'v2.insights.reason.timesheetCapped': 'Staff history is limited to {days} days.',
 
-  'v2.insights.c.supervision.cantConfirmMost': '{room} is the lowest at {pct}%: a teacher could not be confirmed for {min} min.',
-  'v2.insights.c.supervision.lowest': '{room} is the lowest at {pct}%, with {min} min alone or without a confirmed teacher.',
+  'v2.insights.c.supervision.cantConfirmMost': '{room} is the lowest at {pct}%: no teacher seen for {min} min.',
+  'v2.insights.c.supervision.lowest': '{room} is the lowest at {pct}%, with {min} min alone or with no teacher seen.',
   'v2.insights.c.supervision.allCovered': 'Every room that was watched stayed in the green: {pct}% overall.',
   'v2.insights.c.heat.episodesToday': 'Children in {room} were alone {n} times today: {times}.',
   'v2.insights.c.heat.episodesTodayOne': 'Children in {room} were alone once today, at {times}.',
@@ -200,7 +200,7 @@ export const ar: Partial<Record<Key, string>> = {
 
   'v2.insights.liveTitle': 'غرف تحتاج نظرة الآن',
   'v2.insights.liveAlone': 'بمفردهم الآن',
-  'v2.insights.liveUnconfirmed': 'لم تُؤكَّد معلمة',
+  'v2.insights.liveUnconfirmed': 'لم تُرَ معلمة',
   'v2.insights.liveRatio': 'فوق النسبة المستهدفة',
   'v2.insights.liveSince': 'منذ {time}',
 
@@ -271,8 +271,8 @@ export const ar: Partial<Record<Key, string>> = {
   'v2.insights.reason.pickupWindowEndsEarly': 'لا يمكن عدّ الاستلامات المتأخرة: تنتهي فترة الاستلام عند {windowEnd}، قبل الإغلاق عند {closing}.',
   'v2.insights.reason.timesheetCapped': 'سجل العاملين محدود بـ{days} يومًا.',
 
-  'v2.insights.c.supervision.cantConfirmMost': '{room} الأقل بنسبة {pct}%: تعذّر تأكيد وجود معلمة لمدة {min} د.',
-  'v2.insights.c.supervision.lowest': '{room} الأقل بنسبة {pct}%، مع {min} د بمفردهم أو بلا معلمة مؤكدة.',
+  'v2.insights.c.supervision.cantConfirmMost': '{room} الأقل بنسبة {pct}%: لم تُرَ معلمة لمدة {min} د.',
+  'v2.insights.c.supervision.lowest': '{room} الأقل بنسبة {pct}%، مع {min} د بمفردهم أو بلا معلمة مرئية.',
   'v2.insights.c.supervision.allCovered': 'كل غرفة روقبت بقيت في المنطقة الخضراء: {pct}% إجمالًا.',
   'v2.insights.c.heat.episodesToday': 'بقي أطفال {room} بمفردهم {n} مرات اليوم: {times}.',
   'v2.insights.c.heat.episodesTodayOne': 'بقي أطفال {room} بمفردهم مرة واحدة اليوم، عند {times}.',

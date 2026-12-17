@@ -1953,6 +1953,10 @@ export interface WallReading {
   roomState?: 'withTeacher' | 'alone' | 'cantConfirm' | 'noOneSeen' | null;
   /** Rooms: children in view as a range, or null when not measured. */
   roomChildren?: { lo: number; hi: number } | null;
+  /** Rooms, withTeacher: 'face' only when every such room has a staff face. */
+  roomTeacherBy?: 'face' | 'model' | null;
+  /** Rooms, cantConfirm: since when (the longest wait); the console counts up. */
+  roomSince?: Instant | null;
   /** Why there is no reading; a code, worded in the console. */
   /** over_limit / not_in_plan / paused come from the licence (spec 028). */
   reason?: 'camera_down' | 'subsystem_off' | 'not_measured' | 'none_today' | 'not_watched'
@@ -2068,6 +2072,8 @@ export interface RoomSources {
   byHeightNote: 'noRuler' | 'rulerRefused' | 'fewWalking' | null;
   staffByFace: number | null;
   adultsUnconfirmed: number | null;
+  /** Adults the child/adult check is very sure of, now. Null when that check is off. */
+  adultsByModel: number | null;
   agreement: 'agree' | 'differ' | 'oneSource' | 'none';
 }
 
@@ -2095,6 +2101,12 @@ export interface Room {
   pausedAt: Instant | null;
   ruler: Ruler | null;
   state: RoomState;
+  /** Why the room is withTeacher: a staff face, or the child/adult check. Null in every other state. */
+  teacherBy: 'face' | 'model' | null;
+  /** When teacherBy last changed (since belongs to the whole state). Null when teacherBy is null. */
+  teacherBySince: Instant | null;
+  /** Plain-English reason the child/adult check is not running, or null when it is. */
+  adultCheckOff: string | null;
   whyNot: RoomWhyNot | null;
   since: Instant | null;
   children: RoomRange | null;
@@ -2152,6 +2164,9 @@ export function parseRoom(r: Room): Room {
     pausedAt: r.pausedAt ?? null,
     ruler: r.ruler ?? null,
     whyNot: r.whyNot ?? null,
+    teacherBy: r.state === 'withTeacher' ? (r.teacherBy ?? null) : null,
+    teacherBySince: r.state === 'withTeacher' ? (r.teacherBySince ?? null) : null,
+    adultCheckOff: r.adultCheckOff ?? null,
     since: r.since ?? null,
     openAlertId: r.openAlertId ?? null,
     supervisedToday: r.supervisedToday ?? null,
@@ -2165,6 +2180,7 @@ export function parseRoom(r: Room): Room {
       byHeightNote: r.sources?.byHeightNote ?? null,
       staffByFace: r.sources?.staffByFace ?? null,
       adultsUnconfirmed: r.sources?.adultsUnconfirmed ?? null,
+      adultsByModel: r.sources?.adultsByModel ?? null,
       agreement: r.sources?.agreement ?? 'none',
     },
   };

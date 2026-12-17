@@ -10,7 +10,7 @@
 
 import type { Translate } from '@/app/LanguageContext';
 import type { Language, MessageKey } from '@/i18n';
-import { rangeText } from '@/app/roomsView';
+import { clockSince, rangeText, secondsSince } from '@/app/roomsView';
 import { formatCount } from '@/services/format';
 import { assetUrl } from '@/services/http';
 import type { CameraFeature } from '@/services/api';
@@ -209,6 +209,7 @@ export interface Read {
  *  signal has none either; the tile says so instead. */
 export function readOf(
   t: Translate, language: Language, e: CameraWallEntry, feature: WallFeature | null,
+  nowMs: number = Date.now(),
 ): Read | null {
   if (!feature || feature === 'attendance') return null;
   if (e.signal !== 'ok') return null;
@@ -261,14 +262,19 @@ export function readOf(
 
   if (r.kind === 'room' && r.roomState) {
     const s = r.roomState;
+    // A face claim only when the engine says every room has one; an adult seen
+    // by the model reads as such; no answer keeps the wording that claims neither.
     const key: MessageKey =
-      s === 'withTeacher' ? 'v2.rooms.stateWith'
+      s === 'withTeacher'
+        ? (r.roomTeacherBy === 'face' ? 'v2.rooms.stateWith'
+          : r.roomTeacherBy === 'model' ? 'v2.rooms.stateAdult' : 'v2.rooms.stateWithWall')
         : s === 'alone' ? 'v2.rooms.stateAloneBare'
           : s === 'cantConfirm' ? 'v2.rooms.stateCant'
             : 'v2.rooms.stateNoOne';
+    const waited = s === 'cantConfirm' ? secondsSince(r.roomSince, nowMs) : null;
     const range = rangeText(r.roomChildren, language);
     return {
-      text: t(key),
+      text: waited != null ? t('v2.rooms.stateCantFor', { t: clockSince(waited) }) : t(key),
       tone: s === 'alone' ? 'red' : s === 'cantConfirm' ? 'amber' : 'normal',
       badge: range ? t('v2.rooms.wallBadge', { n: range }) : undefined,
     };

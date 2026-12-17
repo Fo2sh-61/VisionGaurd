@@ -198,11 +198,15 @@ people, adults and incidents.
   MUST appear as "not watched".
 - **N2-FR-007**: The way a teacher is told from a child MUST be measured before release on footage
   that looks like a real nursery room, with the result recorded (see SC-004).
-- **N2-FR-008**: Only a staff member's face, recognised on the room camera, can establish "with a
-  teacher". Body size or shape may only stop the room from reading "children alone". It never
-  confirms a teacher. "Children alone" is switched on for a room only after that room passes the
-  recorded test. Until then the room shows "with a teacher" or "can't confirm a teacher"
+- **N2-FR-008**: A room reads "with a teacher" when a staff member's face was recognised on the room
+  camera in the last 60 seconds, or when the child/adult model is very sure of an adult in the last
+  20 seconds. No body-size rule. "Children alone" is switched on for a room only after that room
+  passes the recorded test. Until then the room shows "with a teacher" or "can't confirm a teacher"
   (research.md R1).
+  - **Overridden by the owner, 16 Dec 2026:** the earlier text said only a staff face could confirm
+    a teacher. The owner decided presence = staff face OR a very sure adult from the child/adult
+    model, no size rule, and the "no teacher seen" alert after 1 minute. Built: see
+    `teacher-in-class.md` and `plan-teacher-in-class.md`.
 
 - **N2-FR-009** (owner, 15 Dec 2026): The child count MUST NOT depend on one method. Four
   sources are kept apart, each shown with its own number, and none corrects or hides another:

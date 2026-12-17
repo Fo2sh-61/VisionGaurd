@@ -123,3 +123,8 @@ models/Gate/**/*.pt
 /[0-9]
 /[0-9][0-9]
 /[0-9][0-9][0-9]
+
+# child/adult model: the ONNX is supplied by the owner, the engine is built on each machine
+models/child_adult/*.onnx
+models/child_adult/*.engine
+models/child_adult/*.part

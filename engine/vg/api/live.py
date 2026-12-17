@@ -1671,14 +1671,16 @@ class LiveStore(InsightsMixin, IncidentsMixin, StoreBase):
             log.exception("the wall could not read zones and stations")
             zones, stations = {}, {}
 
-        rooms: dict[str, list[tuple[str, tuple[int, int] | None]]] = {}
+        rooms: dict[str, list[tuple]] = {}
         try:
             if self.room_store is not None:
                 for row in self.room_store.list():
                     state, _why, status = self._room_reading(row, local, hours)
                     kids = status.children if status is not None else None
                     rooms.setdefault(row.camera_id, []).append(
-                        (state, (kids.lo, kids.hi) if kids is not None else None))
+                        (state, (kids.lo, kids.hi) if kids is not None else None,
+                         status.teacher_by if status is not None else None,
+                         status.since if status is not None else None))
         except Exception:  # noqa: BLE001
             log.exception("the wall could not read the rooms")
             rooms = {}
@@ -1792,18 +1794,28 @@ class LiveStore(InsightsMixin, IncidentsMixin, StoreBase):
                         feature, "subsystem_off", self.rooms_error))
                     continue
                 order = ("alone", "cantConfirm", "noOneSeen", "withTeacher")
-                watched = [(s, k) for s, k in found if s in order]
+                watched = [(s, k, by, at) for s, k, by, at in found if s in order]
                 if not watched:
                     readings.append(unavailable(feature, "not_watched"))
                     continue
-                worst = min((s for s, _ in watched), key=order.index)
-                known = [k for _, k in watched if k is not None]
+                worst = min((w[0] for w in watched), key=order.index)
+                known = [w[1] for w in watched if w[1] is not None]
                 span = (S.Range(lo=sum(k[0] for k in known),
                                 hi=sum(k[1] for k in known))
                         if known and len(known) == len(watched) else None)
+                # Never a stronger claim than every room supports: one room
+                # with only an adult makes the camera read "model".
+                bys = [w[2] for w in watched if w[0] == "withTeacher"]
+                teacher_by = (None if worst != "withTeacher" or None in bys
+                              else "model" if "model" in bys else "face")
+                waits = [w[3] for w in watched
+                         if w[0] == "cantConfirm" and w[3] is not None]
+                room_since = (_instant(min(waits), self.clock)
+                              if worst == "cantConfirm" and waits else None)
                 readings.append(S.WallReading(
                     feature=feature, kind="room", room_state=worst,
-                    room_children=span))
+                    room_children=span, room_teacher_by=teacher_by,
+                    room_since=room_since))
 
             elif feature == "stations":
                 found = extras["stations"].get(config.id, [])
@@ -2285,7 +2297,8 @@ class LiveStore(InsightsMixin, IncidentsMixin, StoreBase):
             got = status.sources
             sources = RoomSources(
                 got.people_in_view, got.by_height, got.by_height_note,
-                got.staff_by_face, got.adults_unconfirmed, "none")
+                got.staff_by_face, got.adults_unconfirmed,
+                got.adults_by_model, "none")
         else:
             sources = RoomSources(by_height_note=None if row.ruler else "noRuler")
         agreement = sources_agreement(fresh, sources)
@@ -2321,8 +2334,14 @@ class LiveStore(InsightsMixin, IncidentsMixin, StoreBase):
                 by_height_note=sources.by_height_note,
                 staff_by_face=sources.staff_by_face,
                 adults_unconfirmed=sources.adults_unconfirmed,
+                adults_by_model=sources.adults_by_model,
                 agreement=agreement),
             below_target=bool(status.below_target) if status is not None else False,
+            teacher_by=(status.teacher_by
+                        if status is not None and state == "withTeacher" else None),
+            teacher_by_since=(_instant(status.teacher_by_since, self.clock)
+                              if status is not None and state == "withTeacher" else None),
+            adult_check_off=self._adult_check_off(),
             alone_untested=True, open_alert_id=open_alert,
             today=self._wire_segments(row.id, today_start, today_end, now),
             supervised_today=figures.supervised)
@@ -6018,13 +6037,50 @@ class LiveStore(InsightsMixin, IncidentsMixin, StoreBase):
             detail=f"{stats.get('cameras', 0)} camera(s) watching",
             healthy=True, severity=S.Severity.INFO, restartable=False)
 
+    def _adult_check_off(self) -> str | None:
+        """Why the room's child/adult check is not running, in plain words, or
+        None when it runs. Without a rooms worker nothing watches at all, and
+        the room already says that."""
+        worker = self.rooms_worker
+        if worker is None:
+            return None
+        try:
+            return worker.adult_check_off()
+        except Exception:  # noqa: BLE001
+            log.exception("the child/adult check could not be read")
+            return "the child/adult check could not be read"
+
     def _room_age_stage(self) -> S.PipelineStage:
-        """The adult-or-child model is not supplied (N2-FR-010): said plainly,
-        and never red - the rooms work without it."""
+        """The adult-or-child model (teacher in class, owner decision 16 Dec
+        2026). Said plainly when it is off and why, never red: the rooms
+        still work by staff face without it (rule 8)."""
+        worker = self.rooms_worker
+        off = self._adult_check_off() if worker is not None else None
+        if (worker is not None and getattr(worker, "reader", None) is None
+                and off and off != "no child/adult model is set up"):
+            # A start failure (not a missing model): say so, rule 8.
+            return S.PipelineStage(
+                key="roomAgeEngine", name="Adult or child engine",
+                detail=f"Off · {off}", healthy=False,
+                severity=S.Severity.WARN, restartable=False)
+        if worker is None or getattr(worker, "reader", None) is None:
+            detail = ("Off · no model supplied" if worker is None or not off
+                      or off == "no child/adult model is set up"
+                      else f"Off · {off}")
+            return S.PipelineStage(
+                key="roomAgeEngine", name="Adult or child engine", detail=detail,
+                healthy=True, severity=S.Severity.INFO, restartable=False)
+        if off is None:
+            return S.PipelineStage(
+                key="roomAgeEngine", name="Adult or child engine",
+                detail="Running on the GPU", healthy=True,
+                severity=S.Severity.INFO, restartable=False)
+        starting = off == "starting"
         return S.PipelineStage(
             key="roomAgeEngine", name="Adult or child engine",
-            detail="Off · no model supplied",
-            healthy=True, severity=S.Severity.INFO, restartable=False)
+            detail=f"Off · {off}", healthy=starting,
+            severity=S.Severity.INFO if starting else S.Severity.WARN,
+            restartable=False)
 
     def _pickup_age_stage(self) -> S.PipelineStage:
         """The adult-or-child model for an unknown adult at a door is not

@@ -339,9 +339,13 @@ function RoomCard({ room, camera, down, nowMs, hours, selected, linkRef, onOpen 
     : range ? t('v2.rooms.lineChildren', { range, places })
       : people ? t('v2.rooms.linePeople', { range: people, places })
         : t('v2.rooms.lineNone', { places });
-  const teachers = down || notWatched || staff === null ? t('v2.rooms.teachersDash')
+  const byModel = room.sources.adultsByModel ?? 0;
+  const faceText = down || notWatched || staff === null ? t('v2.rooms.teachersDash')
     : staff > 0 ? t('v2.rooms.teachersFace', { n: formatCount(staff, language) })
       : t('v2.rooms.teachersNone');
+  const modelText = !down && !notWatched && byModel > 0
+    ? t('v2.rooms.teachersModel', { n: formatCount(byModel, language) }) : null;
+  const teachers = modelText ? (staff === 0 ? modelText : `${faceText} · ${modelText}`) : faceText;
 
   return (
     <div

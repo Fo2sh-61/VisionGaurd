@@ -40,7 +40,7 @@ export const en = {
   'v2.incidents.search': 'Find an incident',
 
   'v2.incidents.kindAlone': 'Children alone',
-  'v2.incidents.kindUnconfirmed': 'Can’t confirm a teacher',
+  'v2.incidents.kindUnconfirmed': 'No teacher seen',
   'v2.incidents.kindRatio': 'Below target ratio',
   'v2.incidents.kindDanger': 'Danger area entered',
   'v2.incidents.kindCamera': 'Camera offline',
@@ -215,7 +215,7 @@ export const ar: Partial<Record<Key, string>> = {
   'v2.incidents.search': 'ابحث عن حادثة',
 
   'v2.incidents.kindAlone': 'أطفال بمفردهم',
-  'v2.incidents.kindUnconfirmed': 'لا يمكن تأكيد معلمة',
+  'v2.incidents.kindUnconfirmed': 'لم تُرَ معلمة',
   'v2.incidents.kindRatio': 'أقل من النسبة المستهدفة',
   'v2.incidents.kindDanger': 'دخول منطقة خطر',
   'v2.incidents.kindCamera': 'توقف كاميرا',

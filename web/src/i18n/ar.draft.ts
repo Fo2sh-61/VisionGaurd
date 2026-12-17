@@ -1231,8 +1231,8 @@ export const arDraft: Partial<Record<MessageKey, string>> = {
   'settings.alerts.kind.pickupNotSure': 'استلام غير مؤكد',
   'settings.alerts.kind.pickupNotSure.sub': 'عندما لا تُطابَق الوجوه عند الباب بثقة. تتحقق المعلمة. يذكر التنبيه الباب والوقت فقط.',
   'settings.alerts.kind.roomAlone.sub': 'مرة لكل حالة، عندما لا يُرى وجه معلمة في غرفة بها أطفال. لم يُتحقَّق منه على فيديو غرفة حقيقية.',
-  'settings.alerts.kind.roomUnconfirmed': 'لا يمكن تأكيد وجود معلمة',
-  'settings.alerts.kind.roomUnconfirmed.sub': 'مرة لكل حالة، عندما يكون شخص في الغرفة ولا يوجد وجه قريب بما يكفي لتأكيد معلمة.',
+  'settings.alerts.kind.roomUnconfirmed': 'لم تُرَ معلمة',
+  'settings.alerts.kind.roomUnconfirmed.sub': 'مرة لكل حالة، عندما تمر دقيقة على غرفة بلا وجه لعاملة ولا بالغ مؤكد بفحص طفل/بالغ.',
   'settings.alerts.kind.roomRatio': 'أطفال أكثر من الهدف',
   'settings.alerts.kind.roomRatio.sub': 'للعلم فقط. تبقى الغرفة بخير.',
   'attention.action.station': 'اعرض المحطة',
@@ -1391,7 +1391,7 @@ export const arDraft: Partial<Record<MessageKey, string>> = {
   'note.attention.room.alone':
     'قد يكون الأطفال بمفردهم: لم يُرَ وجه معلمة. لم يُجرَّب بعد على فيديو غرفة حقيقية.',
   'note.attention.room.unconfirmed':
-    'يوجد شخص هناك، لكن لا وجه قريب بما يكفي لتأكيد وجود معلمة.',
+    'لم تُرَ معلمة منذ دقيقة: لا وجه لعاملة ولا بالغ مؤكد بالفحص.',
   'note.attention.room.ratio':
     'عدد الأطفال أكبر من المستهدف لكل معلمة. للعلم فقط.',
   'note.attention.pickup.notAllowed':

@@ -63,7 +63,7 @@ LABELS: dict[str, dict[str, str]] = {
     "attendance": {"en": "Attendance", "ar": "الحضور"},
     "station": {"en": "Work station", "ar": "محطة عمل"},
     "roomAlone": {"en": "Children alone", "ar": "أطفال بلا معلمة"},
-    "roomUnconfirmed": {"en": "No teacher confirmed", "ar": "لا تأكيد لوجود معلمة"},
+    "roomUnconfirmed": {"en": "No teacher seen", "ar": "لم تُرَ معلمة"},
     "roomRatio": {"en": "Many children per teacher", "ar": "أطفال كثيرون لكل معلمة"},
     "pickupNotAllowed": {"en": "Pickup not allowed", "ar": "استلام غير مسموح"},
     "pickupNotSure": {"en": "Pickup not sure", "ar": "استلام غير مؤكد"},
@@ -109,8 +109,9 @@ TEMPLATES: dict[str, dict[str, str]] = {
                "لم تُختبر هذه القاعدة بعد على فيديو حقيقي لغرفة."),
     },
     "room.unconfirmed": {
-        "en": "No teacher could be confirmed in {room} for 5 minutes, as at {time}.",
-        "ar": "لم يمكن تأكيد وجود معلمة في {room} لمدة 5 دقائق، حتى الساعة {time}.",
+        # One minute since 16 Dec 2026 (owner decision), was 5.
+        "en": "No teacher seen in {room} for 1 minute, as at {time}.",
+        "ar": "لم تُرَ معلمة في {room} لمدة دقيقة، حتى الساعة {time}.",
     },
     "room.ratio": {
         "en": "{room} has more children than the target for each teacher, as at {time}.",
@@ -200,7 +201,7 @@ PUSH_TITLES: dict[str, dict[str, str]] = {
     "intrusion.opened": {"en": "Restricted area entered", "ar": "دخول منطقة محظورة"},
     "station.absent": {"en": "Work station is empty", "ar": "محطة العمل فارغة"},
     "room.alone": {"en": "Children may be alone", "ar": "قد يكون الأطفال بلا معلمة"},
-    "room.unconfirmed": {"en": "No teacher confirmed", "ar": "لا تأكيد لوجود معلمة"},
+    "room.unconfirmed": {"en": "No teacher seen", "ar": "لم تُرَ معلمة"},
     "room.ratio": {"en": "Many children per teacher", "ar": "أطفال كثيرون لكل معلمة"},
     "pickup.notAllowed": {"en": "Pickup not allowed", "ar": "استلام غير مسموح"},
     "pickup.notSure": {"en": "Pickup needs a check", "ar": "استلام يحتاج تحققًا"},

@@ -34,6 +34,13 @@ export function minSec(seconds: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/** A live count-up: "m:ss", and "h:mm:ss" from an hour on. Digits stay Latin. */
+export function clockSince(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  if (s < 3600) return minSec(s);
+  return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+
 export const secondsSince = (at: { utc: string } | null | undefined, nowMs: number): number | null => {
   if (!at) return null;
   const then = Date.parse(at.utc);
@@ -69,12 +76,16 @@ export function whyText(room: Room, t: Translate): string {
 /** The chip on a card: the state, with the live "alone for 0:45". */
 export function chipText(room: Room, t: Translate, nowMs: number): string {
   switch (room.state) {
-    case 'withTeacher': return t('v2.rooms.stateWith');
+    case 'withTeacher': return t(room.teacherBy === 'model' ? 'v2.rooms.stateAdult'
+      : room.teacherBy === 'face' ? 'v2.rooms.stateWith' : 'v2.rooms.stateWithNeutral');
     case 'alone': {
       const s = secondsSince(room.since, nowMs);
       return s === null ? t('v2.rooms.stateAloneBare') : t('v2.rooms.stateAlone', { d: minSec(s) });
     }
-    case 'cantConfirm': return t('v2.rooms.stateCant');
+    case 'cantConfirm': {
+      const s = secondsSince(room.since, nowMs);
+      return s === null ? t('v2.rooms.stateCant') : t('v2.rooms.stateCantFor', { t: LTR(clockSince(s)) });
+    }
     case 'noOneSeen': return t('v2.rooms.stateNoOne');
     default: return t('v2.rooms.stateNotWatched');
   }

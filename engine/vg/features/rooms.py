@@ -14,7 +14,12 @@ What this file must never do (AGENTS.md rules 1, 2 and 4):
   nearest feet, and forgotten a moment after they leave. That is enough to say
   "this body walked" and nothing more.
 - **Never confirm a teacher by size.** Body height can only STOP "children
-  alone"; only a staff face makes `withTeacher` (N2-FR-008).
+  alone". `withTeacher` comes from a staff face, or from a *sure adult* read by
+  the child/adult model (owner decision, 16 Dec 2026, which replaced
+  N2-FR-008). There is no height or box-size rule for presence: far people
+  look shorter.
+- **A sure adult is never a name and never an id.** The model's reads sit on
+  the followed body (nearest feet) and are forgotten with it.
 - **Never show a number the code does not have.** A source that was not
   measured is None, not zero.
 
@@ -90,7 +95,19 @@ STARTING_SECONDS = 3.0
 #: An episode ends after this long in the opposite state; it is raised after
 #: `ALERT_AFTER_SECONDS[kind]` of being active.
 EPISODE_END_SECONDS = 10.0
-ALERT_AFTER_SECONDS = {"alone": 0.0, "unconfirmed": 300.0, "ratio": 300.0}
+#: "unconfirmed" (no teacher seen) raises after one minute: owner decision of
+#: 16 Dec 2026 (it was 300 s).
+ALERT_AFTER_SECONDS = {"alone": 0.0, "unconfirmed": 60.0, "ratio": 300.0}
+
+#: A sure adult (the child/adult model, owner decision 16 Dec 2026): a body
+#: with at least `ADULT_MIN_READS` reads in the last `ADULT_WINDOW_SECONDS`, at
+#: least `ADULT_SHARE` of them under `ADULT_BELOW` (the chance of a child).
+#: The room then counts as having a teacher for `ADULT_HOLD_SECONDS`.
+ADULT_BELOW = 0.15
+ADULT_MIN_READS = 3
+ADULT_SHARE = 2 / 3
+ADULT_WINDOW_SECONDS = 10.0
+ADULT_HOLD_SECONDS = 20.0
 
 #: A room is sampled (children, adults, below ratio) at most this often.
 SAMPLE_SECONDS = 60.0
@@ -134,6 +151,7 @@ class RoomSources:
     by_height_note: str | None = None      # noRuler | rulerRefused | fewWalking
     staff_by_face: int | None = None
     adults_unconfirmed: int | None = None
+    adults_by_model: int | None = None     # sure adults now; None = check off
     agreement: str = "none"                # agree | differ | oneSource | none
 
 
@@ -151,6 +169,9 @@ class RoomStatus:
     below_target: bool
     bodies: tuple[RoomBody, ...] = ()
     frame_aspect: float = 1.0
+    teacher_by: str | None = None          # "face" | "model" while withTeacher
+    adult_check_off: str | None = None     # why the child/adult check is off
+    teacher_by_since: datetime | None = None   # when teacher_by last changed
 
 
 @dataclass(frozen=True)
@@ -328,6 +349,34 @@ def staff_is_recent(last_staff_at: datetime | None, now: datetime) -> bool:
             and (now - last_staff_at).total_seconds() < STAFF_HOLD_SECONDS)
 
 
+def is_sure_adult(reads: Iterable[tuple[datetime, float]], now: datetime) -> bool:
+    """One body's child/adult reads `(time, chance of a child)` over the last
+    10 s: a sure adult when there are at least 3 and at least two thirds are
+    under 0.15. Unsure, unread or too-small bodies have no reads, so they are
+    never an adult. No size, no name, no id."""
+    recent = [c for t, c in reads
+              if 0 <= (now - t).total_seconds() <= ADULT_WINDOW_SECONDS]
+    if len(recent) < ADULT_MIN_READS:
+        return False
+    under = sum(1 for c in recent if c < ADULT_BELOW)
+    return under / len(recent) >= ADULT_SHARE - 1e-9
+
+
+def adult_is_recent(last_adult_at: datetime | None, now: datetime) -> bool:
+    """A sure adult was on the floor within the last 20 s."""
+    return (last_adult_at is not None
+            and (now - last_adult_at).total_seconds() < ADULT_HOLD_SECONDS)
+
+
+def teacher_by(staff_recent: bool, adult_recent: bool) -> str | None:
+    """Why the room has a teacher: `face` wins over `model`; None if neither."""
+    if staff_recent:
+        return "face"
+    if adult_recent:
+        return "model"
+    return None
+
+
 def is_alone_candidate(has_ruler: bool, children: int, others: int) -> bool:
     """The picture says children are alone: a ruler is set, at least one
     child-sized body, and no adult-sized or unsure body. (No staff face for
@@ -340,7 +389,9 @@ def decide_state(why_not: str | None, staff_recent: bool, no_body_for: float,
                  alert_after: float) -> str:
     """The room's state, decided afresh every check (R1).
 
-    notWatched -> withTeacher (a staff face in the last minute) -> noOneSeen
+    notWatched -> withTeacher (a staff face in the last minute, or a sure
+    adult in the last 20 s: the caller passes the two together as
+    `staff_recent`) -> noOneSeen
     (no body for 10 s) -> alone (candidate for `alert_after` seconds) ->
     cantConfirm. Nothing here is carried on a body."""
     if why_not is not None:
@@ -476,6 +527,8 @@ class _Follow:
     trail: deque = field(default_factory=lambda: deque(maxlen=40))
     walking_cm: deque = field(default_factory=lambda: deque(maxlen=30))
     measured: bool = False
+    #: `(time, chance of a child)` from the child/adult model, last 10 s.
+    reads: deque = field(default_factory=lambda: deque(maxlen=60))
 
 
 @dataclass
@@ -490,10 +543,12 @@ class _Machine:
     since: datetime | None = None
     why_not: str | None = None
     follows: list = field(default_factory=list)
+    current: list = field(default_factory=list)    # this check's follows
     views: deque = field(default_factory=lambda: deque(maxlen=400))
     heights: deque = field(default_factory=lambda: deque(maxlen=400))
     staff: dict = field(default_factory=dict)      # staff id -> last seen
     last_staff_at: datetime | None = None
+    last_adult_at: datetime | None = None
     faces_checked: bool = False
     empty_since: datetime | None = None
     alone_since: datetime | None = None
@@ -502,6 +557,8 @@ class _Machine:
     status: RoomStatus | None = None
     ruler: Ruler | None = None
     segment: str | None = None     # the state the store has open, None = none
+    by: str | None = None          # teacher_by as of the last check
+    by_since: datetime | None = None   # when `by` last changed
 
 
 class RoomsWorker(FeatureWorker[RoomsResult]):
@@ -523,6 +580,10 @@ class RoomsWorker(FeatureWorker[RoomsResult]):
       `SAMPLE_SECONDS` per room, only while the room is watched and its
       children range exists (unknown is not 0). `staff` is None when no face
       check ran. A failing hook costs that one sample.
+
+    `reader` (optional) is the child/adult model. Without it, or while it is
+    not ready, presence is by staff face only and every room says why
+    (`adult_check_off`).
     """
 
     def __init__(
@@ -543,6 +604,7 @@ class RoomsWorker(FeatureWorker[RoomsResult]):
         teacher_said: Callable[[str], int | None] | None = None,
         on_beat: Callable | None = None,
         on_sample: Callable | None = None,
+        reader=None,
     ) -> None:
         super().__init__("rooms", bus, cameras, rate_hz, boost_hz)
         # The SAME SharedDetection every body feature holds: one pass a frame.
@@ -559,6 +621,10 @@ class RoomsWorker(FeatureWorker[RoomsResult]):
         self.teacher_said = teacher_said
         self.on_beat = on_beat
         self.on_sample = on_sample
+        #: The `ChildAdultReader`, or None. Not ready reads as None per crop.
+        self.reader = reader
+        #: Why there is no reader at all (it could not be built), if known.
+        self.reader_error: str | None = None
         self._rooms: dict[str, tuple[RoomSpec, ...]] = {}
         self._machines: dict[str, _Machine] = {}
         self.set_rooms(rooms or ())
@@ -653,6 +719,7 @@ class RoomsWorker(FeatureWorker[RoomsResult]):
             # Heights measured with the old ruler or on the old camera say
             # nothing about the new one: measure again from nothing.
             m.follows = []
+            m.current = []
             m.heights.clear()
             m.alone_since = None
             m.ruler = spec.ruler
@@ -691,6 +758,10 @@ class RoomsWorker(FeatureWorker[RoomsResult]):
         inside = [p for p in detected if _inside(p, spec.polygon)]
         sizes, any_measurable = self._follow(m, inside, now, spec.ruler, aspect)
         self._look_for_staff(m, frame, inside)
+        sure_adults = self._read_adults(m, frame, inside, now)
+        if sure_adults:
+            m.last_adult_at = now
+        adult_check_off = self.adult_check_off()
         for sid in [s for s, t in m.staff.items()
                     if (now - t).total_seconds() >= STAFF_HOLD_SECONDS]:
             del m.staff[sid]
@@ -716,8 +787,13 @@ class RoomsWorker(FeatureWorker[RoomsResult]):
         elif m.empty_since is None:
             m.empty_since = now
         no_body_for = (now - m.empty_since).total_seconds() if m.empty_since else 0.0
+        staff_recent = staff_is_recent(m.last_staff_at, now)
+        # A check that has stopped must not keep claiming an adult.
+        adult_recent = (adult_check_off is None
+                        and adult_is_recent(m.last_adult_at, now))
+        # A sure adult stops "alone" like an adult-sized body does.
         candidate = (is_alone_candidate(spec.ruler is not None, children, others)
-                     and not staff_is_recent(m.last_staff_at, now))
+                     and not staff_recent and not sure_adults)
         if not candidate:
             m.alone_since = None
         elif m.alone_since is None:
@@ -726,7 +802,7 @@ class RoomsWorker(FeatureWorker[RoomsResult]):
 
         why = ("starting"
                if (now - m.began).total_seconds() < STARTING_SECONDS else None)
-        state = decide_state(why, staff_is_recent(m.last_staff_at, now),
+        state = decide_state(why, staff_recent or adult_recent,
                              no_body_for, candidate, alone_for,
                              spec.alert_after_seconds)
         self._move(spec.id, m, state, why, now)
@@ -737,9 +813,15 @@ class RoomsWorker(FeatureWorker[RoomsResult]):
                        for p, s in zip(inside, sizes))
         unconfirmed = (None if spec.ruler is None
                        else max(0, adults - (staff_n or 0)))
-        sources = RoomSources(in_view, by_height, note, staff_n, unconfirmed)
+        by_model = sure_adults if adult_check_off is None else None
+        sources = RoomSources(in_view, by_height, note, staff_n, unconfirmed,
+                              by_model)
+        by = teacher_by(staff_recent, adult_recent) if state == "withTeacher" else None
+        if by != m.by:
+            m.by, m.by_since = by, (now if by is not None else None)
         m.status = RoomStatus(spec.id, spec.camera_id, state, m.since, why,
-                              by_height, sources, low, bodies, aspect)
+                              by_height, sources, low, bodies, aspect,
+                              by, adult_check_off, m.by_since)
         self._sample(spec.id, m, state, by_height, staff_n, low, now)
         return RoomReading(spec.id, state, why, bodies)
 
@@ -794,6 +876,7 @@ class RoomsWorker(FeatureWorker[RoomsResult]):
                     size = size_class(f.walking_cm)
             sizes.append(size)
             kept.append(f)
+        m.current = list(kept)              # this check's bodies, `inside` order
         # Bodies not seen this check ride out the grace, then are forgotten.
         kept += [f for j, f in enumerate(m.follows) if j not in used]
         m.follows = kept
@@ -832,6 +915,53 @@ class RoomsWorker(FeatureWorker[RoomsResult]):
                     m.staff[who.id] = now
                     m.last_staff_at = now
 
+    def adult_check_off(self) -> str | None:
+        """Why the child/adult check is not running, in plain words, or None."""
+        reader = self.reader
+        if reader is None:
+            return self.reader_error or "no child/adult model is set up"
+        if reader.ready:
+            return None
+        return reader.reason or "starting"
+
+    def _read_adults(self, m: _Machine, frame: Frame, inside, now: datetime
+                     ) -> int:
+        """Read every body on the floor in ONE batched call and return how many
+        are sure adults now. The reads stay on the followed body only. A body
+        that is too small, or a reader that is not ready, gives no read."""
+        reader = self.reader
+        if reader is None or not reader.ready or not inside:
+            return 0
+        crops = []
+        for person in inside:
+            # The box exactly as it is: the model was measured on unpadded
+            # crops, and a pad pulls in the body standing next to it.
+            cut = person_crops(frame.image,
+                               [(person.x, person.y, person.w, person.h)],
+                               pad=0.0)
+            crops.append(cut[0][0] if cut else None)
+        try:
+            chances = reader.chances(crops)
+        except Exception:
+            log.exception("the child/adult check failed")
+            return 0
+        current = m.current
+        sure = 0
+        for f, chance in zip(current, chances):
+            while f.reads and (now - f.reads[0][0]).total_seconds() > ADULT_WINDOW_SECONDS:
+                f.reads.popleft()
+            if chance is not None:
+                f.reads.append((now, float(chance)))
+            # The newest TWO reads must themselves say adult: a body that has
+            # just changed (a child stepping onto an adult's spot within the
+            # grace time) must not inherit the adult's older reads, and one
+            # stray low read from the child must not be enough.
+            if (chance is not None and float(chance) < ADULT_BELOW
+                    and len(f.reads) >= 2 and f.reads[-2][1] < ADULT_BELOW
+                    and is_sure_adult(f.reads, now)):
+                sure += 1
+        return sure
+
     # -- states and episodes --------------------------------------------------------
 
     @staticmethod
@@ -843,6 +973,10 @@ class RoomsWorker(FeatureWorker[RoomsResult]):
         m.heights.clear()
         m.staff.clear()
         m.last_staff_at = None
+        m.last_adult_at = None
+        m.by = None
+        m.by_since = None
+        m.current = []
         m.faces_checked = False
         m.empty_since = None
         m.alone_since = None

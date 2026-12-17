@@ -15,7 +15,7 @@ import { useAsync } from '@/app/useAsync';
 import { useLanguage, useT } from '@/app/LanguageContext';
 import { useToast } from '@/app/ToastContext';
 import {
-  agreementKey, historyStats, logRows, minSec, rangeText, ratioText, roomTone, secondsSince, todayTotals, whyText,
+  agreementKey, clockSince, historyStats, logRows, minSec, rangeText, ratioText, roomTone, secondsSince, todayTotals, whyText,
 } from '@/app/roomsView';
 import { CHIP } from '@/app/zonesView';
 import type { Camera, Room, RoomDay, RoomSegment } from '@/types';
@@ -127,9 +127,18 @@ export function RoomPanel({ room, camera, isAdmin, down, hours, nowMs, onClose, 
 
   function statusLine(): string {
     switch (room.state) {
-      case 'withTeacher': return t('v2.rooms.withSince', { at: since ?? '—' });
+      case 'withTeacher': {
+        // The time is when this kind began, not when the whole stretch did.
+        const at = room.teacherBySince ? formatTime(room.teacherBySince, language) : '—';
+        if (room.teacherBy === 'model') return t('v2.rooms.withSinceAdult', { at });
+        if (room.teacherBy === 'face') return t('v2.rooms.withSince', { at });
+        return t('v2.rooms.withSinceNeutral');
+      }
       case 'alone': return aloneFor === null ? t('v2.rooms.stateAloneBare') : t('v2.rooms.aloneFor', { d: minSec(aloneFor) });
-      case 'cantConfirm': return t('v2.rooms.cantSince', { at: since ?? '—' });
+      case 'cantConfirm':
+        return aloneFor === null
+          ? t('v2.rooms.cantSince', { at: since ?? '—' })
+          : t('v2.rooms.cantSinceFor', { at: since ?? '—', t: clockSince(aloneFor) });
       case 'noOneSeen': return t('v2.rooms.noOneSince', { at: since ?? '—' });
       default: return t('v2.rooms.notWatchedWhy', { why: whyText(room, t) });
     }
@@ -140,6 +149,15 @@ export function RoomPanel({ room, camera, isAdmin, down, hours, nowMs, onClose, 
     return s === null ? '—' : t('v2.rooms.ago', { d: formatDurationShort(s, language) });
   };
 
+  // The engine's reason is an English sentence. The two known ones are
+  // translated; any other (a failure with detail) shows its words in English
+  // and the plain "stopped working" line in Arabic, never English in Arabic.
+  const adultCheckOffText = (why: string) => why === 'starting' ? t('v2.rooms.adultCheckOffStarting')
+    : why === 'no child/adult model is set up' ? t('v2.rooms.adultCheckOffNoModel')
+      : why.startsWith('needs the GPU') ? t('v2.rooms.adultCheckOffNoGpu')
+        : why.startsWith('model file missing') ? t('v2.rooms.adultCheckOffNoFile')
+          : language === 'ar' ? t('v2.rooms.adultCheckOffFailed')
+            : t('v2.rooms.adultCheckOff', { why });
   const said = src.teacherSaid;
   const heightNote = src.byHeightNote === 'noRuler' ? t('v2.rooms.srcNoRuler')
     : src.byHeightNote === 'rulerRefused' ? t('v2.rooms.srcRulerRefused')
@@ -311,8 +329,18 @@ export function RoomPanel({ room, camera, isAdmin, down, hours, nowMs, onClose, 
                 <b>{src.staffByFace === null ? '—' : t('v2.rooms.srcFaceVal', { n: formatCount(src.staffByFace, language) })}</b>
                 <small>{src.staffByFace === null ? t('v2.rooms.srcNotNow') : t('v2.rooms.srcFaceNote')}</small>
               </div>
+              <div className="rm__fig">
+                <span>{t('v2.rooms.srcModel')}</span>
+                <b>{src.adultsByModel === null ? '—' : t('v2.rooms.srcModelVal', { n: formatCount(src.adultsByModel, language) })}</b>
+                <small>{src.adultsByModel === null ? t('v2.rooms.srcNotNow') : t('v2.rooms.srcModelNote')}</small>
+              </div>
             </div>
             <span className="rm__agree" style={agreeTone}>{t(agreementKey(src.agreement))}</span>
+            {room.adultCheckOff ? (
+              <div className="rm__why" style={{ marginTop: 6, color: 'var(--am)' }}>
+                {adultCheckOffText(room.adultCheckOff)}
+              </div>
+            ) : null}
             {src.adultsUnconfirmed ? (
               <div className="rm__why" style={{ marginTop: 6 }}>
                 {t('v2.rooms.adultsUnconfirmed', { n: formatCount(src.adultsUnconfirmed, language) })}

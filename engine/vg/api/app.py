@@ -1807,6 +1807,7 @@ def _start_rooms(cfg, registry, roster, detector, face):
             else:
                 store.change_state(room_id, new, at)
 
+        reader, reader_error = _start_child_adult(cfg)
         worker = RoomsWorker(
             registry.bus, detector, watched,
             rooms=[spec_from_row(r) for r in store.list()],
@@ -1818,7 +1819,9 @@ def _start_rooms(cfg, registry, roster, detector, face):
             on_alert=lambda room_id, kind, started, at:
                 store.raise_alert(room_id, kind, started, at),
             on_alert_end=store.end_alert,
+            reader=reader,
         )
+        worker.reader_error = reader_error
         worker.start()
         log.info("rooms on %d camera(s) - %.0f Hz idle", len(watched), rate)
         return worker, store, None
@@ -1826,6 +1829,29 @@ def _start_rooms(cfg, registry, roster, detector, face):
         log.exception("rooms failed to start")
         _reraise_if_strict(exc, "rooms")
         return None, store, _reason(exc)
+
+
+def _start_child_adult(cfg):
+    """The child/adult reader for Rooms, building in the background.
+
+    Returns `(reader, error)`. Started idle for every box that has the model
+    entry, so a room drawn later works without a restart. It needs the GPU:
+    when it cannot run, `reader.reason` says why and Rooms falls back to staff
+    faces alone, telling the room and System health. Never raises.
+    """
+    entry = cfg.models.get("child_adult")
+    if entry is None:
+        return None, "no child/adult model is set up"
+    try:
+        from vg.infer.child_adult import ChildAdultReader
+
+        reader = ChildAdultReader(entry)
+        reader.start()
+        return reader, None
+    except Exception as exc:                               # noqa: BLE001
+        log.exception("the child/adult reader failed to start")
+        _reraise_if_strict(exc, "child/adult reader")
+        return None, _reason(exc)
 
 
 def _start_links(cfg, gallery):

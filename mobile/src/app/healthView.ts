@@ -270,9 +270,11 @@ export function healthBoard(
   const peak = read.length ? Math.max(...read) : undefined;
   const lt: BoardTone = peak == null ? 'neutral' : loadTone(peak);
 
-  const stages: BoardStage[] = health.pipeline.map((p) => (p.key === 'roomAgeEngine' || p.key === 'pickupAgeEngine'
-    // The adult-or-child engine: no model is supplied, so the row says "Off"
-    // in its own words. Neutral, never "running" and never a fault.
+  const stages: BoardStage[] = health.pipeline.map((p) => (p.key === 'pickupAgeEngine'
+    || (p.key === 'roomAgeEngine' && p.tone === 'good' && p.detail.startsWith('Off'))
+    // An adult-or-child engine that is off on purpose (no model, or still
+    // starting) says "Off" in its own words: neutral, never a fault. The
+    // rooms one running reads as running; one that failed to start is a fault.
     ? { name: p.name, sub: p.detail, tone: 'neutral' as const, status: t('v2.health.off') }
     : notRunning(p)
     ? {

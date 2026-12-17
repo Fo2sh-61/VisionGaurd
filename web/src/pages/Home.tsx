@@ -326,12 +326,12 @@ function QualityStrip({ isManager, rooms, pickup }: { isManager: boolean; rooms:
 
 /** The time now, redrawn every 10 seconds, so "alone for 0:45" and the tick
  *  on today's strip keep moving between two reads of the rooms. */
-function useNowMs(): number {
+function useNowMs(everyMs = 10_000): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 10_000);
+    const id = setInterval(() => setNow(Date.now()), everyMs);
     return () => clearInterval(id);
-  }, []);
+  }, [everyMs]);
   return now;
 }
 
@@ -366,7 +366,7 @@ function RoomsToday({ rooms: data }: { rooms: RoomsData }) {
   const t = useT();
   const { language } = useLanguage();
   const navigate = useNavigate();
-  const nowMs = useNowMs();
+  const nowMs = useNowMs(1_000);
   const school = useAsync(() => getSchoolProfile(), [], null);
   const hours = school.data?.hoursFrom ? { from: school.data.hoursFrom, to: school.data.hoursTo } : null;
   const { rooms, failed } = data;
@@ -419,6 +419,8 @@ function RoomsCard({ rooms: data }: { rooms: RoomsData }) {
   const t = useT();
   const { language } = useLanguage();
   const navigate = useNavigate();
+  // One second, so "No teacher seen · 1:24" counts up while it is on screen.
+  const nowMs = useNowMs(1_000);
   const { rooms, summary, failed } = data;
   const needs = (rooms ?? []).filter((r) => r.state === 'alone' || r.state === 'cantConfirm');
   const notWatched = (rooms ?? []).filter((r) => r.state === 'notWatched').length;
@@ -439,7 +441,7 @@ function RoomsCard({ rooms: data }: { rooms: RoomsData }) {
           <div className="hm__facts">
             {needs.map((r) => (
               <span key={r.id} className={r.state === 'alone' ? 'hm__red' : 'hm__amber'}>
-                {r.name} · {t(r.state === 'alone' ? 'v2.rooms.stateAloneBare' : 'v2.rooms.stateCant')}
+                {r.name} · {r.state === 'alone' ? t('v2.rooms.stateAloneBare') : chipText(r, t, nowMs)}
               </span>
             ))}
             {needs.some((r) => r.state === 'alone' && r.aloneUntested) && (

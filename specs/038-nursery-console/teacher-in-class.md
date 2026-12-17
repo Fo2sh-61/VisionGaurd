@@ -40,3 +40,7 @@ Roboflow datasets named in the hand-over. Never MiVOLO.
   12 crops in `check/`. No CPU fallback: if the engine cannot run, Rooms says so plainly.
 - Never tested on a back-wall camera; first real classroom camera is the check. Jetson cost not
   measured.
+
+Built: see plan-teacher-in-class.md
+
+Phone: the phone app has no per-room page yet, so it does not show the teacher timer or the "Adult with the children" chip. mobile/src/app/roomsView.ts only carries the same helpers as the console so the two stay equal when a phone room page is built. Parity checks compare files, not screens.

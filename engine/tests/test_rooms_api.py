@@ -19,7 +19,7 @@ import pytest
 from vg import config as vgconfig
 from vg.alerts.store import AlertStore
 from vg.api import app as app_module
-from vg.api.live import LiveStore
+from vg.api.live import LiveStore, _instant
 from fixture_store import MockStore
 from vg.areas import AreaStore
 from vg.events.rooms import RoomStore
@@ -39,7 +39,7 @@ ROOM_FIELDS = {
     "id", "name", "cameraId", "polygon", "places", "targetRatio", "watched",
     "alertAfterSeconds", "notifyInApp", "notifyEmail", "paused", "pauseReason",
     "pausedBy", "pausedAt", "ruler", "state", "whyNot", "since", "children",
-    "sources", "belowTarget", "aloneUntested", "openAlertId", "today",
+    "sources", "belowTarget", "teacherBy", "teacherBySince", "adultCheckOff", "aloneUntested", "openAlertId", "today",
     "supervisedToday"}
 
 
@@ -64,6 +64,11 @@ class FakeRooms:
         self.fresh = True
         self.mark = "No one is in view. Ask one person to stand on the floor."
         self.bodies: tuple = ()
+        self.reader = None
+        self.adult_off: str | None = "no child/adult model is set up"
+
+    def adult_check_off(self):
+        return self.adult_off
 
     def watch(self, camera_id):
         pass
@@ -176,7 +181,8 @@ class TestRead:
         assert set(room) == ROOM_FIELDS
         assert set(room["sources"]) == {
             "teacherSaid", "peopleInView", "byHeight", "byHeightNote",
-            "staffByFace", "adultsUnconfirmed", "agreement"}
+            "staffByFace", "adultsUnconfirmed", "adultsByModel",
+            "agreement"}
         assert room["places"] == 12 and room["targetRatio"] == 6
         assert room["alertAfterSeconds"] == 30
         assert room["aloneUntested"] is True
@@ -199,6 +205,31 @@ class TestRead:
         assert got["children"] == {"lo": 7, "hi": 9}
         assert got["sources"]["staffByFace"] == 2
         assert got["sources"]["peopleInView"] == {"lo": 8, "hi": 10}
+
+    def test_teacher_by_and_the_adult_check_reach_the_wire(self, admin, parts):
+        # Teacher in class (owner decision, 16 Dec 2026): why the room has a
+        # teacher, how many sure adults, and why the check is off.
+        room = make(admin, watched=ALL_DAY)
+        worker = go_live(parts)
+        worker.adult_off = None
+        worker.reading = reading(
+            room["id"], "withTeacher", teacher_by="model",
+            sources=RoomSources(adults_by_model=2))
+        got = admin.get(f"/rooms/{room['id']}").json()
+        assert got["teacherBy"] == "model" and got["adultCheckOff"] is None
+        assert got["sources"]["adultsByModel"] == 2
+        worker.adult_off = "needs the GPU (no CUDA GPU found on this box)"
+        worker.reading = reading(room["id"], "cantConfirm")
+        got = admin.get(f"/rooms/{room['id']}").json()
+        assert got["teacherBy"] is None
+        assert got["sources"]["adultsByModel"] is None
+        assert got["adultCheckOff"].startswith("needs the GPU")
+
+    def test_teacher_by_is_null_outside_with_teacher(self, admin, parts):
+        room = make(admin, watched=ALL_DAY)
+        worker = go_live(parts)
+        worker.reading = reading(room["id"], "cantConfirm", teacher_by="face")
+        assert admin.get(f"/rooms/{room['id']}").json()["teacherBy"] is None
 
     def test_a_stale_worker_is_never_the_last_known_state(self, admin, parts):
         room = make(admin, watched=ALL_DAY)
@@ -731,6 +762,35 @@ class TestHealth:
         assert age["detail"] == "Off · no model supplied"
         assert age["severity"] == "info" and age["healthy"] is True
 
+    def test_the_age_engine_row_says_why_it_is_off_and_when_it_runs(
+            self, admin, parts):
+        worker = FakeRooms()
+        worker.reader = object()
+        parts[0].rooms_worker = worker
+
+        def row():
+            return next(p for p in admin.get("/system/health").json()["pipeline"]
+                        if p["key"] == "roomAgeEngine")
+        worker.adult_off = "model file missing: models/child_adult/x.onnx"
+        got = row()
+        assert got["detail"].startswith("Off · model file missing")
+        assert got["severity"] == "warn" and got["healthy"] is False
+        worker.adult_off = "starting"
+        assert row()["healthy"] is True
+        worker.adult_off = None
+        assert row()["detail"] == "Running on the GPU"
+
+    def test_a_reader_that_failed_to_start_is_a_warning_not_info(
+            self, admin, parts):
+        worker = FakeRooms()
+        worker.reader = None
+        worker.adult_off = "needs the GPU (no CUDA GPU found on this box)"
+        parts[0].rooms_worker = worker
+        row = next(p for p in admin.get("/system/health").json()["pipeline"]
+                   if p["key"] == "roomAgeEngine")
+        assert row["healthy"] is False and row["severity"] == "warn"
+        assert row["detail"].startswith("Off · needs the GPU")
+
     def test_a_start_failure_reaches_the_row(self, admin, parts):
         parts[0].rooms_error = "no person detector"
         row = next(p for p in admin.get("/system/health").json()["pipeline"]
@@ -810,6 +870,31 @@ class TestWall:
         got = self._read(parts[0])
         assert got.kind == "unavailable" and got.reason == "not_watched"
         assert got.room_state is None
+
+    def test_the_wall_says_how_the_teacher_was_seen(self, admin, parts):
+        """Teacher in class (17 Dec 2026): the wall words a face and an adult
+        seen by the model differently, as the room screens do."""
+        room = make(admin, watched=ALL_DAY)
+        worker = go_live(parts)
+        worker.reading = reading(room["id"], "withTeacher", teacher_by="model")
+        got = self._read(parts[0])
+        assert got.room_state == "withTeacher" and got.room_teacher_by == "model"
+        worker.reading = reading(room["id"], "withTeacher", teacher_by="face")
+        assert self._read(parts[0]).room_teacher_by == "face"
+        assert self._read(parts[0]).room_since is None
+
+    def test_the_wall_carries_since_when_no_teacher_was_seen(self, admin, parts):
+        from datetime import datetime, timezone
+
+        room = make(admin, watched=ALL_DAY)
+        worker = go_live(parts)
+        since = datetime(2026, 12, 15, 9, 30, tzinfo=timezone.utc)
+        worker.reading = reading(room["id"], "cantConfirm", why="noStaffFace",
+                                 since=since)
+        got = self._read(parts[0])
+        assert got.room_state == "cantConfirm" and got.room_teacher_by is None
+        assert got.room_since is not None
+        assert got.room_since == _instant(since, parts[0].clock)
 
     def test_no_rooms_worker_says_subsystem_off(self, admin, parts):
         make(admin, watched=ALL_DAY)

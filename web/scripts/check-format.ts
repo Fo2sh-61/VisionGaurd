@@ -23,6 +23,13 @@ import { startRows } from '../src/components/rooms/rulerRows';
 import { canAcknowledge, slowestFirst, statusText } from '../src/app/incidentsView';
 import { reportComment } from '../src/app/reportView';
 import { pctNumber } from '../src/app/insightsView';
+import { chipText, clockSince } from '../src/app/roomsView';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { translate } from '../src/i18n';
+import { en } from '../src/i18n/en';
+import { ar as arApproved } from '../src/i18n/ar';
+import { arDraft } from '../src/i18n/ar.draft';
 import type { CapacityRowItem } from '../src/types';
 
 let pass = 0, fail = 0;
@@ -387,6 +394,46 @@ eq('reports: a clear miss keeps one decimal', pctNumber(0.912, 0.98), 91.2);
 eq('reports: one attention item is singular',
   (reportComment(stubT, 'en', { key: 'day.attention', params: { n: 1 } } as never) ?? '').split('{')[0],
   'v2.report.c.day.attentionOne');
+
+// Teacher in class (owner, 16 Dec 2026): the three wordings of a room chip.
+const enT = ((k: string, a?: Record<string, string | number>) => plain(translate('en', k as never, a))) as never;
+const ago = (sec: number) => ({ utc: new Date(Date.UTC(2026, 11, 17, 10, 0, 0) - sec * 1000).toISOString(), tzOffsetMinutes: 120 });
+const nowMs = Date.UTC(2026, 11, 17, 10, 0, 0);
+const room = (state: string, teacherBy: string | null, sinceSec: number | null) =>
+  ({ state, teacherBy, since: sinceSec === null ? null : ago(sinceSec) }) as never;
+eq('rooms: a teacher by face reads Teacher in class', chipText(room('withTeacher', 'face', 5), enT, nowMs), 'Teacher in class');
+eq('rooms: a teacher by the adult check reads Adult with the children', chipText(room('withTeacher', 'model', 5), enT, nowMs), 'Adult with the children');
+eq('rooms: no teacher seen counts up from when it began', plain(chipText(room('cantConfirm', null, 65), enT, nowMs)).replace(/[\u2066\u2069]/g, ''), 'No teacher seen \u00b7 1:05');
+eq('rooms: no teacher seen without a start has no clock', chipText(room('cantConfirm', null, null), enT, nowMs), 'No teacher seen');
+eq('rooms: the count-up is h:mm:ss from an hour on', clockSince(3725), '1:02:05');
+eq('rooms: the count-up under an hour is m:ss', clockSince(59), '0:59');
+
+// T-D4: every place the room state is worded says "No teacher seen", and the
+// panel, the day strip, the log, reports, insights and settings say the same.
+const arT = ((k: string, a?: Record<string, string | number>) => plain(translate('ar', k as never, a))) as never as (k: string, a?: Record<string, string | number>) => string;
+const enS = enT as unknown as (k: string, a?: Record<string, string | number>) => string;
+for (const k of ['v2.rooms.tileCant', 'v2.rooms.stateCant', 'v2.rooms.legCant', 'v2.rooms.logCant',
+  'v2.insights.liveUnconfirmed', 'v2.incidents.kindUnconfirmed', 'v2.report.c.unconfirmed', 'v2.settings.ruleUnconf',
+  'settings.alerts.kind.roomUnconfirmed']) {
+  eq(`rooms: ${k} reads No teacher seen`, enS(k), 'No teacher seen');
+  eq(`rooms: ${k} is worded in Arabic, not English`, /[\u0600-\u06ff]/.test(arT(k)), true);
+}
+eq('rooms: the panel line for no teacher counts up', enS('v2.rooms.stateCantFor', { t: '1:05' }), 'No teacher seen \u00b7 \u20681:05\u2069'.replace(/[\u2068\u2069]/g, ''));
+eq('rooms: the day strip for a teacher by face', enS('v2.rooms.withSince', { at: '10:00' }).replace(/[\u2068\u2069]/g, ''), 'Teacher in class since 10:00');
+eq('rooms: the day strip for an adult by the check', enS('v2.rooms.withSinceAdult', { at: '10:00' }).replace(/[\u2068\u2069]/g, ''), 'Adult with the children since 10:00');
+eq('rooms: the day strip for no teacher', enS('v2.rooms.cantSince', { at: '10:00' }).replace(/[\u2068\u2069]/g, ''), 'No teacher seen since 10:00');
+eq('reports: the room line says minutes of no teacher', enS('v2.report.c.attn.cantConfirm', { room: 'Sun', min: 1 }).replace(/[\u2068\u2069]/g, ''), 'No teacher seen in Sun for 1 min.');
+eq('settings: the alert note says one minute', enS('note.attention.room.unconfirmed').includes('1 minute'), true);
+const oldWords = [/Can.t confirm a teacher/i, /\u0644\u0627 \u064a\u0645\u0643\u0646 \u062a\u0623\u0643\u064a\u062f \u0648\u062c\u0648\u062f \u0645\u0639\u0644\u0645\u0629/];
+for (const [name, dict] of [['web en', en], ['web ar draft', arDraft], ['web ar', arApproved]] as const) {
+  const text = Object.values(dict as Record<string, string>).join('\n');
+  eq(`rooms: ${name} has none of the old no-teacher wording`, oldWords.some((re) => re.test(text)), false);
+}
+// The phone app keeps its own copy of the wording: read its files as text.
+for (const f of ['en.ts', 'ar.draft.ts', 'v2/rooms.ts', 'v2/settings.ts', 'v2/reports.ts', 'v2/insights.ts', 'v2/incidents.ts', 'v2/home.ts']) {
+  const text = readFileSync(resolve(process.cwd(), '..', 'mobile', 'src', 'i18n', f), 'utf8');
+  eq(`rooms: phone ${f} has none of the old no-teacher wording`, oldWords.some((re) => re.test(text)), false);
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

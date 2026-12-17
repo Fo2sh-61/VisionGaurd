@@ -364,6 +364,13 @@ class WallReading(Wire):
     #: rooms) and its children range. Never a name, never a last known state.
     room_state: Literal["withTeacher", "alone", "cantConfirm", "noOneSeen"] | None = None
     room_children: "Range | None" = None
+    #: kind == "room" and room_state == "withTeacher": "face" only when every
+    #: room with a teacher on this camera has a staff face; "model" when any
+    #: of them rests on the child/adult check alone (the weaker claim wins).
+    room_teacher_by: Literal["face", "model"] | None = None
+    #: kind == "room" and room_state == "cantConfirm": since when, the longest
+    #: wait among those rooms. The console counts up from it.
+    room_since: Instant | None = None
     #: over_limit / not_in_plan / paused: the licence (spec 028) — over the
     #: Free plan's camera places, a Pro feature on Free, or a Pro feature
     #: whose licence ended.
@@ -1713,6 +1720,9 @@ class RoomSources(Wire):
     by_height_note: Literal["noRuler", "rulerRefused", "fewWalking"] | None = None
     staff_by_face: int | None = None
     adults_unconfirmed: int | None = None
+    #: Sure adults on the floor now, by the child/adult model. None when that
+    #: check is off (see `Room.adult_check_off`): unknown is not 0.
+    adults_by_model: int | None = None
     agreement: Literal["agree", "differ", "oneSource", "none"] = "none"
 
 
@@ -1744,6 +1754,15 @@ class Room(Wire):
     children: Range | None = None
     sources: RoomSources
     below_target: bool = False
+    #: Why the room is `withTeacher`: a staff face wins over the child/adult
+    #: model. None in every other state.
+    teacher_by: Literal["face", "model"] | None = None
+    #: When `teacher_by` last changed. `since` belongs to the whole state; this
+    #: one restarts when a teacher's face gives way to an adult seen by the model.
+    teacher_by_since: Instant | None = None
+    #: A plain-English reason when the child/adult check is not running for
+    #: this room (no GPU, model missing, still starting). None when it runs.
+    adult_check_off: str | None = None
     #: True until the alone rule passes a real-room test (always, in slice 2).
     alone_untested: bool = True
     open_alert_id: str | None = None

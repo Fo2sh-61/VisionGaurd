@@ -54,6 +54,7 @@ from vg.infer.shared import engine_path_for, tensorrt_available  # noqa: E402
 #: report says "skipped, and why" rather than silently covering four of six.
 NOT_ULTRALYTICS = {
     "face": "OpenCV DNN, not ultralytics - SFace is settled, see AGENTS.md",
+    "child_adult": "ONNX, not ultralytics - the reader builds its own engine at start",
 }
 
 

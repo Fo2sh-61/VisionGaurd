@@ -1217,8 +1217,8 @@ export const en: Record<MessageKey, string> = {
   'settings.alerts.kind.station.sub': 'Once, when a station has been empty longer than its limit.',
   'settings.alerts.kind.roomAlone': 'Children may be alone',
   'settings.alerts.kind.roomAlone.sub': 'Once per episode, when no teacher face has been seen in a room with children. Not yet checked on a real room video.',
-  'settings.alerts.kind.roomUnconfirmed': 'Cannot confirm a teacher',
-  'settings.alerts.kind.roomUnconfirmed.sub': 'Once per episode, when someone is in a room but no face is close enough to confirm a teacher.',
+  'settings.alerts.kind.roomUnconfirmed': 'No teacher seen',
+  'settings.alerts.kind.roomUnconfirmed.sub': 'Once per episode, when a room has had no staff face and no adult the child/adult check is sure of for 1 minute.',
   'settings.alerts.kind.roomRatio': 'More children than the target',
   'settings.alerts.kind.roomRatio.sub': 'For your information only. The room stays OK.',
   'settings.alerts.kind.pickupNotAllowed': 'Pickup not allowed',
@@ -1383,7 +1383,7 @@ export const en: Record<MessageKey, string> = {
   'note.attention.room.alone':
     'Children may be alone: no teacher face seen. Not yet checked on a real room video.',
   'note.attention.room.unconfirmed':
-    'Someone is there, but no face is close enough to confirm a teacher.',
+    'No teacher seen for 1 minute: no staff face and no adult the check is sure of.',
   'note.attention.room.ratio':
     'More children than the target for each teacher. For your information.',
   'note.attention.pickup.notAllowed':

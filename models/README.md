@@ -286,6 +286,35 @@ re-enrolling every face in the school. `gallery.py` refuses to mix them, by desi
 
 ---
 
+## The child / adult reader: `models/child_adult/child_adult.onnx`
+
+Owner-supplied, approved 16 Dec 2026 for "teacher in class" (spec 038). It is Google SigLIP2 base
+(vision half) plus a small taught step, folded into one ONNX file (186 MB, FP16 inside, FP32 in and
+out). Input `pixels` (N, 3, 224, 224) in -1..1; output `child` (N) = the chance the person is a child,
+0 to 1. It is not an age and it does not find people: cut the crop from VG's own person boxes.
+`infer/child_adult.py` runs it on the GPU only (TensorRT, built strongly typed on the machine, engine
+file named for the TensorRT version and the GPU, git-ignored). There is no CPU path. Credits and the
+licence notice are in `models/child_adult/NOTICE.md`.
+
+Measured 17 Dec 2026 on the RTX 2080 laptop: the 12 hand-over check crops differ from the test app by
+at most 0.013 (pass mark 0.02) and 12 of 12 get the same call; about 7 ms for 3 people, 12 ms for 8.
+
+**Limits, from the hand-over. Read them before trusting a number.**
+
+- Taught on **ceiling cameras** and tested only on a nursery it never saw: kids called child about 88 %,
+  adults called adult about 75 %. **Adults are its weak side.** So a "child" answer is stronger evidence
+  than an "adult" one, and only a very low chance means a sure adult.
+- A camera **high on the back wall** (the classroom plan) has **never been tested**. The first real
+  classroom camera is the check, by eye.
+- Crops under 24 px on a side are not read.
+- Pre-processing must be Pillow BILINEAR resize to 224x224 (OpenCV's resize moves the answer by up to 0.11).
+
+`engine/tools/export_child_adult.py` makes the ONNX (needs transformers 4.51, so it is run from the
+hand-over test app's own Python, never on a box). `engine/tools/check_child_adult.py <folder>` runs the
+reader on the hand-over's `check` folder.
+
+---
+
 ## The `.engine` files: do not archive these
 
 Five TensorRT engines are present. All were exported by **ultralytics 8.4.46**, FP16,
