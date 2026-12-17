@@ -11,12 +11,14 @@ What it writes (nothing is drawn here, nothing is edited by hand):
 
     website/assets/        logo.svg, favicon.svg, favicon-dark.svg, favicon.ico, apple-touch-icon.png
     website/               favicon.ico, apple-touch-icon.png (the default lookup)
-    web/public/            the PC console: console icon for install + favicon, brand mark for the UI
+    web/public/            the PC console: the classic mark (install icon, favicon, brand mark)
+    web/src/devconsole/    the developer console's tab icon: the sliders mark
     mobile/public/         the phone app: app icon for install + favicon, brand mark, notification badge
     assets/                the Jetson desktop pictures (.png), the phone app's Windows shortcut icons (.ico)
 
 Choices made here (change them in the tables below, then run it again):
-  - The console (PC) uses the sliders icon; the phone app uses the classic mark.
+  - The console (PC) and the phone app use the classic mark. The sliders mark is the developer
+    console's only (owner, 17 Dec 2026: the console tab showed the developer icon).
   - Windows shortcuts: "VisionGuard" is the plain mark, "VisionGuard Mobile" the mark on a tall
     phone-shaped tile,
     and the sliders belong to "Control" only.
@@ -124,14 +126,19 @@ def main() -> None:
     copy(APP / "web" / "favicon.ico", ROOT / "website" / "favicon.ico")
     copy(APP / "web" / "apple-touch-icon.png", ROOT / "website" / "apple-touch-icon.png")
 
-    # ---- the PC console (web/public): the sliders icon installs; the brand mark is for the page
+    # ---- the PC console (web/public): the classic mark, like the phone app. The sliders mark
+    # belongs to the developer console only (owner, 17 Dec 2026).
     web = ROOT / "web" / "public"
-    resized(CONSOLE / "png" / "visionguard-console-256.png", web / "icon-192.png", 192)
-    resized(CONSOLE / "png" / "visionguard-console-512.png", web / "icon-512.png", 512)
-    full_bleed(CONSOLE / "png" / "visionguard-console-1024.png", web / "icon-maskable-512.png", 512)
-    full_bleed(CONSOLE / "png" / "visionguard-console-1024.png", web / "apple-touch-icon.png", 180)
-    copy(CONSOLE / "visionguard-console.ico", web / "favicon.ico")
+    resized(APP / "png" / "visionguard-256.png", web / "icon-192.png", 192)
+    resized(APP / "png" / "visionguard-512.png", web / "icon-512.png", 512)
+    full_bleed(APP / "ios" / "AppIcon-1024.png", web / "icon-maskable-512.png", 512)
+    copy(APP / "web" / "apple-touch-icon.png", web / "apple-touch-icon.png")
+    copy(APP / "web" / "favicon.ico", web / "favicon.ico")
+    svg_clean(APP / "web" / "favicon.svg", web / "favicon.svg")
+    svg_clean(APP / "dark" / "web" / "favicon-dark.svg", web / "favicon-dark.svg")
     svg_clean(APP / "visionguard.svg", web / "logo.svg")
+    # the developer console's tab (web/dev-console.html links it; Vite bundles it into assets/)
+    svg_clean(CONSOLE / "visionguard-console.svg", ROOT / "web" / "src" / "devconsole" / "console-icon.svg")
 
     # ---- the phone app (mobile/public): the classic mark
     mob = ROOT / "mobile" / "public"
