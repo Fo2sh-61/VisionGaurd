@@ -2,7 +2,15 @@
 
 Both models run through OpenCV directly — `cv2.FaceDetectorYN` and
 `cv2.FaceRecognizerSF` — so there is no extra runtime to install and nothing to
-keep in step with a CUDA build.
+keep in step with a CUDA build. That is the path that is always there.
+
+On a machine with a CUDA card and TensorRT the same two networks can run on the
+card instead (`faces_trt.py`, FP16 by default). `FacePipeline` picks, builds
+what is missing on first start, and on ANY failure - no TensorRT, no card, a
+build error, a wrong output shape, an error while running - stays on, or goes
+back to, OpenCV and records why (`current_path()`, shown on System Health).
+Alignment stays in OpenCV either way, and the box, landmark and score rows are
+the same shape on both paths, so nothing downstream knows which one ran.
 
     YuNet    227 KB, finds faces and five landmarks (eyes, nose, mouth corners)
     SFace     37 MB, turns an aligned face into a 128-d vector
@@ -27,7 +35,9 @@ setting.
 from __future__ import annotations
 
 import logging
+import os
 import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -88,6 +98,172 @@ FAR_FACE_PIXELS = 50
 # Process-wide on purpose: it is OpenCV's setting, not this class's, and the
 # rest of the engine's OpenCV work (resize, encode) gains the same way.
 OPENCV_THREADS = 1
+
+
+# ---------------------------------------------------------------------------
+# which path the face networks run on
+# ---------------------------------------------------------------------------
+
+DEVICES = ("auto", "gpu", "cpu")
+PRECISIONS = ("fp16", "fp32")
+
+
+@dataclass(frozen=True)
+class FacePath:
+    """Where the face networks run, and why - what System Health says.
+
+    `kind` is "gpu" or "cpu". `reason` is empty when the processor was chosen
+    on purpose; otherwise it is the words for why the card was not used.
+    """
+
+    kind: str
+    precision: str = ""
+    reason: str = ""
+    build_seconds: float = 0.0
+    #: True when the card was wanted and broke or was refused - worth a
+    #: warning. False for a machine that simply has no usable card under
+    #: "auto", which is a fact, not a fault.
+    fault: bool = False
+
+    @property
+    def on_gpu(self) -> bool:
+        return self.kind == "gpu"
+
+    def describe(self) -> str:
+        """One line, in the form the console translates (healthView.ts)."""
+        if self.on_gpu:
+            return f"GPU (TensorRT {self.precision.upper()})"
+        return f"Processor. {self.reason}".strip() if self.reason else "Processor."
+
+
+@dataclass
+class FaceSettings:
+    device: str = "cpu"
+    precision: str = "fp16"
+    #: Build and load the card's engines in a thread while the processor
+    #: answers. The engine turns this on: the first build takes minutes and
+    #: must not hold up the server. Tools and tests leave it off and wait.
+    background: bool = False
+
+
+# A bare `FacePipeline()` stays on the processor: tests and tools get the same
+# answer on every machine. The engine asks for "auto" through `configure`, from
+# the `face` entry in engine.yaml, when it starts.
+_settings = FaceSettings()
+_current: FacePath | None = None
+
+
+def configure(device: str = "auto", precision: str = "fp16", background: bool = False) -> None:
+    """Set where the next `FacePipeline()` runs. Called once at engine start."""
+    _settings.background = background
+    _settings.device = (device or "auto").strip().lower()
+    _settings.precision = (precision or "fp16").strip().lower()
+
+
+def current_path() -> FacePath | None:
+    """The path the newest pipeline is on; None until one has been built."""
+    return _current
+
+
+def _wanted() -> tuple[str, str]:
+    """(device, precision), with the environment above the configuration so an
+    operator can force the processor without editing a file."""
+    device = os.environ.get("VG_FACE_DEVICE", "").strip().lower() or _settings.device
+    precision = os.environ.get("VG_FACE_PRECISION", "").strip().lower() or _settings.precision
+    if device == "cuda":
+        device = "gpu"
+    if device not in DEVICES:
+        log.warning("face device %r is not one of %s; using auto", device, DEVICES)
+        device = "auto"
+    if precision not in PRECISIONS:
+        log.warning("face precision %r is not one of %s; using fp16", precision, PRECISIONS)
+        precision = "fp16"
+    return device, precision
+
+
+class FaceRuntime:
+    """The one place that knows whether the card is in use.
+
+    The finder and the recogniser share it, so when either hits an error on
+    the card BOTH go back to OpenCV together: half a pipeline on each would mix
+    FP16 and FP32 numbers inside one comparison.
+    """
+
+    def __init__(self, trt=None, path: FacePath | None = None) -> None:
+        self.trt = trt
+        self.path = path or FacePath("cpu")
+
+    def fail(self, what: str, exc: BaseException) -> None:
+        """Leave the card for good, and say why."""
+        if self.trt is None:
+            return
+        reason = f"the graphics card failed while {what} ({exc.__class__.__name__}: {exc})"
+        log.error("face engine: %s - back on the processor", reason)
+        self.trt = None
+        self._publish(FacePath("cpu", reason=f"Fell back: {reason}.", fault=True))
+
+    def _publish(self, path: FacePath) -> None:
+        """Set this runtime's path, and System Health's only if this is still
+        the newest runtime (a late thread must not overwrite a newer one)."""
+        global _current
+        was = self.path
+        self.path = path
+        if _current is was or _current is None:
+            _current = path
+
+
+BUILDING = ("Building the graphics-card engines; the processor answers until they "
+            "are ready.")
+
+
+def _try_gpu(runtime: FaceRuntime, device: str, precision: str,
+             detector_weights: Path, embedder_weights: Path) -> None:
+    """Build and load the card's engines, then switch `runtime` over. Never
+    raises: any failure leaves it on the processor with the reason."""
+    started = time.monotonic()
+    fault = True
+    try:
+        from vg.infer import faces_trt
+        if device == "auto" and faces_trt.available():
+            fault = False       # no card here; nothing broke
+        trt = faces_trt.TrtFaces(detector_weights, embedder_weights, precision)
+        log.info("face engine on the GPU (TensorRT %s), ready in %.1f s "
+                 "(%.0f s of that building engines)", precision.upper(),
+                 time.monotonic() - started, trt.build_seconds)
+        # Path first, then the engines: a picture that sees `trt` set is
+        # already described as the card.
+        runtime._publish(FacePath("gpu", precision, build_seconds=trt.build_seconds))
+        runtime.trt = trt
+    except Exception as exc:
+        if device == "gpu":
+            log.error("face engine: the GPU was asked for and cannot be used: %s", exc)
+        else:
+            log.info("face engine: staying on the processor: %s", exc)
+        reason = str(exc) or exc.__class__.__name__
+        runtime._publish(FacePath("cpu", reason=f"The graphics card is not used: {reason}.",
+                                  fault=fault))
+
+
+def _start_runtime(detector_weights: Path, embedder_weights: Path) -> FaceRuntime:
+    """Pick the path for a new pipeline. Never raises, and with
+    `background` set never waits for the build."""
+    global _current
+    device, precision = _wanted()
+    runtime = FaceRuntime()
+    if device == "cpu":
+        _current = runtime.path
+        return runtime
+    if _settings.background:
+        runtime.path = FacePath("cpu", reason=BUILDING)
+        _current = runtime.path
+        threading.Thread(
+            target=_try_gpu, name="face-engine-build", daemon=True,
+            args=(runtime, device, precision, detector_weights, embedder_weights),
+        ).start()
+        return runtime
+    _current = runtime.path
+    _try_gpu(runtime, device, precision, detector_weights, embedder_weights)
+    return runtime
 
 
 @dataclass(frozen=True)
@@ -165,18 +341,25 @@ class FaceDetector:
     each on its own thread, so the size-then-detect pair is one locked step.
     """
 
+    # Until a pipeline hands it the shared one: the processor, and no state.
+    runtime: "FaceRuntime" = FaceRuntime()
+
     def __init__(
         self,
         weights: Path | None = None,
         score_threshold: float = 0.7,
         nms_threshold: float = 0.3,
         top_k: int = 5000,
+        runtime: FaceRuntime | None = None,
     ) -> None:
         self.weights = Path(weights or MODELS_DIR / "face_detection_yunet_2023mar.onnx")
         if not self.weights.is_file():
             raise FileNotFoundError(f"YuNet weights not found: {self.weights}")
 
         self.score_threshold = score_threshold
+        self.nms_threshold = nms_threshold
+        self.top_k = top_k
+        self.runtime = runtime or FaceRuntime()
         self._size: tuple[int, int] = (320, 320)
         self._lock = threading.Lock()
         self._detector = cv2.FaceDetectorYN.create(
@@ -194,11 +377,7 @@ class FaceDetector:
         identify them.
         """
         h, w = image.shape[:2]
-        with self._lock:
-            if (w, h) != self._size:
-                self._size = (w, h)
-                self._detector.setInputSize(self._size)
-            _, raw = self._detector.detect(image)
+        raw = self._detect_raw(image, h, w)
         if raw is None:
             return []
 
@@ -216,6 +395,22 @@ class FaceDetector:
 
         faces.sort(key=lambda f: f.area, reverse=True)
         return faces
+
+    def _detect_raw(self, image: np.ndarray, h: int, w: int) -> np.ndarray | None:
+        """The detector's rows, from the card when it is in use, else OpenCV."""
+        trt = self.runtime.trt
+        if trt is not None and trt.supports(h, w):
+            try:
+                return trt.detect_raw(image, self.score_threshold,
+                                      self.nms_threshold, self.top_k)
+            except Exception as exc:
+                self.runtime.fail("finding faces", exc)
+        with self._lock:
+            if (w, h) != self._size:
+                self._size = (w, h)
+                self._detector.setInputSize(self._size)
+            _, raw = self._detector.detect(image)
+        return raw
 
 
 class Embedder(Protocol):
@@ -236,7 +431,8 @@ class SFaceEmbedder:
     dimensions = 128
 
     def __init__(
-        self, weights: Path | None = None, threshold: float = SFACE_COSINE_THRESHOLD
+        self, weights: Path | None = None, threshold: float = SFACE_COSINE_THRESHOLD,
+        runtime: FaceRuntime | None = None,
     ) -> None:
         self.weights = Path(
             weights or MODELS_DIR / "face_recognition_sface_2021dec.onnx"
@@ -244,6 +440,7 @@ class SFaceEmbedder:
         if not self.weights.is_file():
             raise FileNotFoundError(f"SFace weights not found: {self.weights}")
         self.threshold = threshold
+        self.runtime = runtime or FaceRuntime()
         self._recognizer = cv2.FaceRecognizerSF.create(str(self.weights), "")
 
     def embed(self, image: np.ndarray, face: DetectedFace) -> np.ndarray:
@@ -254,7 +451,15 @@ class SFaceEmbedder:
         embedding space and recognition collapses.
         """
         aligned = self._recognizer.alignCrop(image, face.raw)
-        feature = self._recognizer.feature(aligned)
+        feature = None
+        trt = self.runtime.trt
+        if trt is not None:
+            try:
+                feature = trt.feature(aligned)
+            except Exception as exc:
+                self.runtime.fail("naming faces", exc)
+        if feature is None:
+            feature = self._recognizer.feature(aligned)
         # L2-normalise so similarity is a plain dot product and vectors from
         # different runs are directly comparable.
         vector = np.asarray(feature, dtype=np.float32).flatten()
@@ -292,8 +497,16 @@ class FacePipeline:
         self, detector: FaceDetector | None = None, embedder: Embedder | None = None
     ) -> None:
         cv2.setNumThreads(OPENCV_THREADS)
-        self.detector = detector or FaceDetector()
-        self.embedder = embedder or SFaceEmbedder()
+        if detector is None and embedder is None:
+            # The two share one runtime, so they are on the card or off it
+            # together. Built from the default weights' own paths.
+            self.detector = FaceDetector()
+            self.embedder = SFaceEmbedder()
+            runtime = _start_runtime(self.detector.weights, self.embedder.weights)
+            self.detector.runtime = self.embedder.runtime = runtime
+        else:
+            self.detector = detector or FaceDetector()
+            self.embedder = embedder or SFaceEmbedder()
 
     def observe(
         self,

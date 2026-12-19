@@ -23,6 +23,10 @@ os.environ["VG_CONFIG"] = str(ENGINE_DIR / "tests" / "data" / "engine.test.yaml"
 # database, clips, logs, developer files and the remote key all go to one
 # throwaway folder, removed when the run ends. A test that wants its own folder
 # still passes one explicitly.
+# Nor may the suite build TensorRT engines on a machine that has them: faces
+# stay on the processor unless a test of the card asks for it (spec 040).
+os.environ.setdefault("VG_FACE_DEVICE", "cpu")
+
 _DATA = tempfile.mkdtemp(prefix="vg-test-data-")
 os.environ["VG_DATA_DIR"] = _DATA
 atexit.register(shutil.rmtree, _DATA, ignore_errors=True)

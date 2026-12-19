@@ -1511,6 +1511,24 @@ class LiveStore(InsightsMixin, IncidentsMixin, StoreBase):
             other_serial=attempt.other_serial, reason=attempt.reason,
             licence=self.licence())
 
+    def _face_engine_stages(self) -> list[S.PipelineStage]:
+        """Rule 8: which hardware names faces, and why not the fast one.
+
+        Nothing until a face pipeline exists (an empty box has none). The
+        processor chosen on purpose reads as plain information; the processor
+        reached because the card failed is a warning with the reason, since it
+        is slower and the operator may want to know why.
+        """
+        from vg.infer import faces as face_module
+        path = face_module.current_path()
+        if path is None:
+            return []
+        fell = path.fault
+        return [S.PipelineStage(
+            key="faceEngine", name="Face engine", detail=path.describe(),
+            healthy=not fell, severity=S.Severity.WARN if fell else S.Severity.INFO,
+            restartable=False)]
+
     def _licence_stage(self) -> S.PipelineStage:
         """Rule 8: what the licence stops, said on System Health."""
         snap = self._licence_now()
@@ -5974,6 +5992,7 @@ class LiveStore(InsightsMixin, IncidentsMixin, StoreBase):
             self._people_stage(),
             self._clock_stage(),
             self._licence_stage(),
+            *self._face_engine_stages(),
             *([self._weapons_stage()] if self._weapons_wanted() else []),
             self._lost_stage(),
             self._alerts_stage(),

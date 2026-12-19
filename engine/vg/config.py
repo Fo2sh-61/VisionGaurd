@@ -714,6 +714,9 @@ class ModelConfig:
     #: cache key is untouched, so which boxes belong to which frame does
     #: not change. False restores one frame per call.
     batch: bool = False
+    #: Number format for a TensorRT-run model that is not an Ultralytics
+    #: `.pt` (today only the face networks): "fp16" or "fp32".
+    precision: str = "fp16"
     version: str = "unversioned"
 
     @classmethod
@@ -729,6 +732,13 @@ class ModelConfig:
         if not 0.0 < conf < 1.0:
             raise ConfigError(f"{where}.conf: expected 0 < conf < 1, got {conf}")
 
+        precision = str(raw.get("precision", "fp16")).strip().lower()
+        if precision not in ("fp16", "fp32"):
+            raise ConfigError(f"{where}.precision: expected 'fp16' or 'fp32', got {precision!r}")
+        device = str(raw.get("device", "auto")).strip().lower()
+        if name == "face" and device not in ("auto", "gpu", "cuda", "cpu"):
+            raise ConfigError(f"{where}.device: expected 'auto', 'gpu' or 'cpu', got {device!r}")
+
         return cls(
             name=name,
             task=str(raw.get("task", "detect")),
@@ -737,10 +747,11 @@ class ModelConfig:
             conf=conf,
             iou=float(raw.get("iou", 0.45)),
             classes=tuple(raw.get("classes", ())),
-            device=str(raw.get("device", "auto")),
+            device=device,
             half=bool(raw.get("half", True)),
             accelerate=bool(raw.get("accelerate", True)),
             batch=bool(raw.get("batch", False)),
+            precision=precision,
             version=str(raw.get("version", "unversioned")),
         )
 
