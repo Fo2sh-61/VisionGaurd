@@ -111,6 +111,13 @@ const CSS = `
 .vgi--light .vgi__load{background:rgba(31,84,68,.16);box-shadow:inset 0 0 0 1px rgba(31,84,68,.1)}
 .vgi--light .vgi__load i{background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.7) 50%,rgba(255,255,255,0))}
 .vgi--light .vgi__load b{background:linear-gradient(90deg,#43917A,#2F7560);box-shadow:0 0 10px rgba(47,117,96,.3)}
+/* The bar and its light are painted on canvases (paintBar): Samsung Internet's
+ * dark mode repaints every CSS colour, even on a page that asks it not to, and
+ * tells the page nothing, but leaves canvas pixels alone (measured on a Galaxy
+ * S26, 19 Dec 2026). The CSS colours above stay as the fallback. */
+.vgi__load b,.vgi__load i{overflow:hidden}
+.vgi__load canvas{display:block;width:100%;height:100%}
+.vgi--canvas .vgi__load b,.vgi--canvas .vgi__load i{background:none}
 
 @keyframes vgi-fall{
   0%{opacity:0;transform:translateY(-75vh) rotate(-14deg) scale(.85)}
@@ -148,6 +155,12 @@ function alreadyPlayed(): boolean {
 /** Light or dark, as the app will open: the device's saved choice, else
  *  the phone's or computer's own setting. Mirrors ThemeContext. */
 function isDark(): boolean {
+  // Samsung Internet's dark mode repaints the page and hides that it does
+  // (it reports prefers-color-scheme: light), turning the light intro grey
+  // with both halves of the name the same mint. Its repainting keeps light
+  // words and the canvas bar, so there the dark intro is the one that always
+  // looks as designed (owner's choice, 19 Dec 2026).
+  if (/SamsungBrowser/.test(navigator.userAgent)) return true;
   try {
     const saved = localStorage.getItem('vg.dark');
     if (saved !== null) return saved === '1';
@@ -155,6 +168,30 @@ function isDark(): boolean {
     /* storage blocked: follow the device */
   }
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? true;
+}
+
+/** Paints the loading bar and its sliding light onto their canvases, in this
+ *  mode's colours (the same as the CSS ones). Any failure keeps the CSS look. */
+function paintBar(root: HTMLElement, dark: boolean): void {
+  try {
+    const [bar, light] = Array.from(root.querySelectorAll<HTMLCanvasElement>('.vgi__load canvas'));
+    const paint = (c: HTMLCanvasElement, stops: [number, string][]) => {
+      c.width = 240;
+      c.height = 6;
+      const x = c.getContext('2d');
+      if (!x) throw new Error('no canvas');
+      const g = x.createLinearGradient(0, 0, 240, 0);
+      for (const [at, colour] of stops) g.addColorStop(at, colour);
+      x.fillStyle = g;
+      x.fillRect(0, 0, 240, 6);
+    };
+    paint(bar, dark ? [[0, '#5FBF98'], [1, '#A6F0D0']] : [[0, '#43917A'], [1, '#2F7560']]);
+    const glow = dark ? 'rgba(255,255,255,.75)' : 'rgba(255,255,255,.7)';
+    paint(light, [[0, 'rgba(255,255,255,0)'], [0.5, glow], [1, 'rgba(255,255,255,0)']]);
+    root.classList.add('vgi--canvas');
+  } catch {
+    /* no canvas: the CSS colours show instead */
+  }
 }
 
 /** The page has loaded and the app has drawn something under the intro. */
@@ -210,9 +247,10 @@ function show(): void {
         <div class="vgi__drop"><img src="${base}logo.svg" alt="" draggable="false"></div>
       </div>
       <div class="vgi__name"><span class="v">Vision</span><span class="g">Guard</span></div>
-      <div class="vgi__load"><b></b><i></i></div>
+      <div class="vgi__load"><b><canvas></canvas></b><i><canvas></canvas></i></div>
     </div>`;
   document.body.appendChild(root);
+  paintBar(root, dark);
   pre?.remove(); // the intro now paints the same dark itself
 
   // The phone's status bar matches the intro while it plays.
