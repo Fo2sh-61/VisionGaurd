@@ -1882,3 +1882,27 @@ body:not(.dark) .sheet__tick {
 .ptr--ready { color: var(--ac); }
 .ptr--busy svg { animation: ptr-spin 0.7s linear infinite; }
 @keyframes ptr-spin { to { transform: rotate(360deg); } }
+
+/* Phone dark palette (owner, 19 Dec 2026): page, panel, card and chip are
+   stepped further apart and every card gets a faint 1px edge, so they no longer
+   blend together. Phone only - tokens.css (shared with the console) is untouched,
+   and light mode is unchanged. Also wins over the Pro plan's warmer dark. */
+body.dark,
+html[data-plan='pro'] body.dark {
+  --bg: #0e1210;
+  --panel: #161c19;
+  --card: #252f2a;
+  --line: #3a4840;
+  --tx: #eef2ef;
+  --tx2: #b7c3bc;
+  --tx3: #8a978f;
+  --chip: #24362d;
+  --rd: #e08a7c;
+  --chrome: #0a0d0c;
+  --sh: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+/* The top bar is chrome in the dark palette: darker than the page. */
+body.dark .topbar {
+  background: var(--chrome);
+}

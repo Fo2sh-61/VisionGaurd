@@ -277,7 +277,8 @@ function show(): void {
     // abrupt thing in the whole exit.
     root.classList.add('vgi--done');
     window.setTimeout(() => {
-      if (themeMeta && appTheme) themeMeta.content = appTheme;
+      // Back to the app's status bar: the dark palette's chrome in dark mode.
+      if (themeMeta && appTheme) themeMeta.content = document.body.classList.contains('dark') ? '#0a0d0c' : appTheme;
       root.classList.add('vgi--out');
       if (app) {
         // A beat after the logo has cleared, so the two never overlap.

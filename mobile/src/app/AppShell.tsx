@@ -19,6 +19,7 @@ import { RollCallProvider } from './useRollCall';
 import { RollCallOverlay } from '@/components/rollcall/RollCallOverlay';
 import { useAuth } from './AuthContext';
 import { useT } from './LanguageContext';
+import { useTheme } from './ThemeContext';
 
 /** The phone's frame: a header, the licence banner, a scrolling screen, and
  *  the tab bar.
@@ -53,6 +54,12 @@ function Frame() {
   const location = useLocation();
   const navigate = useNavigate();
   const t = useT();
+  const { dark } = useTheme();
+  // The phone's status bar: the dark palette's chrome colour in dark mode, the
+  // page's own colour in light (the intro sets its own while it plays).
+  useEffect(() => {
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0a0d0c' : '#33705b');
+  }, [dark]);
   const chrome = usePageChrome();
   const w = usePhoneWords();
   const role = useAuth().account?.role;
