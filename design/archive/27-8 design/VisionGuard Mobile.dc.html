@@ -34,7 +34,7 @@ input,select,button{font-family:inherit;}
         </div>
         <div style="display:flex;flex-direction:column;gap:12px;">
           <div><div style="font-size:12.5px;font-weight:600;color:var(--tx2);margin-bottom:6px;">Email</div>
-            <input defaultValue="mohamed61fouad@gmail.com" style="width:100%;height:50px;border:none;border-radius:14px;padding:0 15px;font-size:15px;background:var(--card);color:var(--tx);outline:none;box-shadow:var(--sh);box-sizing:border-box;"></div>
+            <input defaultValue="manager@example.com" style="width:100%;height:50px;border:none;border-radius:14px;padding:0 15px;font-size:15px;background:var(--card);color:var(--tx);outline:none;box-shadow:var(--sh);box-sizing:border-box;"></div>
           <div><div style="font-size:12.5px;font-weight:600;color:var(--tx2);margin-bottom:6px;">Password</div>
             <input type="password" defaultValue="demo1234" onKeyDown="{{ loginKey }}" style="width:100%;height:50px;border:none;border-radius:14px;padding:0 15px;font-size:15px;background:var(--card);color:var(--tx);outline:none;box-shadow:var(--sh);box-sizing:border-box;"></div>
           <button onClick="{{ signIn }}" style="height:52px;border:none;border-radius:14px;background:var(--ac);color:#fff;font-size:15.5px;font-weight:600;width:100%;margin-top:6px;">Sign in</button>
@@ -838,7 +838,7 @@ class Component extends DCLogic {
     dvrCh:[true,true,true,true,true,true,true,true], srcTest:'idle', editKey:null, delivEdit:null, lang:'en', quiet:true, quietFrom:'15:30', quietTo:'07:00',
     profile:{name:'Greenfield International School', hoursFrom:'07:30', hoursTo:'15:00', termFrom:'2025-09-01', termTo:'2026-06-20', cutoff:'08:00'},
     chans:{intr:{Push:true,Email:true,SMS:false}, weapon:{Push:true,Email:true,SMS:true}, attend:{Push:false,Email:true,SMS:false}},
-    deliv:{app:{on:true, dest:'Mohamed\u2019s iPhone'}, email:{on:true, dest:'mohamed61fouad@gmail.com'}, sms:{on:false, dest:''}, wa:{on:false, dest:''}},
+    deliv:{app:{on:true, dest:'Mohamed\u2019s iPhone'}, email:{on:true, dest:'manager@example.com'}, sms:{on:false, dest:''}, wa:{on:false, dest:''}},
 
     ans:null, searching:false, ackd:{}, fgPlace:'Anywhere',
     zones:[{n:'Chemistry lab',h:'Locked outside 8am–4pm',on:true},{n:'Server room',h:'Locked outside 9am–5pm',on:true},

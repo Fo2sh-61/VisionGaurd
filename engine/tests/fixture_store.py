@@ -1394,7 +1394,7 @@ class MockStore(StoreBase):
 
     def users(self) -> list[S.User]:
         return [
-            S.User(id="u1", name="Mohamed Fouad", email="mohamed61fouad@gmail.com",
+            S.User(id="u1", name="Mohamed Fouad", email="manager@example.com",
                    role=S.Role.ADMIN, last_active=now()),
             S.User(id="u2", name="Tarek Nassar", email="t.nassar@example.com",
                    role=S.Role.IT, last_active=at(8, 12)),

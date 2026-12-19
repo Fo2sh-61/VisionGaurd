@@ -208,7 +208,7 @@
   <div class="login-card">
     <div class="login-logo">VisionGuard AI</div>
     <div class="login-sub">Sign in to continue</div>
-    <div class="login-f"><label>Email</label><input type="text" id="lg-mail" value="mohamed61fouad@gmail.com"></div>
+    <div class="login-f"><label>Email</label><input type="text" id="lg-mail" value="manager@example.com"></div>
     <div class="login-f"><label>Password</label><input type="password" id="lg-pass" value="demo1234" onkeydown="if(event.key==='Enter')signIn()"></div>
     <div class="login-f"><label>Sign in as</label></div>
     <div class="roles">
@@ -402,7 +402,7 @@ function pickRole(r){
   ROLE = r;
   document.getElementById('r-admin').classList.toggle('sel', r==='admin');
   document.getElementById('r-it').classList.toggle('sel', r==='it');
-  document.getElementById('lg-mail').value = r==='admin' ? 'mohamed61fouad@gmail.com' : 'tarek.n@school.edu';
+  document.getElementById('lg-mail').value = r==='admin' ? 'manager@example.com' : 'tarek.n@school.edu';
 }
 function signIn(){
   var p = PROFILE[ROLE];
@@ -818,7 +818,7 @@ function renderSystem(){
 function renderUsers(){
   if(PERMS[ROLE].views.indexOf('users')===-1) return;
   var us = [
-    {n:'Mohamed Fouad', r:'Admin', e:'mohamed61fouad@gmail.com', a:'Now'},
+    {n:'Mohamed Fouad', r:'Admin', e:'manager@example.com', a:'Now'},
     {n:'Sara Ibrahim', r:'Admin', e:'sara.i@school.edu', a:'12 min ago'},
     {n:'Tarek Nassar', r:'IT', e:'tarek.n@school.edu', a:'1h ago'},
     {n:'Dina Mostafa', r:'IT', e:'dina.m@school.edu', a:'Yesterday'}

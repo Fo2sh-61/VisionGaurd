@@ -33,7 +33,7 @@ select:focus{border-color:var(--ac);}
       <div style="font-weight:700;font-size:17px;">Sign in</div>
       <div style="font-size:13.5px;color:var(--tx2);margin:2px 0 22px;">{{ schoolName }}</div>
       <div style="margin-bottom:14px;"><div style="font-size:12.5px;font-weight:600;color:var(--tx2);margin-bottom:6px;">Email</div>
-        <input defaultValue="mohamed61fouad@gmail.com" style="width:100%;height:46px;border:1px solid var(--line);border-radius:11px;padding:0 14px;font-size:14.5px;background:var(--card);color:var(--tx);outline:none;box-sizing:border-box;"></div>
+        <input defaultValue="manager@example.com" style="width:100%;height:46px;border:1px solid var(--line);border-radius:11px;padding:0 14px;font-size:14.5px;background:var(--card);color:var(--tx);outline:none;box-sizing:border-box;"></div>
       <div style="margin-bottom:18px;"><div style="font-size:12.5px;font-weight:600;color:var(--tx2);margin-bottom:6px;">Password</div>
         <input type="password" defaultValue="demo1234" onKeyDown="{{ loginKey }}" style="width:100%;height:46px;border:1px solid var(--line);border-radius:11px;padding:0 14px;font-size:14.5px;background:var(--card);color:var(--tx);outline:none;box-sizing:border-box;"></div>
       <div style="height:4px;"></div>
@@ -990,7 +990,7 @@ class Component extends DCLogic {
     profile:{name:'Greenfield International School', hoursFrom:'07:30', hoursTo:'15:00', termFrom:'2025-09-01', termTo:'2026-06-20', cutoff:'08:00'},
     editKey:null, chans:{fight:{Push:true,Email:true,SMS:false}, weapon:{Push:true,Email:true,SMS:true}, attend:{Push:false,Email:true,SMS:false}, rec:{Push:true,Email:true,SMS:false}},
     recips:{deputy:true, security:false}, quiet:true, quietFrom:'15:30', quietTo:'07:00', adv:false, delivEdit:null,
-    deliv:{app:{on:true, dest:'Mohamed\u2019s iPhone'}, email:{on:true, dest:'mohamed61fouad@gmail.com'}, sms:{on:false, dest:''}, wa:{on:false, dest:''}}, lang:'en'
+    deliv:{app:{on:true, dest:'Mohamed\u2019s iPhone'}, email:{on:true, dest:'manager@example.com'}, sms:{on:false, dest:''}, wa:{on:false, dest:''}}, lang:'en'
   };
   askRef=React.createRef(); atGrp=React.createRef(); atPer=React.createRef();
   ctPlace=React.createRef(); ctWhen=React.createRef();
@@ -1182,7 +1182,7 @@ class Component extends DCLogic {
     const recs=[['Recorder 1–2 · Main building',32,1],['Recorder 3–4 · Building A',28,1],['Recorder 5–6 · Building B',24,1],['Recorder 7 · Building C',16,0],
       ['Recorder 8 · Science block',18,1],['Recorder 9 · Gymnasium',14,1],['Recorder 10–11 · Cafeteria, Library',22,1],['Recorder 12–13 · Gates, perimeter',54,1]]
       .map(r=>({n:r[0], c:r[1]+' cameras', ok:!!r[2], down:!r[2], st:r[2]?'✓ Connected':'✕ Offline', bg:r[2]?'var(--chip)':'var(--rd-bg)', cc:r[2]?'var(--ac2)':'var(--rd)'}));
-    const users=[{n:'Mohamed Fouad',r:'Admin',e:'mohamed61fouad@gmail.com',a:'Now'},{n:'Sara Ibrahim',r:'Admin',e:'sara.i@school.edu',a:'12 min ago'},
+    const users=[{n:'Mohamed Fouad',r:'Admin',e:'manager@example.com',a:'Now'},{n:'Sara Ibrahim',r:'Admin',e:'sara.i@school.edu',a:'12 min ago'},
       {n:'Tarek Nassar',r:'IT',e:'tarek.n@school.edu',a:'1h ago'},{n:'Dina Mostafa',r:'IT',e:'dina.m@school.edu',a:'Yesterday'}]
       .map(u=>({...u, bg:u.r==='Admin'?'var(--chip)':'var(--bg)', c:u.r==='Admin'?'var(--ac2)':'var(--tx2)'}));
 
