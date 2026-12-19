@@ -23,6 +23,7 @@ import { Pickup } from '@/pages/Pickup';
 import { Enrol } from '@/pages/Enrol';
 import { Cameras } from '@/pages/Cameras';
 import { CameraWall } from '@/pages/CameraWall';
+import { Recordings } from '@/pages/Recordings';
 import { useT } from './LanguageContext';
 import { Account } from '@/pages/Account';
 import { Settings } from '@/pages/Settings';
@@ -183,6 +184,7 @@ export function AppRoutes() {
         <Route path="people/history/:name" element={<RequireRole role="admin"><PersonHistoryRedirect /></RequireRole>} />
         <Route path="cameras" element={<Cameras />} />
         <Route path="cameras/wall" element={<CameraWall />} />
+        <Route path="cameras/recordings" element={<Recordings />} />
         <Route path="settings" element={<RequireRole role="admin"><Settings /></RequireRole>} />
         {/* Every signed-in role: the personal page (password, alerts, devices). */}
         <Route path="account" element={<Account />} />

@@ -74,6 +74,9 @@ export function Cameras() {
               onChange={(size) => params.set({ n: size })}
               options={GRID_SIZES.map((size) => ({ value: size, label: `${size}×${size}` }))}
             />
+            <button type="button" className="rec-btn" onClick={() => navigate('/cameras/recordings')}>
+              {t('v2.cameras.recordings')}
+            </button>
             <button
               type="button"
               className="cb-wallbtn"

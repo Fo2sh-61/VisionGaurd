@@ -808,6 +808,37 @@ export interface Recording {
   /** Why it stopped by itself, or why it failed. */
   reason: string | null;
   maxSeconds: number;
+  /** Held by a person: nothing is written until it carries on. */
+  paused: boolean;
+}
+
+/** A recording file saved on this box (Cameras > Recordings). */
+export interface SavedRecording {
+  name: string;
+  cameraId: string;
+  cameraName: string;
+  when: string;
+  seconds: number | null;
+  bytes: number;
+  title: string | null;
+  note: string | null;
+  startedBy: string | null;
+  /** Where the browser plays it from. */
+  url: string;
+}
+
+export interface RecordingStorage {
+  freeBytes: number;
+  totalBytes: number;
+  recordingsBytes: number;
+  reserveBytes: number;
+}
+
+export interface RecordingList {
+  ok: boolean;
+  reason: string | null;
+  storage: RecordingStorage | null;
+  items: SavedRecording[];
 }
 
 export interface RecordingResult {

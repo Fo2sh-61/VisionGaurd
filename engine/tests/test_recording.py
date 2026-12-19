@@ -37,6 +37,14 @@ from vg.ingest import encoder
 from vg.ingest.framebus import FrameBus
 from vg.ingest.recorder import AlreadyRecording, Recorder
 from vg.ingest.source import Frame
+from vg.ingest import recorder as _rec_mod
+
+
+@pytest.fixture(autouse=True)
+def _plenty_of_space(monkeypatch):
+    """These tests are about the file, not the disk: the 10 GB guard is
+    tested in test_recording_pause.py."""
+    monkeypatch.setattr(_rec_mod, "free_bytes", lambda d: 10**15)
 
 CAMERA = "cam-clip"
 
