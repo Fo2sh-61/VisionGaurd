@@ -6364,6 +6364,42 @@ def _mount(app: FastAPI) -> None:
         except ValueError as exc:
             raise HTTPException(422, f"not accepted: {exc}") from exc
 
+    # -------------------------------------------------------------- parents
+    #
+    # Settings > Parents: who gets messages. Names and numbers, so every
+    # method is administrator-only by path (`/settings/parents` in
+    # ADMIN_PREFIXES); the store writes the audit entry before each change.
+    def _parent_call(fn, *args):
+        try:
+            return fn(*args)
+        except SubsystemUnavailable as exc:
+            raise HTTPException(503, str(exc)) from exc
+        except LinkError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.get("/settings/parents", response_model=S.ParentList, tags=["settings"])
+    async def get_parents(store: StoreDep) -> S.ParentList:
+        return _parent_call(store.parents)
+
+    @app.patch("/settings/parents/{person_id}", response_model=S.Parent,
+               tags=["settings"])
+    async def patch_parent(person_id: str, body: S.ParentPatch, store: StoreDep,
+                           user: auth_deps.CurrentUser) -> S.Parent:
+        found = _parent_call(store.update_parent, person_id, body, user.name)
+        if found is None:
+            raise HTTPException(404, "That parent has no number to change.")
+        return found
+
+    @app.post("/settings/parents/{person_id}/number", response_model=S.Parent,
+              tags=["settings"])
+    async def post_parent_number(person_id: str, body: S.ParentNumber,
+                                 store: StoreDep,
+                                 user: auth_deps.CurrentUser) -> S.Parent:
+        found = _parent_call(store.set_parent_number, person_id, body, user.name)
+        if found is None:
+            raise HTTPException(404, "That parent is not on the list.")
+        return found
+
     # -------------------------------------------------------------- licence
     #
     # Spec 028. Reading is anybody's — IT sees what is paused too. Activating

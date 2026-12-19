@@ -32,14 +32,24 @@ KEYS = ("name", "hours_from", "hours_to", "late_cutoff",
         "timezone", "clip_retention_days",
         "quiet_on", "quiet_from", "quiet_to", "repeat_minutes",
         "arrival_window", "pickup_window", "unknown_picture_days",
-        "daily_report_time", "weekly_report_time")
+        "daily_report_time", "weekly_report_time",
+        "default_target_ratio") + tuple(f"parent_msg_{k}" for k in (
+            "arrived", "picked_up", "new_at_pickup", "late_pickup",
+            "not_arrived", "day_summary"))
 
 #: What Settings offers. A list, not free text: a typo in a time zone would
 #: put every time in the console hours out, and a retention nobody chose from
 #: a list is a number nobody checked against the disk.
 TIMEZONES = ("Africa/Cairo", "Asia/Riyadh", "Asia/Dubai", "Asia/Kuwait",
              "Asia/Qatar", "Asia/Amman", "Europe/Istanbul", "Europe/London", "UTC")
-CLIP_DAYS = (7, 14, 30, 60, 90, 180, 365)
+CLIP_DAYS = (7, 14, 30, 60, 90)
+#: Children per teacher a new room starts with, until somebody changes it.
+DEFAULT_TARGET_RATIO = 6
+#: The messages a parent can get, with whether each is on until somebody
+#: chooses. Nothing is sent yet (WhatsApp is not connected); these are the
+#: choices, saved for real.
+PARENT_MESSAGES = {"arrived": True, "picked_up": True, "new_at_pickup": True,
+                   "late_pickup": True, "not_arrived": False, "day_summary": False}
 REPEAT_MINUTES = (5, 15, 30, 60)
 #: How long an unknown face's picture is kept (spec 038 slice 3). Rows stay.
 PICTURE_DAYS = (7, 14, 30, 60, 90)
@@ -95,6 +105,20 @@ def delivery(saved: dict) -> Delivery:
     except (TypeError, ValueError):
         log.exception("saved alert pacing could not be read; using the defaults")
         return Delivery()
+
+
+def default_target_ratio(saved: dict) -> int:
+    """Children per teacher a new room starts with: what was saved, else 6."""
+    try:
+        return int(saved.get("default_target_ratio", DEFAULT_TARGET_RATIO))
+    except (TypeError, ValueError):
+        return DEFAULT_TARGET_RATIO
+
+
+def parent_messages(saved: dict) -> dict[str, bool]:
+    """Which messages to parents are on: what was saved, else the defaults."""
+    return {k: (str(saved[f"parent_msg_{k}"]) == "1" if f"parent_msg_{k}" in saved
+                else default) for k, default in PARENT_MESSAGES.items()}
 
 
 def timezone_name(default: str, saved: dict) -> str:
@@ -348,6 +372,17 @@ def checked_changes(base: HoursConfig, saved: dict, changes: dict) -> dict:
         if changes["unknown_picture_days"] not in PICTURE_DAYS:
             raise ValueError("an unknown face's picture can be kept for "
                              + ", ".join(str(d) for d in PICTURE_DAYS) + " days")
+    if "default_target_ratio" in changes:
+        from vg.events.rooms import TARGET_RATIO
+        try:
+            changes["default_target_ratio"] = int(changes["default_target_ratio"])
+        except (TypeError, ValueError):
+            raise ValueError("the default ratio is a whole number") from None
+        if not TARGET_RATIO[0] <= changes["default_target_ratio"] <= TARGET_RATIO[1]:
+            raise ValueError(f"the default ratio is {TARGET_RATIO[0]} to "
+                             f"{TARGET_RATIO[1]} children per teacher")
+    for key in [k for k in changes if k.startswith("parent_msg_")]:
+        changes[key] = "1" if changes[key] in (True, "1", 1) else "0"
     for key in ("arrival_window", "pickup_window"):
         if key in changes:
             start, end = parse_window(changes[key], key)

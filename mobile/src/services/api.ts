@@ -1716,6 +1716,16 @@ export const getSchoolProfile = () => get<W.SchoolProfile>('/settings/school');
 export const updateSiteSettings = (change: W.SiteSettingsUpdate) =>
   patch<W.SchoolProfile>('/settings/site', change);
 
+/** Admin only. Parents who get messages, and parents who could be given a number. */
+export const getParents = () => get<W.ParentList>('/settings/parents');
+
+export const updateParent = (id: string, change: { language?: 'en' | 'ar'; receiving?: boolean }) =>
+  patch<W.Parent>(`/settings/parents/${encodeURIComponent(id)}`, change);
+
+/** A 400 says why when the number lacks its country code. */
+export const setParentNumber = (id: string, number: string, language: 'en' | 'ar') =>
+  post<W.Parent>(`/settings/parents/${encodeURIComponent(id)}/number`, { number, language });
+
 /* ---------- alert delivery (spec 013) ----------
  *
  * Every write is an administrator's, decided by the engine by path; the page

@@ -2477,7 +2477,9 @@ class LiveStore(InsightsMixin, IncidentsMixin, StoreBase):
         candidate = store.check(RoomRow(
             id="new", name=req.name, camera_id=req.camera_id,
             polygon=tuple((p.x, p.y) for p in req.polygon),
-            places=req.places, target_ratio=req.target_ratio,
+            places=req.places,
+            target_ratio=(req.target_ratio if req.target_ratio is not None
+                          else site_store.default_target_ratio(self._saved_site())),
             alert_after_seconds=req.alert_after_seconds,
             notify_in_app=in_app if req.notify_in_app is None else req.notify_in_app,
             notify_email=email if req.notify_email is None else req.notify_email,
@@ -6576,6 +6578,90 @@ class LiveStore(InsightsMixin, IncidentsMixin, StoreBase):
             may_collect=may, collected_by=by, photos=person.photo_count,
             enrolled_at=_instant(person.created_at, self.clock))
 
+    # -- parents who get messages (Settings > Parents) ----------------------
+
+    #: A WhatsApp number: "+", the country code and the number, 8 to 15 digits.
+    NUMBER_RE = re.compile(r"^\+[1-9][0-9]{7,14}$")
+
+    def _parent_rows(self) -> list[S.Parent]:
+        gallery = self._need_gallery()
+        links = self._need_links()
+        extras = links.extras()
+        rooms = {}
+        if self.room_store is not None:
+            try:
+                rooms = {r.id: r.name for r in self.room_store.list()}
+            except Exception:                              # noqa: BLE001
+                log.exception("rooms could not be read for the parents list")
+        by_adult: dict[str, list] = {}
+        for link in links.all_links():
+            by_adult.setdefault(link.adult_id, []).append(link.child_id)
+        out = []
+        for person in gallery.people():
+            if person.type != "Adult" or person.id not in by_adult:
+                continue
+            extra = extras.get(person.id)
+            if extra is None or extra.relation not in ("mother", "father"):
+                continue
+            kids = []
+            for child_id in by_adult[person.id]:
+                child = gallery.person(child_id)
+                if child is None:
+                    continue
+                room_id = (extras.get(child_id).room_id
+                           if extras.get(child_id) else None)
+                kids.append(S.ParentChild(name=child.name, room_id=room_id,
+                                          room=rooms.get(room_id)))
+            if not kids:
+                continue
+            language, paused = links.messages_of(person.id)
+            out.append(S.Parent(
+                id=person.id, name=person.name, relation=extra.relation,
+                children=kids, number=extra.phones[0] if extra.phones else None,
+                language=language, receiving=not paused))
+        out.sort(key=lambda p: p.name.lower())
+        return out
+
+    def parents(self) -> S.ParentList:
+        rows = self._parent_rows()
+        return S.ParentList(parents=[p for p in rows if p.number],
+                            without_number=[p for p in rows if not p.number])
+
+    def _parent(self, person_id: str) -> S.Parent | None:
+        return next((p for p in self._parent_rows() if p.id == person_id), None)
+
+    def update_parent(self, person_id: str, change: S.ParentPatch,
+                      actor: str) -> S.Parent | None:
+        links = self._need_links()
+        found = self._parent(person_id)
+        if found is None or not found.number:
+            return None
+        self._log(actor, "parent.messages", person_id,
+                  ", ".join(f"{k} -> {v}" for k, v in sorted(
+                      change.model_dump(exclude_unset=True,
+                                        exclude_none=True).items())) or "no change")
+        links.set_messages(person_id, language=change.language,
+                           paused=None if change.receiving is None
+                           else not change.receiving)
+        return self._parent(person_id)
+
+    def set_parent_number(self, person_id: str, body: S.ParentNumber,
+                          actor: str) -> S.Parent | None:
+        links = self._need_links()
+        found = self._parent(person_id)
+        if found is None:
+            return None
+        number = re.sub(r"[\s\-().]", "", body.number or "")
+        if not self.NUMBER_RE.match(number):
+            raise LinkError(
+                "Enter the full number with the country code, like +201001234567.")
+        others = [p for p in links.extra(person_id).phones if p != number]
+        self._log(actor, "parent.number", person_id,
+                  f"number set, language {body.language}")
+        links.set_extra(person_id, phones=[number] + others)
+        links.set_messages(person_id, language=body.language, paused=False)
+        return self._parent(person_id)
+
     def update_profile(self, person_id: str, change: dict,
                        actor: str) -> S.PersonProfile | None:
         gallery = self._need_gallery()
@@ -6895,6 +6981,9 @@ class LiveStore(InsightsMixin, IncidentsMixin, StoreBase):
             unknown_picture_choices=list(site_store.PICTURE_DAYS),
             daily_report_time=site_store.report_times(saved)[0],
             weekly_report_time=site_store.report_times(saved)[1],
+            default_target_ratio=site_store.default_target_ratio(saved),
+            **{f"parent_msg_{k}": v
+               for k, v in site_store.parent_messages(saved).items()},
         )
 
     def save_site_settings(self, actor: str,

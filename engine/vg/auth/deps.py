@@ -95,6 +95,9 @@ ADMIN_PREFIXES: tuple[str, ...] = (
     "/attendance",
     "/groups",
     "/people",
+    # Settings > Parents: parents' names, children and phone numbers, so the
+    # reads are a Manager's too (the rest of /settings is readable by both).
+    "/settings/parents",
     # The pickup log's CSV carries children's and adults' names for a whole
     # day: a Manager's export (spec 038 slice 3). Reading the log itself, and
     # the teacher's check, stay open to both roles.

@@ -147,6 +147,12 @@ class PersonLinks:
         # when this store is opened before the gallery.
         self._conn.executescript(PERSON_SCHEMA)
         self._conn.executescript(SCHEMA)
+        # Added later (Settings > Parents): older files get the columns here.
+        have = {r["name"] for r in self._conn.execute("PRAGMA table_info(person_extra)")}
+        for column, ddl in (("language", "TEXT NOT NULL DEFAULT 'en'"),
+                            ("paused", "INTEGER NOT NULL DEFAULT 0")):
+            if column not in have:
+                self._conn.execute(f"ALTER TABLE person_extra ADD COLUMN {column} {ddl}")
         self._conn.commit()
 
     # -- profile ---------------------------------------------------------------
@@ -188,6 +194,37 @@ class PersonLinks:
                  merged["relation"], json.dumps(merged["phones"])))
             self._conn.commit()
         return self.extra(person_id)
+
+    def messages_of(self, person_id: str) -> tuple[str, bool]:
+        """`(language, paused)` for messages to this person; `("en", False)`
+        when nothing was saved."""
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT language, paused FROM person_extra WHERE person_id = ?",
+                (person_id,)).fetchone()
+        return (row["language"], bool(row["paused"])) if row else ("en", False)
+
+    def set_messages(self, person_id: str, language: str | None = None,
+                     paused: bool | None = None) -> None:
+        """Change the language ("en" or "ar") and/or the paused flag. `LinkError`
+        when the person does not exist or the language is not one of the two."""
+        if language is not None and language not in ("en", "ar"):
+            raise LinkError("The language is en or ar.")
+        with self._lock:
+            if not self._exists(person_id):
+                raise LinkError("That person does not exist.")
+            self._conn.execute(
+                "INSERT OR IGNORE INTO person_extra (person_id) VALUES (?)",
+                (person_id,))
+            if language is not None:
+                self._conn.execute(
+                    "UPDATE person_extra SET language = ? WHERE person_id = ?",
+                    (language, person_id))
+            if paused is not None:
+                self._conn.execute(
+                    "UPDATE person_extra SET paused = ? WHERE person_id = ?",
+                    (1 if paused else 0, person_id))
+            self._conn.commit()
 
     # -- links -----------------------------------------------------------------
 

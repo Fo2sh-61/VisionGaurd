@@ -929,6 +929,15 @@ export interface SchoolProfile {
    *  when the engine does not send them: Settings then draws no row for them. */
   dailyReportTime?: string;
   weeklyReportTime?: string;
+  /** Children per teacher a new room starts with (Settings > General). */
+  defaultTargetRatio?: number;
+  /** Which messages to parents are on (Settings > Parents). */
+  parentMsgArrived?: boolean;
+  parentMsgPickedUp?: boolean;
+  parentMsgNewAtPickup?: boolean;
+  parentMsgLatePickup?: boolean;
+  parentMsgNotArrived?: boolean;
+  parentMsgDaySummary?: boolean;
 }
 
 /** `PATCH /settings/site`. Every field is optional; only what is sent changes.
@@ -953,6 +962,32 @@ export interface SiteSettingsUpdate {
   unknownPictureDays?: number;
   dailyReportTime?: string;
   weeklyReportTime?: string;
+  defaultTargetRatio?: number;
+  parentMsgArrived?: boolean;
+  parentMsgPickedUp?: boolean;
+  parentMsgNewAtPickup?: boolean;
+  parentMsgLatePickup?: boolean;
+  parentMsgNotArrived?: boolean;
+  parentMsgDaySummary?: boolean;
+}
+
+/** A mother or father linked to a child, for Settings > Parents (admin only). */
+export interface Parent {
+  id: string;
+  name: string;
+  relation: 'mother' | 'father';
+  children: { name: string; room?: string | null; roomId?: string | null }[];
+  /** "+" and digits. Absent for a parent without a number. */
+  number?: string | null;
+  language: 'en' | 'ar';
+  receiving: boolean;
+}
+
+export interface ParentList {
+  /** Parents with a number: the list on the page. */
+  parents: Parent[];
+  /** Parents without one: the choices in the Add number form. */
+  withoutNumber: Parent[];
 }
 
 /* ---------- alert delivery (spec 013) ----------

@@ -1777,7 +1777,8 @@ class RoomCreate(Wire):
     camera_id: str
     polygon: list[RawPoint]
     places: int = 12
-    target_ratio: int = 6
+    #: Absent: the nursery's default ratio (Settings).
+    target_ratio: int | None = None
     watched: WatchedHours
     alert_after_seconds: float = 30
     notify_in_app: bool | None = None
@@ -1952,6 +1953,15 @@ class SchoolProfile(Wire):
     #: first working day after its week). "HH:MM" (spec 038 slice 5).
     daily_report_time: str = "16:30"
     weekly_report_time: str = "08:00"
+    #: Children per teacher a new room starts with.
+    default_target_ratio: int = 6
+    #: Which messages to parents are on (Settings > Parents).
+    parent_msg_arrived: bool = True
+    parent_msg_picked_up: bool = True
+    parent_msg_new_at_pickup: bool = True
+    parent_msg_late_pickup: bool = True
+    parent_msg_not_arrived: bool = False
+    parent_msg_day_summary: bool = False
 
 
 class SiteSettingsUpdate(Wire):
@@ -1980,6 +1990,49 @@ class SiteSettingsUpdate(Wire):
     unknown_picture_days: int | None = None
     daily_report_time: str | None = None
     weekly_report_time: str | None = None
+    default_target_ratio: int | None = None
+    parent_msg_arrived: bool | None = None
+    parent_msg_picked_up: bool | None = None
+    parent_msg_new_at_pickup: bool | None = None
+    parent_msg_late_pickup: bool | None = None
+    parent_msg_not_arrived: bool | None = None
+    parent_msg_day_summary: bool | None = None
+
+
+class ParentChild(Wire):
+    name: str
+    room: str | None = None
+    room_id: str | None = None
+
+
+class Parent(Wire):
+    """A mother or father linked to at least one child, for Settings > Parents."""
+
+    id: str
+    name: str
+    relation: Literal["mother", "father"]
+    children: list[ParentChild]
+    #: The WhatsApp number, "+" and digits. Absent for a parent without one.
+    number: str | None = None
+    language: Literal["en", "ar"] = "en"
+    receiving: bool = True
+
+
+class ParentList(Wire):
+    #: Parents who have a number: the list on the page.
+    parents: list[Parent]
+    #: Parents without one: the choices in the Add number form.
+    without_number: list[Parent]
+
+
+class ParentPatch(Wire):
+    language: Literal["en", "ar"] | None = None
+    receiving: bool | None = None
+
+
+class ParentNumber(Wire):
+    number: str
+    language: Literal["en", "ar"] = "en"
 
 
 # ---------------------------------------------------------------------------

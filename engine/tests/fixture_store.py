@@ -487,6 +487,17 @@ class MockStore(StoreBase):
     def people_ending(self, days: int) -> list[S.EndingSoon]:
         return []
 
+    def parents(self) -> S.ParentList:
+        return S.ParentList(parents=[], without_number=[])
+
+    def update_parent(self, person_id: str, change: S.ParentPatch,
+                      actor: str) -> S.Parent | None:
+        raise self._no_pickup()
+
+    def set_parent_number(self, person_id: str, body: S.ParentNumber,
+                          actor: str) -> S.Parent | None:
+        raise self._no_pickup()
+
     def check_enrolment_profile(self, kind: str, profile: dict | None) -> None:
         return None
 
