@@ -81,6 +81,7 @@ export function PictureStage({ entry, kind, sub, overlay, read, full, onFull, on
               detections={overlay !== null && !down}
               glow
               nameCards={overlay !== 'counting'}
+              zoom
             />
           </div>
         )}
