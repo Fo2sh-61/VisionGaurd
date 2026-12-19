@@ -155,6 +155,12 @@ function alreadyPlayed(): boolean {
 /** Light or dark, as the app will open: the device's saved choice, else
  *  the phone's or computer's own setting. Mirrors ThemeContext. */
 function isDark(): boolean {
+  // Samsung Internet's dark mode repaints the page and hides that it does
+  // (it reports prefers-color-scheme: light), turning the light intro grey
+  // with both halves of the name the same mint. Its repainting keeps light
+  // words and the canvas bar, so there the dark intro is the one that always
+  // looks as designed (owner's choice, 19 Dec 2026).
+  if (/SamsungBrowser/.test(navigator.userAgent)) return true;
   try {
     const saved = localStorage.getItem('vg.dark');
     if (saved !== null) return saved === '1';
