@@ -24,7 +24,7 @@
  *    Audio engine, decoded before the landing so it starts exactly on it.
  *    Where a browser still holds sound back (a plain browser tab, iPhone),
  *    the intro plays silent, and the first touch during it releases the
- *    sound. Never an error, never a question.
+ *    sound (a finger releases it as it lifts). Never an error, never a question.
  *  - Light or dark follows the mode this device was left in (the same
  *    'vg.dark' the app keeps; the phone's own setting when never chosen).
  *  - Until the intro starts, index.html paints the intro's dark colour
@@ -300,8 +300,13 @@ function show(): void {
     if ((elapsed >= MIN_MS && appReady()) || elapsed >= MAX_MS) finish();
   }, 200);
   // Where the browser held the sound back, a touch releases it. Nothing
-  // else happens on a touch: the intro carries on.
-  root.addEventListener('pointerdown', () => void sound.unlock());
+  // else happens on a touch: the intro carries on. A finger counts as
+  // permission only when it lifts (pointerup), a mouse when it presses: on
+  // pointerdown alone a phone never released the sound (seen on a Galaxy
+  // S26, 19 Dec 2026).
+  for (const type of ['pointerdown', 'pointerup', 'keydown'] as const) {
+    root.addEventListener(type, () => void sound.unlock());
+  }
 }
 
 type Sound = {
