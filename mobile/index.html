@@ -33,6 +33,10 @@
          phone darkens the light pages instead. ThemeContext keeps it in
          step when the mode is switched. -->
     <meta name="color-scheme" content="dark" />
+    <!-- Samsung Internet darkens any page whose CSS has no dark-mode rule of
+         its own, whatever the line above says. VG picks its mode from its
+         own setting, so this rule exists only to tell Samsung that. -->
+    <style>@media (prefers-color-scheme: dark) { :root { --vg-system-dark: 1; } }</style>
     <style id="vg-pre">html,body{background:#0a1311}</style>
     <script>
       try {
