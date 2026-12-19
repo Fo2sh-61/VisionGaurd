@@ -33,7 +33,7 @@ const ENGINE = process.env.VITE_ENGINE_ORIGIN ?? 'http://127.0.0.1:8000';
  *  not is a screen that works on the desk and is blank in a hand.
  */
 const API_PATHS = [
-  '/ask',
+  '/account', '/ask',
   '/attendance', '/attention', '/audit', '/auth', '/breaches', '/cameras',
   '/count', '/docs', '/enrolment', '/groups', '/healthz', '/intrusion',
   '/licence', '/lost-items', '/openapi.json', '/path', '/people', '/push', '/redoc', '/remote', '/settings',

@@ -2001,6 +2001,8 @@ DeliveryReason = Literal[
     # Spec 020, phone notifications: the push service forgot the phone (it
     # was removed), or the phone's account is disabled.
     "device_gone", "account_disabled",
+    # A person turned this kind off for their own phones (My notifications).
+    "recipient_muted",
     # Spec 038, reports: the sender started after the report's time.
     "reportMissed",
 ]
@@ -3010,12 +3012,64 @@ class Account(Wire):
     #: id: cameras, zones, stations, plates, health. The server refuses their
     #: data; this only lets the navigation leave them out.
     hidden_pages: list[str] = Field(default_factory=list)
+    #: When this person last changed their own password; None when they never
+    #: have (an account made before the date was kept, or a one-time password
+    #: that was never changed is dated from when it was set).
+    password_changed_at: Instant | None = None
 
 
 class LoginResult(Wire):
     token: str
     expires_at: Instant
     user: Account
+
+
+# ---------------------------------------------------------------------------
+# my account: password, notifications, sessions (spec 038, Account page)
+# ---------------------------------------------------------------------------
+# Every one of these is about the signed-in person only. None takes a user id.
+
+class PasswordChange(Wire):
+    current: str
+    new: str
+
+
+class PasswordChanged(Wire):
+    password_changed_at: Instant
+
+
+class AccountNotification(Wire):
+    """One alert kind in "My notifications".
+
+    `allowed` is the Manager's phone switch for the kind in Settings; when it is
+    off, `muted` cannot be turned off here. `muted` is this person's own choice.
+    """
+
+    kind: AlertKind
+    allowed: bool
+    muted: bool
+
+
+class AccountNotifications(Wire):
+    items: list[AccountNotification]
+
+
+class AccountNotificationUpdate(Wire):
+    muted: bool
+
+
+class AccountSession(Wire):
+    """One place this person is signed in. `current` is the one asking."""
+
+    id: str
+    label: str
+    created_at: Instant
+    last_seen_at: Instant | None = None
+    current: bool = False
+
+
+class AccountSessions(Wire):
+    items: list[AccountSession]
 
 
 # ---------------------------------------------------------------------------

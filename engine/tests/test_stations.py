@@ -217,7 +217,7 @@ class TestAbsence:
                                     notify_email=True)],
                     pipeline=FakePipeline([]), gallery=gallery)
         run(w, d, empty(0, 100, step=5))
-        assert calls[0][6] == "Layla" and calls[0][7] == frozenset({"email"})
+        assert calls[0][6] == "Layla" and calls[0][7] == frozenset({"email", "push"})
 
 
 class TestReviewFixes:

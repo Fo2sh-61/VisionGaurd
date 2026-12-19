@@ -7,22 +7,23 @@ import type { SchoolProfile } from '@/services/wire';
  *  everything, S-D2). Ctrl K reads it to find a setting and its current value;
  *  the Settings page takes each row's anchor from it (`id={settingId('hours')}`),
  *  so a row nobody listed, or a listing nobody drew, shows up in
- *  `npm run check:search`. A Teacher sees the Appearance section only, so only
- *  those entries are not `admin`. Pure: no React, no network. */
+ *  `npm run check:search`. Appearance and language are drawn on My account, not
+ *  Settings (`page`), and every role has them, so only those entries are not
+ *  `admin`. Pure: no React, no network. */
 
 /** The sections of the Settings page, in the order they are drawn. */
 export const SECTIONS = [
   { key: 'section-profile', label: 'v2.settings.profileTitle', admin: true,
     synonyms: 'nursery hours name days calendar profile ملف الحضانة' },
   { key: 'section-alerts', label: 'v2.settings.alertsTitle', admin: true,
-    synonyms: 'alerts rules notify notifications تنبيهات' },
+    synonyms: 'alerts rules notify notifications phone email push in-app تنبيهات هاتف إشعارات بريد' },
   { key: 'section-delivery', label: 'v2.health.delTitle', admin: true,
     synonyms: 'delivery quiet repeat alert after wait التوصيل', shown: (c) => !!c.profile },
   { key: 'section-recipients', label: 'v2.settings.recipientsTitle', admin: true,
-    synonyms: 'recipients who gets alerts email المستلمون' },
+    synonyms: 'recipients who gets alerts email phone المستلمون' },
   { key: 'section-reports', label: 'v2.settings.reportsTitle', admin: true,
     synonyms: 'reports daily weekly summaries تقارير' },
-  { key: 'section-appearance', label: 'v2.settings.appearanceTitle', admin: false,
+  { key: 'section-appearance', label: 'v2.settings.appearanceTitle', admin: false, page: '/account',
     synonyms: 'appearance language dark theme المظهر اللغة' },
   { key: 'section-cameras', label: 'v2.settings.camerasTitle', admin: true,
     synonyms: 'camera cameras recorders sources كاميرا كاميرات مسجلات' },
@@ -36,6 +37,8 @@ export const SECTIONS = [
     synonyms: 'recording clips storage disk time zone تسجيل تخزين', shown: (c) => !!c.profile },
 ] as const satisfies readonly {
   key: string; label: MessageKey; admin: boolean; synonyms: string; shown?: (c: DrawnCtx) => boolean;
+  /** Where the section is drawn when it is not Settings (My account). */
+  page?: '/account';
 }[];
 
 export type SectionKey = typeof SECTIONS[number]['key'];
@@ -265,6 +268,16 @@ export const SETTINGS = [
 export type SettingKey = typeof SETTINGS[number]['key'];
 /** Anything `?focus=` can name: a row or a whole section. */
 export type FocusKey = SettingKey | SectionKey;
+
+/** The page a section is drawn on: My account for Appearance, else Settings. */
+export function pageOf(section: SectionKey): '/settings' | '/account' {
+  return (SECTIONS as readonly { key: string; page?: '/account' }[]).find((s) => s.key === section)?.page ?? '/settings';
+}
+
+/** Which page a section is drawn on, as the words before the arrow in a result. */
+export function pathWord(section: SectionKey): 'v2.search.settingPath' | 'v2.search.accountPath' {
+  return pageOf(section) === '/account' ? 'v2.search.accountPath' : 'v2.search.settingPath';
+}
 
 /** The DOM id of a row or section on the Settings page. */
 export function settingId(key: FocusKey): string {

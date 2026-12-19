@@ -50,10 +50,17 @@ import type {
   ReportStatus,
 } from '@/services/wire';
 
-/** The channels that leave the building: email, and since spec 020 a
- *  notification on a registered phone. WhatsApp and SMS were removed on
+/** The channels, in the order the rows draw them: Phone (the app and a
+ *  notification on a registered phone) and Email. WhatsApp and SMS were removed on
  *  11 Sep 2026. A list so the rows below stay generic. */
-const CHANNELS: readonly AlertChannel[] = ['email', 'push'];
+const CHANNELS: readonly AlertChannel[] = ['push', 'email'];
+/** Whether a channel is on for a rule. Phone reads the push switch alone: it is
+ *  the one the courier and Account's "My notifications" obey, so what Settings
+ *  shows is what is sent. */
+function phoneOn(rule: AlertRule, channel: AlertChannel): boolean {
+  return rule[channel];
+}
+
 const LANGS: readonly AlertLanguage[] = ['en', 'ar'];
 
 /** The card shows the latest few; the whole history is its own page (spec 029). */
@@ -201,9 +208,14 @@ export function AlertSettingsCards({
     void save(() => updateAlertRule(rule.kind, change));
   }
 
+  /** Phone is one channel: it shows in the app AND rings as a notification.
+   *  Where the kind has an in-app switch (the report has none) both are
+   *  written in the one change, so they never disagree. */
   function flipChannel(rule: AlertRule, channel: AlertChannel) {
     const change: AlertRuleUpdate = {};
-    change[channel] = !rule[channel];
+    const next = !phoneOn(rule, channel);
+    change[channel] = next;
+    if (channel === 'push' && rule.inApp !== null) change.inApp = next;
     flip(rule, change);
   }
 
@@ -304,18 +316,10 @@ export function AlertSettingsCards({
                 {plan.arrives && <Badge tone="neutral">{t(plan.arrives)}</Badge>}
                 {rule && (
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {rule.inApp !== null && (
-                      <Chip
-                        on={rule.inApp}
-                        label={t('settings.alerts.channel.inApp')}
-                        disabled={!admin}
-                        onClick={() => flip(rule, { inApp: !rule.inApp })}
-                      />
-                    )}
                     {CHANNELS.map((channel) => (
                       <Chip
                         key={channel}
-                        on={rule[channel]}
+                        on={phoneOn(rule, channel)}
                         label={channelName(channel)}
                         disabled={!admin}
                         onClick={() => flipChannel(rule, channel)}

@@ -4,7 +4,7 @@ import { kindLabel, placeLabel, whenText } from '@/app/incidentsView';
 import { navFor } from '@/app/navigation';
 import { dailyLink, weeklyLink } from '@/app/reportView';
 import {
-  SECTIONS, drawnCtx, sectionsFor, settingsFor, type SettingDef, type SettingValue, type SectionKey,
+  SECTIONS, drawnCtx, pageOf, pathWord, sectionsFor, settingsFor, type SettingDef, type SettingValue, type SectionKey,
 } from '@/app/settingsIndex';
 import { rangeText } from '@/app/roomsView';
 import type { Camera, DirectoryPerson, ToolId } from '@/types';
@@ -476,8 +476,8 @@ function settingResults(env: SearchEnv, source: SearchSource): SearchResult[] {
   for (const s of sectionsFor(admin, drawn)) {
     out.push({
       key: `setting:${s.key}`, kind: 'setting', group: 'settings', title: t(s.label),
-      subtitle: t('v2.settings.title'), chip: null,
-      primary: { path: `/settings?focus=${s.key}` }, second: null,
+      subtitle: t(pageOf(s.key) === '/account' ? 'v2.account.title' : 'v2.settings.title'), chip: null,
+      primary: { path: `${pageOf(s.key)}?focus=${s.key}` }, second: null,
       keywords: s.synonyms, score: 0, setting: null, section: s.key, value: null,
     });
   }
@@ -485,8 +485,8 @@ function settingResults(env: SearchEnv, source: SearchSource): SearchResult[] {
     const value = s.value ? s.value(profile, dark, language, t) : null;
     out.push({
       key: `setting:${s.key}`, kind: 'setting', group: 'settings', title: t(s.label),
-      subtitle: t('v2.search.settingPath', { section: sectionName(s.section) }), chip: chipOf(value),
-      primary: { path: `/settings?focus=${s.key}` }, second: null,
+      subtitle: t(pathWord(s.section), { section: sectionName(s.section) }), chip: chipOf(value),
+      primary: { path: `${pageOf(s.section)}?focus=${s.key}` }, second: null,
       keywords: s.synonyms, score: 0, setting: s, section: s.section, value,
     });
   }

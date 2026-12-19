@@ -288,9 +288,17 @@ class TestHomeItems:
     def test_a_zones_notify_choice_reaches_the_alert_channels(self, admin, parts):
         store = parts[0]
         zid = admin.post("/zones", json=body(notifyEmail=True)).json()["id"]
-        assert store.zone_channels(zid) == frozenset({"email"})
-        other = admin.post("/zones", json=body(name="B", notifyEmail=False)).json()["id"]
+        assert store.zone_channels(zid) == frozenset({"email", "push"})
+        other = admin.post("/zones", json=body(
+            name="B", notifyEmail=False, notifyInApp=False)).json()["id"]
         assert store.zone_channels(other) == frozenset()
+        # Phone is one channel: its tick decides the notification too.
+        phone_only = admin.post("/zones", json=body(
+            name="C", notifyEmail=False, notifyInApp=True)).json()["id"]
+        assert store.zone_channels(phone_only) == frozenset({"push"})
+        email_only = admin.post("/zones", json=body(
+            name="D", notifyEmail=True, notifyInApp=False)).json()["id"]
+        assert store.zone_channels(email_only) == frozenset({"email"})
         assert store.zone_channels("nope") is None
 
 

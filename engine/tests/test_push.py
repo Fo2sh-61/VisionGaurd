@@ -142,8 +142,9 @@ class TestStore:
         store = AlertStore(path)
         try:
             rule = store.rules()["weapon"]
-            assert (rule.email, rule.push) == (True, False)
-            assert store.update_rule("weapon", push=True).push is True
+            # In-app and Push became one Phone channel: it was on in-app, so on.
+            assert (rule.email, rule.in_app, rule.push) == (True, True, True)
+            assert store.update_rule("weapon", push=False).push is False
         finally:
             store.close_db()
 

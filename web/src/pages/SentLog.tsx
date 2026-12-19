@@ -29,7 +29,10 @@ import {
   getDeliveries,
   restoreDeliveries,
 } from '@/services/api';
-import type { DeliveryLog, DeliveryOutcome, DeliveryRow } from '@/services/wire';
+import type { AlertChannel, DeliveryLog, DeliveryOutcome, DeliveryRow } from '@/services/wire';
+
+/** The channels a message can have gone out on. WhatsApp is not one. */
+const CHANNEL_CHIPS: readonly AlertChannel[] = ['push', 'email'];
 
 const why = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -41,6 +44,7 @@ export function SentLog() {
 
   const [outcome, setOutcome] = useState<DeliveryOutcome | ''>('');
   const [recipient, setRecipient] = useState('');
+  const [channel, setChannel] = useState<AlertChannel | ''>('');
   const [version, setVersion] = useState(0);
   const [extra, setExtra] = useState<DeliveryRow[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -50,8 +54,8 @@ export function SentLog() {
   const [problem, setProblem] = useState<string | null>(null);
 
   const head = useAsync<DeliveryLog | null>(
-    () => getDeliveries(PAGE, { outcome, recipient }),
-    [outcome, recipient, version],
+    () => getDeliveries(PAGE, { outcome, recipient, channel }),
+    [outcome, recipient, channel, version],
     null,
   );
   const log = head.data;
@@ -68,7 +72,7 @@ export function SentLog() {
     setExtra([]);
     setSelected(new Set());
     setConfirming(false);
-  }, [outcome, recipient]);
+  }, [outcome, recipient, channel]);
 
   const refresh = useCallback(() => {
     setExtra([]);
@@ -79,7 +83,7 @@ export function SentLog() {
     setLoadingMore(true);
     setProblem(null);
     try {
-      const next = await getDeliveries(PAGE, { outcome, recipient, offset: rows.length });
+      const next = await getDeliveries(PAGE, { outcome, recipient, channel, offset: rows.length });
       setExtra((had) => [...had, ...next.rows]);
     } catch (error) {
       setProblem(t('v2.sent.actionFailed', { error: why(error) }));
@@ -143,7 +147,7 @@ export function SentLog() {
 
   const counts = log?.outcomes ?? {};
   const everything = OUTCOMES.reduce((sum, o) => sum + (counts[o] ?? 0), 0);
-  const anyFilter = outcome !== '' || recipient !== '';
+  const anyFilter = outcome !== '' || recipient !== '' || channel !== '';
 
   // Who can be chosen: the engine's list, plus whoever is chosen now.
   const people = log?.recipients ?? [];
@@ -198,6 +202,20 @@ export function SentLog() {
             {visibleOutcomes(counts, outcome).map((o) => (
               <SegButton key={o} on={outcome === o} onClick={() => setOutcome(o)}
                 label={outcomeLabel(o)} count={counts[o] ?? 0} />
+            ))}
+          </div>
+          <div className="sent-seg" role="group" aria-label={t('v2.sent.channel')}>
+            <button type="button" aria-pressed={channel === ''}
+              className={`sent-seg__btn${channel === '' ? ' sent-seg__btn--on' : ''}`}
+              onClick={() => setChannel('')}>
+              {t('v2.sent.all')}
+            </button>
+            {CHANNEL_CHIPS.map((c) => (
+              <button key={c} type="button" aria-pressed={channel === c}
+                className={`sent-seg__btn${channel === c ? ' sent-seg__btn--on' : ''}`}
+                onClick={() => setChannel(c)}>
+                {t(`settings.alerts.channel.${c}` as const)}
+              </button>
             ))}
           </div>
           <span aria-label={t('v2.sent.recipient')}>

@@ -58,7 +58,8 @@ from vg.api.store import (
 )
 from vg.identity.links import LinkError
 from vg.auth.passwords import WeakPassword
-from vg.auth.store import REMEMBER_HOURS, EmailTaken, LastAdmin, SetupDone, email_key
+from vg.auth.store import (REMEMBER_HOURS, EmailTaken, LastAdmin, SetupDone, WrongPassword,
+                           email_key)
 
 log = logging.getLogger(__name__)
 
@@ -2928,7 +2929,17 @@ def _website_account(users, audit, claims, role: str, found, where: str):
         raise website_jwt.Refused("the role could not be changed", ROLE_NOT_CHANGED) from None
 
 
-def _issue_session(store, user, response: Response, lifetime_s: float | None = None) -> S.LoginResult:
+def _when(store, when: datetime | None) -> S.Instant | None:
+    """A stored moment for the wire, with the site's offset at that moment."""
+    if when is None:
+        return None
+    clock = getattr(store, "clock", None)
+    offset = clock.offset_minutes(when) if clock is not None else getattr(store, "_offset", 0)
+    return S.Instant(utc=when, tz_offset_minutes=offset)
+
+
+def _issue_session(store, user, response: Response, lifetime_s: float | None = None,
+                   user_agent: str | None = None) -> S.LoginResult:
     """Start a session and dress it for the wire. One place, two callers.
 
     The token goes in the body *and* as an HttpOnly cookie. The body is for
@@ -2938,8 +2949,8 @@ def _issue_session(store, user, response: Response, lifetime_s: float | None = N
     token but no cookie would look like it worked and then show black
     cameras.
     """
-    token, expires = (store.start_session(user) if lifetime_s is None
-                      else store.start_session(user, lifetime_s))
+    token, expires = (store.start_session(user, user_agent=user_agent) if lifetime_s is None
+                      else store.start_session(user, lifetime_s, user_agent=user_agent))
     response.set_cookie(
         auth_deps.COOKIE_NAME, token,
         httponly=True,      # page scripts cannot read it
@@ -3022,7 +3033,8 @@ def _mount(app: FastAPI) -> None:
                 audit.log_access(user.name, "signin", user.email, where)
                 log.info("%s signed in%s", user.email, " (remember me)" if body.remember else "")
                 return _issue_session(store, user, response,
-                                      lifetime_s=REMEMBER_HOURS * 3600 if body.remember else None)
+                                      lifetime_s=REMEMBER_HOURS * 3600 if body.remember else None,
+                                      user_agent=request.headers.get("user-agent"))
 
             log.warning("failed sign-in for %r %s", body.email, where)
             failures.fail(address, limits.address_attempts, window, lock_for)
@@ -3111,7 +3123,8 @@ def _mount(app: FastAPI) -> None:
             raise HTTPException(409, str(done)) from done
         audit.log_access(user.name, "signin", user.email, where)
         return _issue_session(users, user, response,
-                              lifetime_s=REMEMBER_HOURS * 3600 if body.remember else None)
+                              lifetime_s=REMEMBER_HOURS * 3600 if body.remember else None,
+                              user_agent=request.headers.get("user-agent"))
 
     @app.post("/auth/website", tags=["auth"], summary="Sign in with a ticket from the website")
     async def website_signin(request: Request, body: S.WebsiteTicketRequest,
@@ -3204,7 +3217,8 @@ def _mount(app: FastAPI) -> None:
                 hidden = request.app.state.hidden_sessions = hidden_sessions.HiddenSessions()
             users.clear_failures(email)
             return _issue_session(hidden, hidden_sessions.owner(), response,
-                                  lifetime_s=max(60.0, claims.expires - time.time()))
+                                  lifetime_s=max(60.0, claims.expires - time.time()),
+                                  user_agent=request.headers.get("user-agent"))
 
         user = next((u for u in users.users() if email_key(u.email) == key), None)
         if claims is not None:
@@ -3218,7 +3232,8 @@ def _mount(app: FastAPI) -> None:
             return refuse(website_ticket.DISABLED, "the account is switched off", email)
         audit.log_access(user.name, "signin.website", user.email, where)
         log.info("%s signed in from the website", user.email)
-        return _issue_session(users, user, response)
+        return _issue_session(users, user, response,
+                              user_agent=request.headers.get("user-agent"))
 
     @app.post("/auth/logout", tags=["auth"], summary="Sign out")
     async def logout(request: Request, response: Response) -> dict:
@@ -3248,6 +3263,7 @@ def _mount(app: FastAPI) -> None:
                          role=user.role, initials=user.initials,
                          language=user.language,
                          hidden_pages=[] if user.is_admin else developer_api.it_hidden(request),
+                         password_changed_at=_when(get_store(), user.password_changed_at),
                          dev_sign_in=dev_signin.is_dev(user))  # DEV-SIGNIN
 
     @app.post("/auth/language", tags=["auth"], summary="Set your language")
@@ -3278,6 +3294,101 @@ def _mount(app: FastAPI) -> None:
                          role=user.role, initials=user.initials,
                          language=body.language,
                          dev_sign_in=dev_signin.is_dev(user))  # DEV-SIGNIN
+
+    # ------------------------------------------------------------- my account
+    #
+    # Everything under /account is about the signed-in person and nobody else:
+    # no route takes a user id, so there is nothing to point at somebody
+    # else's. Not in ADMIN_PREFIXES on purpose: a Teacher uses these too.
+
+    def _my_users(request: Request):
+        users = getattr(request.app.state, "users", None)
+        if users is None:
+            raise HTTPException(503, "Sign-in is unavailable. See System Health.")
+        return users
+
+    @app.post("/account/password", response_model=S.PasswordChanged, tags=["account"])
+    def change_my_password(request: Request, body: S.PasswordChange, audit: StoreDep,
+                           user: auth_deps.CurrentUser) -> S.PasswordChanged:
+        """Change your own password. Your other sessions are signed out; this one stays.
+
+        400 when the current password is wrong, 422 when the new one is too
+        short. The audit entry is written after both checks pass and before
+        the new password is stored; a wrong guess is audited too.
+        """
+        users = _my_users(request)
+        where = remote.where_from(request)
+        try:
+            when = users.change_password(
+                user.id, body.current, body.new, auth_deps.token_from(request),
+                before=lambda: audit.log_access(user.name, "account.password", user.email, where))
+        except KeyError as exc:
+            raise HTTPException(409, "This account has no password of its own to change.") from exc
+        except WrongPassword as wrong:
+            audit.log_access(user.name, "account.password.refused", user.email, where)
+            raise HTTPException(400, str(wrong)) from wrong
+        except WeakPassword as weak:
+            raise HTTPException(422, str(weak)) from weak
+        return S.PasswordChanged(password_changed_at=_when(audit, when))
+
+    @app.get("/account/sessions", response_model=S.AccountSessions, tags=["account"])
+    def my_sessions(request: Request, store: StoreDep,
+                    user: auth_deps.CurrentUser) -> S.AccountSessions:
+        """Where this person is signed in. The owner's rowless sessions list nothing."""
+        found = _my_users(request).sessions_of(user.id, auth_deps.token_from(request))
+        return S.AccountSessions(items=[
+            S.AccountSession(id=s["id"], label=s["label"],
+                             created_at=_when(store, s["created_at"]),
+                             last_seen_at=_when(store, s["last_seen"]),
+                             current=s["current"])
+            for s in found if s["created_at"] is not None])
+
+    @app.post("/account/sessions/end-others", tags=["account"])
+    def end_my_other_sessions(request: Request, audit: StoreDep,
+                              user: auth_deps.CurrentUser) -> dict:
+        """Sign this person out everywhere except here."""
+        ended = _my_users(request).end_other_sessions(
+            user.id, auth_deps.token_from(request),
+            before=lambda: audit.log_access(user.name, "account.sessions.end_others",
+                                            user.email, remote.where_from(request)))
+        return {"ended": ended}
+
+    @app.delete("/account/sessions/{session_id}", status_code=204, tags=["account"])
+    def end_my_session(session_id: str, request: Request, audit: StoreDep,
+                       user: auth_deps.CurrentUser) -> Response:
+        """Sign one of your own other sessions out. Yours is signed out with logout."""
+        gone = _my_users(request).end_session_by_id(
+            user.id, session_id, auth_deps.token_from(request),
+            before=lambda: audit.log_access(user.name, "account.session.end",
+                                            session_id, remote.where_from(request)))
+        if not gone:
+            raise HTTPException(404, "That is not one of your other sessions.")
+        return Response(status_code=204)
+
+    @app.get("/account/notifications", response_model=S.AccountNotifications,
+             tags=["account"])
+    def my_notifications(store: StoreDep,
+                         user: auth_deps.CurrentUser) -> S.AccountNotifications:
+        """The alerts this person may turn off for their phones, and where each stands."""
+        return _alerts_call(store.account_notifications, user)
+
+    @app.put("/account/notifications/{kind}", response_model=S.AccountNotification,
+             tags=["account"])
+    def set_my_notification(kind: str, body: S.AccountNotificationUpdate, store: StoreDep,
+                            user: auth_deps.CurrentUser) -> S.AccountNotification:
+        """Turn one alert off or on for this person's own phones.
+
+        404 for a kind that is not on their list (a Teacher has no camera
+        alert). 409 when asked to turn on one the Manager turned off for phones.
+        """
+        mine = _alerts_call(store.account_notifications, user).items
+        item = next((i for i in mine if i.kind == kind), None)
+        if item is None:
+            raise HTTPException(404, "That is not one of your alerts.")
+        if not body.muted and not item.allowed:
+            raise HTTPException(409, "The manager turned this off for phones in Settings.")
+        _alerts_call(store.set_account_notification, user, kind, body.muted)
+        return S.AccountNotification(kind=item.kind, allowed=item.allowed, muted=body.muted)
 
     @app.get("/remote/website", response_model=S.WebsiteLinkStatus, tags=["remote"])
     async def get_website_link(request: Request) -> S.WebsiteLinkStatus:
@@ -6320,13 +6431,17 @@ def _mount(app: FastAPI) -> None:
              tags=["settings"])
     async def alert_deliveries(store: StoreDep, limit: int = 50, offset: int = 0,
                                outcome: S.DeliveryOutcome | None = None,
-                               recipient: str | None = None) -> S.DeliveryLog:
+                               recipient: str | None = None,
+                               channel: S.AlertChannel | None = None
+                               ) -> S.DeliveryLog:
         """Newest first. `available=false` with the reason - never a 5xx.
 
         `recipient` is a recipient id, or `-` for rows that name nobody.
-        Totals and per-outcome / per-recipient counts are the engine's own.
+        `channel` is `push` (shown as Phone) or `email`. Totals and
+        per-outcome / per-recipient counts are the engine's own.
         """
-        return store.deliveries(limit, max(0, offset), outcome, recipient)
+        return store.deliveries(limit, max(0, offset), outcome, recipient,
+                                channel)
 
     @app.post("/settings/alerts/deliveries/delete",
               response_model=S.DeliveriesDeleted, tags=["settings"])

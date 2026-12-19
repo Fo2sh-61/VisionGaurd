@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAccount, useAuth } from '@/app/AuthContext';
 import { useLanguage } from '@/app/LanguageContext';
 import { useSite } from '@/app/SiteContext';
-import { useTheme } from '@/app/ThemeContext';
 import { useLicence } from '@/app/LicenceContext';
 import { getSystemHealth } from '@/services/api';
 import { useAsync } from '@/app/useAsync';
@@ -22,14 +21,14 @@ function MenuIcon({ children }: { children: ReactNode }) {
 }
 
 /** The name and avatar are a button (notes/shell.md 1.6): System health and
- *  Accounts (Manager), Settings (Ctrl+,), the plan (Manager, plan D12), the
- *  other language, the dark theme, Sign out. The menu closes the way the alert
+ *  Accounts (Manager), My account, Settings (Manager, Ctrl+,), the plan
+ *  (Manager, plan D12), Sign out. The menu closes the way the alert
  *  bell does: on Escape, on a click outside, and when the page changes. The
  *  submenus sit inside `root`, so a click in one is not "outside". */
 function UserMenu() {
   const account = useAccount();
   const { signOut } = useAuth();
-  const { language, setLanguage, t } = useLanguage();
+  const { t } = useLanguage();
   const { licence } = useLicence();
   const navigate = useNavigate();
   const { key: visit } = useLocation();
@@ -43,7 +42,6 @@ function UserMenu() {
   // the same rule as the sidebar chip and the page tint.
   const pro = licence?.plan === 'pro' && licence.state !== 'expired';
   const gold = pro;
-  const { dark, toggle: toggleTheme } = useTheme();
 
   useEffect(() => { setOpen(false); }, [visit]);
 
@@ -55,12 +53,13 @@ function UserMenu() {
       // key types another letter, and the hint must still be true.
       if (event.code !== 'Comma' || !(event.ctrlKey || event.metaKey)) return;
       if (event.altKey || event.shiftKey) return;
+      if (!isAdmin) return;
       event.preventDefault();
       navigate('/settings');
     };
     document.addEventListener('keydown', onShortcut);
     return () => document.removeEventListener('keydown', onShortcut);
-  }, [navigate]);
+  }, [navigate, isAdmin]);
 
   useEffect(() => {
     if (!open) return;
@@ -130,14 +129,26 @@ function UserMenu() {
             </button>
           )}
 
-          <button type="button" role="menuitem" className="usermenu__item" onClick={() => go('/settings')}>
+          <button type="button" role="menuitem" className="usermenu__item" onClick={() => go('/account')}>
             <MenuIcon>
-              <circle cx="12" cy="12" r="3" />
-              <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" />
+              <circle cx="12" cy="8" r="3.5" />
+              <path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6" />
             </MenuIcon>
-            <span className="usermenu__label">{t('v2.nursery.menuSettings')}</span>
-            <span className="usermenu__hint" dir="ltr">Ctrl+,</span>
+            <span className="usermenu__label">{t('v2.account.menu')}</span>
           </button>
+
+          {/* Settings is the Manager's: a Teacher has none (Appearance, language
+              and sound live in My account). */}
+          {isAdmin && (
+            <button type="button" role="menuitem" className="usermenu__item" onClick={() => go('/settings')}>
+              <MenuIcon>
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" />
+              </MenuIcon>
+              <span className="usermenu__label">{t('v2.nursery.menuSettings')}</span>
+              <span className="usermenu__hint" dir="ltr">Ctrl+,</span>
+            </button>
+          )}
 
           {isAdmin && (
             <button type="button" role="menuitem" className="usermenu__item" onClick={() => go('/users')}>
@@ -163,39 +174,6 @@ function UserMenu() {
               </span>
             </button>
           )}
-
-          {/* The other language, not the current one. */}
-          <button
-            type="button"
-            role="menuitem"
-            className="usermenu__item"
-            lang={language === 'ar' ? 'en' : 'ar'}
-            onClick={() => setLanguage(language === 'ar' ? 'en' : 'ar')}
-          >
-            <MenuIcon>
-              <circle cx="12" cy="12" r="9" />
-              <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
-            </MenuIcon>
-            <span className="usermenu__label">{language === 'ar' ? 'English' : 'العربية'}</span>
-          </button>
-
-          <button
-            type="button"
-            role="menuitemcheckbox"
-            aria-checked={dark}
-            className="usermenu__item"
-            onClick={toggleTheme}
-          >
-            <MenuIcon>
-              <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />
-            </MenuIcon>
-            <span className="usermenu__label">{t('v2.nursery.menuDark')}</span>
-            {dark && (
-              <svg className="usermenu__tick" aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M5 12.5l4.5 4.5L19 7.5" />
-              </svg>
-            )}
-          </button>
 
           <div className="usermenu__sep" />
           <button

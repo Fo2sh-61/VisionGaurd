@@ -970,6 +970,8 @@ export type DeliveryReason =
   | 'no_recipients'
   | 'provider_missing'
   | 'recipient_off'
+  /** A person turned this alert off for their own phones (My notifications). */
+  | 'recipient_muted'
   | 'engine_down_at_noon'
   /** A daily or weekly report notice the box could not send before midnight. */
   | 'reportMissed'
@@ -1449,6 +1451,43 @@ export interface Account {
   devSignIn?: boolean;
   /** Spec 032: pages turned off for this role on this site. */
   hiddenPages?: string[];
+  /** When this person last changed their own password; null when never. */
+  passwordChangedAt?: Instant | null;
+}
+
+/** `POST /account/password`. */
+export interface PasswordChange {
+  current: string;
+  new: string;
+}
+
+export interface PasswordChanged {
+  passwordChangedAt: Instant;
+}
+
+/** One alert kind in "My notifications". `allowed` is the Manager's Phone
+ *  switch for the kind; when it is off, `muted` cannot be turned off. */
+export interface AccountNotification {
+  kind: AlertKind;
+  allowed: boolean;
+  muted: boolean;
+}
+
+export interface AccountNotifications {
+  items: AccountNotification[];
+}
+
+/** One place this person is signed in. `current` is the one asking. */
+export interface AccountSession {
+  id: string;
+  label: string;
+  createdAt: Instant;
+  lastSeenAt?: Instant | null;
+  current: boolean;
+}
+
+export interface AccountSessions {
+  items: AccountSession[];
 }
 
 /** `GET /setup`: public, always 200. `needsAdmin` is true only while there is

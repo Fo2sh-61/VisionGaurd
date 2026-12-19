@@ -51,7 +51,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Callable, Iterable
 
-from vg.areas import Area, parse_hhmm, watching_at
+from vg.areas import Area, notify_channels, parse_hhmm, watching_at
 from vg.config import HoursConfig, StationsConfig
 from vg.events.stations import StationStore
 from vg.features.base import FeatureWorker
@@ -382,7 +382,7 @@ class StationsWorker(FeatureWorker[StationsResult]):
                 self.store.absence_alert(
                     area.id, area.camera_id, now, away_since, area.name,
                     area.limit_minutes, self._assignee_name(area),
-                    frozenset({"email"}) if area.notify_email else frozenset())
+                    notify_channels(area.notify_in_app, area.notify_email))
 
     def _begin(self, m: _Machine, area: Area, state: str,
                since: datetime) -> None:

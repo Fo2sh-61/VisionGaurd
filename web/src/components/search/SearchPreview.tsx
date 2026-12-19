@@ -11,7 +11,7 @@ import {
   type ActionId, type SearchResult, type SearchSource,
 } from '@/app/searchView';
 import {
-  SECTIONS, WEEK, dayName, drawnCtx, settingsFor, type SettingOption,
+  SECTIONS, WEEK, dayName, drawnCtx, pathWord, settingsFor, type SettingOption,
 } from '@/app/settingsIndex';
 import { usePreviewRead, type PreviewRead } from '@/app/usePreviewRead';
 import { getDailyReport, getProfile, getWeeklyReport } from '@/services/api';
@@ -782,7 +782,7 @@ function SettingBody({ r, ctx }: { r: Extract<SearchResult, { kind: 'setting' }>
   const drawn = drawnCtx(source);
   const inSection = r.setting ? []
     : settingsFor(admin, drawn).filter((s) => s.section === r.section).map((s) => t(s.label));
-  const path = t('v2.search.settingPath', { section: sectionLabel });
+  const path = t(pathWord(r.section), { section: sectionLabel });
   const def = r.setting;
   const profile = source?.profile ?? null;
   const options: SettingOption[] | null = def?.options ? def.options(profile, dark, language, t) : null;

@@ -127,11 +127,21 @@ CREATE TABLE IF NOT EXISTS push_device (
     last_error    TEXT
 );
 CREATE INDEX IF NOT EXISTS push_device_user ON push_device (user_id);
+
+-- "My notifications": one row = this person has turned this kind off for their
+-- own phones. No row = they receive it (when the rule's Phone switch is on).
+CREATE TABLE IF NOT EXISTS user_alert_mute (
+    user_id  TEXT NOT NULL,
+    kind     TEXT NOT NULL,
+    PRIMARY KEY (user_id, kind)
+);
 """
 
 #: kind, in_app, email, push, blacklist, unknown, expired.
 #: Email and push off and nobody listed: a fresh install sends nothing until an
-#: administrator decides it should (P9-FR-015, spec 020 P9-FR-105).
+#: administrator decides it should (P9-FR-015, spec 020 P9-FR-105). The app's
+#: own list (in_app) is on. Settings' Phone chip and Account's "My
+#: notifications" both read `push` alone, so they agree from the first day.
 DEFAULT_RULES = (
     ("weapon", 1, 0, 0, None, None, None),
     ("intrusion", 1, 0, 0, None, None, None),
@@ -146,7 +156,7 @@ DEFAULT_RULES = (
     ("pickupNotSure", 1, 0, 0, None, None, None),
     # The daily and weekly report notice (spec 038 slice 5): in-app is the
     # console's own bell, so not offered here; nothing goes out until a
-    # Manager ticks email or push.
+    # Manager ticks email or Phone.
     ("report", None, 0, 0, None, None, None),
 )
 
@@ -304,6 +314,9 @@ class AlertStore:
         self.path = Path(database)
         self._lock = threading.RLock()
         self._conn = db.connect(self.path)
+        had_rules = self._conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'alert_rule'"
+        ).fetchone() is not None
         self._conn.executescript(SCHEMA)
         self._drop_removed_channels()
         self._add_deleted_at()
@@ -314,6 +327,7 @@ class AlertStore:
             " vehicle_blacklist, vehicle_unknown, vehicle_expired)"
             " VALUES (?, ?, ?, ?, ?, ?, ?)", DEFAULT_RULES)
         self._conn.commit()
+        self._merge_phone_channel(had_rules)
 
     def _add_push_column(self) -> None:
         """A database from before spec 020 gains the push switch, off for every kind.
@@ -328,6 +342,27 @@ class AlertStore:
                 self._conn.execute(
                     "ALTER TABLE alert_rule ADD COLUMN push INTEGER NOT NULL DEFAULT 0")
             log.info("alerts: phone notifications added to the rules, off for every kind")
+
+    def _merge_phone_channel(self, had_rules: bool) -> None:
+        """In-app and push became one channel, "Phone" (design, Dec 2026).
+
+        On a database that already had rules, a kind that offers in-app gets
+        both switches set to "on if either was on", so nobody loses a message
+        they used to get. Kinds that never had in-app (the report) keep push as
+        it is. Done once: `user_version` records it, so a later edit of the two
+        switches is never overwritten, and a second open changes nothing. A
+        fresh database has nothing to merge and keeps its seeded defaults.
+        """
+        if self._conn.execute("PRAGMA user_version").fetchone()[0] >= 1:
+            return
+        with self._conn:
+            if had_rules:
+                self._conn.execute(
+                    "UPDATE alert_rule SET in_app = (in_app OR push),"
+                    " push = (in_app OR push) WHERE in_app IS NOT NULL")
+            self._conn.execute("PRAGMA user_version = 1")
+        if had_rules:
+            log.info("alerts: In-app and Push merged into one Phone channel")
 
     def _drop_removed_channels(self) -> None:
         """A database from before 11 Sep 2026 loses WhatsApp and SMS for good.
@@ -406,6 +441,12 @@ class AlertStore:
             if name.startswith("vehicle_") and kind != "vehicles":
                 raise ValueError(f"{name} belongs to the vehicles rule only")
             changes[name] = int(bool(value))
+        # Phone is one channel: its two stored switches always move together.
+        if current.in_app is not None:
+            if "in_app" in changes and "push" not in changes:
+                changes["push"] = changes["in_app"]
+            elif "push" in changes and "in_app" not in changes:
+                changes["in_app"] = changes["push"]
         if changes:
             assignments = ", ".join(f"{name} = ?" for name in changes)
             with self._lock:
@@ -601,6 +642,34 @@ class AlertStore:
             removed += int(self.remove_push_device(device.id))
         return removed
 
+    # -- a person's own mutes -------------------------------------------------
+
+    def muted_kinds(self, user_id: str) -> set[str]:
+        with self._lock:
+            return {r["kind"] for r in self._conn.execute(
+                "SELECT kind FROM user_alert_mute WHERE user_id = ?", (user_id,))}
+
+    def set_muted(self, user_id: str, kind: str, muted: bool) -> None:
+        with self._lock:
+            with self._conn:
+                if muted:
+                    self._conn.execute(
+                        "INSERT OR IGNORE INTO user_alert_mute (user_id, kind) VALUES (?, ?)",
+                        (user_id, kind))
+                else:
+                    self._conn.execute(
+                        "DELETE FROM user_alert_mute WHERE user_id = ? AND kind = ?",
+                        (user_id, kind))
+
+    def muted_recipients(self, kind: str) -> set[str]:
+        """Ids of the phone recipients whose owner turned `kind` off for themselves."""
+        with self._lock:
+            return {r["id"] for r in self._conn.execute(
+                "SELECT r.id FROM alert_recipient r"
+                " JOIN push_device d ON r.channel = 'push' AND r.destination = d.id"
+                " JOIN user_alert_mute m ON m.user_id = d.user_id AND m.kind = ?",
+                (kind,))}
+
     def note_push(self, device_id: str, *, sent_at: datetime | None = None,
                   error: str | None = None) -> None:
         """When this phone was last reached, or why not."""
@@ -727,7 +796,8 @@ class AlertStore:
         return [self._delivery(r) for r in rows]
 
     @staticmethod
-    def _filter(outcome: str | None, recipient: str | None) -> tuple[str, list]:
+    def _filter(outcome: str | None, recipient: str | None,
+                channel: str | None = None) -> tuple[str, list]:
         """The WHERE for the visible log. `recipient` is an id; `\"-\"` means none."""
         where, args = ["deleted_at IS NULL"], []
         if outcome:
@@ -738,11 +808,15 @@ class AlertStore:
         elif recipient:
             where.append("recipient_id = ?")
             args.append(recipient)
+        if channel:
+            where.append("channel = ?")
+            args.append(channel)
         return " AND ".join(where), args
 
     def page(self, limit: int, offset: int = 0, outcome: str | None = None,
-             recipient: str | None = None) -> list[Delivery]:
-        where, args = self._filter(outcome, recipient)
+             recipient: str | None = None,
+             channel: str | None = None) -> list[Delivery]:
+        where, args = self._filter(outcome, recipient, channel)
         with self._lock:
             rows = self._conn.execute(
                 f"SELECT * FROM alert_delivery WHERE {where}"
@@ -750,7 +824,8 @@ class AlertStore:
                 (*args, int(limit), max(0, int(offset)))).fetchall()
         return [self._delivery(r) for r in rows]
 
-    def totals(self, outcome: str | None = None, recipient: str | None = None
+    def totals(self, outcome: str | None = None, recipient: str | None = None,
+               channel: str | None = None
                ) -> tuple[int, dict[str, int], list[tuple[str | None, str | None, int]]]:
         """True counts over the visible log, never the length of a loaded page.
 
@@ -758,9 +833,9 @@ class AlertStore:
         recipient filter alone, per-recipient (id, name, count) for the outcome
         filter alone). The recipient name is the newest one copied onto a row.
         """
-        both, both_args = self._filter(outcome, recipient)
-        by_who, who_args = self._filter(None, recipient)
-        by_outcome, outcome_args = self._filter(outcome, None)
+        both, both_args = self._filter(outcome, recipient, channel)
+        by_who, who_args = self._filter(None, recipient, channel)
+        by_outcome, outcome_args = self._filter(outcome, None, channel)
         with self._lock:
             total = self._conn.execute(
                 f"SELECT COUNT(*) AS n FROM alert_delivery WHERE {both}",

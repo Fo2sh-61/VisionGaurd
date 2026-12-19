@@ -667,11 +667,11 @@ class TestAlerts:
         assert sent[0].channels == frozenset()
         assert events.room_alert("alone", "r1", "cam-a", at, at, "T").kind == "roomAlone"
 
-    def test_room_alerts_follow_the_settings_row_for_phone_and_both_ticks_for_email(self):
+    def test_room_alerts_need_both_the_rooms_tick_and_the_settings_row_per_channel(self):
         from types import SimpleNamespace
         from vg.alerts.service import AlertService
 
-        def run(email_tick, row):
+        def run(ticks, row):
             sent = []
             svc = AlertService.__new__(AlertService)
             svc.enqueue = sent.append
@@ -679,13 +679,16 @@ class TestAlerts:
             svc.store = SimpleNamespace(rules=lambda: {"roomAlone": rule})
             at = datetime(2026, 12, 15, 9, 30, tzinfo=timezone.utc)
             svc.on_room_alert("r1", "cam-a", at, at, "alone", "Toddlers B",
-                              frozenset({"email"}) if email_tick else frozenset())
+                              frozenset(ticks))
             return sent[0].channels
 
-        assert run(True, {"email", "push"}) == frozenset({"email", "push"})
-        assert run(False, {"email", "push"}) == frozenset({"push"})
-        assert run(True, {"email"}) == frozenset({"email"})
-        assert run(True, set()) == frozenset()
+        assert run({"email", "push"}, {"email", "push"}) == frozenset({"email", "push"})
+        assert run({"push"}, {"email", "push"}) == frozenset({"push"})
+        assert run({"email"}, {"email", "push"}) == frozenset({"email"})
+        # Phone off on the room: no notification, whatever Settings says.
+        assert run(set(), {"email", "push"}) == frozenset()
+        assert run({"email", "push"}, {"email"}) == frozenset({"email"})
+        assert run({"email", "push"}, set()) == frozenset()
 
     def test_a_room_alone_alert_is_urgent(self):
         from vg.alerts import events

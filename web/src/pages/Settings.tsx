@@ -3,7 +3,6 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAccount } from '@/app/AuthContext';
 import { WEEK, dayName as dayNameOf, daysText, isFocusKey, settingId, zoneText, type SectionKey } from '@/app/settingsIndex';
 import { useLanguage } from '@/app/LanguageContext';
-import { useTheme } from '@/app/ThemeContext';
 import { useToast } from '@/app/ToastContext';
 import { AlertSettingsCards } from '@/components/AlertSettings';
 import { AiAnalysis } from '@/components/AiAnalysis';
@@ -11,7 +10,6 @@ import { CameraSources } from '@/components/CameraSources';
 import { WebsiteLinkCard } from '@/components/WebsiteLinkCard';
 import { Badge, Card, LoadError, Toggle } from '@/components/ui';
 import { PageHead } from '@/components/v2/PageHead';
-import { LANGUAGES } from '@/i18n';
 import { getRemoteLink, getSchoolProfile, updateSiteSettings } from '@/services/api';
 import { useAsync } from '@/app/useAsync';
 import { formatDayMonthYear } from '@/services/format';
@@ -104,10 +102,9 @@ function RemoteAccessCard() {
 }
 
 export function Settings() {
-  const { dark, toggle } = useTheme();
-  const { language, setLanguage, t } = useLanguage();
+  const { language, t } = useLanguage();
   const toast = useToast();
-  // A hint for what to draw: a Teacher sees Appearance & language only. The
+  // A hint only: the page is the Manager's (the route says so), and the
   // engine refuses a non-manager's write whatever this page shows.
   const admin = useAccount().role === 'admin';
   const [params] = useSearchParams();
@@ -434,48 +431,6 @@ export function Settings() {
     </Section>
   );
 
-  const appearance = (
-    <>
-      <div id={settingId('section-appearance')}><Card>
-        <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>{t('v2.settings.appearanceTitle')}</div>
-        <div className="st-row st-row--first" id={settingId('dark-mode')} style={{ paddingTop: 9 }}>
-          <div className="st-row__text">
-            <div className="st-row__l">{t('settings.dark')}</div>
-            <div className="st-row__s">{t('settings.dark.lead')}</div>
-          </div>
-          <Toggle on={dark} onToggle={toggle} label={t('settings.dark')} />
-        </div>
-        <div className="st-row" id={settingId('language')}>
-          <div className="st-row__text">
-            <div className="st-row__l">{t('settings.language')}</div>
-            <div className="st-row__s">{t('v2.health.languageSub')}</div>
-          </div>
-          <div style={{ display: 'flex', gap: 6 }}>
-            {LANGUAGES.map((k) => (
-              <button
-                key={k}
-                type="button"
-                className={`v2-lang${language === k ? ' v2-lang--on' : ''}${k === 'ar' ? ' v2-lang--ar' : ''}`}
-                onClick={() => setLanguage(k)}
-              >
-                {t(`settings.language.${k}`)}
-              </button>
-            ))}
-          </div>
-        </div>
-      </Card></div>
-    </>
-  );
-
-  if (!admin) {
-    return (
-      <div className="v2-hpage v2-hpage--narrow" style={{ gap: 14 }}>
-        <PageHead title={t('v2.settings.title')} lead={t('v2.settings.leadTeacher')} />
-        {appearance}
-      </div>
-    );
-  }
-
   return (
     <div className="v2-hpage v2-hpage--narrow" style={{ gap: 14 }}>
       <LoadError error={loadError} onRetry={() => setTick((k) => k + 1)} />
@@ -633,8 +588,6 @@ export function Settings() {
           {t('v2.settings.privacyNotice')}
         </div>
       </Section>
-
-      {appearance}
 
       {/* Where the old Cameras and AI analysis tabs went. System health links
           here (`?tab=cameras&source=`, `?tab=ai`). */}

@@ -1715,6 +1715,8 @@ export interface DeliveryFilter {
   outcome?: W.DeliveryOutcome | '';
   /** A recipient id, or `-` for rows that name nobody. */
   recipient?: string;
+  /** `push` is shown as Phone; WhatsApp is not a channel any more. */
+  channel?: W.AlertChannel | '';
   offset?: number;
 }
 
@@ -1724,6 +1726,7 @@ export const getDeliveries = (limit = 50, filter: DeliveryFilter = {}) =>
     ...(filter.offset ? { offset: filter.offset } : {}),
     ...(filter.outcome ? { outcome: filter.outcome } : {}),
     ...(filter.recipient ? { recipient: filter.recipient } : {}),
+    ...(filter.channel ? { channel: filter.channel } : {}),
   });
 
 /** Hide log rows (administrator). The engine audits it first; the rows stay for
@@ -1834,8 +1837,30 @@ function toAccount(wire: W.Account): Account {
     language: wire.language,
     devSignIn: wire.devSignIn === true, // DEV-SIGNIN
     hiddenPages: wire.hiddenPages ?? [],
+    passwordChangedAt: wire.passwordChangedAt ?? null,
   };
 }
+
+/** My account: password, notifications, sessions. Each call is about the
+ *  signed-in person only; none takes a user id. */
+export const changeMyPassword = (body: W.PasswordChange) =>
+  post<W.PasswordChanged>('/account/password', body);
+
+export const getMyNotifications = () => get<W.AccountNotifications>('/account/notifications');
+
+export const setMyNotificationMuted = (kind: W.AlertKind, muted: boolean) =>
+  put<W.AccountNotification>(`/account/notifications/${encodeURIComponent(kind)}`, { muted });
+
+/** The engine's own version, for "About VisionGuard" (no sign-in needed). */
+export const getEngineVersion = () => get<{ version: string }>('/healthz');
+
+export const getMySessions = () => get<W.AccountSessions>('/account/sessions');
+
+export const endMySession = (id: string) =>
+  del<void>(`/account/sessions/${encodeURIComponent(id)}`);
+
+export const endMyOtherSessions = () =>
+  post<{ ended: number }>('/account/sessions/end-others', {});
 
 /** Change the signed-in account's language.
  *

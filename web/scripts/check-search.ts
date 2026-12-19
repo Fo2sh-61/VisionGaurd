@@ -112,9 +112,9 @@ const found = (language: Language, admin: boolean, typed: string, source: Search
     settingKeys, ['setting:dark-mode', 'setting:language', 'setting:section-appearance']);
   eq('Teacher actions: roll call only', teacher.filter((r) => r.kind === 'action').map((r) => r.key), ['action:roll-call']);
   eq('Teacher pages: the Manager-only ones are absent',
-    ['attendance', 'people', 'insights', 'system'].some((p) => teacher.some((r) => r.key === `page:${p}`)), false);
-  eq('Teacher pages include Danger areas, Cameras and Settings',
-    ['intrusion', 'cameras', 'settings', 'home'].every((p) => teacher.some((r) => r.key === `page:${p}`)), true);
+    ['attendance', 'people', 'insights', 'system', 'settings'].some((p) => teacher.some((r) => r.key === `page:${p}`)), false);
+  eq('Teacher pages include Danger areas and Cameras',
+    ['intrusion', 'cameras', 'home'].every((p) => teacher.some((r) => r.key === `page:${p}`)), true);
   eq('Teacher days: today only',
     teacher.filter((r) => r.kind === 'day').map((r) => r.key), [`day:incidents:${TODAY}:${TODAY}`, `day:pickups:${TODAY}`]);
   eq('Teacher child comes from the pickup log, with no People link',
@@ -144,7 +144,7 @@ const found = (language: Language, admin: boolean, typed: string, source: Search
 /* ---------- every anchor has an entry, and every entry an anchor ---------- */
 
 {
-  const files = ['pages/Settings.tsx', 'components/AlertSettings.tsx', 'components/AiAnalysis.tsx', 'components/WebsiteLinkCard.tsx'];
+  const files = ['pages/Settings.tsx', 'pages/Account.tsx', 'components/AlertSettings.tsx', 'components/AiAnalysis.tsx', 'components/WebsiteLinkCard.tsx'];
   const sources = files.map((f) => readFileSync(resolve(process.cwd(), 'src', f), 'utf8'));
   const text = sources.join('\n');
   const known = new Set<string>([...SETTINGS.map((s) => s.key), ...SECTIONS.map((s) => s.key)]);
@@ -359,8 +359,8 @@ const found = (language: Language, admin: boolean, typed: string, source: Search
   // Values and paths.
   const dark = view('en', true, 'dark').flat.find((r) => r.key === 'setting:dark-mode');
   eq('Dark mode shows the live state', dark?.chip, 'On');
-  eq('a setting opens with ?focus=', dark?.primary.path, '/settings?focus=dark-mode');
-  eq('Dark mode subtitle', dark?.subtitle, 'Settings › Appearance & language');
+  eq('a setting opens with ?focus=', dark?.primary.path, '/account?focus=dark-mode');
+  eq('Dark mode subtitle', dark?.subtitle, 'My account › Appearance & language');
   eq('Language chip', view('ar', true, 'لغة').flat.find((r) => r.key === 'setting:language')?.chip, 'العربية');
   eq('a section has no chip', view('en', true, 'appearance').flat.find((r) => r.key === 'setting:section-appearance')?.chip, null);
   eq('"alert after" opens Danger areas, not a Settings row',

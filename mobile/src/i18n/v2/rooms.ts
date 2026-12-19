@@ -170,7 +170,7 @@ export const en = {
   'v2.rooms.hoursCustom': '{a}–{b}',
   'v2.rooms.rulePlaces': 'Places {p} · target 1 : {t}',
   'v2.rooms.ruleNotify': 'Notify: {list}',
-  'v2.rooms.notifyInApp': 'In-app',
+  'v2.rooms.notifyInApp': 'Phone',
   'v2.rooms.notifyEmail': 'Email',
   'v2.rooms.notifyNone': 'no one',
 
@@ -359,7 +359,7 @@ export const ar: Partial<Record<Key, string>> = {
   'v2.rooms.ruleTeacher': 'المعلمة: أي عضو من العاملين',
   'v2.rooms.rulePlaces': 'الأماكن {p} · المستهدف 1 : {t}',
   'v2.rooms.hoursNursery': 'ساعات الحضانة',
-  'v2.rooms.notifyInApp': 'داخل التطبيق',
+  'v2.rooms.notifyInApp': 'الهاتف',
   'v2.rooms.notifyEmail': 'البريد',
   'v2.rooms.ack': 'تأكيد الاطلاع على التنبيه',
   'v2.rooms.acked': 'تم التأكيد — سُجّل باسمك.',

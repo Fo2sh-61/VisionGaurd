@@ -325,13 +325,11 @@ class AlertService:
         if kind == "ratio":
             channels = frozenset()      # the bell only, never email or phone
         else:
-            # Email needs the room's own tick AND the Settings row; the phone
-            # follows the Settings row alone (a room has no phone tick).
+            # Each channel needs the room's own tick AND the Settings row.
             rule = self.store.rules().get("room" + kind.capitalize())
-            room_email = channels is None or "email" in channels
             channels = frozenset() if rule is None else frozenset(
                 c for c in events.CHANNELS
-                if rule.channel_on(c) and (c != "email" or room_email))
+                if rule.channel_on(c) and (channels is None or c in channels))
         self.enqueue(events.room_alert(
             kind, room_id, camera_id, at, started, room, channels))
 
@@ -541,6 +539,14 @@ class AlertService:
                      reason="recipient_off")
                 for person in people if not person.enabled]
         enabled = [p for p in people if p.enabled]
+        if channel == "push" and enabled:
+            # A person who turned this kind off for their own phones is not
+            # sent it; the log says so rather than leaving a gap.
+            muted = self.store.muted_recipients(event.kind)
+            rows += [dict(outcome="skipped", channel=channel, recipient=person,
+                          reason="recipient_muted")
+                     for person in enabled if person.id in muted]
+            enabled = [p for p in enabled if p.id not in muted]
         if not enabled:
             if say_nobody:
                 rows.append(dict(outcome="skipped", channel=channel,

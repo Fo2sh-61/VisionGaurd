@@ -29,7 +29,7 @@ const ENGINE = process.env.VITE_ENGINE_ORIGIN ?? 'http://127.0.0.1:8000';
  *  would have, at the cost of requiring HTTPS and giving up the protection.
  */
 const API_PATHS = [
-  '/ask',
+  '/account', '/ask',
   '/attendance', '/attention', '/audit', '/auth', '/breaches', '/cameras',
   '/count', '/developer', '/docs', '/enrolment', '/groups', '/healthz', '/incidents', '/insights', '/intrusion',
   '/licence', '/lost-items', '/openapi.json', '/path', '/people', '/pickups', '/push', '/redoc', '/remote', '/reports', '/rollcalls', '/rooms', '/settings',

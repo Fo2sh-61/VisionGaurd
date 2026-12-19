@@ -76,7 +76,7 @@ export const NAV: NavEntry[] = [
   { id: 'cameras', path: '/cameras', section: 'main', icon: ICON.cameras },
 
   { id: 'system', path: '/system', section: 'system', icon: ICON.system, role: 'admin' },
-  { id: 'settings', path: '/settings', section: 'system', icon: ICON.settings },
+  { id: 'settings', path: '/settings', section: 'system', icon: ICON.settings, role: 'admin' },
 ];
 
 /** Pages that still exist at their old address but are in no menu. Kept so an
@@ -112,7 +112,7 @@ export function navSectionsFor(
 }
 
 /** Paths under a listed page that this console routes too. */
-const SUB_ROUTES = ['/people/enrol', '/cameras/wall', '/settings/sent', '/users', '/plan'];
+const SUB_ROUTES = ['/people/enrol', '/cameras/wall', '/settings/sent', '/users', '/plan', '/account'];
 /** Prefixes whose next segment is a name (redirects kept for Ask links). */
 const NAMED_PREFIXES = ['/people/history/', '/people/groups/'];
 

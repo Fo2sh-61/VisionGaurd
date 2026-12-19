@@ -1360,6 +1360,12 @@ class MockStore(StoreBase):
     def remove_push_device(self, user, device_id: str) -> None:
         raise SubsystemUnavailable("Phones cannot be removed in this demo store.")
 
+    def account_notifications(self, user) -> S.AccountNotifications:
+        raise SubsystemUnavailable("Alerts need the live engine, not this demo store.")
+
+    def set_account_notification(self, user, kind: str, muted: bool) -> None:
+        raise SubsystemUnavailable("Alerts need the live engine, not this demo store.")
+
     def users(self) -> list[S.User]:
         return [
             S.User(id="u1", name="Mohamed Fouad", email="mohamed61fouad@gmail.com",
@@ -1604,11 +1610,13 @@ class MockStore(StoreBase):
         return [r for r in demo["deliveries"] if r.id not in hidden]
 
     def deliveries(self, limit: int, offset: int = 0, outcome: str | None = None,
-                   recipient: str | None = None) -> S.DeliveryLog:
+                   recipient: str | None = None,
+                   channel: str | None = None) -> S.DeliveryLog:
         def who(row) -> str:
             return row.recipient_id or "-"
 
-        visible = self._visible_deliveries()
+        visible = [r for r in self._visible_deliveries()
+                   if not channel or r.channel == channel]
         by_who = [r for r in visible if not recipient or who(r) == recipient]
         by_outcome = [r for r in visible if not outcome or r.outcome == outcome]
         both = [r for r in by_who if not outcome or r.outcome == outcome]

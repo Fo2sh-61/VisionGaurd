@@ -242,6 +242,13 @@ def _self_crossing(points: list[tuple[float, float]]) -> bool:
 # the hours
 # ---------------------------------------------------------------------------
 
+def notify_channels(phone: bool, email: bool) -> frozenset[str]:
+    """The courier channels a zone, station or room asked for with its own
+    Phone and Email ticks. Phone is the app's list AND the phone notification
+    (one channel since Dec 2026), so Phone off means no notification either."""
+    return frozenset(c for c, on in (("push", phone), ("email", email)) if on)
+
+
 def parse_hhmm(text: str | None) -> dtime:
     try:
         hour, minute = str(text).strip().split(":")

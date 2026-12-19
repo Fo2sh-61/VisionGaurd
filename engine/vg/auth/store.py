@@ -62,7 +62,8 @@ CREATE TABLE IF NOT EXISTS app_user (
     created_at    TEXT NOT NULL,
     last_login_at TEXT,
     disabled      INTEGER NOT NULL DEFAULT 0,
-    language      TEXT NOT NULL DEFAULT 'en'
+    language      TEXT NOT NULL DEFAULT 'en',
+    password_changed_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS session (
@@ -70,6 +71,9 @@ CREATE TABLE IF NOT EXISTS session (
     user_id    TEXT NOT NULL,
     created_at TEXT NOT NULL,
     expires_at TEXT NOT NULL,
+    public_id  TEXT,
+    user_agent TEXT,
+    last_seen  TEXT,
     FOREIGN KEY (user_id) REFERENCES app_user(id) ON DELETE CASCADE
 );
 
@@ -83,6 +87,10 @@ CREATE TABLE IF NOT EXISTS signin_lock (
     last_address     TEXT
 );
 """
+
+#: A session's last-seen time is written at most this often (seconds), so an
+#: authenticated request costs a write once a minute, not every time.
+SEEN_EVERY_S = 60
 
 #: The longest address RFC 5321 allows; a typed email is cut to it for the key.
 MAX_EMAIL_KEY = 254
@@ -113,6 +121,10 @@ class SetupDone(ValueError):
     """First-start setup was asked for but an account already exists."""
 
 
+class WrongPassword(ValueError):
+    """The current password typed to change it was not right."""
+
+
 class LastAdmin(ValueError):
     """The change would leave the system with no enabled administrator.
 
@@ -136,6 +148,8 @@ class User:
     language: str = "en"
     #: The last successful sign-in, if there ever was one.
     last_login_at: datetime | None = None
+    #: When this person last changed their own password; None when never.
+    password_changed_at: datetime | None = None
 
     @property
     def is_admin(self) -> bool:
@@ -158,6 +172,46 @@ def _parse_time(value: str | None) -> datetime | None:
         return datetime.fromisoformat(value)
     except ValueError:
         return None
+
+
+def device_label(user_agent: str | None) -> str:
+    """A short, plain name for the device a session was started from.
+
+    Built from the browser's own header and kept instead of it: the raw header
+    is long and says more than the person's device list needs.
+    """
+    ua = user_agent or ""
+    if "Edg/" in ua or "EdgA/" in ua:
+        browser = "Edge"
+    elif "OPR/" in ua or "Opera" in ua:
+        browser = "Opera"
+    elif "Firefox/" in ua or "FxiOS" in ua:
+        browser = "Firefox"
+    elif "Chrome/" in ua or "CriOS" in ua:
+        browser = "Chrome"
+    elif "Safari/" in ua:
+        browser = "Safari"
+    else:
+        browser = ""
+    if "iPhone" in ua:
+        system = "iPhone"
+    elif "iPad" in ua:
+        system = "iPad"
+    elif "Android" in ua:
+        system = "Android"
+    elif "Windows" in ua:
+        system = "Windows"
+    elif "Mac OS X" in ua or "Macintosh" in ua:
+        system = "Mac"
+    elif "CrOS" in ua:
+        system = "ChromeOS"
+    elif "Linux" in ua or "X11" in ua:
+        system = "Linux"
+    else:
+        system = ""
+    if browser and system:
+        return f"{browser} on {system}"
+    return browser or system or "Unknown device"
 
 
 def _token_hash(token: str) -> str:
@@ -195,12 +249,22 @@ class UserStore:
         """
         for table, column, ddl in (
             ("app_user", "language", "TEXT NOT NULL DEFAULT 'en'"),
+            ("app_user", "password_changed_at", "TEXT"),
+            ("session", "public_id", "TEXT"),
+            ("session", "user_agent", "TEXT"),
+            ("session", "last_seen", "TEXT"),
         ):
             existing = {r["name"] for r in
                         self._conn.execute(f"PRAGMA table_info({table})")}
             if column not in existing:
                 self._conn.execute(
                     f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+        # Sessions that began before the id existed get one, so each can be
+        # named in the person's device list.
+        for row in self._conn.execute(
+                "SELECT token_hash FROM session WHERE public_id IS NULL").fetchall():
+            self._conn.execute("UPDATE session SET public_id = ? WHERE token_hash = ?",
+                               (secrets.token_hex(8), row["token_hash"]))
 
     def close(self) -> None:
         with self._lock:
@@ -285,8 +349,10 @@ class UserStore:
         password = "-".join("".join(_secrets.choice(alphabet) for _ in range(4)) for _ in range(3))
         password_hash = hash_password(password)
         with self._lock:
-            found = self._conn.execute("UPDATE app_user SET password_hash = ? WHERE id = ?",
-                                       (password_hash, user_id)).rowcount
+            found = self._conn.execute(
+                "UPDATE app_user SET password_hash = ?, password_changed_at = ?"
+                " WHERE id = ?",
+                (password_hash, _now().isoformat(), user_id)).rowcount
             if not found:
                 self._conn.rollback()
                 raise KeyError(user_id)
@@ -423,9 +489,41 @@ class UserStore:
             )
             self._conn.commit()
 
+    def change_password(self, user_id: str, current: str, new: str,
+                        keep_token: str | None, before=None) -> datetime:
+        """Change one person's own password; end their other sessions.
+
+        `WrongPassword` when `current` is not the stored one, `WeakPassword`
+        when `new` is too short (both before anything is written), `KeyError`
+        for an unknown account. `before` runs after both checks and before the
+        write - the audit entry. The session behind `keep_token` stays signed
+        in; every other one of this person's is deleted in the same commit.
+        """
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT password_hash FROM app_user WHERE id = ?", (user_id,)).fetchone()
+        if row is None:
+            raise KeyError(user_id)
+        if not verify_password(row["password_hash"], current):
+            raise WrongPassword("The current password is not right.")
+        new_hash = hash_password(new)       # WeakPassword, before any write
+        when = _now()
+        with self._lock:
+            if before is not None:
+                before()
+            self._conn.execute(
+                "UPDATE app_user SET password_hash = ?, password_changed_at = ?"
+                " WHERE id = ?", (new_hash, when.isoformat(), user_id))
+            self._conn.execute(
+                "DELETE FROM session WHERE user_id = ? AND token_hash != ?",
+                (user_id, _token_hash(keep_token or "")))
+            self._conn.commit()
+        return when
+
     # -- sessions -----------------------------------------------------------
 
-    def start_session(self, user: User, lifetime_s: float | None = None) -> tuple[str, datetime]:
+    def start_session(self, user: User, lifetime_s: float | None = None,
+                      user_agent: str | None = None) -> tuple[str, datetime]:
         """Issue a token. Returned once, in plaintext, and never again.
 
         ``lifetime_s`` overrides the usual SESSION_HOURS ("Remember me").
@@ -434,13 +532,15 @@ class UserStore:
         turned back into a working session.
         """
         token = secrets.token_urlsafe(32)
-        expires = _now() + (timedelta(seconds=lifetime_s) if lifetime_s is not None
-                            else timedelta(hours=SESSION_HOURS))
+        now = _now()
+        expires = now + (timedelta(seconds=lifetime_s) if lifetime_s is not None
+                         else timedelta(hours=SESSION_HOURS))
         with self._lock:
             self._conn.execute(
-                "INSERT INTO session (token_hash, user_id, created_at, expires_at)"
-                " VALUES (?, ?, ?, ?)",
-                (_token_hash(token), user.id, _now().isoformat(), expires.isoformat()),
+                "INSERT INTO session (token_hash, user_id, created_at, expires_at,"
+                " public_id, user_agent, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (_token_hash(token), user.id, now.isoformat(), expires.isoformat(),
+                 secrets.token_hex(8), device_label(user_agent), now.isoformat()),
             )
             self._conn.commit()
         return token, expires
@@ -452,7 +552,7 @@ class UserStore:
         with self._lock:
             row = self._conn.execute(
                 "SELECT u.id, u.email, u.name, u.role, u.disabled, u.language,"
-                " s.expires_at"
+                " u.password_changed_at, s.expires_at, s.last_seen"
                 " FROM session s JOIN app_user u ON u.id = s.user_id"
                 " WHERE s.token_hash = ?",
                 (_token_hash(token),),
@@ -472,8 +572,60 @@ class UserStore:
         if row["disabled"]:
             return None
 
+        now = _now()
+        seen = _parse_time(row["last_seen"])
+        if seen is None or (now - seen).total_seconds() >= SEEN_EVERY_S:
+            with self._lock:
+                self._conn.execute("UPDATE session SET last_seen = ? WHERE token_hash = ?",
+                                   (now.isoformat(), _token_hash(token)))
+                self._conn.commit()
+
         return User(id=row["id"], email=row["email"], name=row["name"],
-                    role=row["role"], disabled=False, language=row["language"])
+                    role=row["role"], disabled=False, language=row["language"],
+                    password_changed_at=_parse_time(row["password_changed_at"]))
+
+    def sessions_of(self, user_id: str, current_token: str | None) -> list[dict]:
+        """One person's live sessions, newest first. `current` marks the caller's."""
+        mine = _token_hash(current_token) if current_token else None
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT token_hash, public_id, user_agent, created_at, last_seen"
+                " FROM session WHERE user_id = ? AND expires_at > ?"
+                " ORDER BY created_at DESC", (user_id, _now().isoformat())).fetchall()
+        return [dict(id=r["public_id"], label=r["user_agent"] or "Unknown device",
+                     created_at=_parse_time(r["created_at"]),
+                     last_seen=_parse_time(r["last_seen"]),
+                     current=r["token_hash"] == mine) for r in rows]
+
+    def end_session_by_id(self, user_id: str, public_id: str,
+                          current_token: str | None, before=None) -> bool:
+        """Sign out one of `user_id`'s own sessions. False when it is not theirs,
+        is gone, or is the caller's own (that is signing out, a different call).
+        `before` runs once the session is found and before it is deleted."""
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT token_hash FROM session WHERE user_id = ? AND public_id = ?",
+                (user_id, public_id)).fetchone()
+            if row is None or row["token_hash"] == _token_hash(current_token or ""):
+                return False
+            if before is not None:
+                before()
+            self._conn.execute("DELETE FROM session WHERE token_hash = ?",
+                               (row["token_hash"],))
+            self._conn.commit()
+        return True
+
+    def end_other_sessions(self, user_id: str, current_token: str | None,
+                           before=None) -> int:
+        """Sign `user_id` out everywhere except the caller's session."""
+        with self._lock:
+            if before is not None:
+                before()
+            cursor = self._conn.execute(
+                "DELETE FROM session WHERE user_id = ? AND token_hash != ?",
+                (user_id, _token_hash(current_token or "")))
+            self._conn.commit()
+            return cursor.rowcount
 
     def end_session(self, token: str | None) -> None:
         """Sign out. Idempotent — an unknown token is already signed out."""

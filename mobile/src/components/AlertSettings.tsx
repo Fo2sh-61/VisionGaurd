@@ -44,9 +44,15 @@ import type {
 } from '@/services/wire';
 import '@/styles/settings.css';
 
-/** The channels that leave the building: email, and since spec 020 a
- *  notification on a registered phone. */
-const CHANNELS: readonly AlertChannel[] = ['email', 'push'];
+/** The channels, in the order the rows draw them: Phone (the app and a
+ *  notification on a registered phone) and Email. */
+const CHANNELS: readonly AlertChannel[] = ['push', 'email'];
+/** Whether a channel is on for a rule. Phone counts as on if either of its
+ *  two stored switches is, so a half-merged row never reads as off. */
+function phoneOn(rule: AlertRule, channel: AlertChannel): boolean {
+  return channel === 'push' ? rule.push || rule.inApp === true : rule[channel];
+}
+
 const LANGS: readonly AlertLanguage[] = ['en', 'ar'];
 const GATE_REASONS = ['blacklist', 'unknown', 'expired'] as const;
 const GATE_FLAG = {
@@ -207,9 +213,14 @@ export function AlertSettingsCards() {
     void save(() => updateAlertRule(rule.kind, change));
   }
 
+  /** Phone is one channel: it shows in the app AND rings as a notification.
+   *  Where the kind has an in-app switch (the report has none) both are
+   *  written in the one change, so they never disagree. */
   function flipChannel(rule: AlertRule, channel: AlertChannel) {
     const change: AlertRuleUpdate = {};
-    change[channel] = !rule[channel];
+    const next = !phoneOn(rule, channel);
+    change[channel] = next;
+    if (channel === 'push' && rule.inApp !== null) change.inApp = next;
     flip(rule, change);
   }
 
@@ -298,18 +309,10 @@ export function AlertSettingsCards() {
                   })}
             </div>
             <div className="set-chips">
-              {rule.inApp !== null && (
-                <Chip
-                  on={rule.inApp}
-                  label={t('settings.alerts.channel.inApp')}
-                  disabled={!admin}
-                  onClick={() => flip(rule, { inApp: !rule.inApp })}
-                />
-              )}
               {CHANNELS.map((channel) => (
                 <Chip
                   key={channel}
-                  on={rule[channel]}
+                  on={phoneOn(rule, channel)}
                   label={channelName(channel)}
                   disabled={!admin}
                   onClick={() => flipChannel(rule, channel)}

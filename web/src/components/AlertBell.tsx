@@ -47,7 +47,7 @@ export function AlertBell() {
   const button = useRef<HTMLButtonElement>(null);
 
   // A chime when the number of unread alerts goes UP, if this device has
-  // sound on (Settings › Appearance). Not on the first reading, which is
+  // sound on (My account › Sound). Not on the first reading, which is
   // what was already waiting when the page opened.
   const lastUnread = useRef<number | null>(null);
   useEffect(() => {

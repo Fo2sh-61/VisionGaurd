@@ -53,7 +53,8 @@ class HiddenSessions:
         self._lock = threading.Lock()
         self._live: dict[str, tuple[HiddenUser, float]] = {}   # token hash -> (user, expiry)
 
-    def start_session(self, user: HiddenUser, lifetime_s: float = 3600.0):
+    def start_session(self, user: HiddenUser, lifetime_s: float = 3600.0,
+                      user_agent: str | None = None):
         """A token (returned once) and when it ends - the shape `UserStore` uses."""
         token = secrets.token_urlsafe(32)
         expires = self._clock() + lifetime_s

@@ -23,7 +23,7 @@ from dataclasses import replace as _replace
 
 from vg import platetext
 from vg.developer import machine as _machine
-from vg.areas import Area, AreaError, AreaStore, watching_at
+from vg.areas import Area, AreaError, AreaStore, notify_channels, watching_at
 from vg.clock import Clock, clock_for
 from vg.events import pickups as pickup_events
 from vg.events import rooms as room_events
@@ -2186,7 +2186,7 @@ class LiveStore(InsightsMixin, IncidentsMixin, StoreBase):
         area = self.area_store.get(zone_id) if self.area_store is not None else None
         if area is None:
             return None
-        return frozenset({"email"}) if area.notify_email else frozenset()
+        return notify_channels(area.notify_in_app, area.notify_email)
 
     # -- rooms (spec 038, slice 2) ---------------------------------------------
     #
@@ -2622,7 +2622,7 @@ class LiveStore(InsightsMixin, IncidentsMixin, StoreBase):
                if self.room_store is not None else None)
         if row is None:
             return None
-        return frozenset({"email"}) if row.notify_email else frozenset()
+        return notify_channels(row.notify_in_app, row.notify_email)
 
     # -- work stations (spec 025) ----------------------------------------------
     #
@@ -5004,6 +5004,29 @@ class LiveStore(InsightsMixin, IncidentsMixin, StoreBase):
     def push_devices(self, user) -> list[S.PushDevice]:
         return [self._wire_device(d) for d in self._need_alerts().push_devices(user.id)]
 
+    #: "My notifications" (Account page): the alert kinds a person may turn off
+    #: for their own phones, and whether only a Manager receives it. Kinds the
+    #: design lists with no alert behind them (late pickups, staff late) are not
+    #: here: the page draws those rows as not available.
+    ACCOUNT_KINDS: tuple[tuple[str, bool], ...] = (
+        ("roomAlone", False), ("roomUnconfirmed", False), ("intrusion", False),
+        ("pickupNotAllowed", False), ("pickupNotSure", False),
+        ("station", True), ("camera", True))
+
+    def account_notifications(self, user) -> S.AccountNotifications:
+        store = self._need_alerts()
+        rules, muted = store.rules(), store.muted_kinds(user.id)
+        return S.AccountNotifications(items=[
+            S.AccountNotification(kind=kind, allowed=bool(rules[kind].push),
+                                  muted=kind in muted)
+            for kind, manager_only in self.ACCOUNT_KINDS
+            if kind in rules and (user.is_admin or not manager_only)])
+
+    def set_account_notification(self, user, kind: str, muted: bool) -> None:
+        store = self._need_alerts()
+        self._log(user.name, "account.notification", kind, "off" if muted else "on")
+        store.set_muted(user.id, kind, muted)
+
     def remove_push_device(self, user, device_id: str) -> None:
         store = self._need_alerts()
         device = store.push_device(device_id)
@@ -5013,7 +5036,8 @@ class LiveStore(InsightsMixin, IncidentsMixin, StoreBase):
         store.remove_push_device(device_id)
 
     def deliveries(self, limit: int, offset: int = 0, outcome: str | None = None,
-                   recipient: str | None = None) -> S.DeliveryLog:
+                   recipient: str | None = None,
+                   channel: str | None = None) -> S.DeliveryLog:
         """The log, or why it cannot be read - never a 5xx.
 
         Totals are the engine's own counts over the visible rows (spec 029),
@@ -5025,8 +5049,9 @@ class LiveStore(InsightsMixin, IncidentsMixin, StoreBase):
                 reason=self.alerts_error or "The alert database is not available.")
         try:
             rows = self.alerts_store.page(max(1, min(int(limit), 200)),
-                                          max(0, int(offset)), outcome, recipient)
-            total, outcomes, people = self.alerts_store.totals(outcome, recipient)
+                                          max(0, int(offset)), outcome, recipient, channel)
+            total, outcomes, people = self.alerts_store.totals(
+                outcome, recipient, channel)
         except sqlite3.Error as exc:
             return S.DeliveryLog(available=False,
                                  reason=f"The delivery log could not be read ({exc}).")

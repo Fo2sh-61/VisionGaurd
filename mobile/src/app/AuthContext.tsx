@@ -31,6 +31,7 @@ import { clearChat } from '@/app/askChat';
 import { ApiError, setUnauthorisedHandler } from '@/services/http';
 import type { Language } from '@/i18n';
 import type { OpenCredential } from '@/services/format';
+import type { Instant } from '@/services/wire';
 import type { Role } from '@/types';
 
 export interface Account {
@@ -50,6 +51,9 @@ export interface Account {
    *  (spec 032): cameras, zones, stations, plates, health. The server refuses
    *  their data; this only keeps them out of the navigation. */
   hiddenPages?: string[];
+  /** When this person last changed their own password, with the site's
+   *  offset; null or absent when never. */
+  passwordChangedAt?: Instant | null;
 }
 
 interface AuthValue {

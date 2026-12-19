@@ -52,7 +52,6 @@ export const en = {
   'v2.nursery.menuAccounts': 'Accounts',
   'v2.nursery.menuSettings': 'Settings',
   'v2.nursery.menuSignOut': 'Sign out',
-  'v2.nursery.menuDark': 'Dark theme',
   'v2.nursery.camsUpTeacher': '{up} of {total} cameras up',
 
   // Sign-in (the design's button reads "Sign in", Arabic "دخول")
@@ -101,7 +100,6 @@ export const ar: Partial<Record<Key, string>> = {
   'v2.nursery.menuAccounts': 'الحسابات',
   'v2.nursery.menuSettings': 'الإعدادات',
   'v2.nursery.menuSignOut': 'تسجيل الخروج',
-  'v2.nursery.menuDark': 'المظهر الداكن',
   'v2.nursery.camsUpTeacher': '{up} من {total} كاميرا تعمل',
 
   'v2.nursery.signInTitle': 'تسجيل الدخول',

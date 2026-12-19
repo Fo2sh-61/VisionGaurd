@@ -24,6 +24,7 @@ import { Enrol } from '@/pages/Enrol';
 import { Cameras } from '@/pages/Cameras';
 import { CameraWall } from '@/pages/CameraWall';
 import { useT } from './LanguageContext';
+import { Account } from '@/pages/Account';
 import { Settings } from '@/pages/Settings';
 import { Plan } from '@/pages/Plan';
 import { SentLog } from '@/pages/SentLog';
@@ -182,7 +183,9 @@ export function AppRoutes() {
         <Route path="people/history/:name" element={<RequireRole role="admin"><PersonHistoryRedirect /></RequireRole>} />
         <Route path="cameras" element={<Cameras />} />
         <Route path="cameras/wall" element={<CameraWall />} />
-        <Route path="settings" element={<Settings />} />
+        <Route path="settings" element={<RequireRole role="admin"><Settings /></RequireRole>} />
+        {/* Every signed-in role: the personal page (password, alerts, devices). */}
+        <Route path="account" element={<Account />} />
         {/* The plan: administrators only (spec 029). The engine refuses activation to IT. */}
         <Route path="plan" element={<RequireRole role="admin"><Plan /></RequireRole>} />
         <Route path="settings/sent" element={<RequireRole role="admin"><SentLog /></RequireRole>} />
