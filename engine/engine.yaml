@@ -434,19 +434,29 @@ models:
     conf: 0.35
     version: coco-pose-yolov8s
 
-  # Face recognition. SETTLED — SFace stays; see DEV_PLAN.md §0.2. Recorded
-  # here so the Model Manager (Phase 3b) has a row to bind to and so every
-  # model the system uses is visible in one place. Currently DECLARATIVE ONLY:
-  # FacePipeline() still constructs itself with its own defaults and does not
-  # read this section, so editing it changes nothing yet.
+  # Face recognition. SETTLED - SFace stays; see DEV_PLAN.md section 0.2.
+  # `device` and `precision` are read at start (infer/faces.py) and the YuNet
+  # finder follows them too. The weights path is the model's record here.
   #
   # Changing these weights invalidates every enrolled face. Embeddings from
-  # different face models are not comparable — gallery.py refuses to mix them,
+  # different face models are not comparable - gallery.py refuses to mix them,
   # by design.
+  #
+  # device:    auto (the card when TensorRT and CUDA work, else the processor),
+  #            gpu (same, but a failure is logged as an error), or cpu.
+  #            The environment variable VG_FACE_DEVICE overrides it.
+  # precision: fp16 (measured: scores within 0.002, same faces, same names) or
+  #            fp32. The same SFace model either way, so nobody is re-enrolled.
+  #
+  # Any failure - no TensorRT, no card, a build error, an error while running -
+  # puts the faces back on the processor and says why on System Health. The
+  # TensorRT engines are built on first start into models/tensorrt/ (a minute
+  # or more) and are named after the card and the TensorRT version.
   face:
     task: embed
     weights: models/face_recognition_sface_2021dec.onnx
-    device: cpu               # 37 MB ONNX; the GPU is busy with detection
+    device: auto
+    precision: fp16
     version: sface-2021dec
 
   # Body re-identification, for track-a-person (Phase 6).

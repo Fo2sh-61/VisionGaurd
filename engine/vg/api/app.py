@@ -2368,7 +2368,8 @@ def _start_enrolment(cfg):
     Deliberately independent of cameras. You enrol people *before* the cameras
     are configured, not after, so enrolment must come up on a machine with no
     camera attached and no `attendance` feature switched on anywhere. Face
-    detection and embedding are CPU-only, so this costs no GPU.
+    detection and embedding run on the GPU through TensorRT when it works
+    (infer/faces.py), else on the processor.
 
     Returns `(pipeline, gallery, service, error)`. All four are None-safe: if
     the model files are missing, enrolment reports why on /system/health and
@@ -2378,10 +2379,17 @@ def _start_enrolment(cfg):
 
         from vg.identity.enrolment import EnrolmentService
         from vg.identity.gallery import FaceGallery
+        from vg.infer import faces as face_module
         from vg.infer.faces import FacePipeline
 
         database = vgconfig.database_path(cfg)
 
+        # Where the face networks run comes from the `face` model entry; with
+        # none, the default is the card when it works (spec 040).
+        face_cfg = cfg.models.get("face")
+        face_module.configure(face_cfg.device if face_cfg else "auto",
+                              face_cfg.precision if face_cfg else "fp16",
+                              background=True)
         pipeline = FacePipeline()
         gallery = FaceGallery(
             database, model=pipeline.model_name, threshold=pipeline.threshold

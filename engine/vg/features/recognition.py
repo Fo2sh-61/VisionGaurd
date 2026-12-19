@@ -27,7 +27,7 @@ from vg.events.sightings import Sighting, SightingStore
 from vg.features.base import FeatureWorker
 from vg.features.wake import MotionWake
 from vg.identity.gallery import STAFF_ONLY, FaceGallery, Person
-from vg.infer.faces import FAR_FACE_PIXELS, FacePipeline
+from vg.infer.faces import FAR_FACE_PIXELS, FacePipeline, current_path
 from vg.ingest.source import Frame
 
 log = logging.getLogger(__name__)
@@ -128,6 +128,18 @@ def person_crops(
 class RecognitionWorker(FeatureWorker[FacesResult]):
     """Face recognition for attendance."""
 
+    @property
+    def device(self) -> str:
+        """Which budget attendance is charged to: the card while the face
+        networks run there (they share it with the person model), else the
+        processor. Read live, because a fall-back changes it."""
+        path = current_path()
+        return "gpu" if path is not None and path.on_gpu else "cpu"
+
+    @device.setter
+    def device(self, _value) -> None:
+        """The base class assigns None; the answer is not stored."""
+
     def __init__(
         self,
         bus,
@@ -149,11 +161,9 @@ class RecognitionWorker(FeatureWorker[FacesResult]):
         self.gallery = gallery
         self.sightings = sightings
         self.pipeline = pipeline or FacePipeline()
-        # Always the processor. YuNet and SFace run through OpenCV directly
-        # (`infer/faces.py`) — there is no CUDA build to keep in step with, so
-        # this is a fact about the models rather than a fallback. It is also
-        # why attendance never competes with counting for the GPU.
-        self.device = "cpu"
+        # Where the face networks run follows `faces.current_path()`: the
+        # graphics card through TensorRT when it works, else the processor.
+        # On the card, attendance shares it with the person model.
         # Optional. When present, a face match also tells the tracker WHICH
         # person the body it is following is - the only way a name reaches
         # cameras where the face is not visible. Recognition never depends

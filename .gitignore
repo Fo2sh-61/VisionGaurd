@@ -128,3 +128,6 @@ models/Gate/**/*.pt
 models/child_adult/*.onnx
 models/child_adult/*.engine
 models/child_adult/*.part
+
+# TensorRT engines and ONNX copies built on the target machine (spec 040)
+models/tensorrt/

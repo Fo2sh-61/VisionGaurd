@@ -132,6 +132,21 @@ export const NOT_RUNNING_PREFIX = 'Not running yet';
 const notRunning = (p: SystemHealth['pipeline'][number]) =>
   p.detail.startsWith(NOT_RUNNING_PREFIX);
 
+/** The face engine row (`key: 'faceEngine'`), in the reader's language. The
+ *  engine sends English: "GPU (TensorRT FP16)", or "Processor." with the
+ *  reason after it when the card was wanted and not used. The reason is the
+ *  engine's own sentence and stays as it came. */
+function stageWords(t: Translate, p: SystemHealth['pipeline'][number]) {
+  if (p.key !== 'faceEngine') return { name: p.name, detail: p.detail };
+  const gpu = /^GPU \(TensorRT (\w+)\)/.exec(p.detail);
+  if (gpu) return { name: t('v2.health.faceEngine'), detail: t('v2.health.faceGpu', { precision: gpu[1] }) };
+  const reason = p.detail.replace(/^Processor\.\s*/, '');
+  return {
+    name: t('v2.health.faceEngine'),
+    detail: reason ? `${t('v2.health.faceCpu')} ${reason}` : t('v2.health.faceCpu'),
+  };
+}
+
 export interface BoardBar {
   label: string;
   /** Absent when the reading could not be taken: not an empty bar. */
@@ -227,10 +242,11 @@ export function healthBoard(
     // already say which and what to do, so it is not a third line.
     if (stage.key === 'ingest' && (auth.length > 0 || down.length > 0)) continue;
     const behind = (stage.workers ?? []).some((w) => w.behind);
+    const words = stageWords(t, stage);
     issues.push({
       key: `stage-${stage.name}`, tone: stage.tone === 'bad' ? 'bad' : 'warn',
-      title: behind ? t('v2.health.issueBehind', { name: stage.name }) : stage.name,
-      sub: behind ? t('v2.health.issueBehindSub') : stage.detail,
+      title: behind ? t('v2.health.issueBehind', { name: words.name }) : words.name,
+      sub: behind ? t('v2.health.issueBehindSub') : words.detail,
       action: behind ? { label: t('v2.health.lowerRate'), to: settingsLink('ai') } : undefined,
     });
   }
@@ -281,7 +297,8 @@ export function healthBoard(
       name: p.name, sub: p.detail.slice(NOT_RUNNING_PREFIX.length).replace(/^[.\s]+/, ''),
       tone: 'neutral' as const, status: t('v2.health.notRunningYet'),
     }
-    : { name: p.name, sub: p.detail, tone: p.tone, status: stageLabel(t, p.tone) }));
+    : { name: stageWords(t, p).name, sub: stageWords(t, p).detail, tone: p.tone,
+        status: stageLabel(t, p.tone) }));
   // Rows that are not built yet are listed, but they are not "running" and
   // not "needing attention", so the AI tile does not count them either way.
   const counted = stages.filter((s) => s.tone !== 'neutral');
