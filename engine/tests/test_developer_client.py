@@ -180,3 +180,30 @@ def test_an_unbuilt_page_says_how_to_build_it(console):
 def test_the_console_says_when_the_key_file_is_missing(console):
     body = console.get("/local/key", headers=HEADERS).json()
     assert body["present"] is False and body["path"].endswith("missing.pem")
+
+
+def test_requests_name_the_developer_app_not_python(monkeypatch):
+    # Cloudflare (the relay since 6 Dec 2026) answers 403 to "Python-urllib".
+    seen = {}
+
+    class Answer:
+        status = 200
+        headers = {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            return b""
+
+    def fake_urlopen(request, timeout):
+        seen["ua"] = request.get_header("User-agent")
+        return Answer()
+
+    monkeypatch.setattr(C.urllib.request, "urlopen", fake_urlopen)
+    C.urllib_transport("POST", "https://box.example/call", {}, b"x", 5.0)
+    assert seen["ua"] == C.USER_AGENT
+    assert "python" not in seen["ua"].lower()

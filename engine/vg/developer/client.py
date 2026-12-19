@@ -68,8 +68,14 @@ class Box:
     added_at: str
 
 
+#: Cloudflare (the relay since 6 Dec 2026) answers 403 to Python's own
+#: "Python-urllib/3.x" name before the box ever sees the request.
+USER_AGENT = "VisionGuard developer app"
+
+
 def urllib_transport(method: str, url: str, headers: dict[str, str], body: bytes,
                      timeout: float) -> tuple[int, dict[str, str], bytes]:
+    headers = {"User-Agent": USER_AGENT, **headers}
     request = urllib.request.Request(url, data=body if body or method not in ("GET", "HEAD")
                                      else None, method=method, headers=headers)
     try:

@@ -10,3 +10,10 @@ args = [
 
 [mcp_servers.pollinations.env]
 POLLINATIONS_API_KEY = "sk_ltiOeiZk7ZBHlCXSJOYGlYiiCRU9GL9G"
+
+[mcp_servers.blender]
+command = "uvx"
+args = ["mcp-for-blender"]
+
+[mcp_servers.fusion]
+url = "http://127.0.0.1:27182/mcp"

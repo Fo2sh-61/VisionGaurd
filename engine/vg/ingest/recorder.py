@@ -27,10 +27,12 @@ with a reason, not as a saved recording of nothing.
 from __future__ import annotations
 
 import logging
+import shutil
 import threading
+import time
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import cv2
@@ -75,6 +77,20 @@ MAX_FPS = 60.0
 #: slow motion.
 FALLBACK_FPS = 15.0
 
+#: Free space always left on the disk (owner's choice, 8 Dec 2026). A
+#: recording is refused below it, and a running one stops when it is reached,
+#: so a recording can never fill the box the engine and its models live on.
+RESERVE_BYTES = 10 * 1024**3
+
+#: How often a running recording looks at the free space.
+SPACE_CHECK_SECONDS = 5.0
+
+
+def free_bytes(directory: Path) -> int:
+    """Free space on the disk holding `directory` (made if missing)."""
+    directory.mkdir(parents=True, exist_ok=True)
+    return shutil.disk_usage(directory).free
+
 
 @dataclass
 class Recording:
@@ -92,11 +108,23 @@ class Recording:
     #: Why it ended, when that was not a person pressing stop. Also why it
     #: failed. None while running or after a plain stop.
     reason: str | None = None
+    #: Set while paused. Paused time is not in the file and does not count
+    #: towards the ten-minute limit.
+    paused_at: datetime | None = None
+    paused_seconds: float = 0.0
+
+    @property
+    def paused(self) -> bool:
+        return self.paused_at is not None
 
     @property
     def seconds(self) -> float:
+        """Seconds actually recorded - pauses left out."""
         end = self.stopped_at or datetime.now(timezone.utc)
-        return max(0.0, (end - self.started_at).total_seconds())
+        held = self.paused_seconds
+        if self.paused_at is not None:
+            held += (end - self.paused_at).total_seconds()
+        return max(0.0, (end - self.started_at).total_seconds() - held)
 
     @property
     def running(self) -> bool:
@@ -165,6 +193,8 @@ class Recorder:
         with self._lock:
             if camera_id in self._jobs:
                 raise AlreadyRecording(camera_id)
+            if free_bytes(self.directory) <= RESERVE_BYTES:
+                raise NotEnoughSpace()
 
             started = datetime.now(timezone.utc)
             recording = Recording(
@@ -213,6 +243,30 @@ class Recorder:
                  job.recording.path)
         return job.recording
 
+    def pause(self, camera_id: str) -> Recording | None:
+        """Hold the recording: frames are dropped, nothing is written."""
+        with self._lock:
+            job = self._jobs.get(camera_id)
+            if job is None:
+                return None
+            rec = job.recording
+            if rec.paused_at is None:
+                rec.paused_at = datetime.now(timezone.utc)
+            return rec
+
+    def resume(self, camera_id: str) -> Recording | None:
+        """Carry on into the same file, with the paused stretch left out."""
+        with self._lock:
+            job = self._jobs.get(camera_id)
+            if job is None:
+                return None
+            rec = job.recording
+            if rec.paused_at is not None:
+                rec.paused_seconds += (
+                    datetime.now(timezone.utc) - rec.paused_at).total_seconds()
+                rec.paused_at = None
+            return rec
+
     def stop_all(self) -> None:
         """Shutdown. An unfinished mp4 is an unplayable one."""
         for camera_id in list(self._jobs):
@@ -260,8 +314,18 @@ class Recorder:
             pending.clear()
             return True
 
+        last_space_check = 0.0
         try:
             while not job.stop.is_set():
+                now_mono = time.monotonic()
+                if now_mono - last_space_check >= SPACE_CHECK_SECONDS:
+                    last_space_check = now_mono
+                    if free_bytes(self.directory) <= RESERVE_BYTES:
+                        recording.reason = (
+                            "Stopped because the storage is almost full - "
+                            "10 GB is always kept free for the system."
+                        )
+                        break
                 if recording.seconds >= self.max_seconds:
                     recording.reason = (
                         f"Stopped automatically after "
@@ -275,6 +339,8 @@ class Recorder:
                         return  # _open recorded the reason
 
                 frame = subscription.get(timeout=1.0)
+                if recording.paused:
+                    continue  # held: the frame is dropped, not written
                 if frame is None:
                     if (recording.frames == 0 and not pending
                             and recording.seconds >= NO_FRAMES_SECONDS):
@@ -299,8 +365,10 @@ class Recorder:
                         opener.start()
                     continue
 
+                # The paused stretch is skipped, not filled with a held frame.
+                shifted = first_at + timedelta(seconds=recording.paused_seconds)
                 written = self._pace(
-                    writer, frame, first_at, recording.fps, written)
+                    writer, frame, shifted, recording.fps, written)
         except Exception as exc:
             log.exception("recording %s failed", recording.id)
             recording.state = "failed"
@@ -426,3 +494,10 @@ class AlreadyRecording(RuntimeError):
     def __init__(self, camera_id: str) -> None:
         super().__init__(f"{camera_id} is already recording")
         self.camera_id = camera_id
+
+
+class NotEnoughSpace(RuntimeError):
+    def __init__(self) -> None:
+        super().__init__(
+            "Storage is almost full - 10 GB is always kept free for the "
+            "system. Delete old recordings to record again.")

@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useCapability } from '@/app/CapabilityContext';
 import { useLanguage } from '@/app/LanguageContext';
-import { getRecording, startRecording, stopRecording } from '@/services/api';
+import { getRecording, pauseRecording, startRecording, stopRecording } from '@/services/api';
 import type { Recording } from '@/types';
 
 export function RecordControl({
@@ -57,6 +57,39 @@ export function RecordControl({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cameraId]);
 
+  // While it runs, ask every second: the timer, and whether it paused or
+  // ended by itself (ten minutes, storage almost full, camera dark).
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(() => {
+      void getRecording(cameraId, language).then((result) => {
+        if (!alive.current || !result.recording) return;
+        setRecording(result.recording);
+        if (result.recording.state === 'saved' && result.recording.file) {
+          setMessage(t('v2.cameras.recordSaved', { file: result.recording.file }));
+        } else if (result.recording.reason && result.recording.state !== 'recording') {
+          setMessage(t('v2.cameras.recordFailed', { reason: result.recording.reason }));
+        }
+      }).catch(() => undefined);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [running, cameraId, language, t]);
+
+  const togglePause = useCallback(async () => {
+    if (!recording) return;
+    setBusy(true);
+    try {
+      const result = await pauseRecording(cameraId, !recording.paused, language);
+      if (!alive.current) return;
+      if (result.recording) setRecording(result.recording);
+      if (!result.ok) setMessage(t('v2.cameras.recordFailed', { reason: result.reason ?? '' }));
+    } catch {
+      if (alive.current) setMessage(t('v2.cameras.recordUnreachable'));
+    } finally {
+      if (alive.current) setBusy(false);
+    }
+  }, [cameraId, language, recording, t]);
+
   const press = useCallback(async () => {
     setBusy(true);
     setMessage(null);
@@ -92,6 +125,19 @@ export function RecordControl({
 
   return (
     <div className="cb-rec">
+      <div className="cb-rec__row">
+      {running && recording && (
+        <span className={`cb-rec__clock${recording.paused ? ' cb-rec__clock--paused' : ''}`} dir="ltr">
+          <i />
+          {recording.paused ? t('v2.cameras.recPaused') : 'REC'}{' '}
+          {clock(recording.seconds)} / {clock(recording.maxSeconds)}
+        </span>
+      )}
+      {running && recording && (
+        <button type="button" className="cb-view__close" onClick={() => void togglePause()} disabled={busy}>
+          {recording.paused ? t('v2.cameras.resumeRecord') : t('v2.cameras.pauseRecord')}
+        </button>
+      )}
       <button
         type="button"
         className={`cb-rec__btn${running ? ' cb-rec__btn--on' : ''}`}
@@ -102,6 +148,7 @@ export function RecordControl({
         <i />
         {running ? t('v2.cameras.stopRecord') : t('v2.cameras.record')}
       </button>
+      </div>
       {(blocked || message) && (
         <span className="cb-rec__msg" role="status">
           {blocked ? why : message}
@@ -109,4 +156,10 @@ export function RecordControl({
       )}
     </div>
   );
+}
+
+/** 157 -> "02:37". Seconds only ever come from the engine. */
+function clock(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }

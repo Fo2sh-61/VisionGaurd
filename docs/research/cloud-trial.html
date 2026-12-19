@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Free Cloud Trial</title>
+<meta name="claude:search" content="An interactive architecture page for a free cloud trial: a box on site watches cameras and the cloud only writes short scene descriptions. Press a scenario and watch data move along the diagram. Like an animated system diagram or data-flow explainer.">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an engineering explainer for the owner
+   IDEA a site wiring diagram with live traffic on it
+   PICTURE the system map, tokens moving along the wires
+   COLOUR brand green on white, deep green bands, orange for alerts
+   TYPE Red Hat Display + Red Hat Text
+   LAYOUT title band, diagram full width, scenario bar, status card */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111916);--ink:light-dark(#14201b,#e6eee8);--soft:light-dark(#5a6b63,#9db1a7);--g:light-dark(#2F7560,#5FBF98);--deep:light-dark(#1F5444,#0c241c);--mist:light-dark(#E6EEE8,#1a2622);--cloud:light-dark(#eef1fb,#18203a);--sb:light-dark(#ecf6f1,#132a22);--al:light-dark(#c2410c,#fb8a4c);--bad:light-dark(#b42318,#f97066);--line:light-dark(#c9d4ce,#33443c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.05;letter-spacing:-.02em;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4.4vw,50px)}h2{font-size:clamp(24px,3vw,34px);margin-bottom:10px}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}.wrap{max-width:1240px;margin:auto}
+.top{background:var(--deep);color:#fff}.top p{color:#cfe3d8;max-width:70ch;margin:12px 0 0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:14px;margin-top:22px}
+.figs b{display:block;font:700 clamp(24px,3vw,34px)/1 "Red Hat Display";color:#9ee0c2;white-space:nowrap}.figs span{font-size:14px;color:#cfe3d8}
+.map{overflow-x:auto}.map svg{display:block;width:100%;min-width:760px;height:auto}
+svg text{font:13px "Red Hat Text",sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+svg .zt{font:700 14px "Red Hat Display";stroke:none}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.bar button{font:600 15px "Red Hat Text";min-height:44px;padding:0 16px;border-radius:22px;border:1.5px solid var(--g);background:var(--bg);color:var(--ink);cursor:pointer}
+.bar button[aria-pressed=true]{background:var(--g);color:var(--bg)}
+.bar button:focus-visible{outline:3px solid var(--al);outline-offset:2px}
+.status{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.card{background:var(--mist);border-radius:12px;padding:16px 18px}
+.card h3{margin:0 0 6px;font:700 17px "Red Hat Display"}.card ol{margin:0;padding-left:20px}.card li.on{font-weight:600;color:var(--g)}
+.msg{border-left:4px solid var(--g);background:var(--bg);padding:10px 12px;border-radius:6px;margin-top:8px}
+.msg.warn{border-color:var(--al)}.msg.bad{border-color:var(--bad)}
+.small{font-size:14px;color:var(--soft)}
+@media(max-width:600px){.status{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.tok{display:none}}
+</style></head><body>
+<header class="band top"><div class="wrap">
+<h1>The box sees. The cloud only describes.</h1>
+<p>Free cloud trial for one nursery. The Jetson detects, tracks and recognises on site, blurs every face, then asks a free AI for one-line scene descriptions. Alerts never wait for the cloud. Press a scenario below and watch the data move.</p>
+<div class="figs">
+<div><b>30</b><span>cameras, 1 site</span></div>
+<div><b>288</b><span>sweep requests a day</span></div>
+<div><b>~160</b><span>alert requests a day</span></div>
+<div><b>$0</b><span>no card anywhere</span></div>
+<div><b>10:00</b><span>Cairo: free quota resets</span></div>
+</div></div></header>
+
+<section class="band" id="flow"><div class="wrap">
+<h2>How a picture becomes a sentence</h2>
+<div class="bar" id="bar"></div>
+<div class="map"><svg id="map" viewBox="0 0 1000 560" role="img" aria-label="System map: cameras feed the Jetson, which blurs, packs and sends to the free AI; notes and alert frames go to the free cloud project; the manager asks questions there."></svg></div>
+<div class="status">
+<div class="card"><h3 id="sT">Routine sweep</h3><ol id="steps"></ol></div>
+<div class="card"><h3>What staff see</h3><div id="ui"></div><p class="small">Example wording. Camera names and times are samples.</p></div>
+</div>
+</div></section>
+
+<section class="band" id="day" style="background:var(--mist)"><div class="wrap">
+<h2 id="dT">Does one free day hold up?</h2>
+<p class="small" style="margin:0 0 12px">One quota day runs 10:00 → 10:00 Cairo (midnight in California). Nursery open 07:00–19:00. Move the sliders; bars fill in as the day plays.</p>
+<div class="ctl">
+<label>Real daily limit <b id="vL"></b><input id="L" type="range" min="20" max="1000" step="10" value="500"></label>
+<label>Alerts a day <b id="vA"></b><input id="A" type="range" min="0" max="300" step="5" value="160"></label>
+<label>Kept for alerts <b id="vR"></b><input id="R" type="range" min="0" max="300" step="10" value="160"></label>
+<label>Cameras <b id="vC"></b><input id="C" type="range" min="9" max="60" step="1" value="30"></label>
+<label class="chk"><input id="O" type="checkbox" checked> Overflow model for sweeps</label>
+</div>
+<div class="fig"><svg id="ch" role="img" aria-label="Requests per half hour over one quota day, with used versus limit."></svg></div>
+<div class="figs res" id="res"></div>
+<p class="small">Guard rule: sweeps stop once used reaches limit minus the alert reserve; alerts stop at the limit. Overflow limits are not published either, so they are assumed large here.</p>
+</div></section>
+
+<script>
+{
+const N={
+cams:[80,280,120,64,'30 cameras'],
+detect:[270,70,170,44,'Detect · track · recognise'],
+alert:[270,160,170,44,'Edge alert raised'],
+staff:[270,470,170,44,'Staff alert, on site'],
+blur:[270,300,170,44,'Blur faces'],
+mosaic:[465,230,150,44,'Mosaic 3×3 packer'],
+guard:[465,320,150,44,'Quota guard'],
+outbox:[465,410,150,44,'Outbox (waits offline)'],
+flash:[705,70,150,44,'3.5 Flash-Lite'],
+gemma:[885,70,150,44,'Gemma 4 · overflow'],
+embed:[705,150,150,44,'Embedding'],
+hydro:[885,150,150,44,'4 Hydrogen'],
+notes:[705,300,150,44,'Notes + pgvector'],
+frames:[885,300,150,44,'Alert frames · 7 days'],
+fn:[795,390,170,44,'Summary & questions'],
+phone:[795,505,190,44,'Manager phone / console']};
+const E={
+a:['cams','detect','all frames, live'],b:['detect','alert','something flagged'],c:['alert','staff','alert now'],
+d:['cams','blur','1 frame / camera / 10 min'],e:['alert','blur','3 full-size frames'],f:['blur','mosaic','blurred'],
+g:['mosaic','guard','4 mosaics'],h:['blur','guard','3 blurred frames'],i:['guard','flash','1 request'],
+j:['guard','gemma','sweeps only'],k:['flash','outbox','description'],l:['guard','embed','note → vector'],
+m:['outbox','notes','note + vector'],n:['outbox','frames','alert frames only'],o:['notes','fn','search by meaning'],
+p:['fn','hydro','write answer'],q:['fn','phone','answer with times'],r:['phone','fn','question']};
+const S={
+sweep:{t:'Routine sweep, every 10 minutes',p:'dfgiklm',steps:['One frame per camera, every 10 minutes','Faces blurred on the box','9 cameras packed into one picture','Guard checks the free allowance','Free AI writes one line per room','Note and its vector saved in the cloud; the picture is thrown away'],ui:[['ok','Room 3 · 10:40 — Children seated at two tables, one adult reading aloud. AI description, may be wrong.']]},
+alert:{t:'Edge alert',p:'abcehikmn',steps:['Box flags someone in a restricted zone','Staff get the alert at once, no cloud involved','3 full-size frames blurred','One request describes the 3 frames','Description joins the alert; frames kept 7 days'],ui:[['warn','Garden gate · 11:02 — Person in restricted zone.'],['ok','+9 s: One adult standing by the gate, holding a bag. AI description, may be wrong.']]},
+offline:{t:'Internet down',p:'abceh',x:'ikmn',steps:['Alert reaches staff as usual','Frames blurred and held in the outbox','Routine sweeps skipped, not sent late','When internet returns, held items go in order'],ui:[['warn','Garden gate · 11:02 — Person in restricted zone.'],['bad','Cloud unreachable since 11:05. 2 alert frames waiting. Sweeps skipped.']]},
+quota:{t:'Free quota used',p:'dfgj',x:'i',steps:['Main model allowance used for today','Sweeps move to the overflow model, labelled as such','Alert descriptions wait for the reset','Edge alerts are untouched'],ui:[['bad','Cloud description paused: free quota used. Back at 10:00.'],['ok','Room 1 · 15:20 — Children on mats, quiet. Written by overflow model, may be wrong.']]},
+ask:{t:'Manager asks a question',p:'rlopq',steps:['Manager types a question on the phone','Question turned into a vector','Closest notes found by meaning','Free model writes the answer from those notes only','Answer cites the times'],ui:[['ok','“When were the children in the garden?” — 09:40–10:20 and 15:10–15:50 (6 notes).']]},
+blurfail:{t:'Blur not available',p:'d',x:'f',steps:['Frame taken','Face finder not loaded','Nothing is sent. Ever.'],ui:[['bad','Cloud description off: face blur not available (face model did not load).']]}};
+const svg=document.getElementById('map'),ns='http://www.w3.org/2000/svg';
+const clip=(a,b)=>{const[x1,y1]=N[a],[x2,y2,w,h]=N[b],dx=x2-x1,dy=y2-y1,t=Math.min((w/2+4)/Math.abs(dx||1e-9),(h/2+4)/Math.abs(dy||1e-9));const[,,w1,h1]=N[a],t1=Math.min(w1/2/Math.abs(dx||1e-9),h1/2/Math.abs(dy||1e-9));return[x1+dx*t1,y1+dy*t1,x2-dx*t,y2-dy*t]};
+const zones=[[10,20,150,520,'Nursery','var(--mist)'],[175,20,385,520,'Jetson box · on site','var(--mist)'],[600,20,390,180,'Google AI · free tier','var(--cloud)'],[600,225,390,210,'Supabase trial project · free','var(--sb)'],[600,460,390,90,'People','var(--mist)']];
+let h=`<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="context-stroke"/></marker></defs>`;
+h+=zones.map(z=>`<rect x="${z[0]}" y="${z[1]}" width="${z[2]}" height="${z[3]}" rx="14" fill="${z[5]}"/><text class="zt" x="${z[0]+12}" y="${z[1]+20}">${z[4]}</text>`).join('');
+h+=Object.entries(E).map(([k,[a,b]])=>{const[x1,y1,x2,y2]=clip(a,b);return`<line id="e${k}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--line)" stroke-width="2" marker-end="url(#ar)"/>`}).join('');
+h+=Object.entries(N).map(([k,[x,y,w,hh,l]])=>`<g id="n${k}"><rect x="${x-w/2}" y="${y-hh/2}" width="${w}" height="${hh}" rx="9" fill="var(--bg)" stroke="var(--g)" stroke-width="1.5"/><text x="${x}" y="${y+4}" text-anchor="middle" style="stroke-width:0">${l}</text></g>`).join('');
+for(let i=0;i<30;i++)h+=`<circle cx="${42+(i%5)*19}" cy="${222+Math.floor(i/5)*19}" r="6" fill="var(--g)" opacity=".85"/>`;
+h+=`<g id="lab"></g><g id="tok"></g>`;
+svg.innerHTML=h;
+const cn=N.cams;svg.querySelector('#ncams rect').setAttribute('opacity','0');svg.querySelector('#ncams text').setAttribute('y',cn[1]+92);
+let cur='sweep',toks=[],t0=0;
+const show=k=>{cur=k;const s=S[k];
+document.querySelectorAll('#bar button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k));
+Object.keys(E).forEach(e=>{const l=svg.querySelector('#e'+e),on=s.p.includes(e),x=(s.x||'').includes(e);l.setAttribute('stroke',x?'var(--bad)':on?(('bceh'.includes(e)&&k!=='sweep')?'var(--al)':'var(--g)'):'var(--line)');l.setAttribute('stroke-width',on||x?3:1.5);l.setAttribute('stroke-dasharray',x?'6 6':'');l.setAttribute('opacity',on||x?1:.45)});
+svg.querySelector('#lab').innerHTML=[...s.p,...(s.x||'')].map(e=>{const[a,b,t]=E[e],[x1,y1,x2,y2]=clip(a,b);const bad=(s.x||'').includes(e);return`<text x="${(x1+x2)/2}" y="${(y1+y2)/2-6}" text-anchor="middle" style="fill:${bad?'var(--bad)':'var(--ink)'}">${bad?'✕ '+t:t}</text>`}).join('');
+document.getElementById('sT').textContent=s.t;
+document.getElementById('steps').innerHTML=s.steps.map(x=>`<li>${x}</li>`).join('');
+document.getElementById('ui').innerHTML=s.ui.map(([c,m])=>`<div class="msg ${c==='ok'?'':c}">${m}</div>`).join('');
+toks=[...s.p];t0=performance.now()};
+document.getElementById('bar').innerHTML=[['sweep','Routine sweep'],['alert','Edge alert'],['offline','Internet down'],['quota','Quota used'],['ask','Manager asks'],['blurfail','Blur fails']].map(([k,l])=>`<button data-k="${k}" aria-pressed="false">${l}</button>`).join('');
+document.getElementById('bar').addEventListener('click',e=>{const b=e.target.closest('button');if(b)show(b.dataset.k)});
+const tg=svg.querySelector('#tok'),still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const frame=now=>{const s=S[cur],seg=700,n=toks.length,T=(now-t0)%(seg*n+900);let out='';
+toks.forEach((e,i)=>{const[a,b]=E[e],[x1,y1,x2,y2]=clip(a,b);for(let r=0;r<3;r++){const p=((now/1400)+r/3)%1;out+=`<circle class="tok" cx="${x1+(x2-x1)*p}" cy="${y1+(y2-y1)*p}" r="3" fill="var(--g)" opacity=".5"/>`}
+const lp=(T-i*seg)/seg;if(lp>=0&&lp<=1){out+=`<circle class="tok" cx="${x1+(x2-x1)*lp}" cy="${y1+(y2-y1)*lp}" r="7" fill="${'bceh'.includes(e)&&cur!=='sweep'?'var(--al)':'var(--g)'}" stroke="var(--bg)" stroke-width="2"/>`;
+document.querySelectorAll('#steps li').forEach((li,j)=>li.classList.toggle('on',j===Math.min(Math.floor(i*S[cur].steps.length/n),S[cur].steps.length-1)))}});
+tg.innerHTML=out;requestAnimationFrame(frame)};
+show('sweep');if(!still)requestAnimationFrame(frame);
+}
+</script>
+</body></html>
