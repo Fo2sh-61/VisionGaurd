@@ -98,6 +98,7 @@ export function Home() {
       </div>
 
       {askOn && <AskCard />}
+      <LiveStrip title={t('v2.home.liveCameras')} />
       {noCameras && <NoCamerasYet />}
       <QualityStrip isManager={isManager} rooms={roomsView} pickup={pickupView} />
       <RoomsToday rooms={roomsView} />
@@ -108,7 +109,6 @@ export function Home() {
         <PickupCard pickup={pickupView} />
       </div>
 
-      <LiveStrip title={t('v2.home.liveCameras')} />
       <Attention alerts={alerts} />
     </div>
   );

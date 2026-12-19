@@ -1,21 +1,27 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { PageHead } from '@/components/v2/PageHead';
 import { Badge, Card, Empty, LoadError } from '@/components/ui';
 import { relayRow } from '@/app/relayHealth';
 import { getCameraSources, getCameraWall, getSystemHealth } from '@/services/api';
 import type { SystemHealth as SystemHealthData } from '@/types';
 import {
-  cameraSince, downCameras, healthBoard, overLimitText, settingsLink, supportReport, uptimeText,
+  cameraSince, downCameras, healthBoard, overLimitText, supportReport, uptimeText,
   type BoardAction, type BoardSource, type BoardTone,
 } from '@/app/healthView';
 import { useAccount } from '@/app/AuthContext';
+import { settingId } from '@/app/settingsIndex';
 import { useCameras } from '@/app/CameraContext';
 import { useLicence } from '@/app/LicenceContext';
 import { useToast } from '@/app/ToastContext';
 import { useAsync } from '@/app/useAsync';
 import { LINKED_STYLE, useLinkedItem } from '@/app/useLinkedItem';
 import { useLanguage, useT } from '@/app/LanguageContext';
+import { useFocusLanding } from '@/app/useFocusLanding';
+import { AiAnalysis } from '@/components/AiAnalysis';
+import { CameraSources } from '@/components/CameraSources';
+import { RemoteAccessCard } from '@/components/RemoteAccessCard';
+import { WebsiteLinkCard } from '@/components/WebsiteLinkCard';
 
 const GLYPH: Record<BoardTone, string> = { good: '✓', warn: '!', bad: '✕', neutral: '–' };
 
@@ -36,6 +42,11 @@ export function SystemHealth() {
   const [showDown, setShowDown] = useState(false);
   useEffect(() => { if (linked.id) setShowDown(true); }, [linked.id]);
   const [report, setReport] = useState<string | null>(null);
+  // Cameras & recorders, AI analysis, Remote access and the website link moved
+  // here from Settings. `?focus=` (Ctrl K) and `?source=` (a wrong password)
+  // land on them.
+  const [params] = useSearchParams();
+  const { key: visit } = useLocation();
 
   // Every three seconds: this page says how things are RIGHT NOW.
   const { data: health, error, loading, reload } = useAsync<SystemHealthData | null>(
@@ -63,6 +74,8 @@ export function SystemHealth() {
   const board = useMemo(
     () => (health ? healthBoard(t, language, health, sources) : null),
     [health, sources, t, language]);
+
+  useFocusLanding(params.get('focus'), !!health, visit);
 
   // The page that exists to report faults must never sit there "loading"
   // after a failed request: it says the engine is silent, and offers a retry.
@@ -284,20 +297,17 @@ export function SystemHealth() {
         </div>
       </div>
 
-      {/* Camera sources: the editor lives in Settings; this page says where
-          it is and how many there are, never a copy of it. */}
-      <div className="hx-card hx-card--pad" id="sources">
-        <div className="hx-card__head" data-tone="neutral">
-          <span>{t('source.title')}</span>
-          <Link className="hx-btn" to={settingsLink('cameras')}>{t('v2.health.srcOpen')}</Link>
+      {/* How the system is wired: the cards that used to sit in Settings, as they were. */}
+      {admin && (
+        <div id="sources" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div id={settingId('section-cameras')}>
+            <CameraSources openId={params.get('source')} />
+          </div>
+          <AiAnalysis />
+          <RemoteAccessCard />
+          <WebsiteLinkCard />
         </div>
-        <div className="hx-bar__s">
-          {t('source.subtitle', {
-            cameras: fmt(health.camerasTotal), sources: fmt(health.recorders.length),
-          })}
-        </div>
-        <div className="hx-bar__s">{t('v2.health.srcWhere')}</div>
-      </div>
+      )}
 
       {/* Remote access through the relay: nothing at all when the engine did
           not say (an older engine), never a row of zeros. */}

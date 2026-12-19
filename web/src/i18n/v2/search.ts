@@ -51,6 +51,7 @@ export const en = {
   'v2.search.childOne': '1 child',
   'v2.search.settingPath': 'Settings › {section}',
   'v2.search.accountPath': 'My account › {section}',
+  'v2.search.healthPath': 'System health › {section}',
   'v2.search.on': 'On',
   'v2.search.off': 'Off',
 
@@ -371,6 +372,7 @@ export const ar: Partial<Record<Key, string>> = {
   'v2.search.childOne': 'طفل واحد',
   'v2.search.settingPath': 'الإعدادات › {section}',
   'v2.search.accountPath': 'حسابي › {section}',
+  'v2.search.healthPath': 'حالة النظام › {section}',
   'v2.search.on': 'مفعّل',
   'v2.search.off': 'متوقف',
 

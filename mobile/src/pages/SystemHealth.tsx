@@ -1,7 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import '@/styles/health.css';
 import '@/styles/nursery/health.css';
+import '@/styles/settings.css';
+import '@/styles/nursery/settings.css';
+import { AiAnalysis } from '@/components/AiAnalysis';
+import { CameraSources } from '@/components/CameraSources';
+import { WebsiteLinkCard } from '@/components/WebsiteLinkCard';
+import { RemoteAccessCard, Section } from '@/components/settings/SettingsParts';
+import { useSettingFocus } from '@/app/useSettingFocus';
 import { PageHead } from '@/components/v2/PageHead';
 import { Badge, Card, Empty, LoadError } from '@/components/ui';
 import { relayRow } from '@/app/relayHealth';
@@ -15,7 +22,7 @@ import { useAsync } from '@/app/useAsync';
 import { LINKED_STYLE, useLinkedItem } from '@/app/useLinkedItem';
 import { useLanguage, useT } from '@/app/LanguageContext';
 import {
-  cameraSince, downCameras, healthBoard, overLimitText, settingsLink, supportReport, uptimeText,
+  cameraSince, downCameras, healthBoard, overLimitText, supportReport, uptimeText,
   type BoardAction, type BoardSource, type BoardTone,
 } from '@/app/healthView';
 
@@ -41,6 +48,16 @@ export function SystemHealth() {
   const linkedMissing = linked.id !== null && !rosterLoading
     && !roster.some((c) => c.id === linked.id);
   const [showDown, setShowDown] = useState(false);
+  // The camera, AI, remote access and website cards live here now. A link that
+  // names a camera source (`?source=`) opens its panel and scrolls to them.
+  const [params] = useSearchParams();
+  const { key: visit } = useLocation();
+  const openSource = params.get('source');
+  const camerasRef = useRef<HTMLDivElement | null>(null);
+  useSettingFocus(params.get('focus'), admin, visit);
+  useEffect(() => {
+    if (admin && openSource) camerasRef.current?.scrollIntoView({ block: 'start' });
+  }, [admin, openSource]);
   useEffect(() => { if (linked.id) setShowDown(true); }, [linked.id]);
   const [report, setReport] = useState<string | null>(null);
 
@@ -283,15 +300,27 @@ export function SystemHealth() {
       <div className="hx-card hx-card--pad" id="sources">
         <div className="hx-card__head" data-tone="neutral">
           <span>{t('source.title')}</span>
-          <Link className="hx-btn" to={settingsLink('cameras')}>{t('v2.health.srcOpen')}</Link>
         </div>
         <div className="hx-bar__s">
           {t('source.subtitle', {
             cameras: fmt(health.camerasTotal), sources: fmt(health.recorders.length),
           })}
         </div>
-        <div className="hx-bar__s">{t('v2.health.srcWhere')}</div>
       </div>
+
+      {/* Where these cards were set before, in Settings: the camera sources,
+          the people-detection setting, remote access and the website link. */}
+      {admin && (
+        <div ref={camerasRef} className="ns-cams">
+          <Section anchor="section-cameras" title={t('v2.settings.camerasTitle')} lead={t('v2.settings.camerasLead')}>
+            <span />
+          </Section>
+          <div className="legacy"><CameraSources openId={openSource} /></div>
+          <div className="legacy"><AiAnalysis /></div>
+          <RemoteAccessCard />
+          <WebsiteLinkCard />
+        </div>
+      )}
 
       {/* Remote access through the relay: nothing at all when the engine did
           not say (an older engine), never a row of zeros. */}

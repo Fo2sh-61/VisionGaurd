@@ -29,7 +29,7 @@ export function NoCamerasYet({ className }: { className?: string }) {
       <div style={{ fontSize: 17, fontWeight: 700, color: 'var(--tx)' }}>{t('v2.setup.noCamTitle')}</div>
       <div style={{ maxWidth: 460 }}>{t(manager ? 'v2.setup.noCamManager' : 'v2.setup.noCamTeacher')}</div>
       {manager && (
-        <Link to="/settings?tab=cameras" className="chip-btn chip-btn--on" style={{ marginTop: 6 }}>
+        <Link to="/system?focus=section-cameras" className="chip-btn chip-btn--on" style={{ marginTop: 6 }}>
           {t('v2.setup.noCamGo')}
         </Link>
       )}

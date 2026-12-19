@@ -1,189 +1,101 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useLocation, useSearchParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useAccount } from '@/app/AuthContext';
-import { WEEK, dayName as dayNameOf, daysText, isFocusKey, settingId, zoneText, type SectionKey } from '@/app/settingsIndex';
+import { WEEK, dayName as dayNameOf, settingId, zoneText } from '@/app/settingsIndex';
+import { CARD_TAB, SETTINGS_TABS, asTab, homeOf, type CardName, type SettingsTab } from '@/app/settingsTabs';
+import { useSettingFocus } from '@/app/useSettingFocus';
+import { useSettingsWords, type SettingsWord } from '@/app/settingsWords';
 import { useLanguage } from '@/app/LanguageContext';
 import { useToast } from '@/app/ToastContext';
-import { useAsync } from '@/app/useAsync';
 import { AlertSettingsCards } from '@/components/AlertSettings';
-import { AiAnalysis } from '@/components/AiAnalysis';
-import { CameraSources } from '@/components/CameraSources';
-import { WebsiteLinkCard } from '@/components/WebsiteLinkCard';
-import { Badge, LoadError, Toggle } from '@/components/ui';
+import { LoadError, Toggle } from '@/components/ui';
 import { PageHead } from '@/components/v2/PageHead';
-import { getRemoteLink, getSchoolProfile, updateSiteSettings } from '@/services/api';
+import { Segmented } from '@/components/v2/Segmented';
+import { ParentsCards } from '@/components/settings/ParentsCards';
+import { Section } from '@/components/settings/SettingsParts';
+import { getSchoolProfile, updateSiteSettings } from '@/services/api';
 import { formatDayMonthYear } from '@/services/format';
-import type { RemoteLink, SchoolProfile, SiteSettingsUpdate } from '@/services/wire';
+import type { SchoolProfile, SiteSettingsUpdate } from '@/services/wire';
 import '@/styles/health.css';
 import '@/styles/settings.css';
 import '@/styles/nursery/settings.css';
 
 /*  Settings on a phone (Manager only; the route says so).
  *
- *  The console's page, one column of cards in the console's order: nursery
- *  profile, Alerts (with delivery after the rules and the WhatsApp note after
- *  the recipients), Reports, Privacy, then Cameras & recorders, AI analysis,
- *  Remote access, Website link and Recording. Same reads, same writes, same
- *  words. A typed value is never shown as saved until the engine has said so;
- *  a refused save keeps the row open with what was typed. A phone's date and
- *  time pickers take focus away from the row while they are open, so a save
- *  on blur only sends what has actually been changed; Done always sends.
- *  Appearance and language live on My account, not here. */
+ *  Four tabs, as on the console: General, Alerts, Parents, Reports. The tab is
+ *  in the address (`?tab=`, General by default); `?only=<card>` draws one card
+ *  alone with no tabs. The camera, AI analysis, remote access and website cards
+ *  are on System health now; an old link to them lands there. Same reads, same
+ *  writes, same words. A typed value is never shown as saved until the engine
+ *  has said so; a refused save keeps the row open with what was typed. A
+ *  phone's date and time pickers take focus away from the row while they are
+ *  open, so a save on blur only sends what has actually been changed; Done
+ *  always sends. Appearance and language live on My account, not here. */
 
-type ProfileKey = 'name' | 'hours' | 'days' | 'calendar' | 'cutoff' | 'arrival' | 'pickup';
+type ProfileKey = 'name' | 'hours' | 'calendar' | 'cutoff' | 'arrival' | 'pickup' | 'ratio';
 
-/** Each profile row's key in the settings table (app/settingsIndex.ts). */
-const ROW_ID = {
-  name: 'nursery-name', hours: 'hours', days: 'working-days', calendar: 'term',
-  cutoff: 'late-cutoff', arrival: 'arrival-window', pickup: 'pickup-window',
-} as const;
+/** Each profile row's anchor (app/settingsIndex.ts); the target ratio is new
+ *  and has no search entry yet. */
+const ROW_ID: Record<ProfileKey, string> = {
+  name: settingId('nursery-name'), hours: settingId('hours'), calendar: settingId('term'),
+  cutoff: settingId('late-cutoff'), arrival: settingId('arrival-window'), pickup: settingId('pickup-window'),
+  ratio: 'setting-default-target-ratio',
+};
 
-/** One whole-width card with the design's title and lead. */
-function Section({ title, lead, children, id, anchor }: {
-  title: string; lead?: string; children: ReactNode; id?: string; anchor?: SectionKey;
-}) {
-  return (
-    <div id={id}>
-      <section className="pcard set-card" id={anchor && settingId(anchor)}>
-        <div className="set-title">{title}</div>
-        {lead && <div className="set-lead">{lead}</div>}
-        {children}
-      </section>
-    </div>
-  );
-}
+const TAB_WORD: Record<SettingsTab, SettingsWord> = {
+  general: 'tabGeneral', alerts: 'tabAlerts', parents: 'tabParents', reports: 'tabReports',
+};
 
-/** Settings > Remote access (spec 020): the two links that open this site from
- *  outside, through the relay, and the site's fingerprint. Says plainly why
- *  when there is nothing to show; never invents a link. */
-function RemoteAccessCard() {
-  const { t } = useLanguage();
-  const toast = useToast();
-  const link = useAsync<RemoteLink | null>(() => getRemoteLink(), [], null);
-
-  async function copy(text: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast.show(t('v2.remote.copied'));
-    } catch {
-      toast.show(t('v2.remote.copyFailed'));
-    }
-  }
-
-  const data = link.data;
-  const row = (label: string, value: string | null) => (
-    <div className="set-line set-line--stack">
-      <div className="set-line__text">
-        <div className="set-name">{label}</div>
-        <div className="set-sub ns-mono" dir="ltr">{value}</div>
-      </div>
-      {value && (
-        <button type="button" className="chip-btn chip-btn--off ns-copy" onClick={() => void copy(value)}>
-          {t('v2.remote.copy')}
-        </button>
-      )}
-    </div>
-  );
-
-  return (
-    <section className="pcard set-card" id={settingId('section-remote')}>
-      <div className="set-title">{t('v2.remote.cardTitle')}</div>
-      <div className="set-lead">{t('v2.remote.cardLead')}</div>
-      <LoadError error={link.error} onRetry={link.reload} />
-      {link.loading && !data && !link.error && (
-        <div className="set-sub">{t('v2.remote.loading')}</div>
-      )}
-      {data && !data.configured && (
-        <div className="ns-why">
-          <Badge tone="warn" glyph="!">{t('v2.remote.notSetUp')}</Badge>
-          <span>{data.reason ?? t('v2.remote.noReason')}</span>
-        </div>
-      )}
-      {data && data.configured && (
-        <>
-          {row(t('v2.remote.phoneLink'), data.phone)}
-          {row(t('v2.remote.consoleLink'), data.console)}
-          <div className="set-line set-line--stack">
-            <div className="set-line__text">
-              <div className="set-name">{t('v2.remote.fingerprint')}</div>
-              <div className="set-sub ns-mono" dir="ltr">{data.fingerprint}</div>
-              <div className="set-sub">{t('v2.remote.fingerprintNote')}</div>
-            </div>
-          </div>
-        </>
-      )}
-    </section>
-  );
-}
-
+/** The page. An old link to the Cameras or AI tab, or a search result for a
+ *  card that moved, goes to System health, where those cards are now. */
 export function Settings() {
+  const [params] = useSearchParams();
+  const tab = params.get('tab');
+  const focus = params.get('focus');
+  const source = params.get('source');
+  const moved = homeOf(focus) === 'system';
+  if (tab === 'cameras' || tab === 'ai' || moved) {
+    const query = new URLSearchParams();
+    if (source) query.set('source', source);
+    if (moved && focus) query.set('focus', focus);
+    const q = query.toString();
+    return <Navigate to={`/system${q ? `?${q}` : ''}`} replace />;
+  }
+  return <SettingsPage />;
+}
+
+function SettingsPage() {
   const { language, t } = useLanguage();
+  const w = useSettingsWords();
   const toast = useToast();
   // A hint only: the page is the Manager's (the route says so), and the
   // engine refuses a non-manager's write whatever this page shows.
   const admin = useAccount().role === 'admin';
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const { hash, key: visit } = useLocation();
-  // Old links (`?tab=cameras&source=...`, `?tab=ai`) land on the Cameras &
-  // recorders section at the foot of the page.
-  const wantCameras = params.get('tab') === 'cameras' || params.get('tab') === 'ai';
-  const openSource = params.get('source');
-  const camerasRef = useRef<HTMLDivElement | null>(null);
+  const focus = params.get('focus');
+  const only = params.get('only') as CardName | null;
+  // A search result opens the tab its row is on.
+  const focusHome = homeOf(focus);
+  const tab: SettingsTab = focusHome && focusHome !== 'system' ? focusHome : asTab(params.get('tab'));
+  const single = !!(only && only in CARD_TAB);
+  /** Is this card drawn: alone when `?only=` names it, else on its own tab. */
+  const on = (card: CardName) => (single ? only === card : CARD_TAB[card] === tab);
+
   const [profile, setProfile] = useState<SchoolProfile | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const focus = params.get('focus');
-  // Again once the profile has loaded: the sections above it grow then.
-  useEffect(() => {
-    if (admin && wantCameras) camerasRef.current?.scrollIntoView({ block: 'start' });
-  }, [admin, wantCameras, profile]);
 
-  useEffect(() => {
-    if (admin && hash === '#reports') document.getElementById('reports')?.scrollIntoView({ block: 'start' });
-  }, [admin, hash, profile]);
-
-  // `/settings?focus=<key>` (from search) lands on one row or section and
-  // lights it. The sections above it grow while the profile and the alert
-  // rules load, so it waits for the profile, scrolls, and looks again twice in
-  // case the page moved, unless the person has scrolled. A key Settings does
-  // not know, or a row this role does not draw, lights nothing.
   const ready = !admin || profile !== null || loadError !== null;
+  useSettingFocus(focus, ready, visit);
+
+  // An old `/settings#reports` link opens the Reports tab.
+  const hashHandled = useRef(false);
   useEffect(() => {
-    if (!isFocusKey(focus) || !ready) return;
-    let cleanup: (() => void) | null = null;
-    let poll: number | undefined;
-    const land = (el: HTMLElement) => {
-      el.scrollIntoView({ block: 'start' });
-      el.classList.remove('set-focus');
-      void el.offsetWidth;   // so a second landing on the same row pulses again
-      el.classList.add('set-focus');
-      let moved = false;
-      const stop = () => { moved = true; };
-      const events = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
-      events.forEach((e) => window.addEventListener(e, stop, { passive: true }));
-      const again = [350, 900].map((ms) => window.setTimeout(() => {
-        if (!moved) el.scrollIntoView({ block: 'start' });
-      }, ms));
-      cleanup = () => {
-        again.forEach(window.clearTimeout);
-        events.forEach((e) => window.removeEventListener(e, stop));
-        el.classList.remove('set-focus');
-      };
-    };
-    const first = document.getElementById(settingId(focus));
-    if (first) land(first);
-    else {
-      let tries = 0;
-      poll = window.setInterval(() => {
-        const el = document.getElementById(settingId(focus));
-        if (el) { window.clearInterval(poll); land(el); }
-        else if (++tries >= 40) window.clearInterval(poll);   // 6 s: a row this role does not draw
-      }, 150);
+    if (admin && hash === '#reports' && !hashHandled.current) {
+      hashHandled.current = true;
+      setParams({ tab: 'reports' }, { replace: true });
     }
-    return () => {
-      if (poll !== undefined) window.clearInterval(poll);
-      cleanup?.();
-    };
-  }, [focus, ready, visit]);
+  }, [admin, hash, setParams]);
 
   const [editKey, setEditKey] = useState<ProfileKey | null>(null);
   // What the open row is being changed to. Sent when the person presses Done.
@@ -269,18 +181,12 @@ export function Settings() {
 
   const n = (v: number) => v.toLocaleString(language === 'ar' ? 'ar-EG' : 'en-GB');
   const dayName = (py: number) => dayNameOf(py, language);
-  const daysDisplay = (days: number[]) => daysText(days, language, t);
   const tzLabel = (zone: string) => zoneText(zone, t);
-  const bytes = (b: number) => {
-    const tb = b / 1e12;
-    if (tb >= 1) return `${tb.toLocaleString(language === 'ar' ? 'ar-EG' : 'en-GB', { maximumFractionDigits: 1 })} TB`;
-    return `${(b / 1e9).toLocaleString(language === 'ar' ? 'ar-EG' : 'en-GB', { maximumFractionDigits: 0 })} GB`;
-  };
   const toggleDay = (py: number) => {
     if (!profile || !admin || saving) return;
-    const on = profile.workingDays.includes(py);
-    if (on && profile.workingDays.length === 1) return;   // a week of no days cannot be saved
-    void save({ workingDays: on ? profile.workingDays.filter((d) => d !== py) : [...profile.workingDays, py] });
+    const working = profile.workingDays.includes(py);
+    if (working && profile.workingDays.length === 1) return;   // a week of no days cannot be saved
+    void save({ workingDays: working ? profile.workingDays.filter((d) => d !== py) : [...profile.workingDays, py] });
   };
 
   const rows: { key: ProfileKey; label: string; display: string }[] = profile
@@ -291,7 +197,6 @@ export function Settings() {
           label: t('v2.settings.fieldHours'),
           display: t('v2.settings.hoursRange', { from: profile.hoursFrom, to: profile.hoursTo }),
         },
-        { key: 'days', label: t('v2.settings.fieldDays'), display: daysDisplay(profile.workingDays) },
         {
           key: 'calendar',
           label: t('v2.settings.fieldCalendar'),
@@ -307,15 +212,20 @@ export function Settings() {
         { key: 'cutoff', label: t('v2.settings.fieldCutoff'), display: profile.lateCutoff },
         // The door windows: drawn only when the engine sent them, since a row
         // for a value nobody can read would be a dead control.
-        ...(profile.arrivalWindow ? [{
-          key: 'arrival' as const,
-          label: t('v2.pickup.settingsArrival'),
-          display: t('v2.settings.hoursRange', { from: profile.arrivalWindow.from, to: profile.arrivalWindow.to }),
-        }] : []),
         ...(profile.pickupWindow ? [{
           key: 'pickup' as const,
           label: t('v2.pickup.settingsPickup'),
           display: t('v2.settings.hoursRange', { from: profile.pickupWindow.from, to: profile.pickupWindow.to }),
+        }] : []),
+        ...(profile.defaultTargetRatio !== undefined ? [{
+          key: 'ratio' as const,
+          label: w('ratioL'),
+          display: w('ratioValue', { n: n(profile.defaultTargetRatio) }),
+        }] : []),
+        ...(profile.arrivalWindow ? [{
+          key: 'arrival' as const,
+          label: t('v2.pickup.settingsArrival'),
+          display: t('v2.settings.hoursRange', { from: profile.arrivalWindow.from, to: profile.arrivalWindow.to }),
         }] : []),
       ]
     : [];
@@ -417,226 +327,113 @@ export function Settings() {
     </section>
   );
 
-  // Parent messages by WhatsApp. Nothing sends them, so the card says that and
-  // shows no connect button, switch, preview or test.
-  const whatsappCard = (
-    <Section title={t('v2.settings.waTitle')} lead={t('v2.settings.waLead')}>
-      <div className="ns-wa" role="status">
-        <span className="ns-wa__dot" aria-hidden />
-        {t('v2.settings.waStatus')}
-      </div>
-      <div className="set-sub ns-gap">{t('v2.settings.waWhy')}</div>
-      <div className="set-note">{t('v2.settings.waNote')}</div>
-    </Section>
-  );
-
   return (
     <div className="set-page ns-settings">
       <LoadError error={loadError} onRetry={() => setTick((k) => k + 1)} />
-      <PageHead title={t('v2.settings.title')} lead={t('v2.settings.leadManager')} />
+      {!single && <PageHead title={t('v2.settings.title')} lead={t('v2.settings.leadManager')} />}
+      {!single && (
+        <Segmented<SettingsTab>
+          tabs
+          label={w('tabsLabel')}
+          value={tab}
+          onChange={(next) => setParams(next === 'general' ? {} : { tab: next }, { replace: true })}
+          options={SETTINGS_TABS.map((k) => ({ value: k, label: w(TAB_WORD[k]) }))}
+        />
+      )}
 
       {saveError && <div className="set-err" role="alert">{saveError}</div>}
 
-      <Section anchor="section-profile" title={t('v2.settings.profileTitle')} lead={t('v2.settings.profileSub')}>
-        {rows.map((row) => {
-          const editing = editKey === row.key;
-          return (
-            <div key={row.key} className="set-prow" id={settingId(ROW_ID[row.key])}>
-              <span className="set-prow__label">{row.label}</span>
-              <button
-                type="button"
-                className="linkbtn set-prow__act"
-                disabled={saving}
-                onClick={() => (editing ? void done() : open(row.key))}
-              >
-                {t(editing ? 'settings.done' : 'settings.edit')}
-              </button>
-
-              {editing && profile ? (
-                <div
-                  className="set-prow__edit"
-                  onBlur={(e) => {
-                    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) void commit();
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') void done();
-                    if (e.key === 'Escape') cancel();
-                  }}
-                >
-                  {row.key === 'name' && (
-                    <input
-                      className="input set-input"
-                      autoFocus
-                      defaultValue={profile.name}
-                      onChange={(e) => edit({ name: e.target.value })}
-                    />
-                  )}
-                  {row.key === 'hours' && (
-                    <>
-                      {timeInput(profile.hoursFrom, 'hoursFrom', true)}
-                      <span className="set-to">{t('settings.to')}</span>
-                      {timeInput(profile.hoursTo, 'hoursTo')}
-                    </>
-                  )}
-                  {row.key === 'days' && (
-                    <div className="st-days" role="group" aria-label={t('v2.settings.fieldDays')}>
-                      {WEEK.map((py) => (
-                        <button
-                          key={py}
-                          type="button"
-                          className="st-day"
-                          aria-pressed={profile.workingDays.includes(py)}
-                          disabled={saving}
-                          onClick={() => toggleDay(py)}
-                        >
-                          {dayName(py)}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  {row.key === 'calendar' && (
-                    <>
-                      {dateInput(profile.termFrom, 'termFrom', true)}
-                      <span className="set-to">{t('settings.to')}</span>
-                      {dateInput(profile.termTo, 'termTo')}
-                    </>
-                  )}
-                  {row.key === 'cutoff' && timeInput(profile.lateCutoff, 'lateCutoff', true)}
-                  {row.key === 'arrival' && (
-                    <>
-                      {windowInput('arrivalWindow', 'from', true)}
-                      <span className="set-to">{t('settings.to')}</span>
-                      {windowInput('arrivalWindow', 'to')}
-                    </>
-                  )}
-                  {row.key === 'pickup' && (
-                    <>
-                      {windowInput('pickupWindow', 'from', true)}
-                      <span className="set-to">{t('settings.to')}</span>
-                      {windowInput('pickupWindow', 'to')}
-                    </>
-                  )}
-                </div>
-              ) : (
-                <span className="set-prow__value">{row.display}</span>
-              )}
-            </div>
-          );
-        })}
-      </Section>
-
-      <AlertSettingsCards afterRules={deliveryCard} afterRecipients={whatsappCard} />
-
-      <Section id="reports" anchor="section-reports" title={t('v2.settings.reportsTitle')} lead={t('v2.settings.reportsLead')}>
-        {profile && profile.dailyReportTime !== undefined && profile.weeklyReportTime !== undefined ? (
-          <>
-            {([
-              ['daily', 'v2.report.set.dailyL', 'v2.report.set.dailyS', profile.dailyReportTime, 'dailyReportTime', 'daily-report-time'],
-              ['weekly', 'v2.report.set.weeklyL', 'v2.report.set.weeklyS', profile.weeklyReportTime, 'weeklyReportTime', 'weekly-report-time'],
-            ] as const).map(([id, label, sub, time, field, anchor]) => (
-              <div className="set-line set-line--stack" key={id} id={settingId(anchor)}>
-                <div className="set-line__text">
-                  <div className="set-name">{t(label)}</div>
-                  <div className="set-sub">{t(sub)}</div>
-                </div>
-                <input
-                  className="st-time ns-time"
-                  type="time"
-                  dir="ltr"
-                  defaultValue={time}
-                  key={`${id}-${time}`}
-                  aria-label={`${t(label)}: ${t('v2.report.set.timeLabel')}`}
+      {/* ---------------------------------------------------------- General */}
+      {on('profile') && (
+        <Section anchor="section-profile" title={t('v2.settings.profileTitle')} lead={t('v2.settings.profileSub')}>
+          {rows.map((row) => {
+            const editing = editKey === row.key;
+            return (
+              <div key={row.key} className="set-prow" id={ROW_ID[row.key]}>
+                <span className="set-prow__label">{row.label}</span>
+                <button
+                  type="button"
+                  className="linkbtn set-prow__act"
                   disabled={saving}
-                  onBlur={(e) => {
-                    if (e.target.value && e.target.value !== time) void save({ [field]: e.target.value });
-                  }}
-                />
-              </div>
-            ))}
-            {/* The console's two preview links open report pages the phone
-                does not have, so they are not drawn here. */}
-            <div className="set-line set-line--stack" id={settingId('report-email')}>
-              <div className="set-line__text">
-                <div className="set-name">{t('v2.report.set.emailL')}</div>
-                <div className="set-sub">{t('v2.report.set.emailS')}</div>
-              </div>
-            </div>
-          </>
-        ) : (
-          <div className="set-note" role="status">{t('v2.report.set.noProfile')}</div>
-        )}
-      </Section>
-
-      <Section title={t('v2.settings.privacyTitle')}>
-        <div className="set-note" role="status">{t('v2.settings.privacyNotice')}</div>
-      </Section>
-
-      {/* Where the old Cameras and AI analysis tabs went. System health links
-          here (`?tab=cameras&source=`, `?tab=ai`). */}
-      <div ref={camerasRef} className="ns-cams">
-        <Section anchor="section-cameras" title={t('v2.settings.camerasTitle')} lead={t('v2.settings.camerasLead')}>
-          <span />
-        </Section>
-        <div className="legacy"><CameraSources openId={openSource} /></div>
-        <div className="legacy"><AiAnalysis /></div>
-        <RemoteAccessCard />
-        <WebsiteLinkCard />
-        {profile && (
-          <section className="pcard set-card" id={settingId('section-recording')}>
-            <div className="set-title">{t('v2.health.recTitle')}</div>
-            <div className="set-line set-line--stack" id={settingId('clip-retention')}>
-              <div className="set-line__text">
-                <div className="set-name">{t('v2.health.clipL')}</div>
-                <div className="set-sub">{t('v2.health.clipS')}</div>
-              </div>
-              <select
-                className="st-select"
-                value={profile.clipRetentionDays}
-                disabled={saving}
-                onChange={(e) => void save({ clipRetentionDays: Number(e.target.value) })}
-                aria-label={t('v2.health.clipL')}
-              >
-                {profile.clipRetentionChoices.map((d) => (
-                  <option key={d} value={d}>{t('v2.health.daysN', { n: n(d) })}</option>
-                ))}
-              </select>
-            </div>
-            {profile.unknownPictureDays !== undefined && (profile.unknownPictureChoices ?? []).length > 0 && (
-              <div className="set-line set-line--stack" id={settingId('unknown-pictures')}>
-                <div className="set-line__text">
-                  <div className="set-name">{t('v2.pickup.settingsPicDays')}</div>
-                  <div className="set-sub">{t('v2.pickup.settingsPicDaysSub')}</div>
-                </div>
-                <select
-                  className="st-select"
-                  value={profile.unknownPictureDays}
-                  disabled={saving}
-                  onChange={(e) => void save({ unknownPictureDays: Number(e.target.value) })}
-                  aria-label={t('v2.pickup.settingsPicDays')}
+                  onClick={() => (editing ? void done() : open(row.key))}
                 >
-                  {(profile.unknownPictureChoices ?? []).map((d) => (
-                    <option key={d} value={d}>{t('v2.health.daysN', { n: n(d) })}</option>
-                  ))}
-                </select>
+                  {t(editing ? 'settings.done' : 'settings.edit')}
+                </button>
+
+                {editing && profile ? (
+                  <div
+                    className="set-prow__edit"
+                    onBlur={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) void commit();
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') void done();
+                      if (e.key === 'Escape') cancel();
+                    }}
+                  >
+                    {row.key === 'name' && (
+                      <input
+                        className="input set-input"
+                        autoFocus
+                        defaultValue={profile.name}
+                        onChange={(e) => edit({ name: e.target.value })}
+                      />
+                    )}
+                    {row.key === 'hours' && (
+                      <>
+                        {timeInput(profile.hoursFrom, 'hoursFrom', true)}
+                        <span className="set-to">{t('settings.to')}</span>
+                        {timeInput(profile.hoursTo, 'hoursTo')}
+                      </>
+                    )}
+                    {row.key === 'calendar' && (
+                      <>
+                        {dateInput(profile.termFrom, 'termFrom', true)}
+                        <span className="set-to">{t('settings.to')}</span>
+                        {dateInput(profile.termTo, 'termTo')}
+                      </>
+                    )}
+                    {row.key === 'cutoff' && timeInput(profile.lateCutoff, 'lateCutoff', true)}
+                    {row.key === 'arrival' && (
+                      <>
+                        {windowInput('arrivalWindow', 'from', true)}
+                        <span className="set-to">{t('settings.to')}</span>
+                        {windowInput('arrivalWindow', 'to')}
+                      </>
+                    )}
+                    {row.key === 'pickup' && (
+                      <>
+                        {windowInput('pickupWindow', 'from', true)}
+                        <span className="set-to">{t('settings.to')}</span>
+                        {windowInput('pickupWindow', 'to')}
+                      </>
+                    )}
+                    {row.key === 'ratio' && (
+                      <>
+                        <input
+                          className="input set-input"
+                          type="number"
+                          inputMode="numeric"
+                          dir="ltr"
+                          min={1}
+                          max={20}
+                          step={1}
+                          autoFocus
+                          defaultValue={profile.defaultTargetRatio}
+                          aria-label={w('ratioL')}
+                          onChange={(e) => e.target.value && edit({ defaultTargetRatio: Number(e.target.value) })}
+                        />
+                        <span className="set-sub">{w('ratioHelp')}</span>
+                      </>
+                    )}
+                  </div>
+                ) : (
+                  <span className="set-prow__value">{row.display}</span>
+                )}
               </div>
-            )}
-            <div className="st-disk">
-              {profile.diskTotalBytes ? (
-                <>
-                  <div className="st-disk__track">
-                    <div
-                      className="st-disk__fill"
-                      style={{ width: `${Math.min(100, Math.round(((profile.diskUsedBytes ?? 0) / profile.diskTotalBytes) * 100))}%` }}
-                    />
-                  </div>
-                  <div className="st-disk__s">
-                    {t('v2.health.disk', { used: bytes(profile.diskUsedBytes ?? 0), total: bytes(profile.diskTotalBytes) })}
-                  </div>
-                </>
-              ) : (
-                <div className="st-disk__s">{t('v2.health.diskUnread')}</div>
-              )}
-            </div>
+            );
+          })}
+          {profile && (
             <div className="set-line set-line--stack" id={settingId('time-zone')}>
               <div className="set-line__text">
                 <div className="set-name">{t('v2.health.tzL')}</div>
@@ -654,9 +451,132 @@ export function Settings() {
                 ))}
               </select>
             </div>
-          </section>
-        )}
-      </div>
+          )}
+        </Section>
+      )}
+
+      {on('week') && profile && (
+        <section className="pcard set-card" id={settingId('working-days')}>
+          <div className="set-title">{w('weekT')}</div>
+          <div className="set-lead">{w('weekS')}</div>
+          <div className="ns-week" role="group" aria-label={w('weekT')}>
+            {WEEK.map((py) => (
+              <button
+                key={py}
+                type="button"
+                className="st-day"
+                aria-pressed={profile.workingDays.includes(py)}
+                disabled={saving}
+                onClick={() => toggleDay(py)}
+              >
+                {dayName(py)}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {on('recordings') && profile && (
+        <section className="pcard set-card" id={settingId('section-recording')}>
+          <div className="set-title">{w('recT')}</div>
+          <div className="set-line set-line--stack" id={settingId('clip-retention')}>
+            <div className="set-line__text">
+              <div className="set-name">{w('keepL')}</div>
+              <div className="set-sub">{w('keepS')}</div>
+            </div>
+            <select
+              className="st-select"
+              value={profile.clipRetentionDays}
+              disabled={saving}
+              onChange={(e) => void save({ clipRetentionDays: Number(e.target.value) })}
+              aria-label={w('keepL')}
+            >
+              {profile.clipRetentionChoices.map((d) => (
+                <option key={d} value={d}>{t('v2.health.daysN', { n: n(d) })}</option>
+              ))}
+            </select>
+          </div>
+          {profile.unknownPictureDays !== undefined && (profile.unknownPictureChoices ?? []).length > 0 && (
+            <div className="set-line set-line--stack" id={settingId('unknown-pictures')}>
+              <div className="set-line__text">
+                <div className="set-name">{t('v2.pickup.settingsPicDays')}</div>
+                <div className="set-sub">{t('v2.pickup.settingsPicDaysSub')}</div>
+              </div>
+              <select
+                className="st-select"
+                value={profile.unknownPictureDays}
+                disabled={saving}
+                onChange={(e) => void save({ unknownPictureDays: Number(e.target.value) })}
+                aria-label={t('v2.pickup.settingsPicDays')}
+              >
+                {(profile.unknownPictureChoices ?? []).map((d) => (
+                  <option key={d} value={d}>{t('v2.health.daysN', { n: n(d) })}</option>
+                ))}
+              </select>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* ----------------------------------------------------------- Alerts */}
+      {on('alerts') && (
+        <AlertSettingsCards afterRules={on('delivery') && !single ? deliveryCard : null} />
+      )}
+      {single && on('delivery') && deliveryCard}
+
+      {/* ---------------------------------------------------------- Parents */}
+      {(tab === 'parents' || single) && (
+        <ParentsCards profile={profile} saving={saving} save={save} show={(card) => on(card)} />
+      )}
+
+      {/* ---------------------------------------------------------- Reports */}
+      {on('reports') && (
+        <Section id="reports" anchor="section-reports" title={t('v2.settings.reportsTitle')} lead={t('v2.settings.reportsLead')}>
+          {profile && profile.dailyReportTime !== undefined && profile.weeklyReportTime !== undefined ? (
+            <>
+              {([
+                ['daily', 'v2.report.set.dailyL', 'v2.report.set.dailyS', profile.dailyReportTime, 'dailyReportTime', 'daily-report-time'],
+                ['weekly', 'v2.report.set.weeklyL', 'v2.report.set.weeklyS', profile.weeklyReportTime, 'weeklyReportTime', 'weekly-report-time'],
+              ] as const).map(([id, label, sub, time, field, anchor]) => (
+                <div className="set-line set-line--stack" key={id} id={settingId(anchor)}>
+                  <div className="set-line__text">
+                    <div className="set-name">{t(label)}</div>
+                    <div className="set-sub">{t(sub)}</div>
+                  </div>
+                  <input
+                    className="st-time ns-time"
+                    type="time"
+                    dir="ltr"
+                    defaultValue={time}
+                    key={`${id}-${time}`}
+                    aria-label={`${t(label)}: ${t('v2.report.set.timeLabel')}`}
+                    disabled={saving}
+                    onBlur={(e) => {
+                      if (e.target.value && e.target.value !== time) void save({ [field]: e.target.value });
+                    }}
+                  />
+                </div>
+              ))}
+              {/* The console's two preview links open report pages the phone
+                  does not have, so they are not drawn here. */}
+              <div className="set-line set-line--stack" id={settingId('report-email')}>
+                <div className="set-line__text">
+                  <div className="set-name">{t('v2.report.set.emailL')}</div>
+                  <div className="set-sub">{t('v2.report.set.emailS')}</div>
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="set-note" role="status">{t('v2.report.set.noProfile')}</div>
+          )}
+        </Section>
+      )}
+
+      {on('privacy') && (
+        <Section title={w('privacyT')}>
+          <div className="set-note" role="status">{t('v2.settings.privacyNotice')}</div>
+        </Section>
+      )}
     </div>
   );
 }

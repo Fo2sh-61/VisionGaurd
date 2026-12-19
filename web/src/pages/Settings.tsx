@@ -1,26 +1,24 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAccount } from '@/app/AuthContext';
-import { WEEK, dayName as dayNameOf, daysText, isFocusKey, settingId, zoneText, type SectionKey } from '@/app/settingsIndex';
+import { SETTINGS_TABS, WEEK, dayName as dayNameOf, settingId, zoneText, type SectionKey, type SettingsTabKey } from '@/app/settingsIndex';
 import { useLanguage } from '@/app/LanguageContext';
 import { useToast } from '@/app/ToastContext';
+import { useFocusLanding } from '@/app/useFocusLanding';
 import { AlertSettingsCards } from '@/components/AlertSettings';
-import { AiAnalysis } from '@/components/AiAnalysis';
-import { CameraSources } from '@/components/CameraSources';
-import { WebsiteLinkCard } from '@/components/WebsiteLinkCard';
-import { Badge, Card, LoadError, Toggle } from '@/components/ui';
+import { ParentsSettings } from '@/components/ParentsSettings';
+import { Card, LoadError, Toggle } from '@/components/ui';
 import { PageHead } from '@/components/v2/PageHead';
-import { getRemoteLink, getSchoolProfile, updateSiteSettings } from '@/services/api';
-import { useAsync } from '@/app/useAsync';
+import { getSchoolProfile, updateSiteSettings } from '@/services/api';
 import { formatDayMonthYear } from '@/services/format';
-import type { RemoteLink, SchoolProfile, SiteSettingsUpdate } from '@/services/wire';
+import type { SchoolProfile, SiteSettingsUpdate } from '@/services/wire';
 
-type ProfileKey = 'name' | 'hours' | 'days' | 'calendar' | 'cutoff' | 'arrival' | 'pickup';
+type ProfileKey = 'name' | 'hours' | 'calendar' | 'cutoff' | 'arrival' | 'pickup' | 'ratio';
 
 /** Each profile row's key in the settings table (app/settingsIndex.ts). */
 const ROW_ID = {
-  name: 'nursery-name', hours: 'hours', days: 'working-days', calendar: 'term',
-  cutoff: 'late-cutoff', arrival: 'arrival-window', pickup: 'pickup-window',
+  name: 'nursery-name', hours: 'hours', calendar: 'term',
+  cutoff: 'late-cutoff', arrival: 'arrival-window', pickup: 'pickup-window', ratio: 'default-ratio',
 } as const;
 
 /** One whole-width card with the design's title and lead. */
@@ -36,146 +34,28 @@ function Section({ title, lead, children, id, anchor }: {
   );
 }
 
-/** Settings > Remote access (administrators, spec 020): the two links that open
- *  this site from outside, through the relay, and the site's fingerprint.
- *  Says plainly why when there is nothing to show; never invents a link. */
-function RemoteAccessCard() {
-  const { t } = useLanguage();
-  const toast = useToast();
-  const link = useAsync<RemoteLink | null>(() => getRemoteLink(), [], null);
-
-  async function copy(text: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast.show(t('v2.remote.copied'));
-    } catch {
-      toast.show(t('v2.remote.copyFailed'));
-    }
-  }
-
-  const data = link.data;
-  const row = (label: string, value: string | null) => (
-    <div className="st-row">
-      <div className="st-row__text" style={{ minWidth: 0 }}>
-        <div className="st-row__l">{label}</div>
-        <div className="st-row__s" dir="ltr" style={{ wordBreak: 'break-all', userSelect: 'all' }}>{value}</div>
-      </div>
-      {value && (
-        <button type="button" className="chip-btn chip-btn--off" onClick={() => void copy(value)}>
-          {t('v2.remote.copy')}
-        </button>
-      )}
-    </div>
-  );
-
-  return (
-    <div id={settingId('section-remote')}><Card>
-      <div style={{ fontWeight: 700, fontSize: 15 }}>{t('v2.remote.cardTitle')}</div>
-      <div style={{ fontSize: 13, color: 'var(--tx2)', margin: '2px 0 6px' }}>{t('v2.remote.cardLead')}</div>
-      <LoadError error={link.error} onRetry={link.reload} />
-      {link.loading && !data && !link.error && (
-        <div style={{ fontSize: 13, color: 'var(--tx3)' }}>{t('v2.remote.loading')}</div>
-      )}
-      {data && !data.configured && (
-        <div style={{ display: 'flex', gap: 10, alignItems: 'baseline', flexWrap: 'wrap', paddingTop: 6 }}>
-          <Badge tone="warn" glyph="!">{t('v2.remote.notSetUp')}</Badge>
-          <span style={{ fontSize: 13.5 }}>{data.reason ?? t('v2.remote.noReason')}</span>
-        </div>
-      )}
-      {data && data.configured && (
-        <>
-          {row(t('v2.remote.phoneLink'), data.phone)}
-          {row(t('v2.remote.consoleLink'), data.console)}
-          <div className="st-row">
-            <div className="st-row__text">
-              <div className="st-row__l">{t('v2.remote.fingerprint')}</div>
-              <div className="st-row__s" dir="ltr" style={{ fontFamily: 'ui-monospace, Consolas, monospace', wordBreak: 'break-all' }}>
-                {data.fingerprint}
-              </div>
-              <div className="st-row__s">{t('v2.remote.fingerprintNote')}</div>
-            </div>
-          </div>
-        </>
-      )}
-    </Card></div>
-  );
-}
-
 export function Settings() {
   const { language, t } = useLanguage();
   const toast = useToast();
   // A hint only: the page is the Manager's (the route says so), and the
   // engine refuses a non-manager's write whatever this page shows.
   const admin = useAccount().role === 'admin';
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const { hash, key: visit } = useLocation();
-  // Old links (`?tab=cameras&source=...`, `?tab=ai`) land on the Cameras &
-  // recorders section at the foot of the page.
-  const wantCameras = params.get('tab') === 'cameras' || params.get('tab') === 'ai';
-  const openSource = params.get('source');
-  const camerasRef = useRef<HTMLDivElement | null>(null);
+  const rawTab = params.get('tab');
+  // Old links (`?tab=cameras&source=...`, `?tab=ai`): those cards now live on System health.
+  const movedToHealth = rawTab === 'cameras' || rawTab === 'ai';
+  const tab: SettingsTabKey = (SETTINGS_TABS as readonly string[]).includes(rawTab ?? '')
+    ? (rawTab as SettingsTabKey)
+    : hash === '#reports' ? 'reports' : 'general';
+  // `?only=<card>` draws that one card with no tabs.
+  const only = params.get('only');
   const [profile, setProfile] = useState<SchoolProfile | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const focus = params.get('focus');
-  // Again once the profile has loaded: the sections above it grow then, and
-  // the first scroll would leave the page at the nursery profile instead.
-  useEffect(() => {
-    if (admin && wantCameras) camerasRef.current?.scrollIntoView({ block: 'start' });
-  }, [admin, wantCameras, profile]);
-
-  // `/settings#reports` (from Ctrl K) lands on the Reports section, once the
-  // profile has loaded and the page above it has taken its size.
-  useEffect(() => {
-    if (admin && hash === '#reports') document.getElementById('reports')?.scrollIntoView({ block: 'start' });
-  }, [admin, hash, profile]);
-
-  // `/settings?focus=<key>` (from Ctrl K) lands on one row or section, and lights
-  // it (three pulses, then the ring stays until the next landing or the page
-  // is left). It lands again on every visit, even to the same row. The sections above it grow while the profile and the alert
-  // rules load, so it waits for the profile (as `#reports` does), scrolls, and
-  // looks again twice in case the page moved, unless the person has scrolled.
-  // A key Settings does not know, or a row this role does not draw, lights nothing.
   const ready = !admin || profile !== null || loadError !== null;
-  useEffect(() => {
-    if (!isFocusKey(focus) || !ready) return;
-    // The alert rules, the delivery card and the remote card load on their own
-    // reads, so the row may not be there yet: look again for a few seconds.
-    let cleanup: (() => void) | null = null;
-    let poll: number | undefined;
-    const land = (el: HTMLElement) => {
-      el.scrollIntoView({ block: 'start' });
-      el.classList.remove('set-focus');
-      void el.offsetWidth;   // so a second landing on the same row pulses again
-      el.classList.add('set-focus');
-      let moved = false;
-      const stop = () => { moved = true; };
-      const events = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
-      events.forEach((e) => window.addEventListener(e, stop, { passive: true }));
-      const again = [350, 900].map((ms) => window.setTimeout(() => {
-        if (!moved) el.scrollIntoView({ block: 'start' });
-      }, ms));
-      cleanup = () => {
-        again.forEach(window.clearTimeout);
-        events.forEach((e) => window.removeEventListener(e, stop));
-        el.classList.remove('set-focus');
-      };
-    };
-    const first = document.getElementById(settingId(focus));
-    if (first) land(first);
-    else {
-      let tries = 0;
-      poll = window.setInterval(() => {
-        const el = document.getElementById(settingId(focus));
-        if (el) { window.clearInterval(poll); land(el); }
-        else if (++tries >= 40) window.clearInterval(poll);   // 6 s: a row this role does not draw
-      }, 150);
-    }
-    return () => {
-      if (poll !== undefined) window.clearInterval(poll);
-      cleanup?.();
-    };
-  }, [focus, ready, visit]);
+  useFocusLanding(focus, ready, visit);
   const [editKey, setEditKey] = useState<ProfileKey | null>(null);
   // What the open row is being changed to. Sent when the person presses Done.
   const draft = useRef<SiteSettingsUpdate>({});
@@ -255,13 +135,7 @@ export function Settings() {
 
   const n = (v: number) => v.toLocaleString(language === 'ar' ? 'ar-EG' : 'en-GB');
   const dayName = (py: number) => dayNameOf(py, language);
-  const daysDisplay = (days: number[]) => daysText(days, language, t);
   const tzLabel = (zone: string) => zoneText(zone, t);
-  const bytes = (b: number) => {
-    const tb = b / 1e12;
-    if (tb >= 1) return `${tb.toLocaleString(language === 'ar' ? 'ar-EG' : 'en-GB', { maximumFractionDigits: 1 })} TB`;
-    return `${(b / 1e9).toLocaleString(language === 'ar' ? 'ar-EG' : 'en-GB', { maximumFractionDigits: 0 })} GB`;
-  };
   const toggleDay = (py: number) => {
     if (!profile || !admin || saving) return;
     const on = profile.workingDays.includes(py);
@@ -277,7 +151,6 @@ export function Settings() {
           label: t('v2.settings.fieldHours'),
           display: t('v2.settings.hoursRange', { from: profile.hoursFrom, to: profile.hoursTo }),
         },
-        { key: 'days', label: t('v2.settings.fieldDays'), display: daysDisplay(profile.workingDays) },
         {
           key: 'calendar',
           label: t('v2.settings.fieldCalendar'),
@@ -302,6 +175,12 @@ export function Settings() {
           key: 'pickup' as const,
           label: t('v2.pickup.settingsPickup'),
           display: t('v2.settings.hoursRange', { from: profile.pickupWindow.from, to: profile.pickupWindow.to }),
+        }] : []),
+        // The engine sends it from this release on; an older one sends none.
+        ...(profile.defaultTargetRatio !== undefined ? [{
+          key: 'ratio' as const,
+          label: t('v2.settings.fieldRatio'),
+          display: `1 : ${n(profile.defaultTargetRatio)}`,
         }] : []),
       ]
     : [];
@@ -428,24 +307,22 @@ export function Settings() {
       <div style={{ fontSize: 12.5, color: 'var(--tx2)', background: 'var(--bg)', borderRadius: 8, padding: '8px 12px', marginTop: 8 }}>
         {t('v2.settings.waNote')}
       </div>
+      {/* The three WhatsApp numbers: none exist until it is connected (rule 4). */}
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 12 }}>
+        {[t('v2.settings.statFamilies'), t('v2.settings.statMessages'), t('v2.settings.statDelivered')].map((label) => (
+          <div key={label} style={{ flex: 1, minWidth: 110, background: 'var(--bg)', borderRadius: 10, padding: '10px 12px' }} title={t('v2.settings.statNone')}>
+            <div style={{ fontSize: 20, fontWeight: 700 }}>—</div>
+            <div style={{ fontSize: 12.5, color: 'var(--tx2)' }}>{label}</div>
+          </div>
+        ))}
+      </div>
     </Section>
   );
 
-  return (
-    <div className="v2-hpage v2-hpage--narrow" style={{ gap: 14 }}>
-      <LoadError error={loadError} onRetry={() => setTick((k) => k + 1)} />
-      <PageHead title={t('v2.settings.title')} lead={t('v2.settings.leadManager')} />
+  // ---- the cards, one by one ----
 
-      {saveError && (
-        <div
-          role="alert"
-          style={{ fontSize: 13.5, color: 'var(--rd)', background: 'var(--rd-bg)', padding: '8px 14px', borderRadius: 10 }}
-        >
-          {saveError}
-        </div>
-      )}
-
-      <Section anchor="section-profile" title={t('v2.settings.profileTitle')} lead={t('v2.settings.profileSub')}>
+  const profileCard = (
+    <Section anchor="section-profile" title={t('v2.settings.profileTitle')} lead={t('v2.settings.profileSub')}>
         {rows.map((row) => (
           <div key={row.key} className="edit-row" id={settingId(ROW_ID[row.key])}>
             <span style={{ color: 'var(--tx2)' }}>{row.label}</span>
@@ -476,27 +353,26 @@ export function Settings() {
                     {timeInput(profile.hoursTo, 'hoursTo')}
                   </>
                 )}
-                {row.key === 'days' && (
-                  <div className="st-days" role="group" aria-label={t('v2.settings.fieldDays')}>
-                    {WEEK.map((py) => (
-                      <button
-                        key={py}
-                        type="button"
-                        className="st-day"
-                        aria-pressed={profile.workingDays.includes(py)}
-                        disabled={saving}
-                        onClick={() => toggleDay(py)}
-                      >
-                        {dayName(py)}
-                      </button>
-                    ))}
-                  </div>
-                )}
                 {row.key === 'calendar' && (
                   <>
                     {dateInput(profile.termFrom, 'termFrom', true)}
                     <span style={{ color: 'var(--tx3)', fontSize: 13 }}>{t('settings.to')}</span>
                     {dateInput(profile.termTo, 'termTo')}
+                  </>
+                )}
+                {row.key === 'ratio' && (
+                  <>
+                    <span style={{ color: 'var(--tx3)', fontSize: 13 }}>1 :</span>
+                    <input
+                      className="edit-input"
+                      type="number"
+                      min={1}
+                      max={20}
+                      autoFocus
+                      style={{ width: 80 }}
+                      defaultValue={profile.defaultTargetRatio}
+                      onChange={(e) => e.target.value && edit({ defaultTargetRatio: Number(e.target.value) })}
+                    />
                   </>
                 )}
                 {row.key === 'cutoff' && timeInput(profile.lateCutoff, 'lateCutoff', true)}
@@ -532,10 +408,91 @@ export function Settings() {
             </button>
           </div>
         ))}
-      </Section>
+      {profile && (
+        <div className="st-row" id={settingId('time-zone')}>
+          <div className="st-row__text">
+            <div className="st-row__l">{t('v2.health.tzL')}</div>
+            <div className="st-row__s">{t('v2.health.tzS')}</div>
+          </div>
+          <select
+            className="st-select"
+            value={profile.timezone}
+            disabled={saving}
+            onChange={(e) => void save({ timezone: e.target.value })}
+            aria-label={t('v2.health.tzL')}
+          >
+            {profile.timezoneChoices.map((z) => (
+              <option key={z} value={z}>{tzLabel(z)}</option>
+            ))}
+          </select>
+        </div>
+      )}
+    </Section>
+  );
 
-      <AlertSettingsCards afterRules={deliveryCard} afterRecipients={whatsappCard} />
+  // Seven chips, always on show. The last working day cannot be switched off.
+  const weekCard = profile && (
+    <Section anchor="section-week" title={t('v2.settings.weekTitle')} lead={t('v2.settings.weekS')}>
+      <div className="st-days" id={settingId('working-days')} role="group" aria-label={t('v2.settings.weekTitle')}>
+        {WEEK.map((py) => (
+          <button
+            key={py}
+            type="button"
+            className="st-day"
+            aria-pressed={profile.workingDays.includes(py)}
+            disabled={saving}
+            onClick={() => toggleDay(py)}
+          >
+            {dayName(py)}
+          </button>
+        ))}
+      </div>
+    </Section>
+  );
 
+  const recordingsCard = profile && (
+    <div id={settingId('section-recording')}><Card>
+      <div className="st-card__t" style={{ marginBottom: 6 }}>{t('v2.settings.recTitle')}</div>
+      <div className="st-row st-row--first" id={settingId('clip-retention')}>
+        <div className="st-row__text">
+          <div className="st-row__l">{t('v2.settings.keepL')}</div>
+          <div className="st-row__s">{t('v2.health.clipS')}</div>
+        </div>
+        <select
+          className="st-select"
+          value={profile.clipRetentionDays}
+          disabled={saving}
+          onChange={(e) => void save({ clipRetentionDays: Number(e.target.value) })}
+          aria-label={t('v2.settings.keepL')}
+        >
+          {profile.clipRetentionChoices.map((d) => (
+            <option key={d} value={d}>{t('v2.health.daysN', { n: n(d) })}</option>
+          ))}
+        </select>
+      </div>
+      {profile.unknownPictureDays !== undefined && (profile.unknownPictureChoices ?? []).length > 0 && (
+        <div className="st-row" id={settingId('unknown-pictures')}>
+          <div className="st-row__text">
+            <div className="st-row__l">{t('v2.pickup.settingsPicDays')}</div>
+            <div className="st-row__s">{t('v2.pickup.settingsPicDaysSub')}</div>
+          </div>
+          <select
+            className="st-select"
+            value={profile.unknownPictureDays}
+            disabled={saving}
+            onChange={(e) => void save({ unknownPictureDays: Number(e.target.value) })}
+            aria-label={t('v2.pickup.settingsPicDays')}
+          >
+            {(profile.unknownPictureChoices ?? []).map((d) => (
+              <option key={d} value={d}>{t('v2.health.daysN', { n: n(d) })}</option>
+            ))}
+          </select>
+        </div>
+      )}
+    </Card></div>
+  );
+
+  const reportsCard = (
       <Section id="reports" anchor="section-reports" title={t('v2.settings.reportsTitle')} lead={t('v2.settings.reportsLead')}>
         {profile && profile.dailyReportTime !== undefined && profile.weeklyReportTime !== undefined ? (
           <>
@@ -582,99 +539,75 @@ export function Settings() {
           </div>
         )}
       </Section>
+  );
 
+  const privacyCard = (
       <Section title={t('v2.settings.privacyTitle')}>
         <div role="status" style={{ fontSize: 13, color: 'var(--tx2)', background: 'var(--bg)', borderRadius: 8, padding: '9px 12px' }}>
           {t('v2.settings.privacyNotice')}
         </div>
       </Section>
+  );
 
-      {/* Where the old Cameras and AI analysis tabs went. System health links
-          here (`?tab=cameras&source=`, `?tab=ai`). */}
-      <div ref={camerasRef} style={{ display: 'flex', flexDirection: 'column', gap: 14, scrollMarginTop: 16 }}>
-        <Section anchor="section-cameras" title={t('v2.settings.camerasTitle')} lead={t('v2.settings.camerasLead')}>
-          <span />
-        </Section>
-        <CameraSources openId={openSource} />
-        <AiAnalysis />
-        <RemoteAccessCard />
-        <WebsiteLinkCard />
-        {profile && (
-          <div id={settingId('section-recording')}><Card>
-            <div className="st-card__t" style={{ marginBottom: 6 }}>{t('v2.health.recTitle')}</div>
-            <div className="st-row" id={settingId('clip-retention')}>
-              <div className="st-row__text">
-                <div className="st-row__l">{t('v2.health.clipL')}</div>
-                <div className="st-row__s">{t('v2.health.clipS')}</div>
-              </div>
-              <select
-                className="st-select"
-                value={profile.clipRetentionDays}
-                disabled={saving}
-                onChange={(e) => void save({ clipRetentionDays: Number(e.target.value) })}
-                aria-label={t('v2.health.clipL')}
-              >
-                {profile.clipRetentionChoices.map((d) => (
-                  <option key={d} value={d}>{t('v2.health.daysN', { n: n(d) })}</option>
-                ))}
-              </select>
-            </div>
-            {profile.unknownPictureDays !== undefined && (profile.unknownPictureChoices ?? []).length > 0 && (
-              <div className="st-row" id={settingId('unknown-pictures')}>
-                <div className="st-row__text">
-                  <div className="st-row__l">{t('v2.pickup.settingsPicDays')}</div>
-                  <div className="st-row__s">{t('v2.pickup.settingsPicDaysSub')}</div>
-                </div>
-                <select
-                  className="st-select"
-                  value={profile.unknownPictureDays}
-                  disabled={saving}
-                  onChange={(e) => void save({ unknownPictureDays: Number(e.target.value) })}
-                  aria-label={t('v2.pickup.settingsPicDays')}
-                >
-                  {(profile.unknownPictureChoices ?? []).map((d) => (
-                    <option key={d} value={d}>{t('v2.health.daysN', { n: n(d) })}</option>
-                  ))}
-                </select>
-              </div>
-            )}
-            <div className="st-disk">
-              {profile.diskTotalBytes ? (
-                <>
-                  <div className="st-disk__track">
-                    <div
-                      className="st-disk__fill"
-                      style={{ width: `${Math.min(100, Math.round(((profile.diskUsedBytes ?? 0) / profile.diskTotalBytes) * 100))}%` }}
-                    />
-                  </div>
-                  <div className="st-disk__s">
-                    {t('v2.health.disk', { used: bytes(profile.diskUsedBytes ?? 0), total: bytes(profile.diskTotalBytes) })}
-                  </div>
-                </>
-              ) : (
-                <div className="st-disk__s">{t('v2.health.diskUnread')}</div>
-              )}
-            </div>
-            <div className="st-row" id={settingId('time-zone')}>
-              <div className="st-row__text">
-                <div className="st-row__l">{t('v2.health.tzL')}</div>
-                <div className="st-row__s">{t('v2.health.tzS')}</div>
-              </div>
-              <select
-                className="st-select"
-                value={profile.timezone}
-                disabled={saving}
-                onChange={(e) => void save({ timezone: e.target.value })}
-                aria-label={t('v2.health.tzL')}
-              >
-                {profile.timezoneChoices.map((z) => (
-                  <option key={z} value={z}>{tzLabel(z)}</option>
-                ))}
-              </select>
-            </div>
-          </Card></div>
-        )}
-      </div>
+  // `?only=<card>`: one card, nothing else.
+  const single: Record<string, ReactNode> = {
+    profile: profileCard, week: weekCard, recordings: recordingsCard, delivery: deliveryCard,
+    alerts: <AlertSettingsCards />, whatsapp: whatsappCard, reports: reportsCard, privacy: privacyCard,
+    parents: <ParentsSettings profile={profile} saving={saving} save={save}>{whatsappCard}</ParentsSettings>,
+  };
+
+  // Old Cameras and AI links: those cards now live on System health.
+  if (movedToHealth) {
+    const source = params.get('source');
+    return <Navigate replace to={`/system?focus=section-${rawTab === 'ai' ? 'ai' : 'cameras'}${source ? `&source=${encodeURIComponent(source)}` : ''}`} />;
+  }
+
+  const tabs: [SettingsTabKey, string][] = [
+    ['general', t('v2.settings.tabGeneral')], ['alerts', t('v2.settings.tabAlerts')],
+    ['parents', t('v2.settings.tabParents')], ['reports', t('v2.settings.tabReports')],
+  ];
+
+  return (
+    <div className="v2-hpage v2-hpage--narrow" style={{ gap: 14 }}>
+      <LoadError error={loadError} onRetry={() => setTick((k) => k + 1)} />
+      <PageHead title={t('v2.settings.title')} lead={t('v2.settings.leadManager')} />
+
+      {!(only && single[only]) && (
+        <div className="st-tabs" role="tablist">
+          {tabs.map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              className="st-tab"
+              aria-selected={tab === key}
+              onClick={() => setParams((p) => { const q = new URLSearchParams(p); q.set('tab', key); q.delete('focus'); return q; })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {saveError && (
+        <div
+          role="alert"
+          style={{ fontSize: 13.5, color: 'var(--rd)', background: 'var(--rd-bg)', padding: '8px 14px', borderRadius: 10 }}
+        >
+          {saveError}
+        </div>
+      )}
+
+      {only && single[only] ? single[only] : (
+        <>
+          {tab === 'general' && <>{profileCard}{weekCard}{recordingsCard}</>}
+          {tab === 'alerts' && <AlertSettingsCards afterRules={deliveryCard} />}
+          {tab === 'parents' && (
+            <ParentsSettings profile={profile} saving={saving} save={save}>{whatsappCard}</ParentsSettings>
+          )}
+          {tab === 'reports' && <>{reportsCard}{privacyCard}</>}
+        </>
+      )}
     </div>
   );
 }

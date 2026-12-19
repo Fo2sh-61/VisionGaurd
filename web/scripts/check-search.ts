@@ -144,7 +144,8 @@ const found = (language: Language, admin: boolean, typed: string, source: Search
 /* ---------- every anchor has an entry, and every entry an anchor ---------- */
 
 {
-  const files = ['pages/Settings.tsx', 'pages/Account.tsx', 'components/AlertSettings.tsx', 'components/AiAnalysis.tsx', 'components/WebsiteLinkCard.tsx'];
+  const files = ['pages/Settings.tsx', 'pages/Account.tsx', 'components/AlertSettings.tsx', 'components/AiAnalysis.tsx', 'components/WebsiteLinkCard.tsx',
+    'pages/SystemHealth.tsx', 'components/RemoteAccessCard.tsx', 'components/ParentsSettings.tsx'];
   const sources = files.map((f) => readFileSync(resolve(process.cwd(), 'src', f), 'utf8'));
   const text = sources.join('\n');
   const known = new Set<string>([...SETTINGS.map((s) => s.key), ...SECTIONS.map((s) => s.key)]);
@@ -185,7 +186,7 @@ const found = (language: Language, admin: boolean, typed: string, source: Search
     SETTINGS.filter((s) => isDrawn(s, none)).map((s) => s.key).sort(), ['alert-unknown', 'dark-mode', 'language']);
   eq('nothing loaded: only these sections are drawn',
     SECTIONS.filter((s) => isDrawn(s, none)).map((s) => s.key).sort(),
-    ['section-ai', 'section-alerts', 'section-appearance', 'section-cameras', 'section-profile',
+    ['section-ai', 'section-alerts', 'section-appearance', 'section-cameras', 'section-parents', 'section-profile',
       'section-recipients', 'section-remote', 'section-reports', 'section-website']);
   eq('the profile read: its rows and the two cards that need it appear',
     SETTINGS.filter((s) => isDrawn(s, drawnCtx({ profile }))).map((s) => s.key).sort(),
@@ -372,7 +373,7 @@ const found = (language: Language, admin: boolean, typed: string, source: Search
       .includes('setting:arrival-window'), true);
   eq('actions open where the design says',
     Object.fromEntries(catalogue(env('en', true), full()).filter((r) => r.kind === 'action').map((r) => [r.key, r.primary])),
-    { 'action:add-camera': { path: '/settings?tab=cameras' }, 'action:add-child': { path: '/people/enrol' },
+    { 'action:add-camera': { path: '/system?focus=section-cameras' }, 'action:add-child': { path: '/people/enrol' },
       'action:draw-room': { path: '/rooms?new=1' }, 'action:roll-call': { path: '/', intent: 'rollcall' } });
   eq('a camera in a room says so', catalogue(env('en', true), full()).find((r) => r.key === 'camera:c1')?.subtitle, 'Room · Toddlers A');
   eq('an offline camera says so', catalogue(env('en', true), full()).find((r) => r.key === 'camera:c2')?.subtitle, 'Room · Babies room · offline');

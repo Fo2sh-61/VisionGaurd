@@ -15,7 +15,7 @@ export const en = {
 
   // Empty start: no cameras yet, and where they are added.
   'v2.setup.noCamTitle': 'No cameras yet',
-  'v2.setup.noCamManager': 'Connect the first camera in Settings, under Cameras & recorders. This page fills in once one is connected.',
+  'v2.setup.noCamManager': 'Connect the first camera in System health, under Cameras & recorders. This page fills in once one is connected.',
   'v2.setup.noCamTeacher': 'No cameras have been added yet. Ask a manager to add one.',
   'v2.setup.noCamGo': 'Open Cameras & recorders',
 
@@ -37,7 +37,7 @@ export const ar: Partial<Record<Key, string>> = {
   'v2.setup.accountsOff': 'تسجيل الدخول غير متاح على هذا الجهاز: {reason}',
 
   'v2.setup.noCamTitle': 'لا توجد كاميرات بعد',
-  'v2.setup.noCamManager': 'صِل أول كاميرا من الإعدادات، تحت «الكاميرات والمسجّلات». تمتلئ هذه الصفحة عند توصيل كاميرا.',
+  'v2.setup.noCamManager': 'صِل أول كاميرا من حالة النظام، تحت «الكاميرات والمسجّلات». تمتلئ هذه الصفحة عند توصيل كاميرا.',
   'v2.setup.noCamTeacher': 'لم تُضف أي كاميرا بعد. اطلبي من المديرة إضافة واحدة.',
   'v2.setup.noCamGo': 'فتح الكاميرات والمسجّلات',
 

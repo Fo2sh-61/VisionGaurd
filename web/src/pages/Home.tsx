@@ -106,6 +106,7 @@ export function Home() {
         </div>
       </div>
 
+      <CameraStrip board={board} />
       {noCameras && <NoCamerasYet />}
       <QualityStrip isManager={isManager} rooms={roomsView} pickup={pickupView} />
       <RoomsToday rooms={roomsView} />
@@ -116,7 +117,6 @@ export function Home() {
         <PickupCard pickup={pickupView} />
       </div>
 
-      <CameraStrip board={board} />
       <Attention alerts={alerts} />
 
       {askOn && (

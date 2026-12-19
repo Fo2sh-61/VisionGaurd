@@ -4,7 +4,7 @@ import { kindLabel, placeLabel, whenText } from '@/app/incidentsView';
 import { navFor } from '@/app/navigation';
 import { dailyLink, weeklyLink } from '@/app/reportView';
 import {
-  SECTIONS, drawnCtx, pageOf, pathWord, sectionsFor, settingsFor, type SettingDef, type SettingValue, type SectionKey,
+  SECTIONS, drawnCtx, focusPath, pageOf, pathWord, sectionsFor, settingsFor, type FocusKey, type SettingDef, type SettingValue, type SectionKey,
 } from '@/app/settingsIndex';
 import { rangeText } from '@/app/roomsView';
 import type { Camera, DirectoryPerson, ToolId } from '@/types';
@@ -476,8 +476,8 @@ function settingResults(env: SearchEnv, source: SearchSource): SearchResult[] {
   for (const s of sectionsFor(admin, drawn)) {
     out.push({
       key: `setting:${s.key}`, kind: 'setting', group: 'settings', title: t(s.label),
-      subtitle: t(pageOf(s.key) === '/account' ? 'v2.account.title' : 'v2.settings.title'), chip: null,
-      primary: { path: `${pageOf(s.key)}?focus=${s.key}` }, second: null,
+      subtitle: t(pageOf(s.key) === '/account' ? 'v2.account.title' : pageOf(s.key) === '/system' ? 'health.title' : 'v2.settings.title'), chip: null,
+      primary: { path: focusPath(s.key, s.key) }, second: null,
       keywords: s.synonyms, score: 0, setting: null, section: s.key, value: null,
     });
   }
@@ -486,7 +486,7 @@ function settingResults(env: SearchEnv, source: SearchSource): SearchResult[] {
     out.push({
       key: `setting:${s.key}`, kind: 'setting', group: 'settings', title: t(s.label),
       subtitle: t(pathWord(s.section), { section: sectionName(s.section) }), chip: chipOf(value),
-      primary: { path: `${pageOf(s.section)}?focus=${s.key}` }, second: null,
+      primary: { path: focusPath(s.section, s.key as FocusKey) }, second: null,
       keywords: s.synonyms, score: 0, setting: s, section: s.section, value,
     });
   }
@@ -495,7 +495,7 @@ function settingResults(env: SearchEnv, source: SearchSource): SearchResult[] {
 
 const ACTIONS: { id: ActionId; admin: boolean; title: MessageKey; sub: MessageKey; path: string; intent?: 'rollcall'; keywords: string }[] = [
   { id: 'add-camera', admin: true, title: 'v2.search.actionAddCamera', sub: 'v2.search.actionAddCameraSub',
-    path: '/settings?tab=cameras', keywords: 'camera new connect كاميرا جديدة' },
+    path: '/system?focus=section-cameras', keywords: 'camera new connect كاميرا جديدة' },
   { id: 'add-child', admin: true, title: 'v2.search.actionAddChild', sub: 'v2.search.actionAddChildSub',
     path: '/people/enrol', keywords: 'child enrol new register طفل تسجيل جديد' },
   { id: 'draw-room', admin: true, title: 'v2.search.actionDrawRoom', sub: 'v2.search.actionDrawRoomSub',

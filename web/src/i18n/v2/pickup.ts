@@ -11,9 +11,9 @@
 export const en = {
   'v2.pickup.loading': 'Loading the pickup log',
   'v2.pickup.loadWhat': 'the pickup log',
-  'v2.pickup.off': 'No camera is set as a pickup or arrival door. A manager sets a camera’s door type in Settings, under Camera sources.',
+  'v2.pickup.off': 'No camera is set as a pickup or arrival door. A manager sets a camera’s door type in System health, under Camera sources.',
   'v2.pickup.offButton': 'Camera settings',
-  'v2.pickup.offNoType': 'A camera has pickup switched on but no door type, so it does no pickup work yet. Set its door type in Settings, under Camera sources.',
+  'v2.pickup.offNoType': 'A camera has pickup switched on but no door type, so it does no pickup work yet. Set its door type in System health, under Camera sources.',
   'v2.pickup.teacherToday': 'Teachers see today only.',
   'v2.pickup.exportCsv': 'Export CSV',
   'v2.pickup.exporting': 'Exporting…',
@@ -110,9 +110,9 @@ export type Key = keyof typeof en;
 export const ar: Partial<Record<Key, string>> = {
   'v2.pickup.loading': 'جارٍ تحميل سجل الاستلام',
   'v2.pickup.loadWhat': 'سجل الاستلام',
-  'v2.pickup.off': 'لا توجد كاميرا مضبوطة كباب استلام أو وصول. تحدّد المديرة نوع باب الكاميرا من الإعدادات، قسم مصادر الكاميرات.',
+  'v2.pickup.off': 'لا توجد كاميرا مضبوطة كباب استلام أو وصول. تحدّد المديرة نوع باب الكاميرا من حالة النظام، قسم مصادر الكاميرات.',
   'v2.pickup.offButton': 'إعدادات الكاميرات',
-  'v2.pickup.offNoType': 'كاميرا مفعّل عليها الاستلام لكن بلا نوع باب، لذلك لا تعمل بعد. حدّد نوع بابها من الإعدادات، قسم مصادر الكاميرات.',
+  'v2.pickup.offNoType': 'كاميرا مفعّل عليها الاستلام لكن بلا نوع باب، لذلك لا تعمل بعد. حدّد نوع بابها من حالة النظام، قسم مصادر الكاميرات.',
   'v2.pickup.teacherToday': 'ترى المعلمات اليوم فقط.',
   'v2.pickup.exportCsv': 'تصدير CSV',
   'v2.pickup.exporting': 'جارٍ التصدير…',

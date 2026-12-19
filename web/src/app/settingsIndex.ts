@@ -13,35 +13,47 @@ import type { SchoolProfile } from '@/services/wire';
 
 /** The sections of the Settings page, in the order they are drawn. */
 export const SECTIONS = [
-  { key: 'section-profile', label: 'v2.settings.profileTitle', admin: true,
-    synonyms: 'nursery hours name days calendar profile ملف الحضانة' },
-  { key: 'section-alerts', label: 'v2.settings.alertsTitle', admin: true,
+  { key: 'section-profile', label: 'v2.settings.profileTitle', admin: true, tab: 'general',
+    synonyms: 'nursery hours name days calendar profile ratio time zone ملف الحضانة' },
+  { key: 'section-week', label: 'v2.settings.weekTitle', admin: true, tab: 'general',
+    synonyms: 'working week days sunday thursday أسبوع العمل', shown: (c) => !!c.profile },
+  { key: 'section-recording', label: 'v2.settings.recTitle', admin: true, tab: 'general',
+    synonyms: 'recording recordings keep days storage تسجيل التسجيلات تخزين', shown: (c) => !!c.profile },
+  { key: 'section-alerts', label: 'v2.settings.alertsTitle', admin: true, tab: 'alerts',
     synonyms: 'alerts rules notify notifications phone email push in-app تنبيهات هاتف إشعارات بريد' },
-  { key: 'section-delivery', label: 'v2.health.delTitle', admin: true,
+  { key: 'section-delivery', label: 'v2.health.delTitle', admin: true, tab: 'alerts',
     synonyms: 'delivery quiet repeat alert after wait التوصيل', shown: (c) => !!c.profile },
-  { key: 'section-recipients', label: 'v2.settings.recipientsTitle', admin: true,
+  { key: 'section-recipients', label: 'v2.settings.recipientsTitle', admin: true, tab: 'alerts',
     synonyms: 'recipients who gets alerts email phone المستلمون' },
-  { key: 'section-reports', label: 'v2.settings.reportsTitle', admin: true,
+  { key: 'section-parents', label: 'v2.settings.whoTitle', admin: true, tab: 'parents',
+    synonyms: 'parents whatsapp messages numbers families أولياء الأمور رسائل واتساب' },
+  { key: 'section-reports', label: 'v2.settings.reportsTitle', admin: true, tab: 'reports',
     synonyms: 'reports daily weekly summaries تقارير' },
   { key: 'section-appearance', label: 'v2.settings.appearanceTitle', admin: false, page: '/account',
     synonyms: 'appearance language dark theme المظهر اللغة' },
-  { key: 'section-cameras', label: 'v2.settings.camerasTitle', admin: true,
+  // Moved to System health (the owner, 19 Dec 2026): they say how the system is
+  // wired, not how the nursery runs.
+  { key: 'section-cameras', label: 'v2.settings.camerasTitle', admin: true, page: '/system',
     synonyms: 'camera cameras recorders sources كاميرا كاميرات مسجلات' },
-  { key: 'section-ai', label: 'v2.health.aiCountT', admin: true,
+  { key: 'section-ai', label: 'v2.health.aiCountT', admin: true, page: '/system',
     synonyms: 'ai analysis people detection rate fps تحليل' },
-  { key: 'section-remote', label: 'v2.remote.cardTitle', admin: true,
+  { key: 'section-remote', label: 'v2.remote.cardTitle', admin: true, page: '/system',
     synonyms: 'remote access link phone وصول عن بعد' },
-  { key: 'section-website', label: 'v2.website.cardTitle', admin: true,
+  { key: 'section-website', label: 'v2.website.cardTitle', admin: true, page: '/system',
     synonyms: 'website link code الموقع' },
-  { key: 'section-recording', label: 'v2.health.recTitle', admin: true,
-    synonyms: 'recording clips storage disk time zone تسجيل تخزين', shown: (c) => !!c.profile },
 ] as const satisfies readonly {
   key: string; label: MessageKey; admin: boolean; synonyms: string; shown?: (c: DrawnCtx) => boolean;
-  /** Where the section is drawn when it is not Settings (My account). */
-  page?: '/account';
+  /** Where the section is drawn when it is not Settings (My account, System health). */
+  page?: '/account' | '/system';
+  /** Which Settings tab holds it. */
+  tab?: SettingsTabKey;
 }[];
 
 export type SectionKey = typeof SECTIONS[number]['key'];
+
+/** The four tabs of Settings, in the order they are drawn. */
+export const SETTINGS_TABS = ['general', 'alerts', 'parents', 'reports'] as const;
+export type SettingsTabKey = typeof SETTINGS_TABS[number];
 
 /** What a row currently holds, as the search shows it: a piece of text, a
  *  switch, or nothing (no chip is drawn for a row with no value of its own). */
@@ -152,10 +164,14 @@ export const SETTINGS = [
     synonyms: 'opening hours open close time ساعات العمل وقت', help: 'v2.search.helpHours', free: 'time',
     shown: needsProfile,
     value: (p, _d, _l, t) => p ? range(p.hoursFrom, p.hoursTo, t) : null },
-  { key: 'working-days', label: 'v2.settings.fieldDays', section: 'section-profile', admin: true,
+  { key: 'working-days', label: 'v2.settings.weekTitle', section: 'section-week', admin: true,
     synonyms: 'days week sunday thursday weekend أيام الأسبوع', help: 'v2.search.helpDays', days: true,
     shown: needsProfile,
     value: (p, _d, l, t) => p ? { text: daysText(p.workingDays, l, t) } : null },
+  { key: 'default-ratio', label: 'v2.settings.fieldRatio', section: 'section-profile', admin: true,
+    synonyms: 'target ratio children per teacher النسبة المستهدفة', help: 'v2.settings.ratioSub', free: 'text',
+    shown: (c) => c.profile?.defaultTargetRatio !== undefined,
+    value: (p) => p?.defaultTargetRatio !== undefined ? { text: `1 : ${p.defaultTargetRatio}` } : null },
   { key: 'term', label: 'v2.settings.fieldCalendar', section: 'section-profile', admin: true,
     synonyms: 'calendar term year dates holiday التقويم الفصل الدراسي', help: 'v2.search.helpTerm', free: 'text',
     shown: needsProfile,
@@ -243,8 +259,8 @@ export const SETTINGS = [
   { key: 'website-code', label: 'v2.website.codeLabel', section: 'section-website', admin: true,
     synonyms: 'website link code connect الكود', help: 'v2.search.helpWebsiteCode', free: 'text',
     shown: (c) => c.websiteLoaded },
-  { key: 'clip-retention', label: 'v2.health.clipL', section: 'section-recording', admin: true,
-    synonyms: 'clips keep days retention storage مقاطع مدة الحفظ', help: 'v2.health.clipS',
+  { key: 'clip-retention', label: 'v2.settings.keepL', section: 'section-recording', admin: true,
+    synonyms: 'clips keep days retention storage recordings مقاطع مدة الحفظ', help: 'v2.health.clipS',
     shown: needsProfile,
     value: (p, _d, l, t) => p ? { text: t('v2.health.daysN', { n: num(p.clipRetentionDays, l) }) } : null,
     options: (p, _d, l, t) => choices(p?.clipRetentionChoices, p?.clipRetentionDays,
@@ -257,7 +273,7 @@ export const SETTINGS = [
       : null,
     options: (p, _d, l, t) => choices(p?.unknownPictureChoices, p?.unknownPictureDays,
       (n) => t('v2.health.daysN', { n: num(n, l) })) },
-  { key: 'time-zone', label: 'v2.health.tzL', section: 'section-recording', admin: true,
+  { key: 'time-zone', label: 'v2.health.tzL', section: 'section-profile', admin: true,
     synonyms: 'time zone clock cairo timezone المنطقة الزمنية وقت', help: 'v2.health.tzS',
     shown: needsProfile,
     value: (p, _d, _l, t) => p ? { text: zoneText(p.timezone, t) } : null,
@@ -269,14 +285,27 @@ export type SettingKey = typeof SETTINGS[number]['key'];
 /** Anything `?focus=` can name: a row or a whole section. */
 export type FocusKey = SettingKey | SectionKey;
 
-/** The page a section is drawn on: My account for Appearance, else Settings. */
-export function pageOf(section: SectionKey): '/settings' | '/account' {
-  return (SECTIONS as readonly { key: string; page?: '/account' }[]).find((s) => s.key === section)?.page ?? '/settings';
+/** The page a section is drawn on: My account for Appearance, System health for
+ *  the cameras group, else Settings. */
+export function pageOf(section: SectionKey): '/settings' | '/account' | '/system' {
+  return (SECTIONS as readonly { key: string; page?: '/account' | '/system' }[]).find((s) => s.key === section)?.page ?? '/settings';
+}
+
+/** Which Settings tab a section sits in (General when it has none). */
+export function tabOf(section: SectionKey): SettingsTabKey {
+  return (SECTIONS as readonly { key: string; tab?: SettingsTabKey }[]).find((s) => s.key === section)?.tab ?? 'general';
 }
 
 /** Which page a section is drawn on, as the words before the arrow in a result. */
-export function pathWord(section: SectionKey): 'v2.search.settingPath' | 'v2.search.accountPath' {
-  return pageOf(section) === '/account' ? 'v2.search.accountPath' : 'v2.search.settingPath';
+export function pathWord(section: SectionKey): 'v2.search.settingPath' | 'v2.search.accountPath' | 'v2.search.healthPath' {
+  const page = pageOf(section);
+  return page === '/account' ? 'v2.search.accountPath' : page === '/system' ? 'v2.search.healthPath' : 'v2.search.settingPath';
+}
+
+/** Where Ctrl K opens a row or section: the right page, on the right tab. */
+export function focusPath(section: SectionKey, focus: FocusKey): string {
+  const page = pageOf(section);
+  return page === '/settings' ? `/settings?tab=${tabOf(section)}&focus=${focus}` : `${page}?focus=${focus}`;
 }
 
 /** The DOM id of a row or section on the Settings page. */
