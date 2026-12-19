@@ -20,7 +20,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     document.body.classList.toggle('dark', dark);
     localStorage.setItem(STORAGE_KEY, dark ? '1' : '0');
     // index.html declares the mode for the phone; keep it true (see there).
-    document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', dark ? 'dark' : 'light');
+    document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', dark ? 'dark' : 'only light');
   }, [dark]);
 
   const value = useMemo(() => ({ dark, toggle: () => setDark((d) => !d) }), [dark]);

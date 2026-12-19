@@ -25,7 +25,8 @@
          'vg.dark' the app keeps). app/intro.ts removes it when it takes over. -->
     <!-- Which mode the page is in, said from the first moment. A phone in
          dark mode otherwise "auto-darkens" a page that does not say so, which
-         turned the intro's bright loading bar dark. ThemeContext keeps it in
+         turned the intro's bright loading bar dark. Light mode says "only light", or the
+         phone darkens the light pages instead. ThemeContext keeps it in
          step when the mode is switched. -->
     <meta name="color-scheme" content="dark" />
     <style id="vg-pre">html,body{background:#0a1311}</style>
@@ -34,7 +35,7 @@
         var d = localStorage.getItem('vg.dark');
         if (d === '0' || (d === null && !matchMedia('(prefers-color-scheme: dark)').matches)) {
           document.getElementById('vg-pre').textContent = 'html,body{background:#eef3ef}';
-          document.querySelector('meta[name="color-scheme"]').content = 'light';
+          document.querySelector('meta[name="color-scheme"]').content = 'only light';
         }
       } catch (e) {}
     </script>
