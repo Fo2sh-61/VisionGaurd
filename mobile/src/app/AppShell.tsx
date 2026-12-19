@@ -4,6 +4,7 @@ import { DevSignInBanner } from '@/components/DevSignInBanner'; // DEV-SIGNIN
 import { ActivationSheet } from '@/components/ActivationSheet';
 import { InstallCard, useInstallOffer } from '@/components/InstallCard';
 import { Icon } from '@/components/Icon';
+import { TabBar } from '@/components/TabBar';
 import { LicenceBanner } from '@/components/LicenceBanner';
 import { PullToRefresh } from '@/components/PullToRefresh';
 import { SiteLinkBanner } from '@/components/SiteLinkBanner';
@@ -12,22 +13,24 @@ import { TopBar } from '@/components/TopBar';
 import { useAskChat } from './askChat';
 import { askMeter } from './askWords';
 import { PageChromeProvider, usePageChrome } from './PageChrome';
-import { TABS, isTabRoot, screenFor, tabFor } from './tabs';
+import { isTabRoot, screenFor, type TitleKey } from './tabs';
+import { usePhoneWords } from './phoneWords';
+import { RollCallProvider } from './useRollCall';
+import { RollCallOverlay } from '@/components/rollcall/RollCallOverlay';
 import { useAuth } from './AuthContext';
 import { useT } from './LanguageContext';
 
 /** The phone's frame: a header, the licence banner, a scrolling screen, and
- *  five tabs.
+ *  the tab bar.
  *
- *  Spec 015 (phone-first redesign). A tab's own screen gets the top bar -
- *  brand and plan, camera status, Ask, the alert bell, who is signed in.
- *  Every screen below a tab gets a back header with its title instead, so a
- *  tool always has a way back. Both sit above the scrolling area, so they
- *  stay put while it scrolls.
+ *  Spec 039 (nursery phone). A tab's own screen gets the top bar - the
+ *  product, camera status, Ask, the alert bell and Emergency evacuation - with
+ *  the search bar under it, and the sideways-scrolling tab bar at the bottom.
+ *  Every screen below a tab gets a back header with its title instead and no
+ *  tab bar; Back returns to the screen it was opened from.
  *
  *  Spec 030 adds the licence banner under the header, and Ask as a screen of
- *  its own: a back header with the orb, the plan badge and New chat, and no
- *  tab bar, so the conversation has the whole screen.
+ *  its own: a back header with the orb and the plan badge.
  *
  *  The screens themselves know nothing about which header they are under. A
  *  screen that wants its own title in the header (a camera's name) or an
@@ -37,7 +40,11 @@ export function AppShell() {
   if (!account) return <Navigate to="/login" replace />;
   return (
     <PageChromeProvider>
-      <Frame />
+      {/* A running roll call covers every screen, whoever started it. */}
+      <RollCallProvider>
+        <Frame />
+        <RollCallOverlay />
+      </RollCallProvider>
     </PageChromeProvider>
   );
 }
@@ -47,8 +54,8 @@ function Frame() {
   const navigate = useNavigate();
   const t = useT();
   const chrome = usePageChrome();
+  const w = usePhoneWords();
   const role = useAuth().account?.role;
-  const tabs = TABS.filter((tab) => tab.id !== 'people' || role === 'admin');
   // The banner's Renew opens the key sheet from any screen.
   const [entering, setEntering] = useState(false);
   const installCard = useInstallOffer();
@@ -63,7 +70,7 @@ function Frame() {
 
   const root = isTabRoot(location.pathname);
   const screen = root ? null : screenFor(location.pathname);
-  const active = tabFor(location.pathname);
+  const titleOf = (title: TitleKey) => ('key' in title ? t(title.key) : w(title.phone));
   const isAsk = location.pathname === '/ask';
   const content = useRef<HTMLElement>(null);
 
@@ -72,10 +79,19 @@ function Frame() {
       <DevSignInBanner /> {/* DEV-SIGNIN */}
 
       {root ? (
-        <TopBar />
+        <>
+          <TopBar />
+          {/* The search bar under the top bar opens search full screen. */}
+          <div className="psearch">
+            <button type="button" aria-label={w('searchPh')} onClick={() => navigate('/search')}>
+              <Icon name="search" size={17} strokeWidth={2} />
+              <span>{w('searchPh')}</span>
+            </button>
+          </div>
+        </>
       ) : (
         <ScreenHeader
-          title={chrome.title ?? (screen ? t(screen.title) : '')}
+          title={chrome.title ?? (screen ? titleOf(screen.title) : '')}
           parent={screen?.parent ?? '/'}
           lead={isAsk
             ? <span aria-hidden="true" className="vg-orb vg-orb-live screenhead__orb" style={{ width: 26, height: 26 }} />
@@ -104,36 +120,9 @@ function Frame() {
         </div>
       </main>
 
-      {/* The bar needs no `dir` handling: it is a grid, and the document's
-          `dir` - set by LanguageContext - reverses the column order for free. */}
-      {/* People is administrator-only since spec 022; an IT account gets no
-          tab that would only send it back to Home. Ask hides the bar. */}
-      {!isAsk && (
-        <nav className="tabbar"
-             style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
-          {tabs.map((tab) => {
-            const on = active === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                aria-current={on ? 'page' : undefined}
-                className={on ? 'tabbar__item tabbar__item--active' : 'tabbar__item'}
-                onClick={() => {
-                  // Tapping the tab you are already in goes back to its top.
-                  if (location.pathname !== tab.path) navigate(tab.path);
-                  else document.querySelector('.app__content')?.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-              >
-                <span className="tabbar__icon">
-                  <Icon name={tab.icon} size={21} strokeWidth={on ? 2 : 1.7} />
-                </span>
-                <span className="tabbar__label">{t(tab.label)}</span>
-              </button>
-            );
-          })}
-        </nav>
-      )}
+      {/* One bar that scrolls sideways (spec 039). Only on a tab's own
+          screen: a screen below a tab has a back header and the whole height. */}
+      {root && <TabBar />}
 
       {installCard.way && installCard.open && !isAsk && (
         <InstallCard way={installCard.way} onClose={installCard.close} />

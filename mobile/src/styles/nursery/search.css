@@ -1,0 +1,77 @@
+/* Search on the phone (spec 039). Rows follow the phone's list-row shape:
+   title line first, the rest small and grey under it, the value at the end.
+   Logical properties only, so right-to-left needs nothing more. */
+
+.srp { display: flex; flex-direction: column; gap: 14px; padding-block: 4px 24px; }
+
+.srp__field {
+  position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px;
+  height: 46px; padding-inline: 14px; border-radius: 23px; border: 1px solid var(--line);
+  background: var(--card); color: var(--tx3); box-shadow: var(--sh);
+}
+.srp__input {
+  flex: 1; min-width: 0; height: 100%; border: none; outline: none; background: transparent;
+  color: var(--tx); font: inherit; font-size: 16px;
+}
+.srp__input::-webkit-search-cancel-button { display: none; }
+.srp__clear {
+  width: 28px; height: 28px; flex: none; border: none; border-radius: 50%; cursor: pointer;
+  background: var(--chip); color: var(--tx2); font-size: 18px; line-height: 1;
+  display: grid; place-items: center;
+}
+
+.srp__group { display: flex; flex-direction: column; gap: 6px; }
+.srp__head {
+  margin: 0; padding-inline: 4px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em;
+  text-transform: uppercase; color: var(--tx3);
+}
+.srp__list {
+  display: flex; flex-direction: column; border-radius: 14px; overflow: hidden;
+  border: 1px solid var(--line); background: var(--card);
+}
+.srp__row {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 14px;
+  border: none; background: transparent; color: var(--tx); font: inherit; text-align: start; cursor: pointer;
+}
+.srp__row + .srp__row { border-top: 1px solid var(--line); }
+.srp__row:active { background: var(--chip); }
+
+.srp__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.srp__line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.srp__title {
+  font-size: 15px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.srp__kind {
+  flex: none; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px;
+  background: var(--chip); color: var(--tx2);
+}
+.srp__ctx { font-size: 12.5px; color: var(--tx3); line-height: 1.35; }
+.srp__value {
+  flex: none; max-width: 40%; font-size: 12.5px; color: var(--tx2); text-align: end;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+.srp__tile, .srp__avatar, .srp__date {
+  position: relative; flex: none; width: 36px; height: 36px; border-radius: 10px;
+  display: grid; place-items: center;
+}
+.srp__tile--flat { background: var(--chip); color: var(--tx2); }
+.srp__tile--room { background: var(--chip); color: var(--ac); }
+.srp__tile--green { background: var(--chip); color: var(--ac); }
+.srp__tile--warn { background: var(--am-bg); color: var(--am); }
+.srp__tile--bad { background: var(--rd-bg); color: var(--rd); }
+.srp__avatar { border-radius: 50%; background: var(--chip); color: var(--tx2); font-size: 13px; font-weight: 700; }
+.srp__date { background: var(--chip); color: var(--tx2); align-content: center; gap: 0; }
+.srp__date-m { font-size: 9.5px; line-height: 1; text-transform: uppercase; }
+.srp__date-n { font-size: 14px; font-weight: 700; line-height: 1.1; }
+.srp__dot {
+  position: absolute; inset-block-end: -2px; inset-inline-end: -2px; width: 10px; height: 10px;
+  border-radius: 50%; background: var(--ac); border: 2px solid var(--card);
+}
+.srp__dot--off { background: var(--tx3); }
+
+.srp__more { padding-inline: 4px; font-size: 12.5px; color: var(--tx3); }
+.srp__note { padding: 10px 4px; font-size: 13.5px; color: var(--tx2); text-align: center; }
+.srp__note--bad {
+  text-align: start; padding: 10px 14px; border-radius: 10px; background: var(--rd-bg); color: var(--rd);
+}

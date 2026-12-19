@@ -1,48 +1,87 @@
-import '@/styles/attendance.css';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import '@/styles/nursery/staffatt.css';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAccount } from '@/app/AuthContext';
 import { useCapability } from '@/app/CapabilityContext';
 import { useLanguage, useT } from '@/app/LanguageContext';
-import { usePageAction, usePageTitle } from '@/app/PageChrome';
 import { useToday } from '@/app/SiteContext';
 import { useToast } from '@/app/ToastContext';
 import { useAsync } from '@/app/useAsync';
-import { useCameraBoard } from '@/app/useCameraBoard';
 import {
-  BOX_COLOUR, EVERYONE, TILES, chosenDate, doorwayNote, filterRows, findPerson, registerView,
-  tileCount, weekdayLabel, type Filter,
+  BOX_COLOUR, EVERYONE, TILES, chosenDate, doorwayNote, filterRows, findPerson,
+  weekdayLabel, type Filter,
 } from '@/app/attendanceView';
 import { Icon } from '@/components/Icon';
-import { DataNotice, Empty, Field, LoadError, Select } from '@/components/ui';
+import { Timesheet, timesheetCsv, type Period } from '@/components/Timesheet';
+import { DataNotice, Empty, LoadError } from '@/components/ui';
 import { Avatar } from '@/components/v2/Avatar';
-import { LiveStrip, stripCount } from '@/components/v2/LiveStrip';
+import { DetailPanel } from '@/components/v2/DetailPanel';
+import { FilterSheet } from '@/components/v2/FilterSheet';
+import { LiveStrip } from '@/components/v2/LiveStrip';
+import { PageHead } from '@/components/v2/PageHead';
+import { Segmented } from '@/components/v2/Segmented';
 import { StatTile, StatTiles } from '@/components/v2/StatTiles';
 import {
-  excusePerson, exportAttendance, getGroups, getRegister, getWeek,
+  excusePerson, exportAttendance, getRegister, getTimesheet, getWeek,
 } from '@/services/api';
 import { formatLongDate, formatShortDate } from '@/services/format';
-import type { Camera, Register, RegisterRow, WeekDay } from '@/types';
+import type { Camera, Register, RegisterRow, Timesheet as TimesheetData, WeekDay } from '@/types';
 
-/*  Attendance on a phone (spec 030, slice 2): the console's page folded into
- *  one column. One day's register in one read; the five tiles count the same
- *  rows the list shows. A person opens FULL SCREEN through `?person=`, pushed
- *  on open so the header's Back closes it. Names appear by face only; the
- *  face overlay on the doorway tiles is for administrators (rules 1 and 3).
- *  The shared decisions live in `app/attendanceView.ts`. */
+/** Staff attendance as the cameras recorded it, on a phone (spec 039; the
+ *  console's nursery page, same data and same words).
+ *
+ *  Staff only: the register is asked for `type=Staff` and every count on the
+ *  page is made from the rows kept, never from the engine's totals. Today and
+ *  past days show the register; Last week and Last month show the timesheet,
+ *  whose hours are first to last seen, never hours worked.
+ *
+ *  One page, one day. The day's register comes from the engine in one read and
+ *  everything on screen is a view of it: the five tiles are counts of the same
+ *  rows the list shows, so they cannot disagree. A past day is shown as it was
+ *  recorded, and a day nothing was recorded on says so instead of printing
+ *  everybody absent. Period, day, team and search are in the bottom sheet; a
+ *  person opens as a screen of their own.
+ *
+ *  Names appear here by face only (green recognised, amber not recognised).
+ *  Clothing and tracking numbers never do (rule 1, rule 3). */
 
-const NO_GROUPS: { name: string }[] = [];
-const NO_CAMERAS: Camera[] = [];
-const scroller = () => document.querySelector('.app__content');
-
-function Pill({ row, large }: { row: Pick<RegisterRow, 'tone' | 'status'>; large?: boolean }) {
-  const t = useT();
-  return (
-    <span className={`att-pill att-pill--${row.tone}${large ? ' att-pill--lg' : ''}`}>
-      {t(`v2.attendance.status.${row.status}`)}
-    </span>
-  );
+/** The calendar days of the period a timesheet covers: the week before this
+ *  one (Sunday to Saturday) or the month before this one. */
+function periodRange(period: Exclude<Period, 'today'>, today: string): { from: string; to: string } {
+  const day = (iso: string, plus: number) => {
+    const d = new Date(`${iso}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + plus);
+    return d.toISOString().slice(0, 10);
+  };
+  if (period === 'week') {
+    const dow = new Date(`${today}T00:00:00Z`).getUTCDay(); // 0 = Sunday
+    const thisSunday = day(today, -dow);
+    return { from: day(thisSunday, -7), to: day(thisSunday, -1) };
+  }
+  const first = `${today.slice(0, 8)}01`;
+  const lastOfPrevious = day(first, -1);
+  return { from: `${lastOfPrevious.slice(0, 8)}01`, to: lastOfPrevious };
 }
+
+/** A calendar day moved by whole days (the day stepper). */
+function shiftDay(iso: string, plus: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + plus);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Counts made from the rows on screen, so the tiles and the list agree. */
+function countRows(rows: RegisterRow[], filter: Filter): number {
+  return filter === 'all' ? rows.length : rows.filter((r) => r.status === filter).length;
+}
+
+const TILE_KEY = {
+  everyone: 'v2.attendance.staff.tile.everyone',
+  onTime: 'v2.attendance.staff.tile.onTime',
+  late: 'v2.attendance.staff.tile.late',
+  notArrived: 'v2.attendance.staff.tile.notIn',
+  excused: 'v2.attendance.staff.tile.excused',
+} as const;
 
 export function Attendance() {
   const t = useT();
@@ -52,114 +91,128 @@ export function Attendance() {
   const capability = useCapability('attendance');
   const isAdmin = useAccount().role === 'admin';
   const today = useToday();
-  const board = useCameraBoard();
 
-  // People opens a person (`?person=`); Ask arrives with a question resolved
-  // (`?mode=group&subject=`, `?mode=person&subject=`, `?date=`).
-  const [params, setParams] = useSearchParams();
+  // People opens a person here (`?person=<name>&date=`); `?group=` is the team.
+  const [params] = useSearchParams();
   const askedMode = params.get('mode');
   const asked = params.get('subject') ?? '';
+  const [period, setPeriod] = useState<Period>('today');
   const [date, setDate] = useState(params.get('date') ?? '');
-  const [group, setGroup] = useState(params.get('group') ?? (askedMode === 'group' ? asked : ''));
+  const [team, setTeam] = useState(
+    params.get('group') ?? (askedMode === 'group' && asked !== EVERYONE ? asked : ''));
   const [query, setQuery] = useState(askedMode === 'person' ? asked : '');
   const [filter, setFilter] = useState<Filter>('all');
+  const [selectedKey, setSelectedKey] = useState<string | null>(params.get('person'));
+  // A person asked for while this page is already showing: follow the address.
+  const askedPerson = params.get('person');
+  useEffect(() => { if (askedPerson) setSelectedKey(askedPerson); }, [askedPerson]);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [marking, setMarking] = useState(false);
-  const selectedKey = params.get('person');
+  const [excusing, setExcusing] = useState(false);
+  const [reason, setReason] = useState('');
 
+  // The stepper cannot offer a future day; a typed one is pulled back to today.
   const chosen = chosenDate(date, today);
   const isPast = chosen < today;
-  const groupName = group || EVERYONE;
+  const isToday = period === 'today';
 
-  const { data: groups } = useAsync(() => getGroups(language), [language], NO_GROUPS);
-  const groupOptions = useMemo(() => {
-    const names = (groups ?? NO_GROUPS).map((g) => g.name).filter((n) => n !== EVERYONE);
-    if (group && group !== EVERYONE && !names.includes(group)) names.push(group);
-    return names;
-  }, [groups, group]);
-
+  // Today refreshes by itself, because arrivals keep coming in. A past day is
+  // fixed, so it is read once. Staff only; the team is chosen on this page.
   const {
     data: register, error: registerError, loading, reload,
   } = useAsync<Register | null>(
-    () => getRegister(chosen, groupName, language),
-    [chosen, groupName, language],
+    () => (isToday ? getRegister(chosen, EVERYONE, language, 'Staff') : Promise.resolve(null)),
+    [chosen, language, isToday],
     null,
-    isPast ? undefined : 20_000,
+    isToday && !isPast ? 20_000 : undefined,
   );
+
+  const range = periodRange(period === 'month' ? 'month' : 'week', today);
+  const sheetState = useAsync<TimesheetData | null>(
+    () => (isToday ? Promise.resolve(null) : getTimesheet(range.from, range.to, language, { type: 'Staff' })),
+    [isToday, range.from, range.to, language],
+    null,
+  );
+
+  // Never show another day's figures under this day's heading.
   const current = register && register.date === chosen ? register : null;
   const recognitionOff = capability?.state === 'unavailable';
 
-  const rows = current?.rows ?? [];
+  // Staff rows only, whatever the engine sent; the counts come from these.
+  const staffRows = useMemo(
+    () => (current?.rows ?? []).filter((r) => !r.type || r.type === 'Staff'),
+    [current]);
+  const teams = useMemo(() => {
+    const names = [...new Set(staffRows.map((r) => r.group).filter(Boolean))].sort();
+    if (team && !names.includes(team)) names.push(team);
+    return names;
+  }, [staffRows, team]);
+  const rows = useMemo(
+    () => (team ? staffRows.filter((r) => r.group === team) : staffRows),
+    [staffRows, team]);
   const visible = useMemo(() => filterRows(rows, filter, query), [rows, filter, query]);
-  const picked = useMemo(() => findPerson(rows, selectedKey), [rows, selectedKey]);
-  const { nobodyEnrolled, showRegister } = registerView(current, recognitionOff, isPast);
-  const selected = showRegister ? picked : null;
+  const arrivals = staffRows.filter((r) => r.arrived).length;
 
-  // The week is tagged with the person and day it was fetched for, so another
-  // person's week, or the empty answer from before anyone was open, is never
-  // shown as this person's.
-  const weekKey = selected ? `${selected.id}|${chosen}` : '';
-  const week = useAsync<{ key: string; days: WeekDay[] } | null>(
-    () => (selected
-      ? getWeek(selected.id, chosen, language).then((days) => ({ key: weekKey, days }))
-      : Promise.resolve(null)),
+  // A person is named by id (People) or by name (`?person=<name>`).
+  const selected: RegisterRow | null = useMemo(() => findPerson(rows, selectedKey), [rows, selectedKey]);
+
+  const week = useAsync<WeekDay[]>(
+    () => (selected ? getWeek(selected.id, chosen, language) : Promise.resolve([])),
     [selected?.id, chosen, language, current?.excused],
-    null,
+    [],
   );
-  const weekDays = week.data && week.data.key === weekKey ? week.data.days : null;
 
-  // A person picked on another day or group may not be on this register.
-  // Dropped with replace, so Back does not return to a person who is not there.
+  // A person picked on another day or team may not be on this register.
   useEffect(() => {
-    if (selectedKey && current && !picked) {
-      setParams((prev) => {
-        const next = new URLSearchParams(prev);
-        next.delete('person');
-        return next;
-      }, { replace: true });
-    }
-  }, [selectedKey, current, picked, setParams]);
+    if (selectedKey && current && !selected) setSelectedKey(null);
+  }, [selectedKey, current, selected]);
 
-  // Opening a person starts at the top; closing returns to where the list was.
-  const listScroll = useRef(0);
-  const wasOpen = useRef(false);
-  const open = !!selected;
-  useEffect(() => {
-    if (open && !wasOpen.current) scroller()?.scrollTo(0, 0);
-    if (!open && wasOpen.current) scroller()?.scrollTo(0, listScroll.current);
-    wasOpen.current = open;
-  }, [open]);
+  useEffect(() => { setExcusing(false); setReason(''); }, [selected?.id, chosen]);
 
-  function openPerson(row: RegisterRow) {
-    listScroll.current = scroller()?.scrollTop ?? 0;
-    // Pushed, not replaced: the header's Back closes the person.
-    setParams((prev) => {
-      const next = new URLSearchParams(prev);
-      next.set('person', row.id || row.name);
-      return next;
-    });
+  function close() {
+    setSelectedKey(null);
   }
 
-  const exportSheet = useCallback(async () => {
+  async function download() {
     setExporting(true);
     setExportError(null);
     try {
-      await exportAttendance({ mode: 'group', group: groupName, date: chosen });
+      if (isToday) {
+        await exportAttendance({
+          mode: 'group', group: team || EVERYONE, date: chosen, type: 'Staff',
+        });
+        toast.show(t('v2.attendance.staff.downloaded'));
+      } else if (sheetState.data) {
+        const data = {
+          ...sheetState.data,
+          people: sheetState.data.people.filter((p) => !team || p.group === team),
+        };
+        const url = URL.createObjectURL(new Blob([timesheetCsv(data)], { type: 'text/csv;charset=utf-8' }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `timesheet-${range.from}-${range.to}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+        toast.show(t('v2.attendance.staff.timesheetDownloaded'));
+      }
     } catch (error) {
       setExportError(error instanceof Error ? error.message : t('attendance.exportFailed'));
     } finally {
       setExporting(false);
     }
-  }, [groupName, chosen, t]);
+  }
 
-  async function markExcused(row: RegisterRow) {
+  async function markExcused(row: RegisterRow, why?: string) {
     setMarking(true);
     try {
-      await excusePerson(row.id, chosen);
-      toast.show(t('attendance.excusedDone', { name: row.name, date: formatShortDate(chosen, language) }));
+      await excusePerson(row.id, chosen, why);
+      toast.show(t('v2.attendance.staff.markedExcused', { name: row.name }));
+      setExcusing(false);
+      setReason('');
       reload();
     } catch (error) {
+      // The engine's plain reason: already arrived, nothing recorded, and so on.
       toast.show(t('attendance.excuseFailed', {
         name: row.name,
         reason: error instanceof Error ? error.message : t('enrol.somethingWentWrong'),
@@ -169,231 +222,399 @@ export function Attendance() {
     }
   }
 
-  // Export lives in the back header, on the list only.
-  const exportOff = exporting || !current || recognitionOff;
-  usePageTitle(selected?.name);
-  usePageAction(
-    open ? null : (
-      <button
-        type="button"
-        className="iconbtn"
-        aria-label={t(exporting ? 'attendance.preparing' : 'attendance.exportSheet')}
-        title={t('attendance.downloadCsv', { date: chosen })}
-        disabled={exportOff}
-        onClick={() => void exportSheet()}
+  const doorways: Camera[] = current?.cameras ?? [];
+  // Made from the staff rows, so a nursery with no staff on file says so.
+  const nobodyEnrolled = !!current && current.recorded && staffRows.length === 0 && !isPast;
+  const showRegister = !!current && !recognitionOff && current.recorded && !nobodyEnrolled;
+
+  const stripNote = [
+    t('v2.attendance.staff.arrivals', { count: arrivals }),
+    t('v2.attendance.staff.arrivalNote'),
+    doorwayNote(t, current, doorways),
+  ].join(' ');
+
+  const needsLook = !isPast && showRegister
+    ? rows.filter((r) => r.status === 'absent' || r.status === 'late')
+    : [];
+
+  const sheetTeams = isToday ? teams : [...new Set([
+    ...(sheetState.data?.people.map((p) => p.group).filter(Boolean) ?? []), ...(team ? [team] : []),
+  ])].sort();
+  const filtersOn = (period !== 'today' ? 1 : 0) + (isPast ? 1 : 0) + (team ? 1 : 0) + (query.trim() ? 1 : 0);
+  const canNext = !!today && chosen < today;
+
+  const open = (r: RegisterRow) => setSelectedKey(r.id || r.name);
+
+  return (
+    <div className="v2-att">
+      <DataNotice capability={capability} />
+      <LoadError error={registerError} onRetry={reload} what="load.attendanceRegister" />
+      <LoadError error={sheetState.error} onRetry={sheetState.reload} what="load.attendanceRegister" />
+      <PageHead
+        title={t('nav.attendance.label')}
+        lead={t(isToday && !isPast ? 'v2.attendance.staff.lead' : 'v2.attendance.staff.leadPast')}
+        actions={(
+          <button
+            type="button"
+            className="v2-att__btn v2-att__btn--fill"
+            disabled={exporting || recognitionOff || (isToday ? !current : !sheetState.data)}
+            onClick={() => void download()}
+            title={isToday ? t('attendance.downloadCsv', { date: chosen }) : undefined}
+          >
+            {t(exporting ? 'attendance.preparing' : 'v2.attendance.staff.download')}
+          </button>
+        )}
+      />
+      {exportError && <div role="alert" className="v2-att__err">{exportError}</div>}
+
+      <FilterSheet
+        active={filtersOn}
+        summary={isToday && showRegister
+          ? t('v2.attendance.staff.showing', { shown: visible.length, total: staffRows.length })
+          : undefined}
       >
-        <Icon name="export" size={22} />
-      </button>
-    ),
-    [open, exportOff, exporting, chosen, t, exportSheet],
-  );
+        <Segmented<Period>
+          label={t('v2.attendance.staff.period')}
+          value={period}
+          onChange={(p) => { setPeriod(p); setSelectedKey(null); }}
+          options={[
+            { value: 'today', label: t('v2.attendance.staff.today') },
+            { value: 'week', label: t('v2.attendance.staff.lastWeek') },
+            { value: 'month', label: t('v2.attendance.staff.lastMonth') },
+          ]}
+        />
+        {isToday && (
+          <div className="v2-att__field">
+            {t('attendance.date')}
+            <div className="v2-att__stepper">
+              <button
+                type="button"
+                className="v2-att__step"
+                aria-label={t('v2.report.prevDay')}
+                disabled={!today}
+                onClick={() => { setDate(shiftDay(chosen, -1)); setSelectedKey(null); }}
+              >
+                <Icon name="back" size={18} strokeWidth={2} mirror />
+              </button>
+              <span className="v2-att__day-label">{formatLongDate(chosen, language)}</span>
+              <button
+                type="button"
+                className="v2-att__step"
+                aria-label={t('v2.report.nextDay')}
+                disabled={!canNext}
+                onClick={() => {
+                  const next = shiftDay(chosen, 1);
+                  setDate(next >= today ? '' : next);
+                  setSelectedKey(null);
+                }}
+              >
+                <Icon name="chevron" size={18} strokeWidth={2} mirror />
+              </button>
+            </div>
+            {isPast && (
+              <button type="button" className="linkbtn v2-att__link" onClick={() => setDate('')}>
+                {t('v2.attendance.staff.backToToday')}
+              </button>
+            )}
+          </div>
+        )}
+        <label className="v2-att__field">
+          {t('v2.attendance.staff.team')}
+          <select
+            className="v2-att__input v2-att__input--select"
+            value={team}
+            aria-label={t('v2.attendance.staff.team')}
+            onChange={(e) => { setTeam(e.target.value); setSelectedKey(null); }}
+          >
+            <option value="">{t('v2.attendance.staff.allTeams')}</option>
+            {sheetTeams.map((g) => <option key={g} value={g}>{g}</option>)}
+          </select>
+        </label>
+        <label className="v2-att__search">
+          <Icon name="search" size={16} strokeWidth={2} />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t('v2.attendance.staff.search')}
+            aria-label={t('v2.attendance.staff.search')}
+          />
+        </label>
+      </FilterSheet>
 
-  const doorways = current?.cameras ?? NO_CAMERAS;
-  const doorIds = useMemo(() => doorways.map((c) => c.id), [doorways]);
-  const strip = stripCount(board.entries.filter(
-    (e) => e.features.includes('attendance') && doorIds.includes(e.id)));
-  const stripTitle = board.status === 'ready'
-    ? t('v2.scene.stripTitle', { up: strip.up, total: strip.total }) : undefined;
+      {!isToday && (
+        <Timesheet
+          sheet={sheetState.data}
+          period={period === 'month' ? 'month' : 'week'}
+          team={team}
+          query={query}
+          loading={sheetState.loading}
+        />
+      )}
 
-  /* ---------------- one person, full screen ---------------- */
-  if (selected) {
-    const reason = !isAdmin ? t('v2.attendance.excuseAdminOnly')
-      : selected.status !== 'absent' ? t('v2.attendance.excuseOnlyAbsent') : null;
-    return (
-      <div className="att-det">
-        <div className="att-det__head">
-          <Avatar name={selected.name} size={52} />
-          <div>
-            <div className="att-det__name">{selected.name}</div>
-            <div className="att-det__sub">{selected.group}</div>
-          </div>
-        </div>
-        <Pill row={selected} large />
-        {/* No arrival picture is kept: this says where and when, as text. */}
-        <div className="att-det__snap">
-          {selected.arrived
-            ? t('v2.attendance.seenAt', { camera: selected.camera, time: selected.arrived })
-            : t(isPast ? 'v2.attendance.notSeenThatDay' : 'v2.attendance.notSeenToday')}
-        </div>
-        <div className="att-det__facts">
-          <div className="att-det__fact">
-            <span>{t('attendance.firstSeen')}</span>
-            <span>
-              {selected.arrived
-                ? (selected.camera
-                  ? t('v2.attendance.seenAt', { camera: selected.camera, time: selected.arrived })
-                  : selected.arrived)
-                : '—'}
-            </span>
-          </div>
-          <div className="att-det__fact">
-            <span>{t('attendance.lastSeen')}</span>
-            <span>{selected.lastSeen || '—'}</span>
-          </div>
-        </div>
-        <div>
-          <div className="att-det__h">{t('v2.attendance.last7')}</div>
-          <LoadError error={week.error} onRetry={week.reload} what="load.attendanceWeek" />
-          {!weekDays && !week.error && <div className="att-det__small">{t('attendance.weekLoading')}</div>}
-          {weekDays && weekDays.length === 0 && (
-            <div className="att-det__small">{t('attendance.weekEmpty')}</div>
+      {isToday && (
+        <>
+          {/* The doorway strip. Only the cameras attendance is read from. */}
+          {doorways.length === 0 ? (
+            <div className="v2-att__notice">
+              {recognitionOff || !current ? t('attendance.recognitionNotRunning') : t('attendance.noDoorway')}
+            </div>
+          ) : (
+            <LiveStrip feature="attendance" ids={doorways.map((c) => c.id)} note={stripNote} />
           )}
-          {weekDays && weekDays.length > 0 && (
-            <div className="att-det__week">
-              {[...weekDays].reverse().map((d) => (
-                <div key={d.date} className="att-det__day">
-                  <div
-                    className="att-det__box"
-                    role="img"
-                    aria-label={`${formatShortDate(d.date, language)} · ${t(`v2.attendance.status.${d.status}`)}`}
-                    style={{ background: BOX_COLOUR[d.status] }}
-                  />
-                  <span>{weekdayLabel(d.date, today, language, t)}</span>
+
+          {showRegister && (
+            <StatTiles columns={5}>
+              {TILES.map(({ filter: f, key, tone }) => (
+                <StatTile
+                  key={f}
+                  label={t(TILE_KEY[key])}
+                  value={countRows(rows, f)}
+                  tone={tone}
+                  active={filter === f}
+                  muted={f === 'excused'}
+                  onClick={() => setFilter(f)}
+                />
+              ))}
+            </StatTiles>
+          )}
+
+          {!isPast && showRegister && (
+            <div className="v2-att__look">
+              <div className="v2-att__lookh">{t('v2.attendance.staff.needsLook')}</div>
+              {needsLook.length === 0 && (
+                <div className="v2-att__ok">{t('v2.attendance.staff.allAccounted')}</div>
+              )}
+              {needsLook.map((r) => (
+                <div key={r.id || r.name} className="v2-att__lookrow">
+                  <button type="button" onClick={() => open(r)}>
+                    <Avatar name={r.name} size={32} />
+                    <span>
+                      <div className="v2-att__lookname">{r.name}</div>
+                      <div className={`v2-att__lookline v2-att__lookline--${r.status === 'absent' ? 'bad' : 'warn'}`}>
+                        {r.status === 'absent'
+                          ? t('v2.attendance.staff.notInLine')
+                          : t('v2.attendance.staff.lateLine', {
+                            time: r.arrived, minutes: r.minutesLate ?? 0,
+                          })}
+                      </div>
+                    </span>
+                  </button>
+                  {r.status === 'absent' ? (
+                    <button
+                      type="button"
+                      className="v2-att__btn v2-att__btn--fill"
+                      disabled={marking || !isAdmin}
+                      title={!isAdmin ? t('v2.attendance.staff.excuseManagerOnly') : undefined}
+                      onClick={() => void markExcused(r)}
+                    >
+                      {t('v2.attendance.markExcused')}
+                    </button>
+                  ) : (
+                    <button type="button" className="v2-att__btn" onClick={() => open(r)}>
+                      {t('v2.attendance.staff.open')}
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
           )}
-        </div>
-        <div>
-          <div className="att-det__acts">
-            {/* Disabled on purpose; the line under says why. */}
-            <button type="button" className="att-btn att-btn--fill" disabled>
-              {t('v2.attendance.notify')}
-            </button>
-            <button
-              type="button"
-              className="att-btn"
-              disabled={marking || reason !== null}
-              onClick={() => void markExcused(selected)}
+
+          {isPast && (
+            <div role="status" className="v2-att__past">
+              {t('v2.attendance.pastDay', { date: formatLongDate(chosen, language) })}
+            </div>
+          )}
+
+          {!current && loading && <div className="v2-att__notice">{t('attendance.loadingRegister')}</div>}
+
+          {current && recognitionOff && (
+            <div className="v2-att__notice">{t('attendance.recognitionNotRunning')}</div>
+          )}
+
+          {current && !recognitionOff && !current.recorded && (
+            <div className="v2-att__notice">
+              {t('attendance.nothingRecorded', { date: formatLongDate(chosen, language) })}
+            </div>
+          )}
+
+          {current && !recognitionOff && current.recorded && nobodyEnrolled && (
+            <div className="v2-att__notice">
+              {t('attendance.nobodyEnrolled')}{' '}
+              <button type="button" className="linkbtn" onClick={() => navigate('/people/enrol')}>
+                {t('attendance.enrolFirst')}
+              </button>
+            </div>
+          )}
+
+          {showRegister && (
+            <div className="v2-att__table">
+              {visible.map((r) => (
+                <button
+                  key={r.id || r.name}
+                  type="button"
+                  className="v2-att__row"
+                  onClick={() => open(r)}
+                >
+                  <span className="v2-att__who">
+                    <Avatar name={r.name} size={36} />
+                    <span>
+                      <div className="v2-att__name">{r.name}</div>
+                      <div className="v2-att__small">{r.group}</div>
+                    </span>
+                  </span>
+                  <span className="v2-att__end">
+                    <span className={`v2-att__pill v2-att__pill--${r.tone}`}>
+                      {t(`v2.attendance.staff.status.${r.status}`)}
+                    </span>
+                  </span>
+                  <span className="v2-att__meta">
+                    <span className="v2-att__time">
+                      <span className="v2-att__lab">{t('v2.attendance.staff.col.cameIn')}</span> {r.arrived || '—'}
+                    </span>
+                    <span className="v2-att__time">
+                      <span className="v2-att__lab">{t('v2.attendance.staff.col.whereNow')}</span> {r.lastSeen || '—'}
+                    </span>
+                  </span>
+                </button>
+              ))}
+              {visible.length === 0 && <Empty>{t('v2.attendance.staff.noMatch')}</Empty>}
+              <div className="v2-att__foot">
+                <button type="button" className="linkbtn" onClick={() => navigate('/people/enrol')}>
+                  {t('v2.attendance.staff.add')}
+                </button>
+                <div>{t('v2.attendance.staff.whereNote')}</div>
+                <div>{t('v2.attendance.staff.noPhoto')}</div>
+              </div>
+            </div>
+          )}
+
+          {showRegister && selected && (
+            <DetailPanel
+              label={selected.name}
+              onClose={close}
+              head={(
+                <div className="v2-att__who v2-att__who--head">
+                  <Avatar name={selected.name} size={52} />
+                  <div>
+                    <div className="v2-att__headname">{selected.name}</div>
+                    <div className="v2-att__headsub">{selected.group}</div>
+                  </div>
+                </div>
+              )}
             >
-              {t(marking ? 'attendance.markingExcused' : 'v2.attendance.markExcused')}
-            </button>
-          </div>
-          <div className="att-det__small att-det__why">{t('attendance.notifyManagerWhy')}</div>
-          {reason && <div className="att-det__small att-det__why">{reason}</div>}
-        </div>
-      </div>
-    );
-  }
-
-  /* ---------------- the day ---------------- */
-  return (
-    <div className="att">
-      <DataNotice capability={capability} />
-      <LoadError error={registerError} onRetry={reload} what="load.attendanceRegister" />
-      <div>
-        <div className="plead">{t(isPast ? 'v2.attendance.leadPast' : 'v2.attendance.lead')}</div>
-        <div className="att__btns">
-          <button type="button" className="att-btn" onClick={() => navigate('/people/enrol')}>
-            {t('attendance.enrolFace')}
-          </button>
-        </div>
-      </div>
-      {exportError && <div role="alert" className="att__err">{exportError}</div>}
-
-      {doorways.length === 0 ? (
-        (recognitionOff || current) && (
-          <div className="att-notice">
-            {recognitionOff ? t('attendance.recognitionNotRunning') : t('attendance.noDoorway')}
-          </div>
-        )
-      ) : (
-        <LiveStrip
-          feature="attendance"
-          ids={doorIds}
-          title={stripTitle}
-          note={doorwayNote(t, current, doorways)}
-          emptyText={t('attendance.noDoorway')}
-        />
-      )}
-
-      {showRegister && (
-        <StatTiles>
-          {TILES.map(({ filter: f, key, tone }) => (
-            <StatTile
-              key={f}
-              label={t(`attendance.tile.${key}`)}
-              value={tileCount(current, f)}
-              tone={tone}
-              active={filter === f}
-              muted={f === 'excused'}
-              onClick={() => setFilter(f)}
-            />
-          ))}
-        </StatTiles>
-      )}
-
-      <div className="att-filters">
-        <Field label={t('attendance.date')}>
-          <input
-            className="att-input"
-            type="date"
-            value={chosen}
-            max={today}
-            onChange={(e) => setDate(e.target.value)}
-          />
-        </Field>
-        <Field label={t('attendance.group')}>
-          <Select
-            value={group}
-            onChange={setGroup}
-            options={['', ...groupOptions]}
-            label={(o) => (o ? o : t('v2.attendance.allGroups'))}
-          />
-        </Field>
-        <label className="att-search">
-          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--tx3)" strokeWidth="2">
-            <circle cx="11" cy="11" r="7" />
-            <path d="m20 20-3.5-3.5" />
-          </svg>
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t('v2.attendance.search')}
-            aria-label={t('v2.attendance.search')}
-          />
-        </label>
-      </div>
-
-      {isPast && (
-        <div role="status" className="att-past">
-          {t('v2.attendance.pastDay', { date: formatLongDate(chosen, language) })}
-        </div>
-      )}
-
-      {!current && loading && <div className="att-notice">{t('attendance.loadingRegister')}</div>}
-      {current && recognitionOff && <div className="att-notice">{t('attendance.recognitionNotRunning')}</div>}
-      {current && !recognitionOff && !current.recorded && (
-        <div className="att-notice">
-          {t('attendance.nothingRecorded', { date: formatLongDate(chosen, language) })}
-        </div>
-      )}
-      {current && !recognitionOff && current.recorded && nobodyEnrolled && (
-        <div className="att-notice">
-          {t('attendance.nobodyEnrolled')}{' '}
-          <button type="button" className="linkbtn" onClick={() => navigate('/people/enrol')}>
-            {t('attendance.enrolFirst')}
-          </button>
-        </div>
-      )}
-
-      {showRegister && (
-        <div className="att-list">
-          {visible.map((r) => (
-            <button key={r.id || r.name} type="button" className="att-row" onClick={() => openPerson(r)}>
-              <Avatar name={r.name} size={36} />
-              <span className="att-row__name">{r.name}</span>
-              <span className="att-row__pill"><Pill row={r} /></span>
-              <span className="att-row__sub">
-                {[r.group, r.arrived, r.camera].filter(Boolean).join(' · ')}
+              <span className={`v2-att__pill v2-att__pill--lg v2-att__pill--${selected.tone}`}>
+                {t(`v2.attendance.staff.status.${selected.status}`)}
               </span>
-            </button>
-          ))}
-          {visible.length === 0 && <Empty>{t('attendance.noOneMatches')}</Empty>}
-          <div className="att-foot">
-            {t('v2.attendance.showing', { shown: visible.length, total: tileCount(current, filter) })}
-          </div>
-        </div>
+              {/* No arrival picture is kept, so this says where and when, in
+                  the picture frame's place, and nothing is drawn that was not
+                  seen. */}
+              <div className="v2-att__snap">
+                {selected.arrived
+                  ? t('v2.attendance.seenAt', { camera: selected.camera, time: selected.arrived })
+                  : t(isPast ? 'v2.attendance.notSeenThatDay' : 'v2.attendance.notSeenToday')}
+              </div>
+              <div className="v2-att__facts">
+                <div className="v2-att__fact">
+                  <span>{t('v2.attendance.staff.firstSeen')}</span>
+                  <span>
+                    {selected.arrived
+                      ? (selected.camera
+                        ? t('v2.attendance.seenAt', { camera: selected.camera, time: selected.arrived })
+                        : selected.arrived)
+                      : '—'}
+                  </span>
+                </div>
+                <div className="v2-att__fact">
+                  <span>{t('v2.attendance.staff.lastSeen')}</span>
+                  <span>{selected.lastSeen || '—'}</span>
+                </div>
+              </div>
+
+              <div>
+                <div className="v2-att__h">{t('v2.attendance.last7')}</div>
+                <LoadError error={week.error} onRetry={week.reload} what="load.attendanceWeek" />
+                {week.loading && <div className="v2-att__small">{t('attendance.weekLoading')}</div>}
+                {!week.loading && !week.error && week.data.length === 0 && (
+                  <div className="v2-att__small">{t('attendance.weekEmpty')}</div>
+                )}
+                {week.data.length > 0 && (
+                  <div className="v2-att__hist">
+                    {[...week.data].reverse().map((d) => {
+                      const label = weekdayLabel(d.date, today, language, t);
+                      return (
+                        <div key={d.date} className="v2-att__day">
+                          <div
+                            className="v2-att__box"
+                            title={`${formatShortDate(d.date, language)} · ${t(`v2.attendance.staff.status.${d.status}`)}`}
+                            style={{ background: BOX_COLOUR[d.status] }}
+                          />
+                          <span>{label}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+                <div className="v2-att__small" style={{ marginTop: 6 }}>
+                  {t('v2.attendance.staff.historyUnavailable')}
+                </div>
+              </div>
+
+              {excusing ? (
+                <div className="v2-att__reason">
+                  <label className="v2-att__field">
+                    {t('v2.attendance.staff.reason')}
+                    <textarea
+                      rows={2}
+                      maxLength={200}
+                      value={reason}
+                      placeholder={t('v2.attendance.staff.reasonHint')}
+                      onChange={(e) => setReason(e.target.value)}
+                    />
+                  </label>
+                  <div className="v2-att__actions">
+                    <button
+                      type="button"
+                      className="v2-att__wide v2-att__wide--fill"
+                      disabled={marking}
+                      onClick={() => void markExcused(selected, reason)}
+                    >
+                      {t(marking ? 'attendance.markingExcused' : 'v2.attendance.markExcused')}
+                    </button>
+                    <button type="button" className="v2-att__wide" onClick={() => setExcusing(false)}>
+                      {t('v2.attendance.staff.cancel')}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="v2-att__actions">
+                  {(selected.status === 'absent' || selected.status === 'late') && (
+                    <button
+                      type="button"
+                      className="v2-att__wide v2-att__wide--fill"
+                      disabled={marking || !isAdmin || selected.status !== 'absent'}
+                      title={!isAdmin
+                        ? t('v2.attendance.staff.excuseManagerOnly')
+                        : selected.status !== 'absent' ? t('v2.attendance.staff.excuseOnlyAbsent') : undefined}
+                      onClick={() => setExcusing(true)}
+                    >
+                      {t('v2.attendance.markExcused')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="v2-att__wide"
+                    onClick={() => navigate('/people')}
+                  >
+                    {t('v2.attendance.staff.openProfile')}
+                  </button>
+                </div>
+              )}
+              {!excusing && selected.status === 'late' && (
+                <div className="v2-att__small">{t('v2.attendance.staff.excuseOnlyAbsent')}</div>
+              )}
+            </DetailPanel>
+          )}
+        </>
       )}
     </div>
   );

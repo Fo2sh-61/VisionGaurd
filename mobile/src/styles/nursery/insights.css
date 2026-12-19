@@ -1,0 +1,488 @@
+/* Insights on the phone (spec 039). The console's insights.css, kept under the
+   same `ins__` names, then reshaped for one column: cards full width, the
+   two-up pairs stacked, the room table folded into list rows, the heat map
+   scrolling sideways. Logical properties only, so Arabic mirrors; colours from
+   the theme's variables. green = covered, amber = look, red = a child may be
+   at risk, hatched = not measured (never "zero"). */
+
+.ins {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ins__cover { color: var(--tx3); }
+
+.ins__down {
+  font-size: 13.5px;
+  color: var(--tx2);
+  background: var(--card);
+  border-radius: 12px;
+  box-shadow: var(--sh);
+  padding: 16px;
+}
+
+.ins__stack { display: flex; flex-direction: column; gap: 14px; }
+
+.ins__pair { display: flex; flex-direction: column; gap: 14px; }
+
+/* ---------- card ---------- */
+
+.ins__card {
+  background: var(--card);
+  border-radius: 14px;
+  box-shadow: var(--sh);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.ins__card--inner { padding: 16px; }
+
+.ins__sub { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+.ins__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ins__title { margin: 0; font-size: 16px; font-weight: 700; }
+.ins__title--sub { font-size: 14px; }
+.ins__toggle { font-size: 12.5px; font-weight: 600; color: var(--ac); white-space: nowrap; }
+.ins__take { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--tx); }
+.ins__foot { margin: 0; font-size: 11.5px; color: var(--tx3); }
+.ins__foot--top { margin-top: -4px; }
+.ins__foot--bad { color: var(--rd); }
+.ins__hint { margin: 0; font-size: 12px; color: var(--tx3); }
+
+.ins__notice {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  font-size: 13px;
+  color: var(--tx2);
+  background: var(--bg);
+  padding: 10px 12px;
+  border-radius: 9px;
+}
+
+.ins__notice--off { color: var(--am); background: var(--am-bg); }
+.ins__grey { color: var(--tx3); }
+.ins__small { font-size: 12px; color: var(--tx2); }
+.ins__big { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* ---------- rings and tones ---------- */
+
+.ins__ring { position: relative; display: inline-flex; flex: none; }
+
+.ins__ringlabel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.ins__arc--good { stroke: var(--ac); }
+.ins__arc--ok { stroke: color-mix(in srgb, var(--ac) 60%, var(--am)); }
+.ins__arc--low { stroke: var(--am); }
+.ins__arc--none { stroke: var(--tx3); }
+
+.ins__tone--good { color: var(--ac); }
+.ins__tone--ok { color: var(--tx); }
+.ins__tone--low { color: var(--am); }
+.ins__tone--none { color: var(--tx3); }
+
+.ins__chip { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; }
+.ins__chip--good { background: var(--chip); color: var(--ac); }
+.ins__chip--bad { background: var(--rd-bg); color: var(--rd); }
+.ins__chip--neutral { background: var(--bg); color: var(--tx2); }
+
+.ins__target { font-size: 12px; color: var(--tx3); }
+.ins__target--bad { color: var(--am); font-weight: 600; }
+
+/* ---------- supervision ---------- */
+
+.ins__suprow { display: flex; flex-direction: column; gap: 16px; }
+
+.ins__ringcol {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.ins__rooms { display: flex; flex-direction: column; }
+
+/* A room is one list row: its name on the first line, then the ring, the
+   percentage, the week's bars and the minutes alone. */
+.ins__room {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  width: 100%;
+  min-height: 44px;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--tx);
+  font: inherit;
+  text-align: start;
+  padding: 10px 0;
+  cursor: pointer;
+}
+
+.ins__room > .ins__roomname { flex: 1 1 100%; font-size: 14.5px; }
+
+.ins__roomname {
+  font-weight: 600;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ins__pct { font-weight: 700; font-size: 13px; font-variant-numeric: tabular-nums; }
+
+.ins__bars { display: flex; align-items: flex-end; gap: 3px; height: 26px; }
+
+.ins__bar {
+  flex: 1;
+  max-width: 14px;
+  min-width: 3px;
+  border-radius: 2px 2px 0 0;
+  background: currentColor;
+}
+
+.ins__bar.ins__tone--good { background: var(--ac); }
+.ins__bar.ins__tone--ok { background: color-mix(in srgb, var(--ac) 60%, var(--am)); }
+.ins__bar.ins__tone--low { background: var(--am); }
+
+.ins__bar--none,
+.ins__seg--none,
+.ins__cell--none {
+  background: repeating-linear-gradient(45deg, var(--line) 0 3px, transparent 3px 6px);
+}
+
+.ins__alone {
+  font-size: 12px;
+  color: var(--tx2);
+  margin-inline-start: auto;
+}
+
+/* ---------- live strip ---------- */
+
+.ins__live { display: flex; flex-direction: column; gap: 8px; }
+
+.ins__livetitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--tx2);
+}
+
+.ins__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--det-red);
+  animation: vg-pulse 1.6s infinite;
+}
+
+.ins__livegrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+
+.ins__tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: start;
+  font: inherit;
+  color: var(--tx);
+  background: var(--bg);
+  border: none;
+  border-inline-start: 4px solid var(--det-amber);
+  border-radius: 10px;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+
+.ins__tile--alone { border-inline-start-color: var(--det-red); }
+.ins__tilename { font-weight: 700; font-size: 13.5px; }
+.ins__tilewhy { font-size: 12px; color: var(--tx2); }
+.ins__tilesince { font-size: 11.5px; color: var(--tx3); }
+
+/* ---------- heat map (slides sideways) ---------- */
+
+.ins__tablewrap { overflow-x: auto; }
+
+.ins__heat {
+  display: grid;
+  gap: 2px;
+  align-items: center;
+  min-width: 480px;
+}
+
+.ins__slot { font-size: 10.5px; color: var(--tx3); white-space: nowrap; }
+
+.ins__heatname {
+  font-size: 12px;
+  font-weight: 600;
+  padding-inline-end: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ins__cell { height: 22px; border: none; border-radius: 3px; padding: 0; cursor: default; }
+button.ins__cell { cursor: pointer; }
+.ins__cell--zero { background: var(--bg); }
+
+/* ---------- numbers tables ---------- */
+
+.ins__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ins__table th,
+.ins__table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: end;
+  white-space: nowrap;
+}
+
+.ins__table thead th { background: var(--bg); color: var(--tx2); font-weight: 700; }
+.ins__table th:first-child { text-align: start; font-weight: 600; }
+
+/* ---------- ratio and occupancy ---------- */
+
+.ins__list { display: flex; flex-direction: column; gap: 6px; }
+
+.ins__ratiorow {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) 40px;
+  gap: 10px;
+  align-items: center;
+  min-height: 40px;
+  border: none;
+  background: transparent;
+  font: inherit;
+  color: var(--tx);
+  text-align: start;
+  padding: 2px 0;
+  cursor: pointer;
+}
+
+.ins__stack2 {
+  display: flex;
+  height: 14px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--line);
+}
+
+.ins__ok { background: var(--ac); }
+.ins__bad { background: var(--am); }
+.ins__nodata { font-size: 12px; color: var(--tx3); }
+.ins__badlabel { font-size: 12px; font-weight: 700; color: var(--am); text-align: end; }
+
+.ins__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 11.5px;
+  color: var(--tx2);
+}
+
+.ins__legend--bad { color: var(--am); }
+
+.ins__swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  margin-inline-end: 5px;
+}
+
+.ins__occrow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 44px;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  font: inherit;
+  color: var(--tx);
+  text-align: start;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+.ins__occtop { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.ins__occmeta { font-size: 11.5px; color: var(--tx3); text-align: end; }
+
+.ins__occbar { position: relative; height: 6px; border-radius: 3px; background: var(--line); }
+
+.ins__occfill {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  border-radius: 3px;
+  background: var(--ac);
+}
+
+/* The bar is drawn left to right (dir="ltr" in the markup), so the tick's
+   start edge is its left. */
+.ins__octick {
+  position: absolute;
+  top: -2px;
+  width: 2px;
+  height: 10px;
+  background: var(--tx);
+}
+
+.ins__buildinghead { font-size: 12.5px; margin-top: 4px; }
+.ins__line { width: 100%; height: 90px; }
+.ins__xlabels { display: flex; justify-content: space-between; font-size: 11px; color: var(--tx3); }
+
+.ins__avgs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 12px;
+  font-size: 12px;
+  color: var(--tx2);
+}
+
+/* ---------- alerts ---------- */
+
+.ins__alerts { display: flex; flex-direction: column; gap: 16px; }
+.ins__alertschart { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+
+.ins__cols {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  height: 150px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ins__cols--staff { height: 130px; gap: 6px; }
+
+.ins__col {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  align-items: end;
+  justify-items: stretch;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.ins__colstack {
+  display: flex;
+  flex-direction: column-reverse;
+  align-self: end;
+  min-height: 0;
+  border-radius: 3px 3px 0 0;
+  overflow: hidden;
+}
+
+.ins__seg { display: block; min-height: 3px; }
+.ins__seg--ac { background: var(--ac); flex: 1; }
+.ins__seg--none { flex: 1; }
+.ins__collabel { font-size: 11px; color: var(--tx3); text-align: center; padding-top: 4px; }
+
+.ins__k--alone { background: var(--rd); }
+.ins__k--danger { background: color-mix(in srgb, var(--rd) 55%, var(--card)); }
+.ins__k--unconfirmed { background: var(--am); }
+.ins__k--ratio { background: color-mix(in srgb, var(--am) 60%, var(--card)); }
+.ins__k--notAuthorised { background: color-mix(in srgb, var(--rd) 75%, #000); }
+.ins__k--notSure { background: color-mix(in srgb, var(--am) 80%, #000); }
+.ins__k--camera { background: var(--tx3); }
+.ins__k--rollCall { background: var(--det-blue); }
+.ins__k--unknownAdult { background: var(--tx2); }
+
+.ins__resp {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+  text-align: start;
+  border: none;
+  background: var(--bg);
+  color: var(--tx);
+  font: inherit;
+  border-radius: 12px;
+  padding: 14px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.ins__resptitle { font-size: 12.5px; font-weight: 700; color: var(--tx2); }
+.ins__respbig { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ins__respline { font-size: 12.5px; color: var(--tx2); }
+.ins__open { font-size: 12.5px; font-weight: 600; color: var(--ac); }
+
+/* ---------- staff and pickups ---------- */
+
+.ins__chips { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.ins__latestaff { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--am); }
+
+.ins__rush {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 100px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ins__rushcol { flex: 1; display: flex; align-items: flex-end; }
+
+.ins__rushbar {
+  display: block;
+  width: 100%;
+  border-radius: 2px 2px 0 0;
+  background: var(--ac);
+}
+
+.ins__rushbar--late { background: var(--rd); }
+
+.ins__pickuplines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  align-items: baseline;
+  font-size: 12.5px;
+  color: var(--tx2);
+}
+
+.ins__latelink {
+  border: none;
+  background: transparent;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--rd);
+  padding: 0;
+  cursor: pointer;
+}
+
+.ins__latelink--bad { cursor: default; }

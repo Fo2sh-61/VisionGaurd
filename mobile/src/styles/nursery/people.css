@@ -1,0 +1,638 @@
+/* People on the phone (spec 039). The console's v2/people.css, the rules the
+   directory, groups and profile use, then the phone's own reshaping. */
+
+/* Console v2 look for the "people" area, from design/console-v2. */
+
+.v2p {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.v2p__back {
+  align-self: flex-start;
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--ac);
+  font-weight: 600;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+/* The tab switch hugs its content, not the page width. */
+.v2p > .v2-seg {
+  align-self: flex-start;
+}
+
+/* ---------- buttons ---------- */
+
+.v2p-btn {
+  height: 42px;
+  padding: 0 22px;
+  border: none;
+  border-radius: 10px;
+  background: var(--ac);
+  color: var(--on-ac);
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.v2p-btn:disabled,
+.v2p-btn[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.v2p-btn--head {
+  height: auto;
+  padding: 9px 16px;
+  border-radius: 9px;
+  font-size: 13.5px;
+}
+
+.v2p-btn--plain {
+  padding: 0 18px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--tx);
+  font-weight: 600;
+}
+
+.v2p-btn--sm {
+  height: 40px;
+}
+
+.v2p-link {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--ac);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.v2p-link--quiet {
+  color: var(--tx2);
+}
+
+/* ---------- directory ---------- */
+
+.v2p-search {
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+
+.v2p-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--tx);
+  outline: none;
+}
+
+.v2p-table {
+  background: var(--card);
+  border-radius: 14px;
+  box-shadow: var(--sh);
+  overflow: hidden;
+}
+
+
+
+:root[dir='rtl'] 
+.v2p-rowwrap {
+  border-bottom: 1px solid var(--line);
+}
+
+.v2p-row {
+  align-items: center;
+  padding: var(--row);
+}
+
+.v2p-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.v2p-who__name {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.v2p-muted {
+  color: var(--tx2);
+}
+
+.v2p-photos {
+  color: var(--tx2);
+  font-size: 13px;
+}
+
+.v2p-photos--none {
+  color: var(--am);
+}
+
+.v2p-pill {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+
+.v2p-actions {
+  display: flex;
+  gap: 14px;
+  justify-content: flex-end;
+}
+
+.v2p-confirm {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 16px 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--rd-bg);
+}
+
+.v2p-confirm__text {
+  flex: 1;
+  min-width: 240px;
+  font-size: 13px;
+  color: var(--tx);
+}
+
+.v2p-confirm__go {
+  padding: 7px 14px;
+  border-radius: 9px;
+  border: none;
+  background: var(--rd);
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.v2p-confirm__go:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.v2p-empty {
+  padding: 28px;
+  text-align: center;
+  color: var(--tx3);
+}
+
+.v2p-foot {
+  padding: 10px 16px;
+  font-size: 12.5px;
+  color: var(--tx3);
+}
+
+/* ---------- groups ---------- */
+
+.v2p-lead {
+  font-size: 13.5px;
+  color: var(--tx2);
+  max-width: 760px;
+}
+
+.v2p-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+}
+
+.v2p-group {
+  background: var(--card);
+  border-radius: 14px;
+  box-shadow: var(--sh);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.v2p-group__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.v2p-group__name {
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.v2p-group__n {
+  font-size: 12.5px;
+  color: var(--tx3);
+}
+
+.v2p-group__line {
+  font-size: 13px;
+  color: var(--tx2);
+}
+
+.v2p-group__att {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--tx2);
+}
+
+.v2p-group__att b {
+  font-weight: 700;
+  color: var(--ac);
+}
+
+.v2p-group__bar {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.v2p-group__bar > div {
+  height: 100%;
+  background: var(--ac);
+}
+
+.v2p-group .v2p-link {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+
+/* ---------- children and authorised adults (spec 038, slice 3) ---------- */
+
+
+
+.v2p-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.v2p-ending {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  border: 2px solid transparent;
+  background: var(--card);
+  box-shadow: var(--sh);
+  color: var(--tx);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.v2p-ending b {
+  font-size: 20px;
+  color: var(--am);
+  font-variant-numeric: tabular-nums;
+}
+
+.v2p-ending--on {
+  border-color: var(--am);
+}
+
+.v2p-ending:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.v2p-sel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.v2p-sel__l {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--tx2);
+}
+
+.v2p-input--sm {
+  height: 34px;
+  font-size: 13px;
+}
+
+.v2p-pf__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.v2p-pf__name {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.v2p-pf__facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 14px;
+  margin: 0;
+  font-size: 13.5px;
+}
+
+.v2p-pf__facts dt {
+  color: var(--tx3);
+}
+
+.v2p-pf__facts dd {
+  margin: 0;
+}
+
+.v2p-pf__form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.v2p-pf__btns {
+  display: flex;
+  gap: 10px;
+}
+
+.v2p-pf__sec {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.v2p-pf__h {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.v2p-pf__h2 {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--tx2);
+}
+
+.v2p-pf__link {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.v2p-pf__linktop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.v2p-pf__linkedit {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.v2p-pf__add {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+.v2p-pf__phone {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.v2p-pf__phone .v2p-input {
+  flex: 1;
+}
+
+/* fields used by the profile form */
+.v2p-error {
+  font-size: 13px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--rd-bg);
+  color: var(--rd);
+  font-weight: 600;
+}
+
+.v2p-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--tx2);
+}
+
+.v2p-input {
+  height: 42px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0 12px;
+  font-size: 14px;
+  background: var(--card);
+  color: var(--tx);
+  outline: none;
+  font-weight: 400;
+}
+
+.v2p-hint {
+  align-self: flex-start;
+  font-size: 12.5px;
+  color: var(--tx2);
+}
+
+
+/* ---------- phone (spec 039) ---------- */
+
+.v2p {
+  gap: 14px;
+}
+
+/* The page's one action sits on its own full-width row. */
+.v2p .v2-pagehead__actions,
+.v2p .v2p-btn--head {
+  width: 100%;
+}
+
+.v2p .v2p-btn--head {
+  min-height: 44px;
+}
+
+.v2p > .v2-seg,
+.v2p > .psegm {
+  align-self: stretch;
+}
+
+.v2p > .psegm .psegm__btn {
+  flex: 1;
+}
+
+/* Groups: one card per row. */
+.v2p-groups {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* A table row becomes a list row: the name on its own line, the rest wrap
+   under it as small grey text, the actions sit at the end. */
+.v2p-cols {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 10px;
+  font-size: 13px;
+}
+
+.v2p-cols > * {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.v2p-cols > :first-child {
+  flex: 1 1 100%;
+  font-size: 14.5px;
+}
+
+.v2p-cols > :last-child:not(:first-child) {
+  margin-inline-start: auto;
+}
+
+.v2p-cols > span:empty {
+  display: none;
+}
+
+.v2p-who {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.v2p-actions {
+  gap: 4px;
+}
+
+.v2p-actions .v2p-link {
+  min-height: 36px;
+  padding: 0 10px;
+}
+
+.v2p-confirm {
+  margin: 0 14px 12px;
+}
+
+.v2p-confirm__text {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.v2p-confirm__go {
+  min-height: 40px;
+}
+
+.v2p-confirm .v2p-link {
+  min-height: 40px;
+  padding: 0 10px;
+}
+
+/* The ending-soon tile takes the whole row. */
+.v2p-tools {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.v2p-ending {
+  width: 100%;
+  min-height: 48px;
+}
+
+/* Inside the filter sheet the controls stack, full width. */
+.pfilter__body .v2p-sel {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  margin-inline-start: 0;
+}
+
+.pfilter__body .v2p-input,
+.pfilter__body .v2p-search {
+  height: 44px;
+  width: 100%;
+  font-size: 15px;
+}
+
+.pfilter__body .v2p-search {
+  min-width: 0;
+  margin-top: 8px;
+}
+
+.pfilter__body .v2p-search input {
+  font-size: 15px;
+}
+
+.pfilter__body .pfchips + .v2p-sel {
+  margin-top: 8px;
+}
+
+/* A profile's sub-screen: full-width fields and buttons. */
+.v2p-pf__btns .v2p-btn {
+  flex: 1;
+}
+
+.v2p-pf__linkedit {
+  gap: 8px;
+}
+
+.v2p-pf__linkedit .v2p-input--sm {
+  height: 40px;
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.v2p-pf__linkedit .v2p-link {
+  min-height: 40px;
+  padding: 0 8px;
+}
+
+.v2p-pf .v2p-input,
+.v2p-pf__form .v2p-input {
+  font-size: 16px;
+}
+
+.v2p-pf__link .v2p-link {
+  text-align: start;
+}

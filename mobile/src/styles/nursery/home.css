@@ -1,0 +1,54 @@
+/* Home on the phone. The cards, Ask card, attention list and camera strip
+   reuse the phone's existing .hm__* / .paskcard / .pstrip classes (v2.css);
+   this file adds what the nursery Home has on top. */
+
+.hm__down {
+  display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 10px;
+  background: var(--am-bg); color: var(--am); font-size: 13.5px; font-weight: 700;
+}
+.hm__down > i { width: 8px; height: 8px; border-radius: 50%; background: var(--am); flex: none; }
+
+.hm__qoshead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 10px; }
+.hm__qoshead b { font-size: 16px; }
+
+/* Two tiles to a row; the fifth takes the whole last row. */
+.hm__qosgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.hm__qosgrid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+.hm__kpi {
+  text-align: start; border: none; background: var(--card); color: var(--tx); font: inherit;
+  border-radius: 12px; box-shadow: var(--sh); padding: 11px 12px; display: flex; flex-direction: column;
+  gap: 3px; min-width: 0;
+}
+.hm__kpi--link { cursor: pointer; }
+.hm__qoslabel { font-size: 12.5px; font-weight: 600; color: var(--tx2); line-height: 1.25; }
+.hm__qosnum {
+  font-size: 30px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1;
+  font-variant-numeric: tabular-nums; margin: 4px 0 2px;
+}
+[dir='rtl'] .hm__qosnum { letter-spacing: 0; }
+.hm__qossub { font-size: 11.5px; color: var(--tx3); line-height: 1.3; }
+
+.hm__rooms {
+  background: var(--card); border-radius: 14px; box-shadow: var(--sh); padding: 16px;
+  display: flex; flex-direction: column; gap: 12px;
+}
+.hm__roomshead b { font-size: 15px; }
+.hm__take { font-size: 13.5px; color: var(--tx); line-height: 1.45; }
+.hm__roomrow {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px;
+  border: none; background: none; padding: 0; color: var(--tx); font: inherit; text-align: start; cursor: pointer; width: 100%;
+}
+.hm__roomname { font-size: 12.5px; font-weight: 600; min-width: 0; }
+.hm__roomchip { font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 5px; }
+.hm__daybar { position: relative; flex: 1 0 100%; min-width: 0; }
+.hm__now {
+  position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--tx);
+  border-radius: 1px; pointer-events: none;
+}
+
+.hm__bar--staff > i { display: block; height: 100%; }
+.hm__bar--staff > i:first-child { background: var(--ac); }
+.hm__bar--staff > i.hm__bar--late { background: var(--am); }
+.hm__bar--staff > i.hm__bar--absent { background: var(--rd); }
+.hm__bar--staff > i.hm__bar--excused { background: var(--tx3); }
+.hm__grey { color: var(--tx3); }

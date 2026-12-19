@@ -16,9 +16,14 @@ import { Cameras } from '@/pages/Cameras';
 import { CameraWall } from '@/pages/CameraWall';
 import { CameraView } from '@/pages/CameraView';
 import { Attendance } from '@/pages/Attendance';
-import { Counting } from '@/pages/Counting';
 import { Intrusion } from '@/pages/Intrusion';
-import { VehicleGate } from '@/pages/VehicleGate';
+import { Rooms } from '@/pages/Rooms';
+import { Pickup } from '@/pages/Pickup';
+import { Incidents } from '@/pages/Incidents';
+import { Insights } from '@/pages/Insights';
+import { Evacuation } from '@/pages/Evacuation';
+import { Search } from '@/pages/Search';
+import { Account } from '@/pages/Account';
 import { Weapons } from '@/pages/Weapons';
 import { LostItems } from '@/pages/LostItems';
 import { TrackPerson } from '@/pages/TrackPerson';
@@ -28,12 +33,8 @@ import { People } from '@/pages/People';
 import { Enrol } from '@/pages/Enrol';
 import { Settings } from '@/pages/Settings';
 import { SentLog } from '@/pages/SentLog';
-import { Stations } from '@/pages/Stations';
-import { Tools } from '@/pages/Tools';
-import { More } from '@/pages/More';
 import { Ask } from '@/pages/Ask';
 import { Plan } from '@/pages/Plan';
-import { FeatureGate } from '@/components/LockedFeature';
 import type { Role } from '@/types';
 import type { ReactElement } from 'react';
 
@@ -207,18 +208,20 @@ export function AppRoutes() {
         <Route path="cameras/wall" element={<CameraWall />} />
         <Route path="cameras/:id" element={<CameraView />} />
 
-        {/* The Tools tab, and the seven screens behind it. */}
-        <Route path="tools" element={<Tools />} />
+        {/* Staff attendance is the Manager's (spec 038). */}
         <Route path="attendance" element={<RequireRole role="admin"><Attendance /></RequireRole>} />
-        <Route path="counting" element={<RequireRole role="admin"><Counting /></RequireRole>} />
         <Route path="intrusion" element={<Intrusion />} />
+        {/* The nursery pages (spec 038 on the console, 039 here). */}
+        <Route path="rooms" element={<Rooms />} />
+        <Route path="pickup" element={<Pickup />} />
+        <Route path="incidents" element={<Incidents />} />
+        <Route path="insights" element={<RequireRole role="admin"><Insights /></RequireRole>} />
+        {/* Emergency evacuation: the red button in the top bar, for both roles. */}
+        <Route path="evacuation" element={<Evacuation />} />
+        <Route path="search" element={<Search />} />
+        <Route path="account" element={<Account />} />
+        {/* No menu leads here any more; old alerts and bookmarks still do. */}
         <Route path="weapons" element={<Weapons />} />
-        {/* Car plates and Work stations are Pro (spec 028): a paused one keeps
-            its page under a notice, a never-bought one explains itself to an
-            administrator and sends IT home (spec 030, the console's gate). */}
-        <Route path="vehicles" element={<FeatureGate feature="vehicles"><VehicleGate /></FeatureGate>} />
-        {/* Its page is still the honest "on the console" note until slice 4. */}
-        <Route path="stations" element={<FeatureGate feature="stations"><Stations /></FeatureGate>} />
         <Route path="lost-items" element={<LostItems />} />
         <Route path="track" element={<TrackPerson />} />
 
@@ -231,12 +234,13 @@ export function AppRoutes() {
         <Route path="people/groups/:name" element={<RequireRole role="admin"><GroupRedirect /></RequireRole>} />
         <Route path="people/history/:name" element={<RequireRole role="admin"><PersonHistoryRedirect /></RequireRole>} />
 
-        {/* The More tab. Camera setup is inside System health, not beside it. */}
-        <Route path="more" element={<More />} />
-        <Route path="account" element={<Navigate to="/more" replace />} />
+        {/* The old office tabs (spec 015) are gone with the office pages:
+            an old link to them lands on Home. */}
+        <Route path="tools" element={<Navigate to="/" replace />} />
+        <Route path="more" element={<Navigate to="/" replace />} />
         <Route path="system" element={<RequireRole role="admin"><SystemHealth /></RequireRole>} />
-        <Route path="settings" element={<Settings />} />
-        <Route path="settings/sent" element={<SentLog />} />
+        <Route path="settings" element={<RequireRole role="admin"><Settings /></RequireRole>} />
+        <Route path="settings/sent" element={<RequireRole role="admin"><SentLog /></RequireRole>} />
         <Route path="plan" element={<RequireRole role="admin"><Plan /></RequireRole>} />
         <Route
           path="users"

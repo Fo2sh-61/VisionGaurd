@@ -1,0 +1,11 @@
+/* Spec 039: the Alerts screen on the phone. The card itself (.palert, .ptag,
+   .pnone) lives in v2.css; these rules only shape the list as the phone
+   design draws it: one column of cards, a tag and time on top, the title,
+   then the grey line. Logical properties only, so it mirrors in Arabic. */
+.screen .palert-list { display: flex; flex-direction: column; gap: 10px; }
+.palert { min-height: 64px; }
+.palert__top { min-width: 0; }
+.palert__time { white-space: nowrap; }
+.palert__title { overflow-wrap: anywhere; }
+.palert__sub { overflow-wrap: anywhere; }
+.pnone { padding-inline: 16px; }

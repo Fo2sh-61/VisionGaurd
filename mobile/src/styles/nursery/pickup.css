@@ -1,0 +1,417 @@
+/* Console v2 look for the Pickup log (spec 038, slice 3). Colours are the
+   console's own tokens: green = a face that matched an allowed adult, red =
+   not allowed, amber = a person should look. */
+
+.pk {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.pk__tools {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.pk__date {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--tx2);
+}
+
+.pk__input {
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 0 10px;
+  font-size: 13px;
+  background: var(--card);
+  color: var(--tx);
+}
+
+.pk__search {
+  flex: 1;
+  min-width: 0;
+}
+
+.pk__pastday,
+.pk__parent {
+  font-size: 12.5px;
+  color: var(--tx2);
+}
+
+.pk__error {
+  font-size: 13px;
+  color: var(--rd);
+  background: var(--rd-bg);
+  padding: 8px 12px;
+  border-radius: 9px;
+}
+
+/* ---------- table ---------- */
+
+.pk__table {
+  background: var(--card);
+  border-radius: 14px;
+  box-shadow: var(--sh);
+  overflow: hidden;
+}
+
+
+
+
+.pk__row {
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--tx);
+  font: inherit;
+  text-align: start;
+  padding: var(--row);
+  cursor: pointer;
+}
+
+
+.pk__row--bad {
+  background: var(--rd-bg);
+}
+
+.pk__row--warn {
+  background: var(--am-bg);
+}
+
+.pk__row--on {
+  background: var(--chip);
+}
+
+.pk__time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.pk__who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pk__name {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pk__name--amber {
+  color: var(--am);
+}
+
+.pk__muted {
+  color: var(--tx2);
+  font-size: 13px;
+}
+
+.pk__chip {
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 6px;
+}
+
+.pk__why {
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--tx2);
+}
+
+.pk__status {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.pk__status--warn {
+  color: var(--am);
+}
+
+.pk__status--ok {
+  color: var(--tx2);
+}
+
+.pk__empty {
+  padding: 28px;
+  text-align: center;
+  color: var(--tx3);
+}
+
+.pk__foot {
+  padding: 10px 16px;
+  font-size: 12.5px;
+  color: var(--tx3);
+}
+
+.pk__skel {
+  height: 16px;
+  margin: 18px 16px;
+  border-radius: 6px;
+  background: var(--line);
+  opacity: 0.6;
+}
+
+/* ---------- side panel ---------- */
+
+.pk__flag {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border-inline-start: 4px solid var(--am);
+  background: var(--am-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.pk__flag--bad {
+  border-inline-start-color: var(--rd);
+  background: var(--rd-bg);
+}
+
+.pk__flag--ok {
+  border-inline-start-color: var(--ac);
+  background: var(--chip);
+}
+
+.pk__flagt {
+  font-weight: 700;
+  font-size: 13.5px;
+}
+
+.pk__btn {
+  align-self: flex-start;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 9px;
+  background: var(--ac);
+  color: var(--on-ac);
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.pk__btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.pk__link {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--ac);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.pk__face {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.pk__facel {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--tx3);
+}
+
+.pk__pic {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  border-radius: 10px;
+  background: #111;
+}
+
+.pk__note {
+  font-size: 12.5px;
+  color: var(--tx2);
+  background: var(--bg);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+/* ---------- door type on a camera's settings ---------- */
+
+.pk__door {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+}
+
+.pk__doorrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.pk__doorl {
+  font-weight: 600;
+}
+
+.pk__doorhelp {
+  font-size: 12px;
+  color: var(--tx3);
+}
+
+.pk__doorhelp--warn {
+  color: var(--am);
+}
+
+.pk__doorerr {
+  font-size: 12.5px;
+  color: var(--rd);
+}
+
+/* ---------- phone (spec 039) ---------- */
+
+.pk__tools {
+  flex-wrap: wrap;
+}
+
+/* The two-way switch gets the whole row, so "Morning arrivals" is never cut. */
+.pk__tools > .psegm {
+  flex: 1 0 100%;
+}
+
+.pk__tools > .psegm .psegm__btn {
+  flex: 1;
+}
+
+.pk__tools > .pfilter {
+  flex: none;
+}
+
+/* Inside the filter sheet the controls stack, full width. */
+.pfilter__body .pk__date {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.pfilter__body .pk__input {
+  height: 40px;
+  width: 100%;
+  font-size: 15px;
+}
+
+.pk .v2-pagehead__actions {
+  width: 100%;
+}
+
+.pk .v2-pagehead__actions .pk__date {
+  flex: 1;
+  min-width: 0;
+}
+
+.pk .v2-pagehead__actions .pk__input {
+  flex: 1;
+  min-width: 0;
+}
+
+.pk .pk__readonly {
+  max-width: none;
+}
+
+/* A table row is a list row: child first, the time at its end, the rest
+   wrapping under it as small grey text, the check status last. */
+.pk__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'who who time'
+    'adult adult adult'
+    'rel fam fam'
+    'result result status';
+  gap: 4px 10px;
+  align-items: center;
+  padding: 12px 14px;
+}
+
+.pk__row .pk__who { grid-area: who; }
+.pk__row .pk__time { grid-area: time; font-size: 13px; color: var(--tx2); }
+.pk__row .pk__adult { grid-area: adult; font-size: 13px; color: var(--tx2); font-weight: 500; }
+.pk__row .pk__adult.pk__name--amber { color: var(--am); font-weight: 600; }
+.pk__row .pk__relation { grid-area: rel; font-size: 12px; }
+.pk__row .pk__family { grid-area: fam; font-size: 12px; justify-self: end; }
+.pk__row .pk__result { grid-area: result; min-width: 0; }
+.pk__row .pk__status { grid-area: status; font-size: 12px; text-align: end; }
+
+.pk__row:active {
+  background: var(--panel);
+}
+
+.pk__parent {
+  padding-bottom: 8px;
+}
+
+/* Pieces the console borrows from other pages, kept here so this page stands alone. */
+.pk__readonly {
+  font-size: 12.5px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--tx2);
+}
+
+.pk__draw {
+  padding: 9px 16px;
+  border-radius: 9px;
+  border: none;
+  background: var(--ac);
+  color: var(--on-ac);
+  font-weight: 700;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+
+.pk__draw:disabled {
+  opacity: 0.6;
+}
+
+.pk__wall {
+  display: inline-flex;
+  align-items: center;
+  padding: 9px 14px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--tx);
+  font-weight: 600;
+  font-size: 13.5px;
+}
+
+.pk__pfhead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pk__pfname {
+  font-size: 18px;
+  font-weight: 700;
+}

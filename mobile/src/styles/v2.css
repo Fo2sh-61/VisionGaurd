@@ -906,3 +906,84 @@ button.pstat { cursor: pointer; }
 .installcard__steptext { flex: 1; font-size: 14px; }
 .app--ask ~ .installcard, .app--ask .installcard { bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); }
 @media (min-width: 768px) { .installcard { bottom: calc(env(safe-area-inset-bottom, 0px) + 66px); } }
+/* ================================================================
+   Spec 039: the nursery phone's frame (design "VisionGuard Phone").
+   One bottom bar that scrolls sideways, edge arrows, the search bar
+   and the red evacuation button.
+   ================================================================ */
+@keyframes ptabsNudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(3px); } }
+@keyframes ptabsNudgeR { 0%, 100% { transform: scaleX(-1) translateX(0); } 50% { transform: scaleX(-1) translateX(3px); } }
+.ptabs {
+  flex: none; position: relative; background: var(--panel); border-top: 1px solid var(--line);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.ptabs__bar {
+  display: flex; gap: 2px; overflow-x: auto; padding: 5px 10px 3px;
+  scroll-snap-type: x proximity; scroll-padding-inline: 10px;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.ptabs__bar::-webkit-scrollbar { display: none; }
+.ptabs__item {
+  flex: none; width: 68px; scroll-snap-align: start; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 3px; min-height: 56px; padding: 0;
+  background: none; border: none; cursor: pointer; color: var(--tx2); font-family: inherit;
+}
+.ptabs__icon {
+  position: relative; width: 52px; height: 30px; border-radius: 15px; display: grid; place-items: center;
+  color: var(--tx2); transition: background .2s ease, transform .12s ease;
+}
+.ptabs__item:active .ptabs__icon { transform: scale(.94); }
+.ptabs__item--on { color: var(--tx); }
+.ptabs__item--on .ptabs__icon { background: var(--chip); color: var(--ac2); }
+.ptabs__label { font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.ptabs__item--on .ptabs__label { font-weight: 800; }
+.ptabs__badge {
+  position: absolute; top: -3px; inset-inline-end: 2px; min-width: 17px; height: 17px; border-radius: 9px;
+  background: var(--am); color: #fff; font-size: 10.5px; font-weight: 800; display: grid; place-items: center;
+  padding: 0 4px; box-shadow: 0 0 0 2px var(--panel);
+}
+.ptabs__hint {
+  position: absolute; top: 0; bottom: env(safe-area-inset-bottom, 0px); width: 58px; display: flex;
+  align-items: center; pointer-events: none; transition: opacity .25s ease; z-index: 2;
+}
+.ptabs__hint--end {
+  inset-inline-end: 0; justify-content: flex-end; padding-inline-end: 6px;
+  background: linear-gradient(to right, transparent, var(--panel) 72%);
+}
+.ptabs__hint--start {
+  inset-inline-start: 0; justify-content: flex-start; padding-inline-start: 6px; opacity: 0;
+  background: linear-gradient(to left, transparent, var(--panel) 72%);
+}
+[dir="rtl"] .ptabs__hint--end { background: linear-gradient(to left, transparent, var(--panel) 72%); }
+[dir="rtl"] .ptabs__hint--start { background: linear-gradient(to right, transparent, var(--panel) 72%); }
+.ptabs__hint button {
+  pointer-events: auto; width: 28px; height: 28px; border-radius: 50%; padding: 0; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--tx) 12%, transparent);
+  background: color-mix(in srgb, var(--card) 62%, transparent);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  color: var(--tx2); display: grid; place-items: center; box-shadow: 0 2px 8px rgba(0, 0, 0, .12);
+}
+.ptabs__hint--end button svg { animation: ptabsNudge 1.8s ease-in-out 3; }
+[dir="rtl"] .ptabs__hint button svg { transform: scaleX(-1); }
+[dir="rtl"] .ptabs__hint--end button svg { animation-name: ptabsNudgeR; }
+.ptabs[data-end="1"] .ptabs__hint--end { opacity: 0; }
+.ptabs[data-end="1"] .ptabs__hint--end button { pointer-events: none; }
+.ptabs[data-start="0"] .ptabs__hint--start { opacity: 1; }
+.ptabs:not([data-start="0"]) .ptabs__hint--start button { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .ptabs__hint--end button svg { animation: none; } }
+
+.evacbtn {
+  width: 44px; height: 44px; border: none; background: none; padding: 0; cursor: pointer;
+  display: grid; place-items: center; flex: none;
+}
+.evacbtn > span {
+  width: 38px; height: 38px; border-radius: 50%; background: var(--rd-bg); color: var(--rd);
+  display: grid; place-items: center; box-shadow: inset 0 0 0 1.5px var(--rd);
+}
+.psearch { flex: none; padding: 0 14px 8px; background: var(--bg); }
+.psearch > button {
+  width: 100%; height: 42px; display: flex; align-items: center; gap: 10px; padding: 0 14px;
+  border-radius: 21px; border: 1px solid var(--line); background: var(--card); color: var(--tx3);
+  cursor: pointer; font-size: 14.5px; text-align: start; box-shadow: var(--sh); font-family: inherit;
+}
+.psearch > button > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

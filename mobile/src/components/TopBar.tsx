@@ -4,37 +4,33 @@ import { useNavigate } from 'react-router-dom';
 import { useAccount } from '@/app/AuthContext';
 import { useLanguage } from '@/app/LanguageContext';
 import { useLicence } from '@/app/LicenceContext';
-import { isProLive } from '@/app/licenceWords';
 import { useSite } from '@/app/SiteContext';
 import { useAlertFeed } from '@/app/useAlertFeed';
-import { getSystemHealth } from '@/services/api';
-import { useAsync } from '@/app/useAsync';
-import { formatCount, formatEngineHost } from '@/services/format';
+import { formatCount } from '@/services/format';
+import { usePhoneWords } from '@/app/phoneWords';
 import { Icon } from './Icon';
 import { Logo } from './Logo';
 
-/** The top of every tab: who the product is and on which plan, whether the
- *  cameras are up, Ask, the alert bell, and who is signed in (spec 015,
- *  P13-FR-043; spec 030, P14-FR-901/902).
+/** The top of every tab on the nursery phone (spec 039, P9-FR-003): the
+ *  product and whether the cameras are up, Ask, the alert bell and the red
+ *  Emergency evacuation button. Who is signed in moved to the Account tab.
  *
  *  The camera sentence and its colour are the console's top bar's, word for
  *  word (`web/src/components/TopBar.tsx`): before the first answer it says it
  *  is checking, with the engine gone it says so, and with no camera it says
- *  that - never a zero that reads as all well. Tapping it opens System health.
- *
- *  The plan chip appears only once the engine has said which plan this is:
- *  unknown is not Free. An administrator taps it to open the Plan page; for
- *  IT it is a label and nothing more - IT never sees buying (spec 029).
+ *  that - never a zero that reads as all well. A Manager taps it to open
+ *  System health; a Teacher has no such page, so for a Teacher it is a label.
  *
  *  The bell's number comes from `useAlertFeed`, the same hook the console's
  *  bell reads, so the two apps count the same things. Tapping it opens the
- *  phone's alerts screen, which is where "seen" happens. */
+ *  phone's Alerts screen, which is where "seen" happens. */
 export function TopBar() {
   const { language, t } = useLanguage();
   const account = useAccount();
   const navigate = useNavigate();
   const { site, error } = useSite();
-  const { licence, askOn } = useLicence();
+  const { askOn } = useLicence();
+  const w = usePhoneWords();
   const { marker, label, rings, line, unread } = useAlertFeed(false);
   // A chime when the number of unread alerts goes UP, if this phone has
   // sound on (Settings › Appearance). Not on the first reading.
@@ -45,15 +41,6 @@ export function TopBar() {
   }, [unread.length]);
 
   const isAdmin = account.role === 'admin';
-  const pro = isProLive(licence);
-  const chip = licence ? t(pro ? 'v2.licence.pro' : 'v2.licence.free') : null;
-
-  // Which machine the engine runs on, exactly as the engine says it. Quiet
-  // while unknown, and while the engine cannot be reached.
-  const { data: health } = useAsync(
-    () => (isAdmin ? getSystemHealth(language) : Promise.resolve(null)),
-    [language, isAdmin], null, 30_000);
-  const hostNote = error || !health ? null : formatEngineHost(health.engineHost, language);
 
   const online = site?.camerasOnline ?? 0;
   const total = site?.camerasTotal ?? 0;
@@ -90,29 +77,16 @@ export function TopBar() {
         <div style={{ minWidth: 0 }}>
           <div className="topbar__line">
             <span className="topbar__name">VisionGuard</span>
-            {chip && (isAdmin ? (
-              <button
-                type="button"
-                className={pro ? 'pchip pchip--pro' : 'pchip'}
-                title={t('v2.licence.chipTitle')}
-                onClick={() => navigate('/plan')}
-              >
-                {chip}
-              </button>
-            ) : (
-              <span className={pro ? 'pchip pchip--pro' : 'pchip'}>{chip}</span>
-            ))}
           </div>
           <button
             type="button"
             className="topbar__status"
-            style={{ color }}
-            onClick={() => navigate('/system')}
+            style={{ color, cursor: isAdmin ? 'pointer' : 'default' }}
+            onClick={isAdmin ? () => navigate('/system') : undefined}
           >
             <span className="dot" style={{ background: color }} aria-hidden="true" />
             <span aria-live="polite" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{cameraLabel}</span>
           </button>
-          {hostNote && <div className="topbar__host">{hostNote}</div>}
         </div>
       </div>
 
@@ -145,13 +119,17 @@ export function TopBar() {
         )}
       </button>
 
+      {/* Emergency evacuation (spec 039): for everyone, on every tab. */}
       <button
         type="button"
-        className={pro ? 'initials initials--pro' : 'initials'}
-        aria-label={`${account.name} · ${t(account.role === 'admin' ? 'role.admin' : 'role.it')}`}
-        onClick={() => navigate('/more')}
+        className="evacbtn"
+        aria-label={w('evacuation')}
+        title={w('evacuation')}
+        onClick={() => navigate('/evacuation')}
       >
-        <span aria-hidden="true">{account.initials}</span>
+        <span>
+          <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round"><path d="M13 4a1 1 0 1 0 2 0 1 1 0 0 0-2 0M10 21l2-6 3 3v3M8 12l3-4 3 2 3 1M12 15l-2-3" /></svg>
+        </span>
       </button>
     </header>
   );

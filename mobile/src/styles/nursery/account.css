@@ -1,0 +1,31 @@
+/* My account (phone). Cards stacked in one column; rows wrap under the label. */
+.ac { display: flex; flex-direction: column; gap: 14px; padding-block-end: 8px; }
+.ac__card { padding: 14px 16px; }
+.ac__t { font-weight: 700; font-size: 15px; }
+.ac__lead { font-size: 13px; color: var(--tx2); margin: 2px 0 6px; }
+.ac__who { display: flex; align-items: center; gap: 14px; }
+.ac__who-text { min-width: 0; }
+.ac__name { font-weight: 700; font-size: 16px; }
+.ac__sub { font-size: 13px; color: var(--tx2); overflow-wrap: anywhere; }
+.ac__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.ac__row--first { border-top: none; padding-top: 9px; }
+.ac__row--off { opacity: 0.55; }
+.ac__text { flex: 1; min-width: 0; }
+.ac__l { font-weight: 600; font-size: 14px; }
+.ac__s { font-size: 12.5px; color: var(--tx2); }
+.ac__here { margin-inline-start: 8px; font-size: 12px; font-weight: 600; color: var(--ac2); }
+.ac__form { display: grid; gap: 8px; padding-block-end: 6px; }
+.ac__form .input { font-size: 16px; min-block-size: 44px; }
+.ac__btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.ac__err { font-size: 13px; color: var(--rd); padding: 6px 0; }
+.ac__note { font-size: 13px; color: var(--tx2); padding: 4px 0; }
+.ac__lang { display: flex; gap: 6px; }
+.ac__lang button {
+  min-block-size: 44px; padding: 6px 16px; border-radius: 9px; border: none; cursor: pointer;
+  font-size: 13px; font-weight: 600; background: var(--chip); color: var(--ac2); font-family: inherit;
+}
+.ac__lang button[aria-pressed='true'] { background: var(--ac); color: var(--on-ac); }
+.ac__lang .ac__ar { font-family: 'Noto Sans Arabic', sans-serif; }
+.ac .chip-btn { min-block-size: 44px; display: inline-flex; align-items: center; text-decoration: none; }
+.ac__out { align-self: stretch; }
+.ac__out .chip-btn { width: 100%; justify-content: center; }

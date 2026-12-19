@@ -35,8 +35,8 @@ const ENGINE = process.env.VITE_ENGINE_ORIGIN ?? 'http://127.0.0.1:8000';
 const API_PATHS = [
   '/account', '/ask',
   '/attendance', '/attention', '/audit', '/auth', '/breaches', '/cameras',
-  '/count', '/docs', '/enrolment', '/groups', '/healthz', '/intrusion',
-  '/licence', '/lost-items', '/openapi.json', '/path', '/people', '/push', '/redoc', '/remote', '/settings',
+  '/count', '/developer', '/docs', '/enrolment', '/groups', '/healthz', '/incidents', '/insights', '/intrusion',
+  '/licence', '/lost-items', '/openapi.json', '/path', '/people', '/pickups', '/push', '/redoc', '/remote', '/reports', '/rollcalls', '/rooms', '/settings',
   '/setup', '/site', '/sources', '/stations', '/system', '/track', '/tracking', '/users', '/vehicles',
   '/weapons', '/zones',
 ];

@@ -1,0 +1,203 @@
+/* Spec 039: the emergency roll call on the phone. The console's rules
+   (styles/v2/rollcall.css) in the phone's shape: a red band with the timer,
+   a row of figure tiles, then one column that scrolls. Colours are the same
+   tokens: red = not out yet, green = out, amber = look by hand. The band is
+   red while it runs and green once it has ended. */
+
+/* ---------- the start screen ---------- */
+
+.rcstart__card {
+  display: flex; flex-direction: column; gap: 12px; padding: 18px 16px;
+  background: var(--card); border-radius: 14px; box-shadow: var(--sh);
+}
+.rcstart__icon {
+  width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center;
+  background: var(--rd-bg); color: var(--rd);
+}
+.rcstart__title { margin: 0; font-size: 20px; line-height: 1.25; font-weight: 800; color: var(--tx); }
+.rcstart__body { margin: 0; font-size: 14px; line-height: 1.55; color: var(--tx2); }
+.rcstart__row { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+
+/* ---------- shared bits ---------- */
+
+.rc__btn {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 40px;
+  padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card);
+  color: var(--tx); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; text-decoration: none;
+}
+.rc__btn:disabled { opacity: 0.6; cursor: default; }
+.rc__btn--red { background: var(--rd); border-color: var(--rd); color: #fff; }
+.rc__btn--big { min-height: 48px; font-size: 15px; font-weight: 700; }
+
+.rc__input {
+  min-height: 42px; border: 1px solid var(--line); border-radius: 10px; padding: 0 12px;
+  font: inherit; font-size: 16px; background: var(--card); color: var(--tx);
+}
+.rc__muted { font-size: 12.5px; color: var(--tx3); }
+.rc__error {
+  font-size: 13px; color: var(--rd); background: var(--rd-bg); padding: 9px 12px; border-radius: 10px;
+}
+.rc__warn {
+  font-size: 13px; font-weight: 600; color: var(--am); background: var(--am-bg);
+  padding: 9px 12px; border-radius: 10px;
+}
+
+/* ---------- the layer over the whole app ---------- */
+
+.rc {
+  position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column;
+  background: var(--bg); color: var(--tx);
+}
+.rc__band {
+  flex: none; display: flex; flex-direction: column; gap: 9px;
+  padding: calc(env(safe-area-inset-top, 0px) + 8px) 14px 11px;
+  background: #b8372b; color: #fff;
+}
+.rc__band--done { background: #33705b; }
+.rc__bandtop { display: flex; align-items: center; gap: 10px; }
+.rc__bandicon {
+  width: 32px; height: 32px; flex: none; border-radius: 9px; background: rgba(255, 255, 255, 0.18);
+  display: grid; place-items: center;
+}
+.rc__bandmain { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.rc__title { display: flex; align-items: center; gap: 8px; font-size: 16.5px; font-weight: 800; }
+.rc__sub { font-size: 12px; opacity: 0.88; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rc__sub--wrap { white-space: normal; }
+.rc__pulse {
+  width: 8px; height: 8px; border-radius: 50%; background: #fff; animation: rcpulse 1.2s ease-in-out infinite;
+}
+@keyframes rcpulse { 50% { opacity: 0.25; } }
+.rc__bandrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.rc__timer {
+  display: flex; align-items: center; gap: 8px; padding: 5px 11px; border-radius: 10px;
+  background: rgba(255, 255, 255, 0.16);
+}
+.rc__timerlabel { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
+.rc__time {
+  font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 19px; font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.rc__end {
+  height: 40px; padding: 0 16px; border: 0; border-radius: 11px; background: #fff; color: #7d2820;
+  font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; white-space: nowrap;
+}
+.rc__band--done .rc__end { color: #1f4a3b; }
+
+.rc__confirm {
+  flex: none; display: flex; flex-direction: column; gap: 9px; padding: 11px 14px;
+  background: var(--rd-bg); color: var(--rd); border-bottom: 1px solid var(--line);
+  font-size: 14px; font-weight: 600; line-height: 1.4;
+}
+.rc__confirmrow { display: flex; gap: 8px; }
+.rc__confirmrow .rc__btn { flex: 1; min-height: 42px; }
+
+/* ---------- the figure tiles ---------- */
+
+.rc__stats { flex: none; display: flex; gap: 6px; padding: 10px 12px 0; }
+.rc__stats--flow { padding: 0; }
+.rc__stat {
+  flex: 1; min-width: 0; padding: 8px 8px 9px; border-radius: 11px; background: var(--card);
+  box-shadow: var(--sh); display: flex; flex-direction: column; gap: 3px;
+  border: 1.5px solid transparent;
+}
+.rc__stat--red { background: color-mix(in srgb, var(--rd) 7%, var(--card)); border-color: var(--rd); }
+.rc__stat--green { border-color: var(--ac); }
+.rc__statnum {
+  order: 0; font-size: 20px; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums; color: var(--tx);
+}
+.rc__statlabel { order: 1; font-size: 11px; font-weight: 700; color: var(--tx2); line-height: 1.25; }
+.rc__statnote { order: 2; font-size: 11px; color: var(--tx3); line-height: 1.25; }
+.rc__bar { order: 2; height: 4px; border-radius: 3px; background: var(--chip); overflow: hidden; }
+.rc__bar > div { height: 100%; background: var(--ac); }
+
+/* ---------- the scrolling body ---------- */
+
+.rc__body {
+  flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 10px 12px calc(env(safe-area-inset-bottom, 0px) + 16px);
+}
+.rc__body > * { flex: none; }
+
+/* ---------- the exit door and the camera grid ---------- */
+
+.rc__exits { display: flex; flex-direction: column; gap: 10px; }
+.rcc {
+  display: flex; flex-direction: column; min-width: 0; overflow: hidden; border-radius: 10px;
+  background: var(--card); box-shadow: var(--sh); outline: 2px solid var(--line); outline-offset: -2px;
+}
+.rcc--exit {
+  border-radius: 12px; outline: 3px solid var(--ac); outline-offset: -3px;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ac) 18%, transparent), var(--sh);
+}
+.rcc--off { outline-color: var(--am); }
+.rcc__pic { position: relative; width: 100%; aspect-ratio: 16 / 9; background: var(--frame, #000); overflow: hidden; }
+.rcc__foot {
+  display: flex; justify-content: space-between; align-items: center; gap: 6px; min-width: 0; padding: 7px 9px;
+}
+.rcc__name { min-width: 0; font-weight: 700; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rcc__state { font-size: 12px; font-weight: 800; color: var(--ac); white-space: nowrap; }
+.rcc--off .rcc__state { color: var(--am); }
+.rcc--exit .rcc__foot { padding: 9px 12px; }
+.rcc--exit .rcc__name, .rcc--exit .rcc__state { font-size: 14.5px; }
+
+.rc__gridbar { display: flex; justify-content: flex-end; }
+.rc__grid { display: inline-flex; padding: 3px; border-radius: 9px; background: var(--panel); }
+.rc__gridbtn {
+  display: flex; align-items: center; gap: 5px; min-height: 34px; padding: 4px 11px; border: 0; border-radius: 7px;
+  background: transparent; color: var(--tx3); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer;
+}
+.rc__gridbtn--on { background: var(--card); color: var(--tx); box-shadow: var(--sh); }
+.rc__cams { display: grid; gap: 8px; align-content: start; }
+.rc__cams--1 { grid-template-columns: minmax(0, 1fr); }
+.rc__cams--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rc__cams--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rc__cams--3 .rcc__foot { padding: 5px 6px; }
+.rc__cams--3 .rcc__name, .rc__cams--3 .rcc__state { font-size: 10.5px; }
+
+/* ---------- the people list ---------- */
+
+.rc__card { border-radius: 12px; background: var(--card); box-shadow: var(--sh); overflow: hidden; }
+.rc__pad { padding: 10px 14px; }
+.rc__colhead {
+  padding: 7px 14px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase;
+}
+.rc__colhead--red { color: var(--rd); background: var(--rd-bg); }
+.rc__colhead--green { color: var(--ac); background: var(--chip); border-top: 1px solid var(--line); }
+.rc__group { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.rc__colhead + .rc__group { border-top: 0; }
+.rc__grouphead { padding: 8px 14px 3px; font-size: 13px; font-weight: 700; color: var(--tx2); }
+
+.rc__row {
+  display: flex; align-items: center; gap: 11px; width: 100%; min-height: 48px; padding: 7px 14px;
+  border: 0; background: transparent; text-align: start; color: var(--tx); font: inherit; font-size: 14.5px;
+}
+.rc__row--tap { cursor: pointer; }
+.rc__row--tap:active { background: var(--rd-bg); }
+.rc__row--ask { flex-direction: column; align-items: stretch; gap: 8px; background: var(--am-bg); }
+.rc__ask { font-weight: 600; font-size: 14px; line-height: 1.4; }
+.rc__askrow { display: flex; gap: 8px; }
+.rc__askrow .rc__btn { flex: 1; }
+.rc__box {
+  width: 22px; height: 22px; flex: none; border-radius: 6px; border: 2px solid var(--rd);
+  display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800;
+}
+.rc__box--on { border-color: var(--ac); background: var(--ac); color: #fff; }
+.rc__who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rc__name { font-weight: 600; font-size: 14.5px; }
+.rc__kind { font-weight: 500; color: var(--tx3); font-size: 12.5px; }
+.rc__addrow { padding: 8px 14px 12px; display: flex; }
+.rc__addrow > .rc__btn { flex: 1; }
+
+.rcadd { width: 100%; display: flex; flex-direction: column; gap: 8px; }
+.rcadd__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rcadd__title { font-size: 14px; font-weight: 800; }
+.rcadd__list { max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; }
+.rcadd__row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 46px;
+  padding: 7px 8px; border: 0; background: transparent; border-radius: 8px; color: var(--tx);
+  font: inherit; font-size: 14px; cursor: pointer; text-align: start;
+}
+.rcadd__row:active { background: var(--chip); }
+.rcadd__name { font-weight: 700; }

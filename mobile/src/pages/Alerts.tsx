@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom';
+import '@/styles/nursery/alerts.css';
 import { useLanguage } from '@/app/LanguageContext';
 import { useAlertFeed } from '@/app/useAlertFeed';
 import { useNoCameras } from '@/components/NoCamerasYet';
@@ -58,7 +59,7 @@ export function Alerts() {
       )}
 
       {feed === 'ready' && items.length === 0 && (
-        <div className="pnone">{t(noCameras ? 'v2.setup.noCamTitle' : 'v2.phone.noAlerts')}</div>
+        <div className="pnone">{t(noCameras ? 'v2.setup.noCamTitle' : 'v2.nursery.statusCalmSub')}</div>
       )}
 
       {items.length > 0 && newGroup.length > 0 && (
@@ -78,7 +79,7 @@ function Group({ label, items, seen, onOpen }: {
   onOpen: (item: AttentionItem) => void;
 }) {
   return (
-    <section className="stack" role="group" aria-label={label}>
+    <section className="stack palert-list" role="group" aria-label={label}>
       <div className="sechead">
         <span className="sechead__title" aria-hidden="true">{label}</span>
       </div>

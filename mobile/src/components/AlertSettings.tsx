@@ -17,6 +17,8 @@ import { useLanguage } from '@/app/LanguageContext';
 import { CARD_ROWS, UNDO_MS, cardFootShown, outcomeTone } from '@/app/sentView';
 import { useToast } from '@/app/ToastContext';
 import { useAsync } from '@/app/useAsync';
+import { settingId, type SettingKey } from '@/app/settingsIndex';
+import type { MessageKey } from '@/i18n/keys';
 import { Badge, Empty, Field, Select, Toggle } from '@/components/ui';
 import {
   addRecipient,
@@ -47,19 +49,43 @@ import '@/styles/settings.css';
 /** The channels, in the order the rows draw them: Phone (the app and a
  *  notification on a registered phone) and Email. */
 const CHANNELS: readonly AlertChannel[] = ['push', 'email'];
-/** Whether a channel is on for a rule. Phone counts as on if either of its
- *  two stored switches is, so a half-merged row never reads as off. */
+/** Whether a channel is on for a rule. Phone reads the push switch alone: it is
+ *  the one the courier and Account's "My notifications" obey, so what Settings
+ *  shows is what is sent. */
 function phoneOn(rule: AlertRule, channel: AlertChannel): boolean {
-  return channel === 'push' ? rule.push || rule.inApp === true : rule[channel];
+  return rule[channel];
 }
 
 const LANGS: readonly AlertLanguage[] = ['en', 'ar'];
-const GATE_REASONS = ['blacklist', 'unknown', 'expired'] as const;
-const GATE_FLAG = {
-  blacklist: 'vehicleBlacklist',
-  unknown: 'vehicleUnknown',
-  expired: 'vehicleExpired',
-} as const;
+/** The design's alert rows, in its order. A row with a `kind` is a rule the
+ *  engine really runs; a row with an `arrives` note is not built yet, so it
+ *  shows no switch that would look like it works. */
+const ROW_PLAN: readonly {
+  id: string;
+  /** Its row in the settings table (app/settingsIndex.ts). */
+  anchor: SettingKey;
+  kind?: AlertKind;
+  name: MessageKey;
+  sub: MessageKey;
+  arrives?: MessageKey;
+  /** A line the rule must carry: it has not been checked on a real room. */
+  untested?: MessageKey;
+}[] = [
+  { id: 'alone', anchor: 'alert-alone', kind: 'roomAlone', name: 'v2.settings.ruleAlone', sub: 'v2.settings.ruleAloneSub', untested: 'v2.rooms.untested' },
+  { id: 'unconf', anchor: 'alert-unconfirmed', kind: 'roomUnconfirmed', name: 'v2.settings.ruleUnconf', sub: 'v2.settings.ruleUnconfSub' },
+  { id: 'ratio', anchor: 'alert-ratio', kind: 'roomRatio', name: 'v2.settings.ruleRatio', sub: 'v2.settings.ruleRatioSub' },
+  { id: 'danger', anchor: 'alert-danger', kind: 'intrusion', name: 'v2.settings.ruleDanger', sub: 'v2.settings.ruleDangerSub' },
+  // The unknown-adult alarm waits for the owner's adult-or-child model: it is
+  // a slot with no switch, and says so.
+  { id: 'unknown', anchor: 'alert-unknown', name: 'v2.settings.ruleUnknown', sub: 'v2.settings.ruleUnknownSub', arrives: 'v2.settings.ruleUnknownOff' },
+  { id: 'notauth', anchor: 'alert-notauth', kind: 'pickupNotAllowed', name: 'v2.settings.ruleNotauth', sub: 'v2.settings.ruleNotauthSub' },
+  { id: 'pkunsure', anchor: 'alert-pkunsure', kind: 'pickupNotSure', name: 'v2.settings.rulePkunsure', sub: 'v2.settings.rulePkunsureSub' },
+  { id: 'camera', anchor: 'alert-camera', kind: 'camera', name: 'v2.settings.ruleCamera', sub: 'v2.settings.ruleCameraSub' },
+  // The engine's daily attendance message is the design's "Daily report".
+  { id: 'report', anchor: 'alert-attendance', kind: 'attendance', name: 'settings.alerts.kind.attendance', sub: 'settings.alerts.kind.attendance.sub' },
+  // "Report ready": the note with a link when the daily or weekly report is ready.
+  { id: 'reportReady', anchor: 'alert-report-ready', kind: 'report', name: 'v2.report.alertName', sub: 'v2.report.alertSub' },
+];
 
 export function why(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -173,7 +199,12 @@ export function SentRow({ row, variant, onDelete, select }: {
   );
 }
 
-export function AlertSettingsCards() {
+export function AlertSettingsCards({ afterRules, afterRecipients }: {
+  /** Drawn straight after the Alerts card (delivery rules). */
+  afterRules?: ReactNode;
+  /** Drawn straight after the Recipients card (the WhatsApp card). */
+  afterRecipients?: ReactNode;
+}) {
   const { language, t } = useLanguage();
   // A hint for what to show. The engine refuses a non-administrator's write.
   const admin = useAccount().role === 'admin';
@@ -194,7 +225,6 @@ export function AlertSettingsCards() {
 
   const s = settings.data;
   const channelName = (c: AlertChannel) => t(`settings.alerts.channel.${c}` as const);
-  const kindName = (k: AlertKind | 'test') => t(`settings.alerts.kind.${k}` as const);
 
   /** Send one change; whatever happens, re-read what the engine now holds. */
   async function save(action: () => Promise<unknown>) {
@@ -283,9 +313,9 @@ export function AlertSettingsCards() {
 
   return (
     <>
-      <section className="pcard set-card">
-        <div className="set-title">{t('settings.alerts.title')}</div>
-        <div className="set-lead">{t('settings.alerts.lead')}</div>
+      <section className="pcard set-card" id={settingId('section-alerts')}>
+        <div className="set-title">{t('v2.settings.alertsTitle')}</div>
+        <div className="set-lead">{t('v2.settings.alertsLead')}</div>
         {!admin && <div className="set-note">{t('v2.health.alertsReadOnly')}</div>}
         {settings.error && (
           <Notice>{t('settings.alerts.unavailable', { reason: settings.error })}</Notice>
@@ -296,72 +326,55 @@ export function AlertSettingsCards() {
         )}
         {saveError && <Notice>{saveError}</Notice>}
 
-        {/* Knife detection is not part of v2 (spec 022, P14-FR-129): no row,
-            even when an old config still carries the rule. */}
-        {s?.rules.filter((rule) => rule.kind !== 'weapon').map((rule) => (
-          <div key={rule.kind} className="set-rule">
-            <div className="set-name">{kindName(rule.kind)}</div>
-            <div className="set-sub">
-              {rule.kind === 'intrusion'
-                ? t('v2.health.zoneSub')
-                : t(`settings.alerts.kind.${rule.kind}.sub` as const, {
-                    minutes: s.cameraOfflineMinutes,
-                  })}
-            </div>
-            <div className="set-chips">
-              {CHANNELS.map((channel) => (
-                <Chip
-                  key={channel}
-                  on={phoneOn(rule, channel)}
-                  label={channelName(channel)}
-                  disabled={!admin}
-                  onClick={() => flipChannel(rule, channel)}
-                />
-              ))}
-            </div>
-
-            {rule.kind === 'vehicles' && (
-              <div className="set-chips">
-                <span className="set-sub">{t('settings.alerts.gate.lead')}</span>
-                {GATE_REASONS.map((reason) => {
-                  const flag = GATE_FLAG[reason];
-                  const on = rule[flag] === true;
-                  return (
+        {/* Only the rules this nursery uses. The engine still holds the knife,
+            gate and station rules; they are not listed. */}
+        {ROW_PLAN.map((plan) => {
+          const rule = plan.kind ? s?.rules.find((r) => r.kind === plan.kind) : undefined;
+          if (plan.kind && !rule) return null;
+          return (
+            <div key={plan.id} id={settingId(plan.anchor)} className="set-rule">
+              <div className="set-name" style={plan.arrives ? { opacity: 0.7 } : undefined}>{t(plan.name)}</div>
+              <div className="set-sub">{t(plan.sub, { minutes: s?.cameraOfflineMinutes ?? '' })}</div>
+              {plan.untested && <div className="set-sub">{t(plan.untested)}</div>}
+              {plan.arrives && (
+                <div className="set-chips"><Badge tone="neutral">{t(plan.arrives)}</Badge></div>
+              )}
+              {rule && (
+                <div className="set-chips">
+                  {CHANNELS.map((channel) => (
                     <Chip
-                      key={reason}
-                      on={on}
-                      label={t(`settings.alerts.gate.${reason}` as const)}
+                      key={channel}
+                      on={phoneOn(rule, channel)}
+                      label={channelName(channel)}
                       disabled={!admin}
-                      onClick={() => {
-                        const change: AlertRuleUpdate = {};
-                        change[flag] = !on;
-                        flip(rule, change);
-                      }}
+                      onClick={() => flipChannel(rule, channel)}
                     />
-                  );
-                })}
-              </div>
-            )}
+                  ))}
+                </div>
+              )}
 
-            {rule.kind === 'attendance' && <div className="set-sub">{reportLine(s.report)}</div>}
+              {rule?.kind === 'attendance' && s && <div className="set-sub">{reportLine(s.report)}</div>}
 
-            {s.unreached
-              .filter((u) => u.kind === rule.kind)
-              .map((u) => (
-                <Notice key={u.channel}>
-                  {t('settings.alerts.nobodyOnChannel', {
-                    channel: channelName(u.channel),
-                    kind: kindName(u.kind),
-                  })}
-                </Notice>
-              ))}
-          </div>
-        ))}
+              {rule && s?.unreached
+                .filter((u) => u.kind === rule.kind)
+                .map((u) => (
+                  <Notice key={u.channel}>
+                    {t('settings.alerts.nobodyOnChannel', {
+                      channel: channelName(u.channel),
+                      kind: t(plan.name),
+                    })}
+                  </Notice>
+                ))}
+            </div>
+          );
+        })}
       </section>
 
-      <section className="pcard set-card">
-        <div className="set-title">{t('settings.alerts.recipientsTitle')}</div>
-        <div className="set-lead">{t('settings.alerts.recipientsLead')}</div>
+      {afterRules}
+
+      <section className="pcard set-card" id={settingId('section-recipients')}>
+        <div className="set-title">{t('v2.settings.recipientsTitle')}</div>
+        <div className="set-lead">{t('v2.settings.recipientsLead')}</div>
 
         {s?.channels.map((status) =>
           status.configured ? (
@@ -477,6 +490,8 @@ export function AlertSettingsCards() {
           </form>
         )}
       </section>
+
+      {afterRecipients}
 
       <section className="pcard set-card">
         <div className="set-head">

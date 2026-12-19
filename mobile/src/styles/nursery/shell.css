@@ -1,0 +1,47 @@
+/* Spec 039: the pieces every nursery page on the phone shares - the page
+   heading, the detail sub-screen and "Search and filter". Page-specific
+   styles live beside this file, one per page, imported by that page. */
+
+.v2-pagehead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 10px 16px; }
+.v2-pagehead__text { min-width: 0; flex: 1 1 220px; }
+.v2-pagehead__title { margin: 0; font-size: 26px; line-height: 1.15; font-weight: 700; letter-spacing: -0.02em; }
+.v2-pagehead__lead { color: var(--tx2); margin-top: 4px; font-size: 14px; line-height: 1.5; }
+.v2-pagehead__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+.pdetail {
+  position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; background: var(--bg);
+}
+.pdetail__scroll { flex: 1; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch; }
+.pdetail__body {
+  display: flex; flex-direction: column; padding: 16px 16px calc(env(safe-area-inset-bottom, 0px) + 24px);
+}
+.pdetail__body--gap18 { gap: 18px; }
+.pdetail__body--gap16 { gap: 16px; }
+.pdetail__head { min-width: 0; }
+
+.v2-detail__close {
+  width: 30px; height: 30px; flex: none; border-radius: 8px; border: none; cursor: pointer;
+  background: var(--chip); color: var(--tx2); font-size: 18px; line-height: 1; display: grid; place-items: center;
+}
+.v2-cover { position: fixed; inset: 0; z-index: 75; display: flex; flex-direction: column; gap: 12px; padding: calc(env(safe-area-inset-top, 0px) + 12px) 14px 14px; background: var(--bg); }
+.v2-cover__head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.v2-cover__text { min-width: 0; flex: 1; }
+.v2-cover__title { font-size: 18px; font-weight: 700; }
+.v2-cover__sub { font-size: 12.5px; color: var(--tx3); margin-top: 2px; }
+.v2-cover__actions { display: flex; gap: 8px; }
+.v2-cover__body { position: relative; flex: 1; min-height: 0; border-radius: 12px; overflow: hidden; background: var(--frame, #000); }
+.v2-cover__body > * { position: absolute; inset: 0; width: auto; aspect-ratio: auto; border-radius: 0; }
+
+.pfilter { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pfilter__btn {
+  display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; border-radius: 19px;
+  border: 1px solid var(--line); background: var(--card); color: var(--tx); font: inherit; font-size: 14px;
+  font-weight: 600; cursor: pointer; box-shadow: var(--sh);
+}
+.pfilter__count {
+  min-width: 20px; height: 20px; border-radius: 10px; padding: 0 6px; background: var(--ac); color: #fff;
+  font-size: 12px; font-weight: 800; display: grid; place-items: center;
+}
+.pfilter__summary { color: var(--tx3); font-size: 13px; }
+.pfilter__body { display: flex; flex-direction: column; gap: 14px; }
+.pfilter__body > * { max-width: 100%; }
