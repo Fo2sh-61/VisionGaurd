@@ -40,6 +40,7 @@
         if (d === '0' || (d === null && !matchMedia('(prefers-color-scheme: dark)').matches)) {
           document.getElementById('vg-pre').textContent = 'html,body{background:#eef3ef}';
           document.querySelector('meta[name="color-scheme"]').content = 'only light';
+          document.documentElement.style.colorScheme = 'only light';
         }
       } catch (e) {}
     </script>
