@@ -1,0 +1,9 @@
+# Live user + role assignments (git-ignored)
+# admins may enroll + view audit log; operators may run sessions/queries.
+# Admin is a superset of operator (no need to list an admin under operators).
+
+admins:
+  - fo2sh
+
+operators:
+  - khaled

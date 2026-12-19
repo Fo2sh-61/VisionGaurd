@@ -1,0 +1,776 @@
+path	bytes
+.mcp.json	118
+demo.py	3956
+demo_attendance.py	10301
+demo_cinematic.py	6108
+eval.py	7193
+gui.py	9533
+pytest.ini	55
+README.md	11947
+requirements.txt	151
+.codex/config.toml	63
+.pytest_cache/.gitignore	37
+.pytest_cache/CACHEDIR.TAG	191
+.pytest_cache/README.md	302
+.pytest_cache/v/cache/lastfailed	2
+.pytest_cache/v/cache/nodeids	10547
+attendance/cinematic.py	14346
+attendance/recognise.py	11570
+attendance/render.py	3172
+attendance/__init__.py	92
+checkpoints/rule_based.json	281
+checkpoints/temporal_model.pt	285951
+configs/cnn.yaml	1010
+configs/cnn_cctv.yaml	682
+configs/lstm.yaml	254
+configs/lstm_cctv.yaml	686
+core/boxes.py	591
+core/features.py	10564
+core/keypoints.py	2111
+core/pose.py	4140
+core/render.py	4443
+core/video.py	3134
+core/__init__.py	152
+core/__pycache__/boxes.cpython-314.pyc	1828
+core/__pycache__/features.cpython-314.pyc	16109
+core/__pycache__/keypoints.cpython-314.pyc	2761
+core/__pycache__/pose.cpython-314.pyc	6512
+core/__pycache__/video.cpython-314.pyc	5738
+core/__pycache__/__init__.cpython-314.pyc	299
+data/attendance_cinematic/C1_security_checkpoint.mp4	16409576
+data/attendance_cinematic/C1_security_checkpoint_web.mp4	1742969
+data/attendance_cinematic/C2_main_concourse.mp4	14576348
+data/attendance_cinematic/C2_main_concourse_web.mp4	1606160
+data/attendance_cinematic/C3_arrivals_hall.mp4	20507242
+data/attendance_cinematic/C3_arrivals_hall_web.mp4	1568800
+data/attendance_cinematic/C4_terminal_lobby.mp4	37964342
+data/attendance_cinematic/C4_terminal_lobby_web.mp4	2791058
+data/attendance_cinematic/C5_glass_walkway.mp4	26189324
+data/attendance_cinematic/C5_glass_walkway_web.mp4	2501262
+data/attendance_cinematic/C6_after_hours_terminal.mp4	37996396
+data/attendance_cinematic/C6_after_hours_terminal_web.mp4	3952238
+data/attendance_cinematic/README.txt	2326
+data/attendance_DRAFT/01.json	287
+data/attendance_DRAFT/01_arrives_on_time.mp4	13192635
+data/attendance_DRAFT/01_arrives_on_time_web.mp4	1602748
+data/attendance_DRAFT/02.json	282
+data/attendance_DRAFT/02_arrives_late_head_turned.mp4	9776922
+data/attendance_DRAFT/02_arrives_late_head_turned_web.mp4	1075122
+data/attendance_DRAFT/03.json	109
+data/attendance_DRAFT/03_visitor_not_enrolled.mp4	10133971
+data/attendance_DRAFT/03_visitor_not_enrolled_web.mp4	1320444
+data/attendance_DRAFT/04.json	107
+data/attendance_DRAFT/04_after_hours_not_an_arrival.mp4	8593666
+data/attendance_DRAFT/04_after_hours_not_an_arrival_web.mp4	1397817
+data/attendance_DRAFT/05.json	290
+data/attendance_DRAFT/05_busy_room_only_enrolled_named.mp4	18928187
+data/attendance_DRAFT/05_busy_room_only_enrolled_named_web.mp4	2309441
+data/attendance_DRAFT/README.txt	3657
+data/attendance_DRAFT_sim/README.txt	1965
+data/attendance_DRAFT_sim/S1_late_and_visitor.mp4	9793229
+data/attendance_DRAFT_sim/S2_on_time_then_late.mp4	16816552
+data/attendance_DRAFT_sim/S3_after_hours.mp4	28282172
+data/cache/cctv/manifest__normal_store_cctv1.mp4.npz	308722
+data/cache/cctv/manifest__normal_store_cctv2.mp4.npz	344246
+data/cache/cctv/manifest__normal_store_cctv3.mp4.npz	157339
+data/cache/le2i/index.json	31958
+data/cache/le2i/le2i__Coffee_room_01__video_(1).npz	19962
+data/cache/le2i/le2i__Coffee_room_01__video_(10).npz	44812
+data/cache/le2i/le2i__Coffee_room_01__video_(11).npz	59290
+data/cache/le2i/le2i__Coffee_room_01__video_(12).npz	22846
+data/cache/le2i/le2i__Coffee_room_01__video_(13).npz	16090
+data/cache/le2i/le2i__Coffee_room_01__video_(14).npz	22344
+data/cache/le2i/le2i__Coffee_room_01__video_(15).npz	19508
+data/cache/le2i/le2i__Coffee_room_01__video_(16).npz	23850
+data/cache/le2i/le2i__Coffee_room_01__video_(17).npz	19523
+data/cache/le2i/le2i__Coffee_room_01__video_(18).npz	33669
+data/cache/le2i/le2i__Coffee_room_01__video_(19).npz	26974
+data/cache/le2i/le2i__Coffee_room_01__video_(2).npz	37165
+data/cache/le2i/le2i__Coffee_room_01__video_(20).npz	52361
+data/cache/le2i/le2i__Coffee_room_01__video_(21).npz	25031
+data/cache/le2i/le2i__Coffee_room_01__video_(22).npz	28966
+data/cache/le2i/le2i__Coffee_room_01__video_(23).npz	36286
+data/cache/le2i/le2i__Coffee_room_01__video_(24).npz	33235
+data/cache/le2i/le2i__Coffee_room_01__video_(25).npz	33851
+data/cache/le2i/le2i__Coffee_room_01__video_(27).npz	32492
+data/cache/le2i/le2i__Coffee_room_01__video_(28).npz	23175
+data/cache/le2i/le2i__Coffee_room_01__video_(29).npz	42319
+data/cache/le2i/le2i__Coffee_room_01__video_(3).npz	38683
+data/cache/le2i/le2i__Coffee_room_01__video_(30).npz	21206
+data/cache/le2i/le2i__Coffee_room_01__video_(31).npz	33885
+data/cache/le2i/le2i__Coffee_room_01__video_(32).npz	37215
+data/cache/le2i/le2i__Coffee_room_01__video_(33).npz	30474
+data/cache/le2i/le2i__Coffee_room_01__video_(34).npz	47916
+data/cache/le2i/le2i__Coffee_room_01__video_(35).npz	27742
+data/cache/le2i/le2i__Coffee_room_01__video_(36).npz	137487
+data/cache/le2i/le2i__Coffee_room_01__video_(37).npz	26963
+data/cache/le2i/le2i__Coffee_room_01__video_(38).npz	40788
+data/cache/le2i/le2i__Coffee_room_01__video_(39).npz	21150
+data/cache/le2i/le2i__Coffee_room_01__video_(4).npz	33244
+data/cache/le2i/le2i__Coffee_room_01__video_(40).npz	44198
+data/cache/le2i/le2i__Coffee_room_01__video_(41).npz	47900
+data/cache/le2i/le2i__Coffee_room_01__video_(42).npz	21315
+data/cache/le2i/le2i__Coffee_room_01__video_(43).npz	82500
+data/cache/le2i/le2i__Coffee_room_01__video_(44).npz	18999
+data/cache/le2i/le2i__Coffee_room_01__video_(45).npz	27063
+data/cache/le2i/le2i__Coffee_room_01__video_(46).npz	36356
+data/cache/le2i/le2i__Coffee_room_01__video_(47).npz	85462
+data/cache/le2i/le2i__Coffee_room_01__video_(48).npz	82658
+data/cache/le2i/le2i__Coffee_room_01__video_(5).npz	27633
+data/cache/le2i/le2i__Coffee_room_01__video_(6).npz	30580
+data/cache/le2i/le2i__Coffee_room_01__video_(7).npz	25805
+data/cache/le2i/le2i__Coffee_room_01__video_(8).npz	36448
+data/cache/le2i/le2i__Coffee_room_01__video_(9).npz	27013
+data/cache/le2i/le2i__Coffee_room_02__video_(49).npz	61311
+data/cache/le2i/le2i__Coffee_room_02__video_(51).npz	24938
+data/cache/le2i/le2i__Coffee_room_02__video_(53).npz	43300
+data/cache/le2i/le2i__Coffee_room_02__video_(54).npz	23174
+data/cache/le2i/le2i__Coffee_room_02__video_(55).npz	37227
+data/cache/le2i/le2i__Coffee_room_02__video_(56).npz	50933
+data/cache/le2i/le2i__Coffee_room_02__video_(57).npz	66158
+data/cache/le2i/le2i__Coffee_room_02__video_(58).npz	38064
+data/cache/le2i/le2i__Coffee_room_02__video_(59).npz	32340
+data/cache/le2i/le2i__Coffee_room_02__video_(60).npz	33504
+data/cache/le2i/le2i__Coffee_room_02__video_(61).npz	137147
+data/cache/le2i/le2i__Coffee_room_02__video_(62).npz	34629
+data/cache/le2i/le2i__Coffee_room_02__video_(63).npz	74217
+data/cache/le2i/le2i__Coffee_room_02__video_(64).npz	27920
+data/cache/le2i/le2i__Coffee_room_02__video_(65).npz	83212
+data/cache/le2i/le2i__Coffee_room_02__video_(66).npz	38213
+data/cache/le2i/le2i__Coffee_room_02__video_(67).npz	41758
+data/cache/le2i/le2i__Coffee_room_02__video_(68).npz	177072
+data/cache/le2i/le2i__Coffee_room_02__video_(69).npz	148412
+data/cache/le2i/le2i__Coffee_room_02__video_(70).npz	86138
+data/cache/le2i/le2i__Home_01__video_(1).npz	33531
+data/cache/le2i/le2i__Home_01__video_(10).npz	31765
+data/cache/le2i/le2i__Home_01__video_(11).npz	25241
+data/cache/le2i/le2i__Home_01__video_(12).npz	29131
+data/cache/le2i/le2i__Home_01__video_(13).npz	29282
+data/cache/le2i/le2i__Home_01__video_(14).npz	13595
+data/cache/le2i/le2i__Home_01__video_(15).npz	22690
+data/cache/le2i/le2i__Home_01__video_(16).npz	27029
+data/cache/le2i/le2i__Home_01__video_(17).npz	28972
+data/cache/le2i/le2i__Home_01__video_(18).npz	27031
+data/cache/le2i/le2i__Home_01__video_(19).npz	35648
+data/cache/le2i/le2i__Home_01__video_(2).npz	33481
+data/cache/le2i/le2i__Home_01__video_(20).npz	41131
+data/cache/le2i/le2i__Home_01__video_(21).npz	41131
+data/cache/le2i/le2i__Home_01__video_(22).npz	45813
+data/cache/le2i/le2i__Home_01__video_(23).npz	45104
+data/cache/le2i/le2i__Home_01__video_(24).npz	26810
+data/cache/le2i/le2i__Home_01__video_(25).npz	29270
+data/cache/le2i/le2i__Home_01__video_(26).npz	28480
+data/cache/le2i/le2i__Home_01__video_(27).npz	32478
+data/cache/le2i/le2i__Home_01__video_(28).npz	28872
+data/cache/le2i/le2i__Home_01__video_(29).npz	39490
+data/cache/le2i/le2i__Home_01__video_(3).npz	33479
+data/cache/le2i/le2i__Home_01__video_(30).npz	31623
+data/cache/le2i/le2i__Home_01__video_(4).npz	32512
+data/cache/le2i/le2i__Home_01__video_(5).npz	21897
+data/cache/le2i/le2i__Home_01__video_(6).npz	27406
+data/cache/le2i/le2i__Home_01__video_(7).npz	29977
+data/cache/le2i/le2i__Home_01__video_(8).npz	36419
+data/cache/le2i/le2i__Home_01__video_(9).npz	34824
+data/cache/le2i/le2i__Home_02__video_(31).npz	53599
+data/cache/le2i/le2i__Home_02__video_(32).npz	29695
+data/cache/le2i/le2i__Home_02__video_(33).npz	19907
+data/cache/le2i/le2i__Home_02__video_(34).npz	23884
+data/cache/le2i/le2i__Home_02__video_(35).npz	18020
+data/cache/le2i/le2i__Home_02__video_(36).npz	11144
+data/cache/le2i/le2i__Home_02__video_(37).npz	31133
+data/cache/le2i/le2i__Home_02__video_(38).npz	25889
+data/cache/le2i/le2i__Home_02__video_(39).npz	26482
+data/cache/le2i/le2i__Home_02__video_(40).npz	31628
+data/cache/le2i/le2i__Home_02__video_(41).npz	35295
+data/cache/le2i/le2i__Home_02__video_(42).npz	22576
+data/cache/le2i/le2i__Home_02__video_(43).npz	21781
+data/cache/le2i/le2i__Home_02__video_(44).npz	40563
+data/cache/le2i/le2i__Home_02__video_(45).npz	29021
+data/cache/le2i/le2i__Home_02__video_(46).npz	36319
+data/cache/le2i/le2i__Home_02__video_(47).npz	38024
+data/cache/le2i/le2i__Home_02__video_(48).npz	32866
+data/cache/le2i/le2i__Home_02__video_(49).npz	40062
+data/cache/le2i/le2i__Home_02__video_(50).npz	40060
+data/cache/le2i/le2i__Home_02__video_(51).npz	35572
+data/cache/le2i/le2i__Home_02__video_(52).npz	29705
+data/cache/le2i/le2i__Home_02__video_(53).npz	29954
+data/cache/le2i/le2i__Home_02__video_(54).npz	29296
+data/cache/le2i/le2i__Home_02__video_(55).npz	29284
+data/cache/le2i/le2i__Home_02__video_(56).npz	46604
+data/cache/le2i/le2i__Home_02__video_(57).npz	34260
+data/cache/le2i/le2i__Home_02__video_(58).npz	45238
+data/cache/le2i/le2i__Home_02__video_(59).npz	29632
+data/cache/le2i/le2i__Home_02__video_(60).npz	40893
+data/cache/urfd/index.json	14650
+data/cache/urfd/urfd__adl-01-cam0.npz	20869
+data/cache/urfd/urfd__adl-02-cam0.npz	20959
+data/cache/urfd/urfd__adl-03-cam0.npz	25367
+data/cache/urfd/urfd__adl-04-cam0.npz	21080
+data/cache/urfd/urfd__adl-05-cam0.npz	24644
+data/cache/urfd/urfd__adl-06-cam0.npz	29958
+data/cache/urfd/urfd__adl-07-cam0.npz	23506
+data/cache/urfd/urfd__adl-08-cam0.npz	22759
+data/cache/urfd/urfd__adl-09-cam0.npz	21049
+data/cache/urfd/urfd__adl-10-cam0.npz	38304
+data/cache/urfd/urfd__adl-11-cam0.npz	38135
+data/cache/urfd/urfd__adl-12-cam0.npz	32783
+data/cache/urfd/urfd__adl-13-cam0.npz	29538
+data/cache/urfd/urfd__adl-14-cam0.npz	31259
+data/cache/urfd/urfd__adl-15-cam0.npz	27471
+data/cache/urfd/urfd__adl-16-cam0.npz	27816
+data/cache/urfd/urfd__adl-17-cam0.npz	28814
+data/cache/urfd/urfd__adl-18-cam0.npz	29030
+data/cache/urfd/urfd__adl-19-cam0.npz	28093
+data/cache/urfd/urfd__adl-20-cam0.npz	33977
+data/cache/urfd/urfd__adl-21-cam0.npz	25102
+data/cache/urfd/urfd__adl-22-cam0.npz	23170
+data/cache/urfd/urfd__adl-23-cam0.npz	20350
+data/cache/urfd/urfd__adl-24-cam0.npz	11466
+data/cache/urfd/urfd__adl-25-cam0.npz	14790
+data/cache/urfd/urfd__adl-26-cam0.npz	13740
+data/cache/urfd/urfd__adl-27-cam0.npz	13870
+data/cache/urfd/urfd__adl-28-cam0.npz	12866
+data/cache/urfd/urfd__adl-29-cam0.npz	16319
+data/cache/urfd/urfd__adl-30-cam0.npz	29548
+data/cache/urfd/urfd__adl-31-cam0.npz	30954
+data/cache/urfd/urfd__adl-32-cam0.npz	25311
+data/cache/urfd/urfd__adl-33-cam0.npz	22820
+data/cache/urfd/urfd__adl-34-cam0.npz	25314
+data/cache/urfd/urfd__adl-35-cam0.npz	32828
+data/cache/urfd/urfd__adl-36-cam0.npz	39985
+data/cache/urfd/urfd__adl-37-cam0.npz	39624
+data/cache/urfd/urfd__adl-38-cam0.npz	40061
+data/cache/urfd/urfd__adl-39-cam0.npz	30896
+data/cache/urfd/urfd__adl-40-cam0.npz	31956
+data/cache/urfd/urfd__fall-01-cam0.npz	21166
+data/cache/urfd/urfd__fall-02-cam0.npz	19012
+data/cache/urfd/urfd__fall-03-cam0.npz	28856
+data/cache/urfd/urfd__fall-04-cam0.npz	15791
+data/cache/urfd/urfd__fall-05-cam0.npz	19412
+data/cache/urfd/urfd__fall-06-cam0.npz	15245
+data/cache/urfd/urfd__fall-07-cam0.npz	22909
+data/cache/urfd/urfd__fall-08-cam0.npz	15465
+data/cache/urfd/urfd__fall-09-cam0.npz	25296
+data/cache/urfd/urfd__fall-10-cam0.npz	19572
+data/cache/urfd/urfd__fall-11-cam0.npz	19571
+data/cache/urfd/urfd__fall-12-cam0.npz	17266
+data/cache/urfd/urfd__fall-13-cam0.npz	22819
+data/cache/urfd/urfd__fall-14-cam0.npz	21921
+data/cache/urfd/urfd__fall-15-cam0.npz	11477
+data/cache/urfd/urfd__fall-16-cam0.npz	10213
+data/cache/urfd/urfd__fall-17-cam0.npz	13456
+data/cache/urfd/urfd__fall-18-cam0.npz	11502
+data/cache/urfd/urfd__fall-19-cam0.npz	13852
+data/cache/urfd/urfd__fall-20-cam0.npz	16260
+data/cache/urfd/urfd__fall-21-cam0.npz	9601
+data/cache/urfd/urfd__fall-22-cam0.npz	11097
+data/cache/urfd/urfd__fall-23-cam0.npz	11613
+data/cache/urfd/urfd__fall-24-cam0.npz	10612
+data/cache/urfd/urfd__fall-25-cam0.npz	12294
+data/cache/urfd/urfd__fall-26-cam0.npz	11242
+data/cache/urfd/urfd__fall-27-cam0.npz	12072
+data/cache/urfd/urfd__fall-28-cam0.npz	11482
+data/cache/urfd/urfd__fall-29-cam0.npz	13240
+data/cache/urfd/urfd__fall-30-cam0.npz	11029
+data/demo_DRAFT/01_fall_coffee_room.mp4	4788154
+data/demo_DRAFT/01_fall_coffee_room_web.mp4	1016822
+data/demo_DRAFT/02_fall_living_room.mp4	5634952
+data/demo_DRAFT/02_fall_living_room_web.mp4	819876
+data/demo_DRAFT/03_not_a_fall_sitting_down.mp4	2852482
+data/demo_DRAFT/03_not_a_fall_sitting_down_web.mp4	667915
+data/demo_DRAFT/04_not_a_fall_bending_to_search.mp4	3048671
+data/demo_DRAFT/04_not_a_fall_bending_to_search_web.mp4	665329
+data/demo_DRAFT/05_not_a_fall_crawling_on_floor.mp4	2189896
+data/demo_DRAFT/05_not_a_fall_crawling_on_floor_web.mp4	525103
+data/demo_DRAFT/README.txt	2323
+data/le2i/FallDataset.zip	9608701260
+data/le2i/FallDataset.zip.part.chunks.json	1325
+data/le2i/FallDataset.zip.part.log	8595
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (1).txt	3337
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (10).txt	7886
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (11).txt	10419
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (12).txt	3973
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (13).txt	5226
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (14).txt	3782
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (15).txt	2997
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (16).txt	3802
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (17).txt	3377
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (18).txt	5827
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (19).txt	4597
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (2).txt	6566
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (20).txt	9672
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (21).txt	3898
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (22).txt	4901
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (23).txt	6827
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (24).txt	5646
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (25).txt	5664
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (26).txt	5941
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (27).txt	5335
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (28).txt	3858
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (29).txt	7127
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (3).txt	6482
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (30).txt	3089
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (31).txt	5694
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (32).txt	6621
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (33).txt	4861
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (34).txt	9041
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (35).txt	10435
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (36).txt	26444
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (37).txt	4538
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (38).txt	7756
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (39).txt	3460
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (4).txt	4475
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (40).txt	7558
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (41).txt	8339
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (42).txt	3442
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (43).txt	15383
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (44).txt	2841
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (45).txt	4632
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (46).txt	6312
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (47).txt	15851
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (48).txt	16926
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (5).txt	3852
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (6).txt	5148
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (7).txt	3704
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (8).txt	5672
+data/le2i/extracted/Coffee_room_01/Annotation_files/video (9).txt	4461
+data/le2i/extracted/Coffee_room_01/Videos/video (1).avi	36290280
+data/le2i/extracted/Coffee_room_01/Videos/video (10).avi	83663852
+data/le2i/extracted/Coffee_room_01/Videos/video (11).avi	111625500
+data/le2i/extracted/Coffee_room_01/Videos/video (12).avi	42067428
+data/le2i/extracted/Coffee_room_01/Videos/video (13).avi	56395168
+data/le2i/extracted/Coffee_room_01/Videos/video (14).avi	40681236
+data/le2i/extracted/Coffee_room_01/Videos/video (15).avi	32361888
+data/le2i/extracted/Coffee_room_01/Videos/video (16).avi	40912378
+data/le2i/extracted/Coffee_room_01/Videos/video (17).avi	36521900
+data/le2i/extracted/Coffee_room_01/Videos/video (18).avi	62171978
+data/le2i/extracted/Coffee_room_01/Videos/video (19).avi	49231440
+data/le2i/extracted/Coffee_room_01/Videos/video (2).avi	70722924
+data/le2i/extracted/Coffee_room_01/Videos/video (20).avi	102612588
+data/le2i/extracted/Coffee_room_01/Videos/video (21).avi	42068012
+data/le2i/extracted/Coffee_room_01/Videos/video (22).avi	52929110
+data/le2i/extracted/Coffee_room_01/Videos/video (23).avi	71878364
+data/le2i/extracted/Coffee_room_01/Videos/video (24).avi	61710492
+data/le2i/extracted/Coffee_room_01/Videos/video (25).avi	60555052
+data/le2i/extracted/Coffee_room_01/Videos/video (26).avi	64252460
+data/le2i/extracted/Coffee_room_01/Videos/video (27).avi	58475170
+data/le2i/extracted/Coffee_room_01/Videos/video (28).avi	40450358
+data/le2i/extracted/Coffee_room_01/Videos/video (29).avi	75806860
+data/le2i/extracted/Coffee_room_01/Videos/video (3).avi	70260748
+data/le2i/extracted/Coffee_room_01/Videos/video (30).avi	33517756
+data/le2i/extracted/Coffee_room_01/Videos/video (31).avi	61248316
+data/le2i/extracted/Coffee_room_01/Videos/video (32).avi	70491588
+data/le2i/extracted/Coffee_room_01/Videos/video (33).avi	52466492
+data/le2i/extracted/Coffee_room_01/Videos/video (34).avi	95911516
+data/le2i/extracted/Coffee_room_01/Videos/video (35).avi	53391324
+data/le2i/extracted/Coffee_room_01/Videos/video (36).avi	278008560
+data/le2i/extracted/Coffee_room_01/Videos/video (37).avi	47613098
+data/le2i/extracted/Coffee_room_01/Videos/video (38).avi	81352972
+data/le2i/extracted/Coffee_room_01/Videos/video (39).avi	36290812
+data/le2i/extracted/Coffee_room_01/Videos/video (4).avi	47845212
+data/le2i/extracted/Coffee_room_01/Videos/video (40).avi	80890796
+data/le2i/extracted/Coffee_room_01/Videos/video (41).avi	88285236
+data/le2i/extracted/Coffee_room_01/Videos/video (42).avi	36752988
+data/le2i/extracted/Coffee_room_01/Videos/video (43).avi	165931180
+data/le2i/extracted/Coffee_room_01/Videos/video (44).avi	30744700
+data/le2i/extracted/Coffee_room_01/Videos/video (45).avi	49693916
+data/le2i/extracted/Coffee_room_01/Videos/video (46).avi	67487692
+data/le2i/extracted/Coffee_room_01/Videos/video (47).avi	168472668
+data/le2i/extracted/Coffee_room_01/Videos/video (48).avi	180027548
+data/le2i/extracted/Coffee_room_01/Videos/video (5).avi	41836924
+data/le2i/extracted/Coffee_room_01/Videos/video (6).avi	55240028
+data/le2i/extracted/Coffee_room_01/Videos/video (7).avi	40219008
+data/le2i/extracted/Coffee_room_01/Videos/video (8).avi	59630700
+data/le2i/extracted/Coffee_room_01/Videos/video (9).avi	47614124
+data/le2i/extracted/Coffee_room_02/Annotations_files/video (49).txt	10662
+data/le2i/extracted/Coffee_room_02/Annotations_files/video (50).txt	43835
+data/le2i/extracted/Coffee_room_02/Annotations_files/video (51).txt	4298
+data/le2i/extracted/Coffee_room_02/Annotations_files/video (52).txt	4634
+data/le2i/extracted/Coffee_room_02/Annotations_files/video (53).txt	8160
+data/le2i/extracted/Coffee_room_02/Annotations_files/video (54).txt	5486
+data/le2i/extracted/Coffee_room_02/Annotations_files/video (55).txt	7110
+data/le2i/extracted/Coffee_room_02/Annotations_files/video (56).txt	9402
+data/le2i/extracted/Coffee_room_02/Annotations_files/video (57).txt	12298
+data/le2i/extracted/Coffee_room_02/Annotations_files/video (58).txt	6699
+data/le2i/extracted/Coffee_room_02/Annotations_files/video (59).txt	5391
+data/le2i/extracted/Coffee_room_02/Annotations_files/video (60).txt	6037
+data/le2i/extracted/Coffee_room_02/Annotations_files/video (61).txt	28564
+data/le2i/extracted/Coffee_room_02/Annotations_files/video (62).txt	6197
+data/le2i/extracted/Coffee_room_02/Annotations_files/video (63).txt	12963
+data/le2i/extracted/Coffee_room_02/Annotations_files/video (64).txt	4639
+data/le2i/extracted/Coffee_room_02/Annotations_files/video (65).txt	15378
+data/le2i/extracted/Coffee_room_02/Annotations_files/video (66).txt	6388
+data/le2i/extracted/Coffee_room_02/Annotations_files/video (67).txt	7444
+data/le2i/extracted/Coffee_room_02/Annotations_files/video (68).txt	35440
+data/le2i/extracted/Coffee_room_02/Annotations_files/video (69).txt	27700
+data/le2i/extracted/Coffee_room_02/Annotations_files/video (70).txt	18290
+data/le2i/extracted/Coffee_room_02/Videos/video (49).avi	113705292
+data/le2i/extracted/Coffee_room_02/Videos/video (50).avi	451555312
+data/le2i/extracted/Coffee_room_02/Videos/video (51).avi	46920066
+data/le2i/extracted/Coffee_room_02/Videos/video (52).avi	49693826
+data/le2i/extracted/Coffee_room_02/Videos/video (53).avi	88515622
+data/le2i/extracted/Coffee_room_02/Videos/video (54).avi	58012500
+data/le2i/extracted/Coffee_room_02/Videos/video (55).avi	74650730
+data/le2i/extracted/Coffee_room_02/Videos/video (56).avi	99608078
+data/le2i/extracted/Coffee_room_02/Videos/video (57).avi	130111642
+data/le2i/extracted/Coffee_room_02/Videos/video (58).avi	71877832
+data/le2i/extracted/Coffee_room_02/Videos/video (59).avi	58012500
+data/le2i/extracted/Coffee_room_02/Videos/video (60).avi	63559158
+data/le2i/extracted/Coffee_room_02/Videos/video (61).avi	303659628
+data/le2i/extracted/Coffee_room_02/Videos/video (62).avi	65176812
+data/le2i/extracted/Coffee_room_02/Videos/video (63).avi	137738444
+data/le2i/extracted/Coffee_room_02/Videos/video (64).avi	49000172
+data/le2i/extracted/Coffee_room_02/Videos/video (65).avi	164313564
+data/le2i/extracted/Coffee_room_02/Videos/video (66).avi	68874220
+data/le2i/extracted/Coffee_room_02/Videos/video (67).avi	80197390
+data/le2i/extracted/Coffee_room_02/Videos/video (68).avi	371368112
+data/le2i/extracted/Coffee_room_02/Videos/video (69).avi	296495210
+data/le2i/extracted/Coffee_room_02/Videos/video (70).avi	193892528
+data/le2i/extracted/Home_01/Annotation_files/video (1).txt	5719
+data/le2i/extracted/Home_01/Annotation_files/video (10).txt	6661
+data/le2i/extracted/Home_01/Annotation_files/video (11).txt	6731
+data/le2i/extracted/Home_01/Annotation_files/video (12).txt	4510
+data/le2i/extracted/Home_01/Annotation_files/video (13).txt	5098
+data/le2i/extracted/Home_01/Annotation_files/video (14).txt	6079
+data/le2i/extracted/Home_01/Annotation_files/video (15).txt	4994
+data/le2i/extracted/Home_01/Annotation_files/video (16).txt	5685
+data/le2i/extracted/Home_01/Annotation_files/video (17).txt	5203
+data/le2i/extracted/Home_01/Annotation_files/video (18).txt	4686
+data/le2i/extracted/Home_01/Annotation_files/video (19).txt	4100
+data/le2i/extracted/Home_01/Annotation_files/video (2).txt	5292
+data/le2i/extracted/Home_01/Annotation_files/video (20).txt	4738
+data/le2i/extracted/Home_01/Annotation_files/video (21).txt	4783
+data/le2i/extracted/Home_01/Annotation_files/video (22).txt	5291
+data/le2i/extracted/Home_01/Annotation_files/video (23).txt	5352
+data/le2i/extracted/Home_01/Annotation_files/video (24).txt	4126
+data/le2i/extracted/Home_01/Annotation_files/video (25).txt	4630
+data/le2i/extracted/Home_01/Annotation_files/video (26).txt	4674
+data/le2i/extracted/Home_01/Annotation_files/video (27).txt	5223
+data/le2i/extracted/Home_01/Annotation_files/video (28).txt	4689
+data/le2i/extracted/Home_01/Annotation_files/video (29).txt	5791
+data/le2i/extracted/Home_01/Annotation_files/video (3).txt	5187
+data/le2i/extracted/Home_01/Annotation_files/video (30).txt	4074
+data/le2i/extracted/Home_01/Annotation_files/video (4).txt	5180
+data/le2i/extracted/Home_01/Annotation_files/video (5).txt	4017
+data/le2i/extracted/Home_01/Annotation_files/video (6).txt	3985
+data/le2i/extracted/Home_01/Annotation_files/video (7).txt	4589
+data/le2i/extracted/Home_01/Annotation_files/video (8).txt	6170
+data/le2i/extracted/Home_01/Annotation_files/video (9).txt	7223
+data/le2i/extracted/Home_01/Videos/video (1).avi	61090814
+data/le2i/extracted/Home_01/Videos/video (10).avi	72196418
+data/le2i/extracted/Home_01/Videos/video (11).avi	72196418
+data/le2i/extracted/Home_01/Videos/video (12).avi	37543610
+data/le2i/extracted/Home_01/Videos/video (13).avi	41714012
+data/le2i/extracted/Home_01/Videos/video (14).avi	50054816
+data/le2i/extracted/Home_01/Videos/video (15).avi	41366480
+data/le2i/extracted/Home_01/Videos/video (16).avi	45884414
+data/le2i/extracted/Home_01/Videos/video (17).avi	41714012
+data/le2i/extracted/Home_01/Videos/video (18).avi	37543610
+data/le2i/extracted/Home_01/Videos/video (19).avi	33373210
+data/le2i/extracted/Home_01/Videos/video (2).avi	55538012
+data/le2i/extracted/Home_01/Videos/video (20).avi	37543610
+data/le2i/extracted/Home_01/Videos/video (21).avi	37543610
+data/le2i/extracted/Home_01/Videos/video (22).avi	41714012
+data/le2i/extracted/Home_01/Videos/video (23).avi	41714012
+data/le2i/extracted/Home_01/Videos/video (24).avi	33373210
+data/le2i/extracted/Home_01/Videos/video (25).avi	37022310
+data/le2i/extracted/Home_01/Videos/video (26).avi	37543610
+data/le2i/extracted/Home_01/Videos/video (27).avi	41714012
+data/le2i/extracted/Home_01/Videos/video (28).avi	37543610
+data/le2i/extracted/Home_01/Videos/video (29).avi	47100782
+data/le2i/extracted/Home_01/Videos/video (3).avi	55538012
+data/le2i/extracted/Home_01/Videos/video (30).avi	33373210
+data/le2i/extracted/Home_01/Videos/video (4).avi	55538012
+data/le2i/extracted/Home_01/Videos/video (5).avi	44432410
+data/le2i/extracted/Home_01/Videos/video (6).avi	44432410
+data/le2i/extracted/Home_01/Videos/video (7).avi	49985210
+data/le2i/extracted/Home_01/Videos/video (8).avi	65949516
+data/le2i/extracted/Home_01/Videos/video (9).avi	77749220
+data/le2i/extracted/Home_02/Annotation_files/video (31).txt	6696
+data/le2i/extracted/Home_02/Annotation_files/video (32).txt	4318
+data/le2i/extracted/Home_02/Annotation_files/video (33).txt	3949
+data/le2i/extracted/Home_02/Annotation_files/video (34).txt	4937
+data/le2i/extracted/Home_02/Annotation_files/video (35).txt	4486
+data/le2i/extracted/Home_02/Annotation_files/video (36).txt	3860
+data/le2i/extracted/Home_02/Annotation_files/video (37).txt	5211
+data/le2i/extracted/Home_02/Annotation_files/video (38).txt	4013
+data/le2i/extracted/Home_02/Annotation_files/video (39).txt	3962
+data/le2i/extracted/Home_02/Annotation_files/video (40).txt	5131
+data/le2i/extracted/Home_02/Annotation_files/video (41).txt	5005
+data/le2i/extracted/Home_02/Annotation_files/video (42).txt	3531
+data/le2i/extracted/Home_02/Annotation_files/video (43).txt	3503
+data/le2i/extracted/Home_02/Annotation_files/video (44).txt	6600
+data/le2i/extracted/Home_02/Annotation_files/video (45).txt	4510
+data/le2i/extracted/Home_02/Annotation_files/video (46).txt	5559
+data/le2i/extracted/Home_02/Annotation_files/video (47).txt	6047
+data/le2i/extracted/Home_02/Annotation_files/video (48).txt	5076
+data/le2i/extracted/Home_02/Annotation_files/video (49).txt	6566
+data/le2i/extracted/Home_02/Annotation_files/video (50).txt	6539
+data/le2i/extracted/Home_02/Annotation_files/video (51).txt	5543
+data/le2i/extracted/Home_02/Annotation_files/video (52).txt	4557
+data/le2i/extracted/Home_02/Annotation_files/video (53).txt	4504
+data/le2i/extracted/Home_02/Annotation_files/video (54).txt	4510
+data/le2i/extracted/Home_02/Annotation_files/video (55).txt	4539
+data/le2i/extracted/Home_02/Annotation_files/video (56).txt	7608
+data/le2i/extracted/Home_02/Annotation_files/video (57).txt	4971
+data/le2i/extracted/Home_02/Annotation_files/video (58).txt	7173
+data/le2i/extracted/Home_02/Annotation_files/video (59).txt	4584
+data/le2i/extracted/Home_02/Annotation_files/video (60).txt	6653
+data/le2i/extracted/Home_02/Videos/video (31).avi	54225218
+data/le2i/extracted/Home_02/Videos/video (32).avi	33373210
+data/le2i/extracted/Home_02/Videos/video (33).avi	33373210
+data/le2i/extracted/Home_02/Videos/video (34).avi	41714012
+data/le2i/extracted/Home_02/Videos/video (35).avi	37543610
+data/le2i/extracted/Home_02/Videos/video (36).avi	33373210
+data/le2i/extracted/Home_02/Videos/video (37).avi	55538012
+data/le2i/extracted/Home_02/Videos/video (38).avi	44432410
+data/le2i/extracted/Home_02/Videos/video (39).avi	44432410
+data/le2i/extracted/Home_02/Videos/video (40).avi	55538012
+data/le2i/extracted/Home_02/Videos/video (41).avi	55538012
+data/le2i/extracted/Home_02/Videos/video (42).avi	38879608
+data/le2i/extracted/Home_02/Videos/video (43).avi	38879608
+data/le2i/extracted/Home_02/Videos/video (44).avi	72659150
+data/le2i/extracted/Home_02/Videos/video (45).avi	49985210
+data/le2i/extracted/Home_02/Videos/video (46).avi	61090814
+data/le2i/extracted/Home_02/Videos/video (47).avi	66643616
+data/le2i/extracted/Home_02/Videos/video (48).avi	55538012
+data/le2i/extracted/Home_02/Videos/video (49).avi	72196418
+data/le2i/extracted/Home_02/Videos/video (50).avi	72196418
+data/le2i/extracted/Home_02/Videos/video (51).avi	61090814
+data/le2i/extracted/Home_02/Videos/video (52).avi	49985210
+data/le2i/extracted/Home_02/Videos/video (53).avi	49985210
+data/le2i/extracted/Home_02/Videos/video (54).avi	49985210
+data/le2i/extracted/Home_02/Videos/video (55).avi	49985210
+data/le2i/extracted/Home_02/Videos/video (56).avi	83302020
+data/le2i/extracted/Home_02/Videos/video (57).avi	55538012
+data/le2i/extracted/Home_02/Videos/video (58).avi	77749220
+data/le2i/extracted/Home_02/Videos/video (59).avi	49985210
+data/le2i/extracted/Home_02/Videos/video (60).avi	72196418
+data/le2i/extracted/Lecture room/video (1).avi	67698636
+data/le2i/extracted/Lecture room/video (10).avi	117099468
+data/le2i/extracted/Lecture room/video (11).avi	86223948
+data/le2i/extracted/Lecture room/video (12).avi	160325196
+data/le2i/extracted/Lecture room/video (13).avi	98574156
+data/le2i/extracted/Lecture room/video (14).avi	101661708
+data/le2i/extracted/Lecture room/video (15).avi	140849868
+data/le2i/extracted/Lecture room/video (16).avi	206638476
+data/le2i/extracted/Lecture room/video (17).avi	120187020
+data/le2i/extracted/Lecture room/video (18).avi	249864204
+data/le2i/extracted/Lecture room/video (19).avi	194288268
+data/le2i/extracted/Lecture room/video (2).avi	120187020
+data/le2i/extracted/Lecture room/video (20).avi	70786188
+data/le2i/extracted/Lecture room/video (21).avi	268389516
+data/le2i/extracted/Lecture room/video (22).avi	234426444
+data/le2i/extracted/Lecture room/video (23).avi	160325196
+data/le2i/extracted/Lecture room/video (24).avi	342490764
+data/le2i/extracted/Lecture room/video (25).avi	89311500
+data/le2i/extracted/Lecture room/video (26).avi	339403212
+data/le2i/extracted/Lecture room/video (27).avi	61523532
+data/le2i/extracted/Lecture room/video (3).avi	147974988
+data/le2i/extracted/Lecture room/video (4).avi	95486604
+data/le2i/extracted/Lecture room/video (5).avi	92399052
+data/le2i/extracted/Lecture room/video (6).avi	67698636
+data/le2i/extracted/Lecture room/video (7).avi	80048844
+data/le2i/extracted/Lecture room/video (8).avi	171487884
+data/le2i/extracted/Lecture room/video (9).avi	222076236
+data/le2i/extracted/Office/video (1).avi	98574156
+data/le2i/extracted/Office/video (10).avi	63898572
+data/le2i/extracted/Office/video (11).avi	45848268
+data/le2i/extracted/Office/video (12).avi	70786188
+data/le2i/extracted/Office/video (13).avi	188113164
+data/le2i/extracted/Office/video (14).avi	41098188
+data/le2i/extracted/Office/video (15).avi	75536268
+data/le2i/extracted/Office/video (16).avi	101661708
+data/le2i/extracted/Office/video (17).avi	51548364
+data/le2i/extracted/Office/video (18).avi	181938060
+data/le2i/extracted/Office/video (19).avi	78148812
+data/le2i/extracted/Office/video (2).avi	61523532
+data/le2i/extracted/Office/video (20).avi	126362124
+data/le2i/extracted/Office/video (21).avi	101661708
+data/le2i/extracted/Office/video (22).avi	52498380
+data/le2i/extracted/Office/video (23).avi	272189580
+data/le2i/extracted/Office/video (24).avi	196900812
+data/le2i/extracted/Office/video (25).avi	234663948
+data/le2i/extracted/Office/video (26).avi	118524492
+data/le2i/extracted/Office/video (27).avi	192625740
+data/le2i/extracted/Office/video (28).avi	119949516
+data/le2i/extracted/Office/video (29).avi	290002380
+data/le2i/extracted/Office/video (3).avi	110924364
+data/le2i/extracted/Office/video (30).avi	296177484
+data/le2i/extracted/Office/video (31).avi	48223308
+data/le2i/extracted/Office/video (32).avi	129212172
+data/le2i/extracted/Office/video (33).avi	151775052
+data/le2i/extracted/Office/video (4).avi	76011276
+data/le2i/extracted/Office/video (5).avi	56535948
+data/le2i/extracted/Office/video (6).avi	98574156
+data/le2i/extracted/Office/video (7).avi	51548364
+data/le2i/extracted/Office/video (8).avi	99524172
+data/le2i/extracted/Office/video (9).avi	48935820
+data/le2i/scenes_zip/Coffee_room_01.zip	1969060945
+data/le2i/scenes_zip/Coffee_room_02.zip	1790732791
+data/le2i/scenes_zip/Home_01.zip	995893656
+data/le2i/scenes_zip/Home_02.zip	1208472077
+data/le2i/scenes_zip/Lecture_room.zip	1897312379
+data/le2i/scenes_zip/Office.zip	1747227629
+data/stock_review/190167_large.mp4	18433326
+data/test_videos/cctv_manifest.csv	125
+data/test_videos/fall_le2i_coffee01_v10.mp4	1356328
+data/test_videos/fall_le2i_coffee01_v24.mp4	979566
+data/test_videos/fall_le2i_coffee02_v59.mp4	993189
+data/test_videos/fall_le2i_home01_v20.mp4	1694263
+data/test_videos/fall_le2i_home01_v7.mp4	1826041
+data/test_videos/fall_urfd_02.mp4	448652
+data/test_videos/fall_urfd_07.mp4	677648
+data/test_videos/normal_le2i_coffee02_v61.mp4	4271280
+data/test_videos/normal_le2i_home02_v42.mp4	1198526
+data/test_videos/normal_le2i_home02_v50.mp4	2275844
+data/test_videos/normal_store_cctv1.mp4	2659805
+data/test_videos/normal_store_cctv2.mp4	1865200
+data/test_videos/normal_store_cctv3.mp4	1211886
+data/test_videos/normal_urfd_adl04.mp4	910746
+data/test_videos/normal_urfd_adl08.mp4	966253
+data/urfd/adl-01-cam0.mp4	1194846
+data/urfd/adl-02-cam0.mp4	1448005
+data/urfd/adl-03-cam0.mp4	1451527
+data/urfd/adl-04-cam0.mp4	1209093
+data/urfd/adl-05-cam0.mp4	1436668
+data/urfd/adl-06-cam0.mp4	1847269
+data/urfd/adl-07-cam0.mp4	1452738
+data/urfd/adl-08-cam0.mp4	1451956
+data/urfd/adl-09-cam0.mp4	1193373
+data/urfd/adl-10-cam0.mp4	2472849
+data/urfd/adl-11-cam0.mp4	2463501
+data/urfd/adl-12-cam0.mp4	2069098
+data/urfd/adl-13-cam0.mp4	2208233
+data/urfd/adl-14-cam0.mp4	1954831
+data/urfd/adl-15-cam0.mp4	2284264
+data/urfd/adl-16-cam0.mp4	1991883
+data/urfd/adl-17-cam0.mp4	1901302
+data/urfd/adl-18-cam0.mp4	2207687
+data/urfd/adl-19-cam0.mp4	2120189
+data/urfd/adl-20-cam0.mp4	2246600
+data/urfd/adl-21-cam0.mp4	2334630
+data/urfd/adl-22-cam0.mp4	1989087
+data/urfd/adl-23-cam0.mp4	1820847
+data/urfd/adl-24-cam0.mp4	549317
+data/urfd/adl-25-cam0.mp4	866916
+data/urfd/adl-26-cam0.mp4	772272
+data/urfd/adl-27-cam0.mp4	799390
+data/urfd/adl-28-cam0.mp4	648948
+data/urfd/adl-29-cam0.mp4	997498
+data/urfd/adl-30-cam0.mp4	3306896
+data/urfd/adl-31-cam0.mp4	2013943
+data/urfd/adl-32-cam0.mp4	1666663
+data/urfd/adl-33-cam0.mp4	1636974
+data/urfd/adl-34-cam0.mp4	1572319
+data/urfd/adl-35-cam0.mp4	2317434
+data/urfd/adl-36-cam0.mp4	2797589
+data/urfd/adl-37-cam0.mp4	2897423
+data/urfd/adl-38-cam0.mp4	2904677
+data/urfd/adl-39-cam0.mp4	2236255
+data/urfd/adl-40-cam0.mp4	2784077
+data/urfd/fall-01-cam0.mp4	1299104
+data/urfd/fall-02-cam0.mp4	878005
+data/urfd/fall-03-cam0.mp4	1756850
+data/urfd/fall-04-cam0.mp4	754417
+data/urfd/fall-05-cam0.mp4	1232883
+data/urfd/fall-06-cam0.mp4	780369
+data/urfd/fall-07-cam0.mp4	1250353
+data/urfd/fall-08-cam0.mp4	706875
+data/urfd/fall-09-cam0.mp4	1493300
+data/urfd/fall-10-cam0.mp4	1037824
+data/urfd/fall-11-cam0.mp4	1047151
+data/urfd/fall-12-cam0.mp4	861145
+data/urfd/fall-13-cam0.mp4	657267
+data/urfd/fall-14-cam0.mp4	444232
+data/urfd/fall-15-cam0.mp4	534994
+data/urfd/fall-16-cam0.mp4	395666
+data/urfd/fall-17-cam0.mp4	740530
+data/urfd/fall-18-cam0.mp4	477123
+data/urfd/fall-19-cam0.mp4	782681
+data/urfd/fall-20-cam0.mp4	877877
+data/urfd/fall-21-cam0.mp4	393784
+data/urfd/fall-22-cam0.mp4	402611
+data/urfd/fall-23-cam0.mp4	571987
+data/urfd/fall-24-cam0.mp4	435178
+data/urfd/fall-25-cam0.mp4	664556
+data/urfd/fall-26-cam0.mp4	442210
+data/urfd/fall-27-cam0.mp4	715302
+data/urfd/fall-28-cam0.mp4	493653
+data/urfd/fall-29-cam0.mp4	794004
+data/urfd/fall-30-cam0.mp4	522525
+data/urfd/urfall-cam0-falls.csv	233957
+detectors/base.py	5911
+detectors/events.py	8114
+detectors/registry.py	927
+detectors/rule_based.py	2776
+detectors/temporal_model.py	8056
+detectors/__init__.py	609
+detectors/__pycache__/base.cpython-314.pyc	10857
+detectors/__pycache__/events.cpython-314.pyc	12014
+detectors/__pycache__/registry.cpython-314.pyc	1766
+detectors/__pycache__/rule_based.cpython-314.pyc	3888
+detectors/__pycache__/temporal_model.cpython-314.pyc	11958
+detectors/__pycache__/__init__.cpython-314.pyc	655
+runs/comparison.json	3348
+runs/eval_cctv.json	2549
+runs/eval_test.json	15409
+runs/split.json	6002
+runs/cnn/best.pt	276233
+runs/cnn/config.yaml	808
+runs/cnn/metrics.json	744
+runs/cnn/split.json	6002
+runs/cnn_cctv/best.pt	276169
+runs/cnn_cctv/config.yaml	815
+runs/cnn_cctv/metrics.json	751
+runs/cnn_cctv/split.json	6002
+runs/logs/calibrate_cnn.txt	1013
+runs/logs/calibrate_cnn_cctv.txt	1014
+runs/logs/calibrate_lstm.txt	1013
+runs/logs/calibrate_lstm_cctv.txt	1012
+runs/logs/compare.txt	1091
+runs/logs/compare_final.txt	1177
+runs/logs/eval_cctv.txt	1989
+runs/logs/eval_test.txt	1975
+runs/logs/train_cnn.txt	3641
+runs/logs/train_cnn_cctv.txt	2898
+runs/logs/train_lstm.txt	3270
+runs/logs/train_lstm_cctv.txt	3052
+runs/lstm/best.pt	285951
+runs/lstm/config.yaml	810
+runs/lstm/metrics.json	741
+runs/lstm/split.json	6002
+runs/lstm_cctv/best.pt	285951
+runs/lstm_cctv/config.yaml	817
+runs/lstm_cctv/metrics.json	746
+runs/lstm_cctv/split.json	6002
+runs/urfd_only_cnn/best.pt	274461
+runs/urfd_only_cnn/config.yaml	680
+runs/urfd_only_cnn/metrics.json	502
+runs/urfd_only_cnn/split.json	1487
+tests/conftest.py	328
+tests/synth.py	5342
+tests/test_attendance_demo.py	8807
+tests/test_cinematic.py	3795
+tests/test_datasets.py	5635
+tests/test_demo.py	2715
+tests/test_detectors.py	12458
+tests/test_events.py	5661
+tests/test_features.py	11555
+tests/test_gui.py	1356
+tests/test_model.py	1666
+tests/test_pipeline.py	18137
+tests/test_splits.py	2391
+tests/test_train_utils.py	4826
+tests/__init__.py	0
+train/calibrate.py	6420
+train/compare.py	6437
+train/datasets.py	10920
+train/evaluation.py	4616
+train/model.py	4182
+train/prepare_data.py	15581
+train/splits.py	2277
+train/train.py	21170
+train/__init__.py	66
+train/__pycache__/model.cpython-314.pyc	7607
+train/__pycache__/__init__.cpython-314.pyc	211

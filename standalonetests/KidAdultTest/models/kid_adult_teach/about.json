@@ -1,0 +1,7 @@
+{
+  "what": "Child-or-adult step on top of SigLIP2 base (models/siglip2_base) picture features of one person crop. p_child = sigmoid(scale * (features . weight) + bias), features L2-normalised.",
+  "taught_on": "12162 labelled people (9758 kids, 2404 adults) from E:/VG-testdata/daycare (Roboflow 'daycare' v2, CC BY 4.0), pictures stretched to 1138x640",
+  "taught": "2026-12-16T14:25",
+  "scores": "new nursery 92 % separation (kids right 94 %, adults right 73 %); see daycare_eval/fairness_sites.py",
+  "licence": "SigLIP2: Apache-2.0. Dataset: CC BY 4.0 (credit Roboflow user 'daycare')."
+}

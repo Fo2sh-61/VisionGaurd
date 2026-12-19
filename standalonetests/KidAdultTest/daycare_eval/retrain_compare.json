@@ -1,0 +1,242 @@
+{
+ "old": {
+  "colour": {
+   "separation": 92.16935445092366,
+   "kids_right": 93.717974994876,
+   "adults_right": 72.8369384359401,
+   "kids": 9758,
+   "adults": 2404
+  },
+  "grey": {
+   "separation": 83.94498736325534,
+   "kids_right": 94.65648854961832,
+   "adults_right": 53.855799373040746,
+   "kids": 8515,
+   "adults": 1595
+  },
+  "per_nursery": {
+   "A": {
+    "colour": {
+     "separation": 97.20697637118604,
+     "kids_right": 95.37987679671458,
+     "adults_right": 85.34233365477338,
+     "kids": 4870,
+     "adults": 1037
+    },
+    "grey": null
+   },
+   "B": {
+    "colour": {
+     "separation": 82.48388327676581,
+     "kids_right": 94.74223284397405,
+     "adults_right": 51.44385026737967,
+     "kids": 2929,
+     "adults": 935
+    },
+    "grey": {
+     "separation": 80.40072792401986,
+     "kids_right": 94.94897959183673,
+     "adults_right": 52.65700483091788,
+     "kids": 3920,
+     "adults": 621
+    }
+   },
+   "C": {
+    "colour": {
+     "separation": 95.99911614013197,
+     "kids_right": 88.05513016845329,
+     "adults_right": 89.12037037037037,
+     "kids": 1959,
+     "adults": 432
+    },
+    "grey": {
+     "separation": 86.76062946734801,
+     "kids_right": 94.4069640914037,
+     "adults_right": 54.62012320328542,
+     "kids": 4595,
+     "adults": 974
+    }
+   }
+  }
+ },
+ "+p3": {
+  "colour": {
+   "separation": 91.71047502642142,
+   "kids_right": 91.45316663250667,
+   "adults_right": 76.03993344425956,
+   "kids": 9758,
+   "adults": 2404
+  },
+  "grey": {
+   "separation": 87.25507816742352,
+   "kids_right": 86.49442160892542,
+   "adults_right": 70.03134796238244,
+   "kids": 8515,
+   "adults": 1595
+  },
+  "per_nursery": {
+   "A": {
+    "colour": {
+     "separation": 97.34271383848925,
+     "kids_right": 92.1971252566735,
+     "adults_right": 89.19961427193829,
+     "kids": 4870,
+     "adults": 1037
+    },
+    "grey": null
+   },
+   "B": {
+    "colour": {
+     "separation": 86.22110081190675,
+     "kids_right": 93.20587231136906,
+     "adults_right": 53.15508021390374,
+     "kids": 2929,
+     "adults": 935
+    },
+    "grey": {
+     "separation": 85.69099378881988,
+     "kids_right": 85.79081632653062,
+     "adults_right": 69.88727858293076,
+     "kids": 3920,
+     "adults": 621
+    }
+   },
+   "C": {
+    "colour": {
+     "separation": 97.05915716635471,
+     "kids_right": 86.98315467075038,
+     "adults_right": 93.98148148148148,
+     "kids": 1959,
+     "adults": 432
+    },
+    "grey": {
+     "separation": 88.36528858034691,
+     "kids_right": 87.09466811751905,
+     "adults_right": 70.12320328542094,
+     "kids": 4595,
+     "adults": 974
+    }
+   }
+  }
+ },
+ "+p3all": {
+  "colour": {
+   "separation": 90.36318679088858,
+   "kids_right": 88.50174216027874,
+   "adults_right": 76.41430948419301,
+   "kids": 9758,
+   "adults": 2404
+  },
+  "grey": {
+   "separation": 88.99295545202362,
+   "kids_right": 86.54139753376394,
+   "adults_right": 74.29467084639498,
+   "kids": 8515,
+   "adults": 1595
+  },
+  "per_nursery": {
+   "A": {
+    "colour": {
+     "separation": 97.10850482853121,
+     "kids_right": 89.38398357289527,
+     "adults_right": 91.61041465766635,
+     "kids": 4870,
+     "adults": 1037
+    },
+    "grey": null
+   },
+   "B": {
+    "colour": {
+     "separation": 85.76218270914312,
+     "kids_right": 91.29395698190508,
+     "adults_right": 51.33689839572193,
+     "kids": 2929,
+     "adults": 935
+    },
+    "grey": {
+     "separation": 87.97253442439778,
+     "kids_right": 87.21938775510203,
+     "adults_right": 71.98067632850241,
+     "kids": 3920,
+     "adults": 621
+    }
+   },
+   "C": {
+    "colour": {
+     "separation": 96.49575558202409,
+     "kids_right": 82.1337417049515,
+     "adults_right": 94.21296296296296,
+     "kids": 1959,
+     "adults": 432
+    },
+    "grey": {
+     "separation": 89.61834687735308,
+     "kids_right": 85.96300326441785,
+     "adults_right": 75.7700205338809,
+     "kids": 4595,
+     "adults": 974
+    }
+   }
+  }
+ },
+ "+p3all+g": {
+  "colour": {
+   "separation": 90.42600695568191,
+   "kids_right": 88.98339823734372,
+   "adults_right": 78.74376039933443,
+   "kids": 9758,
+   "adults": 2404
+  },
+  "grey": {
+   "separation": 88.21685500601004,
+   "kids_right": 87.86846741045214,
+   "adults_right": 72.10031347962382,
+   "kids": 8515,
+   "adults": 1595
+  },
+  "per_nursery": {
+   "A": {
+    "colour": {
+     "separation": 97.4678180424895,
+     "kids_right": 88.91170431211499,
+     "adults_right": 94.0212150433944,
+     "kids": 4870,
+     "adults": 1037
+    },
+    "grey": null
+   },
+   "B": {
+    "colour": {
+     "separation": 84.85095568380368,
+     "kids_right": 91.70365312393308,
+     "adults_right": 55.18716577540107,
+     "kids": 2929,
+     "adults": 935
+    },
+    "grey": {
+     "separation": 87.91600939892865,
+     "kids_right": 89.6938775510204,
+     "adults_right": 69.08212560386472,
+     "kids": 3920,
+     "adults": 621
+    }
+   },
+   "C": {
+    "colour": {
+     "separation": 96.7128211672622,
+     "kids_right": 85.0944359367024,
+     "adults_right": 93.05555555555556,
+     "kids": 1959,
+     "adults": 432
+    },
+    "grey": {
+     "separation": 88.26947869861223,
+     "kids_right": 86.31120783460283,
+     "adults_right": 74.02464065708418,
+     "kids": 4595,
+     "adults": 974
+    }
+   }
+  }
+ }
+}

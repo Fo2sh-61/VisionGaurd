@@ -1,0 +1,17 @@
+{
+  "frames": 317,
+  "size": [
+    1320,
+    720
+  ],
+  "unknown_face_looks": 1,
+  "arrivals": {
+    "Mohamed Fouad": {
+      "clock": 29660.033747300215,
+      "status": "late",
+      "minutes_late": 15,
+      "video_seconds": 0.03,
+      "score": 0.773
+    }
+  }
+}

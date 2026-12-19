@@ -1,0 +1,28 @@
+{
+  "cameras": [
+    {
+      "enabled": false,
+      "type": "ip_camera",
+      "webcam_idx": "0",
+      "ip": "<private-ip>",
+      "user": "itroom",
+      "pass": "it__room",
+      "dvr_ip": "",
+      "dvr_user": "admin",
+      "dvr_pass": "",
+      "dvr_ch": "1"
+    },
+    {
+      "enabled": true,
+      "type": "webcam",
+      "webcam_idx": "0",
+      "ip": "",
+      "user": "",
+      "pass": "",
+      "dvr_ip": "",
+      "dvr_user": "admin",
+      "dvr_pass": "",
+      "dvr_ch": "1"
+    }
+  ]
+}

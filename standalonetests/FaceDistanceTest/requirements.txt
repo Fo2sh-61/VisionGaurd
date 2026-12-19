@@ -1,0 +1,4 @@
+opencv-python>=4.8
+numpy>=1.24
+# Optional, only for the G key (models on the graphics card):
+#   tensorrt  torch (CUDA build)  onnx

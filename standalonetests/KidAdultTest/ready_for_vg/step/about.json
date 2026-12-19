@@ -1,0 +1,7 @@
+{
+  "what": "Same child-or-adult step as siglip2_child_adult.npz, taught on more pictures.",
+  "taught_on": "44709 people rows (36997 kid, 7712 adult): daycare in colour and Roboflow 'Project3' v1 (workspace2-ys4oh, CC BY 4.0; grey)",
+  "taught": "2026-12-16T15:41",
+  "scores": "see daycare_eval/retrain_compare.py, recipe '+p3all'",
+  "licence": "SigLIP2: Apache-2.0. Datasets: CC BY 4.0 (credit Roboflow users 'daycare' and 'Workspace2')."
+}

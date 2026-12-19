@@ -1,0 +1,1 @@
+done 1447 pictures in 120 s; detections not matching a labelled person: 3410

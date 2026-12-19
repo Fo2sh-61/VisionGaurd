@@ -1,0 +1,37 @@
+# Tracking configuration for Constrained Multi-Camera Person Tracking
+# All thresholds, latency targets, and runtime settings externalized per constitution § 17
+# Schema: specs/004-multicam-person-tracking/contracts/cli-contract.md
+
+thresholds:
+  cross_camera_match: 0.48   # Minimum score for a confirmed sighting (below = UNCERTAIN)
+  face_confirmation:  0.55   # Face similarity required to use face as primary score
+  match_margin:       0.06   # best - second_best below this => UNCERTAIN regardless of score
+  high_label:         0.80   # HIGH label cutoff
+  medium_label:       0.60   # MEDIUM label cutoff
+  low_label:          0.48   # LOW label cutoff (same as cross_camera_match)
+
+fusion:
+  body_weight:   0.60
+  color_weight:  0.40
+  face_override: true        # If face similarity strong, override body fallback
+
+realtime:
+  target_latency_ms:     2000
+  session_timeout_min:   30
+  display_width_per_cam: 640
+  display_height:        480
+  beep_frequency_hz:     1000
+  beep_duration_ms:      150
+
+historical:
+  frames_per_second:      1
+  merge_gap_seconds:      5.0
+  max_processing_seconds: 300
+
+query:
+  max_cameras: 3
+  single_lock: true          # Only one session or query at a time
+
+report:
+  thumbnail_size: [128, 256]
+  uncertain_section: true

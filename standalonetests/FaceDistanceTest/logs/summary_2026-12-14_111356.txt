@@ -1,0 +1,10 @@
+Face distance test - summary
+Run time 4 min 8 s, average 10.1 FPS
+Camera 1280x720 pixels. VisionGuard opens this webcam at its default size (usually 640x480) - the README shows how to test at that size
+Calibration: face 142 px wide at 1 m
+
+Named (green):
+  1: farthest 0.6 m, smallest face 235 px wide, green for 6.2 s in total
+
+Too small to name: not seen
+Too far started at about 3.1 m (face 46 px wide, smaller side 46 px)

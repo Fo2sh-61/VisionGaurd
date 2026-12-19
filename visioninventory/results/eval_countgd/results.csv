@@ -1,0 +1,19 @@
+test,file,note,examples,mode,threshold,example_score,truth,count,error,accuracy,ms
+t1_fruit_boxes,fruit_boxes.jpg,"two stacks of cardboard trays, two different prints (Fresh / Fruits frais)",ex1,fixed 0.23,0.23,,19,19,0,1.0,1805.8
+t1_fruit_boxes,fruit_boxes.jpg,"two stacks of cardboard trays, two different prints (Fresh / Fruits frais)",ex2,fixed 0.23,0.23,,19,19,0,1.0,534.0
+t1_fruit_boxes,fruit_boxes.jpg,"two stacks of cardboard trays, two different prints (Fresh / Fruits frais)",ex3,fixed 0.23,0.23,,19,19,0,1.0,522.0
+t1_fruit_boxes,fruit_boxes.jpg,"two stacks of cardboard trays, two different prints (Fresh / Fruits frais)",all,fixed 0.23,0.23,,19,19,0,1.0,527.1
+t2_crates,crates.jpg,RED crates only; same crate shape in yellow and green must not count,ex1,fixed 0.23,0.23,,6,24,18,0.0,605.1
+t2_crates,crates.jpg,RED crates only; same crate shape in yellow and green must not count,ex2,fixed 0.23,0.23,,6,22,16,0.0,570.1
+t2_crates,crates.jpg,RED crates only; same crate shape in yellow and green must not count,all,fixed 0.23,0.23,,6,24,18,0.0,566.7
+t3_crates,crates.jpg,YELLOW crates only,ex1,fixed 0.23,0.23,,2,21,19,0.0,606.5
+t4_crates,crates.jpg,"blue crates, leftmost short stack only",ex1,fixed 0.23,0.23,,8,8,0,1.0,584.3
+t4_crates,crates.jpg,"blue crates, leftmost short stack only",ex2,fixed 0.23,0.23,,8,8,0,1.0,569.8
+t4_crates,crates.jpg,"blue crates, leftmost short stack only",all,fixed 0.23,0.23,,8,8,0,1.0,573.2
+t5_rice_sacks_navy,rice_sacks_navy.jpg,"rice sacks, mixed yellow and white, overlapping; left part of the pile only",ex1,fixed 0.23,0.23,,14,14,0,1.0,598.7
+t5_rice_sacks_navy,rice_sacks_navy.jpg,"rice sacks, mixed yellow and white, overlapping; left part of the pile only",ex2,fixed 0.23,0.23,,14,14,0,1.0,595.7
+t5_rice_sacks_navy,rice_sacks_navy.jpg,"rice sacks, mixed yellow and white, overlapping; left part of the pile only",ex3,fixed 0.23,0.23,,14,14,0,1.0,575.3
+t5_rice_sacks_navy,rice_sacks_navy.jpg,"rice sacks, mixed yellow and white, overlapping; left part of the pile only",all,fixed 0.23,0.23,,14,14,0,1.0,578.0
+t6_crates,crates.jpg,"RED crates, with one yellow and one green crate drawn as do-not-count",ex1,fixed 0.23,0.23,,6,24,18,0.0,583.5
+t6_crates,crates.jpg,"RED crates, with one yellow and one green crate drawn as do-not-count",ex2,fixed 0.23,0.23,,6,22,16,0.0,574.0
+t6_crates,crates.jpg,"RED crates, with one yellow and one green crate drawn as do-not-count",all,fixed 0.23,0.23,,6,24,18,0.0,590.9

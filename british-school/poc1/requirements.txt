@@ -1,0 +1,15 @@
+# Smart Campus AI — Camera 07 POC
+# Install: pip install -r requirements.txt
+#
+# NOTE: PyTorch (CUDA 12.7) must be installed separately via pytorch.org before
+# running this file — e.g.:
+#   pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu124
+#
+# TensorRT (optional, recommended):
+#   pip install tensorrt==10.9.0.post1 --index-url https://pypi.ngc.nvidia.com
+#   OR install via CUDA Toolkit / TensorRT MSI on Windows
+
+ultralytics>=8.2
+supervision>=0.21
+opencv-python>=4.8
+numpy

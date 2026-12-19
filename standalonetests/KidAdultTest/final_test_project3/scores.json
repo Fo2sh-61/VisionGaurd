@@ -1,0 +1,30 @@
+{
+ "siglip2": {
+  "separation": 48.078283390734036,
+  "no_reading_kids": 0.0,
+  "no_reading_adults": 0.0,
+  "mid_kids_child": 12.037580739870815,
+  "mid_adults_adult": 87.08463949843261,
+  "band_kids_child": 9.17204932472108,
+  "band_kids_adult": 82.80681150910158,
+  "band_adults_adult": 80.25078369905957,
+  "band_adults_child": 9.404388714733543,
+  "separation_big": 66.88485432186958,
+  "n_kids": 8515,
+  "n_adults": 1595
+ },
+ "taught": {
+  "separation": 86.28360426096673,
+  "no_reading_kids": 0.0,
+  "no_reading_adults": 0.0,
+  "mid_kids_child": 93.45860246623606,
+  "mid_adults_adult": 58.6833855799373,
+  "band_kids_child": 89.24251321197886,
+  "band_kids_adult": 3.64063417498532,
+  "band_adults_adult": 51.03448275862069,
+  "band_adults_child": 34.608150470219435,
+  "separation_big": 82.82150921012348,
+  "n_kids": 8515,
+  "n_adults": 1595
+ }
+}

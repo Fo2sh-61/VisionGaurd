@@ -1,0 +1,11 @@
+Face distance test - summary
+Run time 1 min 4 s, average 12.3 FPS
+Camera 1280x720 pixels. VisionGuard opens this webcam at its default size (usually 640x480) - the README shows how to test at that size
+Faces could be named from 24 px (VisionGuard names only from 80 px)
+Distance unknown - press C at 1 m next time
+
+Named (green):
+  fo2sh: farthest distance unknown, smallest face 35 px wide, green for 0.1 s in total
+
+Too small to name: not seen
+Too far: not seen

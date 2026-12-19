@@ -1,0 +1,48 @@
+{
+  "_counted_by": "Claude, by eye, 21 Nov 2026. Check before trusting: rice is +/-1 (sacks on the area edge).",
+  "images": [
+    {
+      "file": "fruit_boxes.jpg",
+      "truth": 19,
+      "note": "two stacks of cardboard trays, two different prints (Fresh / Fruits frais)",
+      "examples": [[0, 870, 954, 1133], [979, 838, 1920, 1094], [0, 1133, 954, 1382]]
+    },
+    {
+      "file": "crates.jpg",
+      "truth": 6,
+      "note": "RED crates only; same crate shape in yellow and green must not count",
+      "roi": [[350, 500], [740, 500], [740, 1225], [350, 1225]],
+      "examples": [[368, 730, 712, 795], [362, 508, 708, 583]]
+    },
+    {
+      "file": "crates.jpg",
+      "truth": 2,
+      "note": "YELLOW crates only",
+      "negatives": [[368, 730, 712, 795], [380, 985, 722, 1065]],
+      "roi": [[350, 500], [740, 500], [740, 1225], [350, 1225]],
+      "examples": [[366, 648, 712, 728]]
+    },
+    {
+      "file": "crates.jpg",
+      "truth": 8,
+      "note": "blue crates, leftmost short stack only",
+      "roi": [[190, 500], [372, 500], [372, 1175], [190, 1175]],
+      "examples": [[198, 680, 368, 760], [200, 925, 372, 1005]]
+    },
+    {
+      "file": "rice_sacks_navy.jpg",
+      "truth": 14,
+      "note": "rice sacks, mixed yellow and white, overlapping; left part of the pile only",
+      "roi": [[20, 100], [470, 100], [470, 1200], [20, 1200]],
+      "examples": [[110, 415, 475, 600], [200, 880, 535, 1055], [155, 1045, 460, 1180]]
+    },
+    {
+      "file": "crates.jpg",
+      "truth": 6,
+      "note": "RED crates, with one yellow and one green crate drawn as do-not-count",
+      "roi": [[350, 500], [740, 500], [740, 1225], [350, 1225]],
+      "examples": [[368, 730, 712, 795], [362, 508, 708, 583]],
+      "negatives": [[366, 648, 712, 728], [380, 985, 722, 1065]]
+    }
+  ]
+}

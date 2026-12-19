@@ -1,0 +1,118 @@
+{
+  "name": "fo2sh",
+  "slug": "fo2sh",
+  "model": "sface-2021dec",
+  "created": "2026-12-14T12:17:02",
+  "photos": [
+    {
+      "pose": "auto-01",
+      "file": "auto-01.jpg",
+      "quality": 58.2,
+      "yaw_deg": 7.8,
+      "pitch_deg": 0.0,
+      "face_px": 36,
+      "confidence": 0.9256,
+      "sharpness": 21.4,
+      "brightness": 116.3
+    },
+    {
+      "pose": "auto-02",
+      "file": "auto-02.jpg",
+      "quality": 57.0,
+      "yaw_deg": -3.8,
+      "pitch_deg": 0.0,
+      "face_px": 41,
+      "confidence": 0.9009,
+      "sharpness": 13.5,
+      "brightness": 110.0
+    },
+    {
+      "pose": "auto-03",
+      "file": "auto-03.jpg",
+      "quality": 57.8,
+      "yaw_deg": 20.5,
+      "pitch_deg": 0.0,
+      "face_px": 36,
+      "confidence": 0.9187,
+      "sharpness": 13.9,
+      "brightness": 123.9
+    },
+    {
+      "pose": "auto-04",
+      "file": "auto-04.jpg",
+      "quality": 57.6,
+      "yaw_deg": -16.4,
+      "pitch_deg": 0.0,
+      "face_px": 38,
+      "confidence": 0.9129,
+      "sharpness": 10.2,
+      "brightness": 117.8
+    },
+    {
+      "pose": "auto-05",
+      "file": "auto-05.jpg",
+      "quality": 57.6,
+      "yaw_deg": -32.6,
+      "pitch_deg": 0.0,
+      "face_px": 37,
+      "confidence": 0.913,
+      "sharpness": 7.1,
+      "brightness": 121.4
+    },
+    {
+      "pose": "auto-06",
+      "file": "auto-06.jpg",
+      "quality": 57.8,
+      "yaw_deg": 3.0,
+      "pitch_deg": 0.0,
+      "face_px": 49,
+      "confidence": 0.917,
+      "sharpness": 24.1,
+      "brightness": 109.8
+    },
+    {
+      "pose": "auto-07",
+      "file": "auto-07.jpg",
+      "quality": 57.6,
+      "yaw_deg": 18.6,
+      "pitch_deg": 0.0,
+      "face_px": 35,
+      "confidence": 0.9122,
+      "sharpness": 9.7,
+      "brightness": 114.3
+    },
+    {
+      "pose": "auto-08",
+      "file": "auto-08.jpg",
+      "quality": 57.5,
+      "yaw_deg": 25.6,
+      "pitch_deg": 0.0,
+      "face_px": 36,
+      "confidence": 0.9104,
+      "sharpness": 13.2,
+      "brightness": 121.3
+    },
+    {
+      "pose": "auto-09",
+      "file": "auto-09.jpg",
+      "quality": 57.5,
+      "yaw_deg": -36.8,
+      "pitch_deg": 0.0,
+      "face_px": 36,
+      "confidence": 0.9107,
+      "sharpness": 7.9,
+      "brightness": 114.1
+    },
+    {
+      "pose": "auto-10",
+      "file": "auto-10.jpg",
+      "quality": 57.9,
+      "yaw_deg": -30.6,
+      "pitch_deg": 0.0,
+      "face_px": 37,
+      "confidence": 0.9194,
+      "sharpness": 8.4,
+      "brightness": 120.7
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+WARNING 'half' is deprecated and will be removed in the future. Use 'quantize' instead.
+WARNING 'half' is deprecated and will be removed in the future. Use 'quantize' instead.
+daycare 1 / 1447, 0 s
+daycare 301 / 1447, 36 s
+daycare 601 / 1447, 72 s
+daycare 901 / 1447, 114 s
+daycare 1201 / 1447, 153 s
+alignment with stored colour features: lowest likeness 0.9996 (should be ~1)
+Project3 train: 1982 source pictures, 76 left out (no sure labels)
+Project3 1 / 2741, 201 s
+Project3 301 / 2741, 224 s
+Project3 601 / 2741, 245 s
+Project3 901 / 2741, 267 s
+Project3 1201 / 2741, 291 s
+Project3 1501 / 2741, 313 s
+Project3 1801 / 2741, 338 s
+Project3 2101 / 2741, 371 s
+Project3 2401 / 2741, 410 s
+Project3 2701 / 2741, 450 s
+Project3 train: 18724 kids, 3713 adults
+Project3 valid: 5591 kids, 1068 adults
+Project3 test: 2924 kids, 527 adults
+done in 458 s

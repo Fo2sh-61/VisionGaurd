@@ -1,0 +1,9 @@
+# For the private Python copy only:
+#   python -m venv --system-site-packages .venv
+# It reuses torch (CUDA build), opencv-python, ultralytics, scipy and Pillow from the system Python.
+timm==0.8.13.dev0
+safetensors
+huggingface_hub<1.0   # only to download the model again
+transformers==4.51.0  # the taught child/adult model (SigLIP2); brings tokenizers and regex
+# Plus the MiVOLO code (Apache-2.0): github.com/WildChlamydia/MiVOLO at commit 37475e3,
+# its mivolo\ folder copied into .venv\Lib\site-packages\ (its own installer pins old versions).

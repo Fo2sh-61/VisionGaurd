@@ -1,0 +1,15 @@
+# Live camera sources (git-ignored)
+# Schema: specs/004-multicam-person-tracking/data-model.md § CameraSource
+
+cameras:
+  - camera_id:      "laptop-webcam"
+    display_name:   "Laptop Webcam"
+    source_type:    "webcam"
+    source_value:   0
+    location_label: "Operator workstation"
+
+  - camera_id:      "corridor-ip-cam"
+    display_name:   "Corridor IP Cam"
+    source_type:    "ip_camera"
+    source_value:   "rtsp://REDACTED:REDACTED@<private-ip>:554/stream1"
+    location_label: "Main corridor"

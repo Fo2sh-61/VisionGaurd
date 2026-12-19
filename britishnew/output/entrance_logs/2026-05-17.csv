@@ -1,0 +1,5 @@
+timestamp,name,full_name,role,id,department,confidence,snapshot
+2026-05-17 14:21:48,fo2sh,fo2sh,Student,STD-001,Grade — Section,0.694,E:\britishnew\output\entrance_snapshots\fo2sh_20260517_142148.jpg
+2026-05-17 14:22:06,Guest_003,Unknown Person,Visitor,N/A,,0.000,E:\britishnew\output\entrance_snapshots\Guest_003_20260517_142206.jpg
+2026-05-17 14:47:20,Guest_004,Unknown Person,Visitor,N/A,,0.000,E:\britishnew\output\entrance_snapshots\Guest_004_20260517_144720.jpg
+2026-05-17 14:49:59,ahmed,ahmed,Unknown,N/A,,0.891,E:\britishnew\output\entrance_snapshots\ahmed_20260517_144959.jpg

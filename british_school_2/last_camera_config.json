@@ -1,0 +1,26 @@
+{
+  "cameras": [
+    {
+      "type": "webcam",
+      "webcam_idx": "0",
+      "ip": "",
+      "user": "",
+      "pass": "",
+      "dvr_ip": "",
+      "dvr_user": "admin",
+      "dvr_pass": "",
+      "dvr_ch": "1"
+    },
+    {
+      "type": "webcam",
+      "webcam_idx": "0",
+      "ip": "<private-ip>",
+      "user": "tapo310",
+      "pass": "Tapo_310",
+      "dvr_ip": "",
+      "dvr_user": "admin",
+      "dvr_pass": "",
+      "dvr_ch": "1"
+    }
+  ]
+}

@@ -1,0 +1,632 @@
+[
+  {
+    "video_id": "urfd/adl-01-cam0",
+    "group_id": "urfd/adl-01",
+    "file": "urfd__adl-01-cam0.npz",
+    "n_frames": 150,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 146
+  },
+  {
+    "video_id": "urfd/adl-02-cam0",
+    "group_id": "urfd/adl-02",
+    "file": "urfd__adl-02-cam0.npz",
+    "n_frames": 180,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 150
+  },
+  {
+    "video_id": "urfd/adl-03-cam0",
+    "group_id": "urfd/adl-03",
+    "file": "urfd__adl-03-cam0.npz",
+    "n_frames": 180,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 180
+  },
+  {
+    "video_id": "urfd/adl-04-cam0",
+    "group_id": "urfd/adl-04",
+    "file": "urfd__adl-04-cam0.npz",
+    "n_frames": 150,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 150
+  },
+  {
+    "video_id": "urfd/adl-05-cam0",
+    "group_id": "urfd/adl-05",
+    "file": "urfd__adl-05-cam0.npz",
+    "n_frames": 180,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 180
+  },
+  {
+    "video_id": "urfd/adl-06-cam0",
+    "group_id": "urfd/adl-06",
+    "file": "urfd__adl-06-cam0.npz",
+    "n_frames": 230,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 219
+  },
+  {
+    "video_id": "urfd/adl-07-cam0",
+    "group_id": "urfd/adl-07",
+    "file": "urfd__adl-07-cam0.npz",
+    "n_frames": 180,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 180
+  },
+  {
+    "video_id": "urfd/adl-08-cam0",
+    "group_id": "urfd/adl-08",
+    "file": "urfd__adl-08-cam0.npz",
+    "n_frames": 180,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 172
+  },
+  {
+    "video_id": "urfd/adl-09-cam0",
+    "group_id": "urfd/adl-09",
+    "file": "urfd__adl-09-cam0.npz",
+    "n_frames": 150,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 150
+  },
+  {
+    "video_id": "urfd/adl-10-cam0",
+    "group_id": "urfd/adl-10",
+    "file": "urfd__adl-10-cam0.npz",
+    "n_frames": 300,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 300
+  },
+  {
+    "video_id": "urfd/adl-11-cam0",
+    "group_id": "urfd/adl-11",
+    "file": "urfd__adl-11-cam0.npz",
+    "n_frames": 300,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 298
+  },
+  {
+    "video_id": "urfd/adl-12-cam0",
+    "group_id": "urfd/adl-12",
+    "file": "urfd__adl-12-cam0.npz",
+    "n_frames": 250,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 231
+  },
+  {
+    "video_id": "urfd/adl-13-cam0",
+    "group_id": "urfd/adl-13",
+    "file": "urfd__adl-13-cam0.npz",
+    "n_frames": 265,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 211
+  },
+  {
+    "video_id": "urfd/adl-14-cam0",
+    "group_id": "urfd/adl-14",
+    "file": "urfd__adl-14-cam0.npz",
+    "n_frames": 235,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 223
+  },
+  {
+    "video_id": "urfd/adl-15-cam0",
+    "group_id": "urfd/adl-15",
+    "file": "urfd__adl-15-cam0.npz",
+    "n_frames": 275,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 196
+  },
+  {
+    "video_id": "urfd/adl-16-cam0",
+    "group_id": "urfd/adl-16",
+    "file": "urfd__adl-16-cam0.npz",
+    "n_frames": 240,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 176
+  },
+  {
+    "video_id": "urfd/adl-17-cam0",
+    "group_id": "urfd/adl-17",
+    "file": "urfd__adl-17-cam0.npz",
+    "n_frames": 230,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 199
+  },
+  {
+    "video_id": "urfd/adl-18-cam0",
+    "group_id": "urfd/adl-18",
+    "file": "urfd__adl-18-cam0.npz",
+    "n_frames": 265,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 187
+  },
+  {
+    "video_id": "urfd/adl-19-cam0",
+    "group_id": "urfd/adl-19",
+    "file": "urfd__adl-19-cam0.npz",
+    "n_frames": 250,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 196
+  },
+  {
+    "video_id": "urfd/adl-20-cam0",
+    "group_id": "urfd/adl-20",
+    "file": "urfd__adl-20-cam0.npz",
+    "n_frames": 270,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 230
+  },
+  {
+    "video_id": "urfd/adl-21-cam0",
+    "group_id": "urfd/adl-21",
+    "file": "urfd__adl-21-cam0.npz",
+    "n_frames": 280,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 171
+  },
+  {
+    "video_id": "urfd/adl-22-cam0",
+    "group_id": "urfd/adl-22",
+    "file": "urfd__adl-22-cam0.npz",
+    "n_frames": 240,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 143
+  },
+  {
+    "video_id": "urfd/adl-23-cam0",
+    "group_id": "urfd/adl-23",
+    "file": "urfd__adl-23-cam0.npz",
+    "n_frames": 220,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 129
+  },
+  {
+    "video_id": "urfd/adl-24-cam0",
+    "group_id": "urfd/adl-24",
+    "file": "urfd__adl-24-cam0.npz",
+    "n_frames": 70,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 70
+  },
+  {
+    "video_id": "urfd/adl-25-cam0",
+    "group_id": "urfd/adl-25",
+    "file": "urfd__adl-25-cam0.npz",
+    "n_frames": 110,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 110
+  },
+  {
+    "video_id": "urfd/adl-26-cam0",
+    "group_id": "urfd/adl-26",
+    "file": "urfd__adl-26-cam0.npz",
+    "n_frames": 95,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 95
+  },
+  {
+    "video_id": "urfd/adl-27-cam0",
+    "group_id": "urfd/adl-27",
+    "file": "urfd__adl-27-cam0.npz",
+    "n_frames": 100,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 100
+  },
+  {
+    "video_id": "urfd/adl-28-cam0",
+    "group_id": "urfd/adl-28",
+    "file": "urfd__adl-28-cam0.npz",
+    "n_frames": 85,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 85
+  },
+  {
+    "video_id": "urfd/adl-29-cam0",
+    "group_id": "urfd/adl-29",
+    "file": "urfd__adl-29-cam0.npz",
+    "n_frames": 125,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 125
+  },
+  {
+    "video_id": "urfd/adl-30-cam0",
+    "group_id": "urfd/adl-30",
+    "file": "urfd__adl-30-cam0.npz",
+    "n_frames": 400,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 218
+  },
+  {
+    "video_id": "urfd/adl-31-cam0",
+    "group_id": "urfd/adl-31",
+    "file": "urfd__adl-31-cam0.npz",
+    "n_frames": 250,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 236
+  },
+  {
+    "video_id": "urfd/adl-32-cam0",
+    "group_id": "urfd/adl-32",
+    "file": "urfd__adl-32-cam0.npz",
+    "n_frames": 200,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 200
+  },
+  {
+    "video_id": "urfd/adl-33-cam0",
+    "group_id": "urfd/adl-33",
+    "file": "urfd__adl-33-cam0.npz",
+    "n_frames": 200,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 174
+  },
+  {
+    "video_id": "urfd/adl-34-cam0",
+    "group_id": "urfd/adl-34",
+    "file": "urfd__adl-34-cam0.npz",
+    "n_frames": 191,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 191
+  },
+  {
+    "video_id": "urfd/adl-35-cam0",
+    "group_id": "urfd/adl-35",
+    "file": "urfd__adl-35-cam0.npz",
+    "n_frames": 280,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 253
+  },
+  {
+    "video_id": "urfd/adl-36-cam0",
+    "group_id": "urfd/adl-36",
+    "file": "urfd__adl-36-cam0.npz",
+    "n_frames": 340,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 313
+  },
+  {
+    "video_id": "urfd/adl-37-cam0",
+    "group_id": "urfd/adl-37",
+    "file": "urfd__adl-37-cam0.npz",
+    "n_frames": 350,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 304
+  },
+  {
+    "video_id": "urfd/adl-38-cam0",
+    "group_id": "urfd/adl-38",
+    "file": "urfd__adl-38-cam0.npz",
+    "n_frames": 345,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 298
+  },
+  {
+    "video_id": "urfd/adl-39-cam0",
+    "group_id": "urfd/adl-39",
+    "file": "urfd__adl-39-cam0.npz",
+    "n_frames": 270,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 226
+  },
+  {
+    "video_id": "urfd/adl-40-cam0",
+    "group_id": "urfd/adl-40",
+    "file": "urfd__adl-40-cam0.npz",
+    "n_frames": 330,
+    "fps": 30.0,
+    "has_fall": false,
+    "subject_frames": 238
+  },
+  {
+    "video_id": "urfd/fall-01-cam0",
+    "group_id": "urfd/fall-01",
+    "file": "urfd__fall-01-cam0.npz",
+    "n_frames": 160,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 152
+  },
+  {
+    "video_id": "urfd/fall-02-cam0",
+    "group_id": "urfd/fall-02",
+    "file": "urfd__fall-02-cam0.npz",
+    "n_frames": 110,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 109
+  },
+  {
+    "video_id": "urfd/fall-03-cam0",
+    "group_id": "urfd/fall-03",
+    "file": "urfd__fall-03-cam0.npz",
+    "n_frames": 215,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 215
+  },
+  {
+    "video_id": "urfd/fall-04-cam0",
+    "group_id": "urfd/fall-04",
+    "file": "urfd__fall-04-cam0.npz",
+    "n_frames": 96,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 95
+  },
+  {
+    "video_id": "urfd/fall-05-cam0",
+    "group_id": "urfd/fall-05",
+    "file": "urfd__fall-05-cam0.npz",
+    "n_frames": 151,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 135
+  },
+  {
+    "video_id": "urfd/fall-06-cam0",
+    "group_id": "urfd/fall-06",
+    "file": "urfd__fall-06-cam0.npz",
+    "n_frames": 100,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 100
+  },
+  {
+    "video_id": "urfd/fall-07-cam0",
+    "group_id": "urfd/fall-07",
+    "file": "urfd__fall-07-cam0.npz",
+    "n_frames": 156,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 154
+  },
+  {
+    "video_id": "urfd/fall-08-cam0",
+    "group_id": "urfd/fall-08",
+    "file": "urfd__fall-08-cam0.npz",
+    "n_frames": 91,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 91
+  },
+  {
+    "video_id": "urfd/fall-09-cam0",
+    "group_id": "urfd/fall-09",
+    "file": "urfd__fall-09-cam0.npz",
+    "n_frames": 185,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 179
+  },
+  {
+    "video_id": "urfd/fall-10-cam0",
+    "group_id": "urfd/fall-10",
+    "file": "urfd__fall-10-cam0.npz",
+    "n_frames": 130,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 130
+  },
+  {
+    "video_id": "urfd/fall-11-cam0",
+    "group_id": "urfd/fall-11",
+    "file": "urfd__fall-11-cam0.npz",
+    "n_frames": 130,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 130
+  },
+  {
+    "video_id": "urfd/fall-12-cam0",
+    "group_id": "urfd/fall-12",
+    "file": "urfd__fall-12-cam0.npz",
+    "n_frames": 110,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 110
+  },
+  {
+    "video_id": "urfd/fall-13-cam0",
+    "group_id": "urfd/fall-13",
+    "file": "urfd__fall-13-cam0.npz",
+    "n_frames": 85,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 85
+  },
+  {
+    "video_id": "urfd/fall-14-cam0",
+    "group_id": "urfd/fall-14",
+    "file": "urfd__fall-14-cam0.npz",
+    "n_frames": 61,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 61
+  },
+  {
+    "video_id": "urfd/fall-15-cam0",
+    "group_id": "urfd/fall-15",
+    "file": "urfd__fall-15-cam0.npz",
+    "n_frames": 71,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 67
+  },
+  {
+    "video_id": "urfd/fall-16-cam0",
+    "group_id": "urfd/fall-16",
+    "file": "urfd__fall-16-cam0.npz",
+    "n_frames": 55,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 55
+  },
+  {
+    "video_id": "urfd/fall-17-cam0",
+    "group_id": "urfd/fall-17",
+    "file": "urfd__fall-17-cam0.npz",
+    "n_frames": 95,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 91
+  },
+  {
+    "video_id": "urfd/fall-18-cam0",
+    "group_id": "urfd/fall-18",
+    "file": "urfd__fall-18-cam0.npz",
+    "n_frames": 65,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 64
+  },
+  {
+    "video_id": "urfd/fall-19-cam0",
+    "group_id": "urfd/fall-19",
+    "file": "urfd__fall-19-cam0.npz",
+    "n_frames": 100,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 87
+  },
+  {
+    "video_id": "urfd/fall-20-cam0",
+    "group_id": "urfd/fall-20",
+    "file": "urfd__fall-20-cam0.npz",
+    "n_frames": 110,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 110
+  },
+  {
+    "video_id": "urfd/fall-21-cam0",
+    "group_id": "urfd/fall-21",
+    "file": "urfd__fall-21-cam0.npz",
+    "n_frames": 55,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 52
+  },
+  {
+    "video_id": "urfd/fall-22-cam0",
+    "group_id": "urfd/fall-22",
+    "file": "urfd__fall-22-cam0.npz",
+    "n_frames": 56,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 55
+  },
+  {
+    "video_id": "urfd/fall-23-cam0",
+    "group_id": "urfd/fall-23",
+    "file": "urfd__fall-23-cam0.npz",
+    "n_frames": 75,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 69
+  },
+  {
+    "video_id": "urfd/fall-24-cam0",
+    "group_id": "urfd/fall-24",
+    "file": "urfd__fall-24-cam0.npz",
+    "n_frames": 60,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 56
+  },
+  {
+    "video_id": "urfd/fall-25-cam0",
+    "group_id": "urfd/fall-25",
+    "file": "urfd__fall-25-cam0.npz",
+    "n_frames": 85,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 79
+  },
+  {
+    "video_id": "urfd/fall-26-cam0",
+    "group_id": "urfd/fall-26",
+    "file": "urfd__fall-26-cam0.npz",
+    "n_frames": 61,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 61
+  },
+  {
+    "video_id": "urfd/fall-27-cam0",
+    "group_id": "urfd/fall-27",
+    "file": "urfd__fall-27-cam0.npz",
+    "n_frames": 92,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 79
+  },
+  {
+    "video_id": "urfd/fall-28-cam0",
+    "group_id": "urfd/fall-28",
+    "file": "urfd__fall-28-cam0.npz",
+    "n_frames": 66,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 66
+  },
+  {
+    "video_id": "urfd/fall-29-cam0",
+    "group_id": "urfd/fall-29",
+    "file": "urfd__fall-29-cam0.npz",
+    "n_frames": 99,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 88
+  },
+  {
+    "video_id": "urfd/fall-30-cam0",
+    "group_id": "urfd/fall-30",
+    "file": "urfd__fall-30-cam0.npz",
+    "n_frames": 70,
+    "fps": 30.0,
+    "has_fall": true,
+    "subject_frames": 62
+  }
+]

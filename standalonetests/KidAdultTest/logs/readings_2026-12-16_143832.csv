@@ -1,0 +1,4 @@
+time,source,model,read_from,person,frame_w,frame_h,box_x1,box_y1,box_x2,box_y2,face_seen,used,age_this_picture,age_shown,child_chance_this_picture,child_chance_shown,readings_in_shown,child_if_under,shown_as,no_reading_because
+2026-12-16T14:38:32.723,test_gate.jpg  765x810,mivolo,face_and_body,1,765,810,100,307,435,809,yes,face only,16.1,16.1,,,1,12,Adult,
+2026-12-16T14:38:32.723,test_gate.jpg  765x810,mivolo,face_and_body,2,765,810,375,342,597,809,no,body only,8.2,8.2,,,1,12,Child,
+2026-12-16T14:38:32.723,test_gate.jpg  765x810,mivolo,face_and_body,3,765,810,224,158,453,806,yes,face only,33.0,33.0,,,1,12,Adult,

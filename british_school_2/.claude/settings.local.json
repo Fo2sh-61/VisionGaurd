@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -c \"import ultralytics; print\\('ultralytics', ultralytics.__version__\\)\")",
+      "Bash(python -c \"import torch; print\\('torch', torch.__version__, 'cuda', torch.cuda.is_available\\(\\)\\)\")",
+      "Bash(python -c \"import torchreid; print\\('torchreid', torchreid.__version__\\)\")",
+      "Bash(python -c \"import torchvision; print\\('torchvision', torchvision.__version__\\)\")",
+      "Bash(python *)"
+    ]
+  }
+}

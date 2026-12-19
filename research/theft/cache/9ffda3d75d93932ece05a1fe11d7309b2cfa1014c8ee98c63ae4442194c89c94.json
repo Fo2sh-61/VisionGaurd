@@ -1,0 +1,7 @@
+{
+  "raw": "{\n  \"kind\": \"crisps\",\n  \"count\": 1\n}",
+  "crop_sha": "fafc25cda31786f8343dacb9f26d8c17ba56291b4a20e9c3884b0c4cdea52f86",
+  "with_list": true,
+  "model": "gemini-3.5-flash",
+  "prompt_version": "1"
+}

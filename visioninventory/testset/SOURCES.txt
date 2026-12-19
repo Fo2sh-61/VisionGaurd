@@ -1,0 +1,4 @@
+Wikimedia Commons, used only as local test photos
+crates.jpg: https://commons.wikimedia.org/wiki/File:Rectangular_plastic_shipping_crates_in_an_Italian_recycling_plant.jpg | CC BY 2.5
+rice_sacks_navy.jpg: https://commons.wikimedia.org/wiki/File:US_Navy_080630-N-5961C-008_100-pound_sacks_of_rice_are_stacked_before_being_loaded_into_U.S._Navy_helicopters_assigned_to_the_Ronald_Reagan_Carrier_Strike_Group.jpg | Public domain
+fruit_boxes.jpg: https://commons.wikimedia.org/wiki/File:Stacks_of_Ontario_fruit_boxes_in_Montreal,_August_15_2024.jpg | CC0

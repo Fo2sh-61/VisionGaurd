@@ -1,0 +1,7 @@
+{
+  "raw": "{\"kind\": \"biscuits\", \"count\": 1}",
+  "crop_sha": "8f3a44902e4a3bc49921e1fdf4e96d7c782d17650677b0bd659cc319e0637f37",
+  "with_list": true,
+  "model": "gemini-3.5-flash",
+  "prompt_version": "1"
+}

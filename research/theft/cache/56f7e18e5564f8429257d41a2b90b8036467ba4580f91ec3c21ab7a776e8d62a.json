@@ -1,0 +1,7 @@
+{
+  "raw": "{\"kind\": null, \"count\": 1}",
+  "crop_sha": "16e9b3a34bdfcc704aed6d22bf0541464519a6d61eeb75241a2f3ff3fc17fb83",
+  "with_list": true,
+  "model": "gemini-3.5-flash",
+  "prompt_version": "1"
+}

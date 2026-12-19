@@ -1,0 +1,7 @@
+{
+  "raw": "{\"kind\": \"canned drink\", \"count\": 1}",
+  "crop_sha": "84f4d64845f0d13b42973c15631e61e8864e4ea2c97548155cf80aee7f8ba4e4",
+  "with_list": true,
+  "model": "gemini-3.5-flash",
+  "prompt_version": "1"
+}

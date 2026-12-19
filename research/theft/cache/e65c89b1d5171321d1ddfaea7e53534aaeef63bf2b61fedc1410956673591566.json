@@ -1,0 +1,7 @@
+{
+  "raw": "{\"kind\": \"bottle or jar\", \"count\": 1}",
+  "crop_sha": "489316226cf78234b4ee6500f2d77a238ab92cd96c1992b256b2e41660641838",
+  "with_list": true,
+  "model": "gemini-3.5-flash",
+  "prompt_version": "1"
+}
