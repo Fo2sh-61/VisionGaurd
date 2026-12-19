@@ -1221,6 +1221,21 @@ class MockStore(StoreBase):
     def stop_recording(self, camera_id: str, actor: str) -> S.RecordingResult:
         return S.RecordingResult(ok=False, reason=self.NO_CAMERAS)
 
+    def pause_recording(self, camera_id: str, actor: str, paused: bool) -> S.RecordingResult:
+        return S.RecordingResult(ok=False, reason=self.NO_CAMERAS)
+
+    def recordings(self) -> S.RecordingList:
+        return S.RecordingList(ok=False, reason=self.NO_CAMERAS)
+
+    def recording_file(self, name: str):
+        raise SubsystemUnavailable(self.NO_CAMERAS)
+
+    def edit_recording(self, name: str, edit: S.RecordingEdit, actor: str) -> S.SavedRecording:
+        raise SubsystemUnavailable(self.NO_CAMERAS)
+
+    def delete_recording(self, name: str, actor: str) -> None:
+        raise SubsystemUnavailable(self.NO_CAMERAS)
+
     def test_connection(self, req: S.TestConnectionRequest) -> S.TestConnectionResult:
         return S.TestConnectionResult(
             ok=True, status=S.SourceStatus.OK, latency_ms=142.0,

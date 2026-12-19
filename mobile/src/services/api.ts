@@ -45,6 +45,7 @@ import type {
   PersonHistory,
   PersonType,
   Recording,
+  RecordingList,
   RecordingResult,
   SystemHealth,
   User,
@@ -1459,6 +1460,7 @@ function toRecording(r: W.Recording, lang: Language): Recording {
     file: r.file ?? null,
     reason: r.reason ?? null,
     maxSeconds: r.maxSeconds,
+    paused: r.paused ?? false,
   };
 }
 
@@ -1489,6 +1491,49 @@ export async function startRecording(
     await post<W.RecordingResult>(`/cameras/${encodeURIComponent(cameraId)}/recording`),
     lang,
   );
+}
+
+/** Hold or carry on. Paused time is left out of the file. */
+export async function pauseRecording(
+  cameraId: string,
+  paused: boolean,
+  lang: Language,
+): Promise<RecordingResult> {
+  const verb = paused ? 'pause' : 'resume';
+  return toRecordingResult(
+    await post<W.RecordingResult>(`/cameras/${encodeURIComponent(cameraId)}/recording/${verb}`),
+    lang,
+  );
+}
+
+/** Every recording saved on this box, newest first, and its disk. */
+export async function getRecordings(lang: Language): Promise<RecordingList> {
+  const r = await get<W.RecordingList>('/recordings');
+  return {
+    ok: r.ok,
+    reason: r.reason ?? null,
+    storage: r.storage ?? null,
+    items: r.items.map((i) => ({
+      name: i.name,
+      cameraId: i.cameraId,
+      cameraName: i.cameraName ?? i.cameraId,
+      when: formatEventTime(i.startedAt, lang),
+      seconds: i.seconds ?? null,
+      bytes: i.bytes,
+      title: i.title ?? null,
+      note: i.note ?? null,
+      startedBy: i.startedBy ?? null,
+      url: assetUrl(`/recordings/${encodeURIComponent(i.name)}/file`) ?? '',
+    })),
+  };
+}
+
+export async function editRecording(name: string, title: string, note: string): Promise<void> {
+  await patch(`/recordings/${encodeURIComponent(name)}`, { title, note });
+}
+
+export async function deleteRecording(name: string): Promise<void> {
+  await del(`/recordings/${encodeURIComponent(name)}`);
 }
 
 export async function stopRecording(

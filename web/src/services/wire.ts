@@ -527,6 +527,7 @@ export interface Recording {
   /** Why it stopped by itself, or why it failed. null after a plain stop. */
   reason?: string | null;
   maxSeconds: number;
+  paused?: boolean;
 }
 
 export interface RecordingResult {
@@ -3115,3 +3116,27 @@ export const parseReportList = (l: ReportList): ReportList => ({
     ...i, readyAt: i.readyAt ?? null, noticeAt: i.noticeAt ?? null,
   })),
 });
+
+export interface SavedRecording {
+  name: string;
+  cameraId: string;
+  cameraName?: string | null;
+  startedAt: Instant;
+  seconds?: number | null;
+  bytes: number;
+  title?: string | null;
+  note?: string | null;
+  startedBy?: string | null;
+}
+
+export interface RecordingList {
+  ok: boolean;
+  reason?: string | null;
+  storage?: {
+    freeBytes: number;
+    totalBytes: number;
+    recordingsBytes: number;
+    reserveBytes: number;
+  } | null;
+  items: SavedRecording[];
+}

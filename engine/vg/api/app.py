@@ -3921,6 +3921,62 @@ def _mount(app: FastAPI) -> None:
         """
         return store.stop_recording(camera_id, user.name)
 
+    @app.post("/cameras/{camera_id}/recording/pause",
+              response_model=S.RecordingResult, tags=["cameras"])
+    async def pause_recording(camera_id: str, store: StoreDep,
+                              user: auth_deps.CurrentUser) -> S.RecordingResult:
+        """Hold a running recording. Nothing is written until it carries on."""
+        return store.pause_recording(camera_id, user.name, True)
+
+    @app.post("/cameras/{camera_id}/recording/resume",
+              response_model=S.RecordingResult, tags=["cameras"])
+    async def resume_recording(camera_id: str, store: StoreDep,
+                               user: auth_deps.CurrentUser) -> S.RecordingResult:
+        return store.pause_recording(camera_id, user.name, False)
+
+    # Saved recordings: the Cameras > Recordings page. Reading is open;
+    # renaming and deleting are an administrator's (`/recordings` in
+    # ADMIN_WRITE_PREFIXES), and both are audited before they happen.
+
+    @app.get("/recordings", response_model=S.RecordingList, tags=["cameras"])
+    async def list_recordings(store: StoreDep) -> S.RecordingList:
+        return store.recordings()
+
+    @app.get("/recordings/{name}/file", tags=["cameras"])
+    async def recording_video(name: str, store: StoreDep):
+        try:
+            path = store.recording_file(name)
+        except SubsystemUnavailable as exc:
+            raise HTTPException(503, str(exc)) from exc
+        except KeyError:
+            raise HTTPException(404, "There is no such recording.") from None
+        return FileResponse(path, media_type="video/mp4", filename=name,
+                            content_disposition_type="inline")
+
+    @app.patch("/recordings/{name}", response_model=S.SavedRecording,
+               tags=["cameras"])
+    async def edit_recording(name: str, body: S.RecordingEdit, store: StoreDep,
+                             user: auth_deps.CurrentUser) -> S.SavedRecording:
+        try:
+            return store.edit_recording(name, body, user.name)
+        except SubsystemUnavailable as exc:
+            raise HTTPException(503, str(exc)) from exc
+        except KeyError:
+            raise HTTPException(404, "There is no such recording.") from None
+
+    @app.delete("/recordings/{name}", status_code=204, tags=["cameras"])
+    async def delete_recording(name: str, store: StoreDep,
+                               user: auth_deps.CurrentUser) -> Response:
+        try:
+            store.delete_recording(name, user.name)
+        except SubsystemUnavailable as exc:
+            raise HTTPException(503, str(exc)) from exc
+        except KeyError:
+            raise HTTPException(404, "There is no such recording.") from None
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        return Response(status_code=204)
+
     # ------------------------------------------------------------- intrusion
     @app.get("/zones", response_model=list[S.Zone], tags=["intrusion"])
     async def get_zones(

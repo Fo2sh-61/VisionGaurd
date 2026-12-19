@@ -9,6 +9,7 @@ cannot (`SubsystemUnavailable`). Test-only fixture stores live under
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -17,6 +18,7 @@ import sqlite3
 import threading
 from dataclasses import replace as dc_replace
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 from typing import NamedTuple
 
 from dataclasses import replace as _replace
@@ -31,7 +33,9 @@ from vg.events import vehicles as vehicle_events
 from vg.events.attendance import AttendanceLedger
 from vg.events.sightings import DailyRegister
 from vg.identity.links import LinkError, as_date, clean_profile
-from vg.ingest.recorder import AlreadyRecording
+from vg.ingest.recorder import (
+    RESERVE_BYTES, AlreadyRecording, NotEnoughSpace,
+)
 from vg.config import PERSON_FEATURES, CameraConfig, EngineConfig, HoursConfig
 from vg import settings_store as site_store
 from vg.settings_store import checked_changes, overlay
@@ -8447,6 +8451,7 @@ class LiveStore(InsightsMixin, IncidentsMixin, StoreBase):
             file=str(rec.path) if rec.path else None,
             reason=rec.reason,
             max_seconds=self.recorder.max_seconds if self.recorder else 0.0,
+            paused=rec.paused,
         )
 
     def recording(self, camera_id: str) -> S.RecordingResult:
@@ -8486,6 +8491,8 @@ class LiveStore(InsightsMixin, IncidentsMixin, StoreBase):
             # turned two seconds of webcam into twenty-five seconds of slow
             # motion. The recorder measures what the camera actually delivers.
             rec = self.recorder.start(camera_id, actor)
+        except NotEnoughSpace as exc:
+            return S.RecordingResult(ok=False, reason=str(exc))
         except AlreadyRecording:
             current = self.recorder.current(camera_id)
             return S.RecordingResult(
@@ -8516,7 +8523,132 @@ class LiveStore(InsightsMixin, IncidentsMixin, StoreBase):
         # The request was audited above; this records what it produced.
         self._log(actor, "recording.saved", camera_id,
                   f"recording {rec.id} - {rec.frames} frames")
+        self._remember_recording(rec)
         return S.RecordingResult(ok=True, recording=self._recording(rec))
+
+    def pause_recording(self, camera_id: str, actor: str,
+                        paused: bool) -> S.RecordingResult:
+        if self.recorder is None:
+            return S.RecordingResult(ok=False, reason=self.NO_RECORDER)
+        action = "recording.pause" if paused else "recording.resume"
+        self._log(actor, action, camera_id, "requested")
+        rec = (self.recorder.pause(camera_id) if paused
+               else self.recorder.resume(camera_id))
+        if rec is None:
+            return S.RecordingResult(
+                ok=False, reason="This camera is not recording.")
+        return S.RecordingResult(ok=True, recording=self._recording(rec))
+
+    # -- saved recordings (the Recordings page) ------------------------------
+
+    _RECORDING_NAME = re.compile(r"^([A-Za-z0-9_.-]+)_(\d{8}-\d{6})\.mp4$")
+
+    def _recordings_dir(self) -> Path:
+        return Path(self.config.storage.clips_dir)
+
+    def _recording_path(self, name: str) -> Path:
+        """A file in the recordings folder, by name only - never a path."""
+        if not self._RECORDING_NAME.match(name):
+            raise KeyError(name)
+        path = self._recordings_dir() / name
+        if not path.is_file():
+            raise KeyError(name)
+        return path
+
+    @staticmethod
+    def _sidecar(path: Path) -> dict:
+        side = path.with_suffix(".json")
+        try:
+            return json.loads(side.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def _remember_recording(self, rec) -> None:
+        """Write down who made it and how long it is, beside the file."""
+        if rec.path is None or rec.state != "saved":
+            return
+        side = Path(rec.path).with_suffix(".json")
+        data = self._sidecar(Path(rec.path))
+        data.update(started_by=rec.started_by, seconds=round(rec.seconds, 1),
+                    started_at=rec.started_at.isoformat())
+        try:
+            side.write_text(json.dumps(data), encoding="utf-8")
+        except OSError:
+            log.warning("could not write %s", side)
+
+    def _saved(self, path: Path) -> S.SavedRecording:
+        m = self._RECORDING_NAME.match(path.name)
+        camera_id = m.group(1) if m else path.stem
+        side = self._sidecar(path)
+        started = None
+        if side.get("started_at"):
+            try:
+                started = datetime.fromisoformat(side["started_at"])
+            except ValueError:
+                started = None
+        if started is None:
+            started = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
+        return S.SavedRecording(
+            name=path.name, camera_id=camera_id,
+            camera_name=self._camera_name(camera_id),
+            started_at=_instant(started, self.clock),
+            seconds=side.get("seconds"),
+            bytes=path.stat().st_size,
+            title=side.get("title"), note=side.get("note"),
+            started_by=side.get("started_by"),
+        )
+
+    def _writing_now(self) -> set[str]:
+        if self.recorder is None:
+            return set()
+        return {Path(r.path).name for r in self.recorder.running() if r.path}
+
+    def recordings(self) -> S.RecordingList:
+        folder = self._recordings_dir()
+        try:
+            usage = shutil.disk_usage(folder if folder.exists() else folder.parent)
+        except OSError as exc:
+            return S.RecordingList(
+                ok=False, reason=f"The recordings folder cannot be read: {exc}")
+        busy = self._writing_now()
+        files = sorted(
+            (p for p in folder.glob("*.mp4")
+             if p.is_file() and p.name not in busy
+             and self._RECORDING_NAME.match(p.name)),
+            key=lambda p: p.stat().st_mtime, reverse=True,
+        ) if folder.exists() else []
+        items = [self._saved(p) for p in files]
+        return S.RecordingList(
+            ok=True, items=items,
+            storage=S.RecordingStorage(
+                free_bytes=usage.free, total_bytes=usage.total,
+                recordings_bytes=sum(i.bytes for i in items),
+                reserve_bytes=RESERVE_BYTES,
+            ),
+        )
+
+    def recording_file(self, name: str) -> Path:
+        return self._recording_path(name)
+
+    def edit_recording(self, name: str, edit: S.RecordingEdit,
+                       actor: str) -> S.SavedRecording:
+        path = self._recording_path(name)
+        self._log(actor, "recording.edit", name, "title/note changed")
+        data = self._sidecar(path)
+        if edit.title is not None:
+            data["title"] = edit.title.strip()[:120] or None
+        if edit.note is not None:
+            data["note"] = edit.note.strip()[:1000] or None
+        path.with_suffix(".json").write_text(json.dumps(data), encoding="utf-8")
+        return self._saved(path)
+
+    def delete_recording(self, name: str, actor: str) -> None:
+        path = self._recording_path(name)
+        if name in self._writing_now():
+            raise ValueError("This recording is still being written.")
+        self._log(actor, "recording.delete", name, "deleted")
+        path.unlink()
+        path.with_suffix(".json").unlink(missing_ok=True)
 
     # -- recorders ----------------------------------------------------------
 
