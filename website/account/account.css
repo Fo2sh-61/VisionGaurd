@@ -118,8 +118,8 @@
 [data-vg-account-page="embed"] .vga-dlg{position:absolute;inset:0;margin:0;width:100%;max-width:none;height:auto;max-height:none;overflow:visible;border-radius:0;background:transparent;box-shadow:none;animation:none}
 [data-vg-account-page="embed"] .vga-dlg::backdrop{display:none}
 [data-vg-account-page="embed"] .vga-pad{padding:4px}
-[data-vg-account-page="embed"] :is(.vga-x,.vga-mark,.vga-tabs,.vga-prov,.vga-or){display:none}
-[data-vg-account-page="embed"] .vga-title{font-size:20px}
+[data-vg-account-page="embed"] :is(.vga-x,.vga-mark,.vga-sub,.vga-tabs,.vga-prov,.vga-or){display:none}
+[data-vg-account-page="embed"] .vga-title{font-size:20px;margin-bottom:16px}
 /* the frame around it is declared dark too; when the two differ, browsers paint the frame white */
 .vga-dark{color-scheme:dark}
 .vga-dark .vga-dlg{color:#e6ece8}

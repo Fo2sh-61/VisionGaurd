@@ -89,10 +89,7 @@ export const en = {
   'signup.missing': 'The sign-up form could not be loaded here. Check the internet and try again, or create the account on vision-guard.org.',
   'signup.retry': 'Try again',
   'signup.create': 'Create it on vision-guard.org',
-  'signup.doneTitle': 'Your account was created',
-  'signup.done': 'VisionGuard now links it to your site. Until then it cannot open any site. After that, open your site from vision-guard.org.',
-  'signup.open': 'Open my site',
-  'signup.have': 'I already have one, open my site',
+  'signup.done': 'Your account was created. VisionGuard will link it to your site.',
   'login.passwordChanged': 'Your password was changed. Sign in with the new password.',
 } as const satisfies Record<string, string>;
 
@@ -172,9 +169,6 @@ export const ar: Partial<Record<Key, string>> = {
   'signup.missing': 'تعذّر تحميل نموذج إنشاء الحساب هنا. تأكد من الإنترنت وحاول مرة أخرى، أو أنشئ الحساب على vision-guard.org.',
   'signup.retry': 'حاول مرة أخرى',
   'signup.create': 'أنشئه على vision-guard.org',
-  'signup.doneTitle': 'تم إنشاء حسابك',
-  'signup.done': 'يربط فريق VisionGuard الآن حسابك بموقعك. قبل ذلك لا يفتح الحساب أي موقع. بعدها افتح موقعك من vision-guard.org.',
-  'signup.open': 'افتح موقعي',
-  'signup.have': 'لدي حساب بالفعل، افتح موقعي',
+  'signup.done': 'تم إنشاء حسابك. سيربطه فريق VisionGuard بموقعك.',
   'login.passwordChanged': 'تم تغيير كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.',
 };

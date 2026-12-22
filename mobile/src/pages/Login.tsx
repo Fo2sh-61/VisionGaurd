@@ -29,13 +29,17 @@ export function Login() {
   // Empty, not prefilled: a real address and password were once typed into
   // this file. No account is made here: Sign up leads to vision-guard.org.
   // Carried back from "Forgot password?": the typed email, and the news that
-  // the password was changed (the page after a reset).
-  const carried = useLocation().state as { email?: string; reset?: boolean } | null;
+  // the password was changed (the page after a reset). Also the news that an
+  // account was made (Sign up).
+  const carried = useLocation().state as
+    { email?: string; reset?: boolean; signedUp?: boolean } | null;
   const [email, setEmail] = useState(carried?.email ?? '');
   const [password, setPassword] = useState('');
   // Said once: out of the page's history at once, so a reload does not say it
   // again, and gone when the person signs in.
-  const [changed, setChanged] = useState(Boolean(carried?.reset));
+  const [news, setNews] = useState<'login.passwordChanged' | 'signup.done' | null>(
+    carried?.reset ? 'login.passwordChanged' : carried?.signedUp ? 'signup.done' : null,
+  );
   useEffect(() => {
     if (carried) navigate('/login', { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -51,7 +55,7 @@ export function Login() {
     e.preventDefault();
     if (busy || !ready) return;
     setError(null);
-    setChanged(false);
+    setNews(null);
 
     setBusy(true);
     try {
@@ -153,9 +157,9 @@ export function Login() {
               </div>
           </div>
 
-          {changed && (
+          {news && (
             <div role="status" className="notice" style={{ marginTop: 14 }}>
-              {t('login.passwordChanged')}
+              {t(news)}
             </div>
           )}
 

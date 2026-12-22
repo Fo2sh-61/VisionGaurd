@@ -37,11 +37,6 @@ export function signUpFormUrl(language: Language, dark: boolean): string {
   return `${SITE}/account/embed.html?lang=${language}&theme=${dark ? 'dark' : 'light'}`;
 }
 
-/** Where a person with a website account opens the site assigned to them. */
-export function consoleUrl(language: Language): string {
-  return `${SITE}/account/console.html${language === 'ar' ? '?lang=ar' : ''}`;
-}
-
 /** A serial read left to right inside Arabic text: hyphens that cannot break,
  *  the whole thing isolated. */
 export function isolateSerial(serial: string): string {

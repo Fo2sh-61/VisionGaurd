@@ -3,14 +3,14 @@
 window.VG_WORDS = {
   en: {
     signIn: 'Sign in',
-    signUp: 'Create account',
+    signUp: 'Sign up',
     signOut: 'Sign out',
     name: 'Your name',
     email: 'Email',
     password: 'Password',
-    createAccount: 'Create account',
+    createAccount: 'Sign up',
     dlgInTitle: 'Welcome back',
-    dlgUpTitle: 'Create your account',
+    dlgUpTitle: 'Sign up',
     dlgInSub: 'Sign in to your VisionGuard account.',
     dlgUpSub: 'It opens your site\'s console once an administrator assigns you a site.',
     show: 'Show',

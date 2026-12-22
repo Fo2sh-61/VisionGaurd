@@ -69,8 +69,11 @@ def test_sign_up_is_the_website_form_inside_the_app(app):
 @pytest.mark.parametrize("app", APPS)
 def test_sign_up_says_who_links_the_site_and_has_a_way_out_without_the_form(app):
     page = read(app, "pages/SignUp.tsx")
-    for key in ("signup.done", "signup.missing", "signup.create", "signup.have"):
+    for key in ("signup.missing", "signup.create"):
         assert f"'{key}'" in page
+    # One form and no page after it: sign-in says it worked.
+    assert "navigate('/login', { state: { signedUp: true } })" in page
+    assert "carried?.signedUp ? 'signup.done'" in read(app, "pages/Login.tsx")
     assert "setTimeout(onMissing" in read(app, "components/SignUpFrame.tsx")
 
 
