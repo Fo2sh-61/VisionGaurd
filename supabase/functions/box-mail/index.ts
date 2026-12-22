@@ -59,6 +59,9 @@ Deno.serve(async (request: Request) => {
   const text = (key: string) => (typeof body[key] === 'string' ? body[key] as string : '');
   const [site, secret, kind, to, code] = ['site', 'secret', 'kind', 'to', 'code'].map(text);
   const goodAddress = to.length <= 254 && /^[^\s@,;:<>()"\\]+@[^\s@,;:<>()"\\]+\.[^\s@,;:<>()"\\]+$/.test(to);
+  // Not an address at all: nobody's account, whatever the box.
+  if (!goodAddress && kind === 'signin') return answer(200, { token: null });
+  if (!goodAddress && kind === 'account') return answer(200, { sent: false });
   if (!site || !secret || !goodAddress || !['code', 'account', 'signin'].includes(kind)
       || (kind === 'code' && !/^\d{6}$/.test(code)) || (kind === 'signin' && !text('password'))) {
     return answer(400, { message: 'That request is not right.' });
