@@ -32,6 +32,11 @@ export function accountUrl(language: Language): string {
   return `${SITE}/account/index.html${language === 'ar' ? '?lang=ar' : ''}`;
 }
 
+/** The website's sign-up form on its own, for the frame on our Sign up page. */
+export function signUpFormUrl(language: Language, dark: boolean): string {
+  return `${SITE}/account/embed.html?lang=${language}&theme=${dark ? 'dark' : 'light'}`;
+}
+
 /** Where a person with a website account opens the site assigned to them. */
 export function consoleUrl(language: Language): string {
   return `${SITE}/account/console.html${language === 'ar' ? '?lang=ar' : ''}`;

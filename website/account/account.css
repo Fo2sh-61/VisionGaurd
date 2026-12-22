@@ -43,7 +43,8 @@
 .vga-f input:focus{outline:0;border-color:#33705b;background:#fff;box-shadow:0 0 0 3px rgba(92,174,145,.28)}
 .vga-pw{position:relative;display:block}
 .vga-pw input{padding-inline-end:76px}
-.vga-show{position:absolute;inset-inline-end:6px;top:50%;transform:translateY(-50%);border:0;border-radius:8px;background:transparent;color:#33705b;font:600 14px 'Rubik',system-ui,sans-serif;padding:8px 10px;cursor:pointer}
+/* right in Arabic too: a password reads left to right, and the button would sit on its first letters */
+.vga-show{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;border-radius:8px;background:transparent;color:#33705b;font:600 14px 'Rubik',system-ui,sans-serif;padding:8px 10px;cursor:pointer}
 .vga-show:hover{background:#eef2ee}
 
 /* the bot check is invisible; it only takes room when Cloudflare really needs a click */
@@ -109,3 +110,24 @@
 .vga-or::before,.vga-or::after{content:'';flex:1;height:1px;background:#dfe5e0}
 @media (prefers-reduced-motion:reduce){.vga-pbtn{transition:none}}
 .vga-installlink{display:inline-block;margin-top:14px;color:#33705b;font-size:15px;font-weight:600;min-height:44px;line-height:44px}
+
+/* the sign-up form inside the VG app (account/embed.html): the dialog is the whole page. Only name,
+   email and password: Google and GitHub refuse to open inside a frame. */
+[data-vg-account-page="embed"]{background:transparent}
+[data-vg-account-page="embed"] body{margin:0;background:transparent}
+[data-vg-account-page="embed"] .vga-dlg{position:absolute;inset:0;margin:0;width:100%;max-width:none;height:auto;max-height:none;overflow:visible;border-radius:0;background:transparent;box-shadow:none;animation:none}
+[data-vg-account-page="embed"] .vga-dlg::backdrop{display:none}
+[data-vg-account-page="embed"] .vga-pad{padding:4px}
+[data-vg-account-page="embed"] :is(.vga-x,.vga-mark,.vga-tabs,.vga-prov,.vga-or){display:none}
+[data-vg-account-page="embed"] .vga-title{font-size:20px}
+/* the frame around it is declared dark too; when the two differ, browsers paint the frame white */
+.vga-dark{color-scheme:dark}
+.vga-dark .vga-dlg{color:#e6ece8}
+.vga-dark .vga-sub,.vga-dark .vga-terms,.vga-dark .vga-fine{color:#a3b0a8}
+.vga-dark .vga-f{color:#c3cec7}
+.vga-dark .vga-f input,.vga-dark .vga-f input:focus{background:#161c19;border-color:#3a4640;color:#e6ece8}
+.vga-dark .vga-show{color:#7fc4a9}
+.vga-dark .vga-show:hover{background:#26302b}
+.vga-dark .vga-go{background:#5cae91;color:#10201a;box-shadow:none}
+.vga-dark .vga-msg--err{background:#432a27;color:#f3b4ab}
+.vga-dark .vga-terms a:hover{color:#e6ece8}

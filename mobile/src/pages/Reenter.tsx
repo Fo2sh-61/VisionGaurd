@@ -154,6 +154,13 @@ export function Reenter() {
               >
                 {t('v2.phone.reenterButton')}
               </button>
+              <button
+                type="button"
+                className="linkbtn"
+                onClick={() => { asked.current = true; void account.current?.openDialog('up'); }}
+              >
+                {t('signup.link')}
+              </button>
               <div style={{ fontSize: 12.5, color: 'var(--tx3)', textAlign: 'center' }}>{t('v2.phone.reenterWays')}</div>
             </div>
           )}

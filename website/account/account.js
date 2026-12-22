@@ -13,6 +13,9 @@
   const W = window.VG_WORDS;
   const BASE = (document.currentScript && document.currentScript.src || '').replace(/[^/]*$/, '');
   const ownPage = !!document.documentElement.dataset.vgAccountPage;
+  // The sign-up form inside the VG app (embed.html): makes an account, keeps no sign-in, and does
+  // not touch the one this browser may already have.
+  const embedded = document.documentElement.dataset.vgAccountPage === 'embed';
   const query = new URLSearchParams(location.search);
   const lang = ownPage ? (query.get('lang') === 'ar' ? 'ar' : 'en') : (document.documentElement.lang === 'ar' ? 'ar' : 'en');
   if (ownPage) {
@@ -82,7 +85,7 @@
     // pkce: a Google / GitHub sign-in comes back as ?code=… (a one-time code, useless without the
     // verifier kept in this browser), never as a token in the address
     client = window.supabase.createClient(C.url, C.key, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },
+      auth: { persistSession: !embedded, autoRefreshToken: !embedded, detectSessionInUrl: !embedded, flowType: 'pkce' },
     });
     started = (async () => {
       try {

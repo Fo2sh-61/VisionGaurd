@@ -58,13 +58,46 @@ def test_a_box_with_no_email_sender_says_so(app):
 
 
 @pytest.mark.parametrize("app", APPS)
-def test_sign_up_makes_nothing_here_and_says_who_links_the_site(app):
+def test_sign_up_is_the_website_form_inside_the_app(app):
+    page, frame = read(app, "pages/SignUp.tsx"), read(app, "components/SignUpFrame.tsx")
+    assert "<SignUpFrame" in page and "signUpFormUrl(language, dark)" in frame
+    assert "@/services" not in page + frame   # the box is told nothing, the password least of all
+    # A page of another site must not be able to say "the account was made".
+    assert "event.origin !== SITE || event.source !== frame.current?.contentWindow" in frame
+
+
+@pytest.mark.parametrize("app", APPS)
+def test_sign_up_says_who_links_the_site_and_has_a_way_out_without_the_form(app):
     page = read(app, "pages/SignUp.tsx")
-    assert "accountUrl(language)" in page and "consoleUrl(language)" in page
-    assert "t('signup.step2')" in page
-    assert "@/services" not in page          # it calls the box for nothing
+    for key in ("signup.done", "signup.missing", "signup.create", "signup.have"):
+        assert f"'{key}'" in page
+    assert "setTimeout(onMissing" in read(app, "components/SignUpFrame.tsx")
 
 
-def test_the_sign_up_button_keeps_its_own_text_colour():
-    """`a:hover` turns a link the same green as this button: the words vanished."""
-    assert "color: 'var(--on-ac)'" in read("web", "pages/SignUp.tsx")
+@pytest.mark.parametrize("app", APPS)
+def test_the_green_link_buttons_keep_their_own_text_colour(app):
+    """A link takes the green of the button it sits on: the words vanished."""
+    assert "color: 'var(--on-ac)'" in read(app, "pages/SignUp.tsx")
+
+
+def test_the_phone_app_from_the_website_offers_sign_up_too():
+    assert "openDialog('up')" in read("mobile", "pages/Reenter.tsx")
+
+
+SITE_ACCOUNT = ROOT / "website" / "account"
+
+
+def test_the_form_page_uses_the_websites_own_account_code():
+    page = (SITE_ACCOUNT / "embed.html").read_text(encoding="utf-8")
+    assert 'data-vg-account-page="embed"' in page
+    for name in ("config.js", "words.js", "vendor/supabase.js", "account.js", "embed.js"):
+        assert f'src="{name}"' in page and (SITE_ACCOUNT / name).is_file()
+
+
+def test_the_form_keeps_no_sign_in_and_tells_the_page_nothing_personal():
+    account = (SITE_ACCOUNT / "account.js").read_text(encoding="utf-8")
+    assert "persistSession: !embedded" in account
+    embed = (SITE_ACCOUNT / "embed.js").read_text(encoding="utf-8")
+    sent = re.findall(r"tell\('(\w+)'", embed)
+    assert sorted(set(sent)) == ["done", "height", "ready"]
+    assert ".email" not in embed and "token" not in embed

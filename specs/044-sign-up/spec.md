@@ -3,37 +3,37 @@
 **Feature Branch**: built on `043-forgot-password`
 **Created**: 22 Dec 2026
 **Status**: Draft
-**Input**: Owner: "no option in signing in to sign up", then "sign up should be without approval but needs the developer assigning to the site."
+**Input**: Owner: "no option in signing in to sign up", then "sign up should be without approval but needs the developer assigning to the site.", then "it should let you sign up inside VG app not only from website depending where you pressed sign up."
 
 ## Why this feature *(mandatory)*
 
-The sign-in page has no way in for somebody new. The accounts of vision-guard.org already work the way the
-owner wants (spec 035): anybody signs up with no approval, and it opens a site only once the owner assigns
-that site and a role in the developer app. So "Sign up" on the box leads there. The box makes no account itself.
+The sign-in page has no way in for somebody new. vision-guard.org accounts already work the way the owner
+wants (spec 035): anybody signs up with no approval, and the account opens a site only once the owner assigns
+that site and a role in the developer app. Sign up must work where the person is: in the app, inside the app.
 
 ## User Scenarios & Testing *(mandatory)*
 
-1. **Given** the sign-in page, **When** a person presses "Sign up", **Then** a short page says the three steps: make the account on vision-guard.org, VisionGuard links it to your site, open your site from vision-guard.org.
-2. **Given** that page, **When** they press the button, **Then** the website's account page opens in the browser, in their language.
-3. **Given** a person who already has a website account, **Then** the same page has a button that opens their site from vision-guard.org.
-4. **Given** the phone app opened from the website, **Then** nothing changes: its own sign-in already offers sign-up.
-
-### Edge cases
-
-- No internet: the page says it is needed. An account made on the box still signs in without it.
+1. **Given** the sign-in page of the console or the phone app, **When** a person presses "Sign up", **Then** the form (name, email, password) shows in the app, in the app's language and colours.
+2. **Given** a filled form, **When** they create the account, **Then** the app says it was made, that VisionGuard links it to a site, and that it opens nothing until then. It is the same account as one made on the website.
+3. **Given** an email that already has an account, **Then** the form says so, and a link opens their site from vision-guard.org.
+4. **Given** no internet, or a website without the form, **Then** within 15 seconds the page says so, with "Try again" and a link to vision-guard.org.
+5. **Given** the phone app opened from the website, **Then** its first page offers "Sign up" too, beside "Sign in".
 
 ## Requirements *(mandatory)*
 
-- **P44-FR-001**: The sign-in page of the console and of the phone app MUST offer "Sign up", in English and Arabic.
-- **P44-FR-002**: The page MUST say that the account opens nothing until VisionGuard assigns it to a site.
-- **P44-FR-003**: The box MUST NOT gain a way to make an account without signing in.
+- **P44-FR-001**: Console and phone app MUST offer "Sign up" on their sign-in pages and show the form inside the app, in English and Arabic.
+- **P44-FR-002**: The form MUST be the website's own page in a frame (`website/account/embed.html`), so there is one kind of account and one bot check. The box MUST NOT see the password.
+- **P44-FR-003**: The app MUST say that the account opens nothing until VisionGuard assigns it to a site.
+- **P44-FR-004**: The form MUST keep no sign-in in the browser and tell the page around it only: ready, height, done. The app MUST believe only messages from the website's address and its own frame.
+- **P44-FR-005**: The box MUST NOT gain a way to make an account without signing in.
 
 ## Success Criteria *(mandatory)*
 
-- **SC-001**: A new person knows from the page alone what happens after signing up, and who does it.
+- **SC-001**: A new person makes an account without leaving the app, and knows what happens next and who does it.
 
 ## Out of scope
 
+- "Continue with Google / GitHub" in the app's form: both refuse to open inside a frame. They stay on the website.
 - Typing a website email and password on the box's own sign-in page, so that any box opens the assigned site.
 - Forgot password on vision-guard.org.
 
