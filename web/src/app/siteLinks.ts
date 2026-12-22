@@ -1,6 +1,7 @@
 /** The public website's pages the app links to (spec 029 account menu; the
  *  phone's More tab since spec 030). One list for both apps, so a page that
- *  moves is fixed once. Opened in the browser, never inside the app. */
+ *  moves is fixed once. Opened in the browser, except the sign-up form
+ *  (spec 044), which the Sign up page shows in a frame. */
 
 import type { Language, MessageKey } from '@/i18n';
 

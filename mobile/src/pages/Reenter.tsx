@@ -69,6 +69,8 @@ export function Reenter() {
   const busy = useRef(false);
   // The person pressed Sign in: what follows is not a silent retry.
   const asked = useRef(false);
+  // They came through Sign up: having no site yet is the next step, not a fault.
+  const signingUp = useRef(false);
 
   const enter = useCallback(async (row: SiteRow) => {
     const A = account.current;
@@ -149,7 +151,7 @@ export function Reenter() {
                 className="btn btn--block"
                 onClick={() => {
                   if (step.state === 'again' && account.current?.person()) void go(false);
-                  else { asked.current = true; void account.current?.openDialog('in'); }
+                  else { asked.current = true; signingUp.current = false; void account.current?.openDialog('in'); }
                 }}
               >
                 {t('v2.phone.reenterButton')}
@@ -157,7 +159,7 @@ export function Reenter() {
               <button
                 type="button"
                 className="linkbtn"
-                onClick={() => { asked.current = true; void account.current?.openDialog('up'); }}
+                onClick={() => { asked.current = true; signingUp.current = true; void account.current?.openDialog('up'); }}
               >
                 {t('signup.link')}
               </button>
@@ -166,9 +168,13 @@ export function Reenter() {
           )}
 
           {step.state === 'nosite' && (
-            <div className="stack" role="alert">
-              <Badge tone="bad" glyph="✕">{t('v2.phone.reenterNoSite')}</Badge>
-            </div>
+            signingUp.current
+              ? <div role="status" style={{ fontSize: 15, lineHeight: 1.5 }}>{t('signup.done')}</div>
+              : (
+                <div className="stack" role="alert">
+                  <Badge tone="bad" glyph="✕">{t('v2.phone.reenterNoSite')}</Badge>
+                </div>
+              )
           )}
 
           {step.state === 'closed' && (

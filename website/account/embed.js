@@ -14,14 +14,15 @@
   A.onChange(() => {
     if (done || !A.person()) return;
     done = true;
-    tell('done');
-    A.signOut();
+    // signed out first: the page around us takes the frame away on 'done'. Two seconds at most.
+    Promise.race([A.signOut(), new Promise(ok => setTimeout(ok, 2000))]).finally(() => tell('done'));
   });
 
   A.openDialog('up').then(() => {
     const dlg = document.querySelector('.vga-dlg');
     // Here the form is the page: Escape must not leave an empty frame.
     dlg.addEventListener('cancel', e => e.preventDefault());
+    dlg.addEventListener('click', e => { if (e.target === dlg) e.stopImmediatePropagation(); }, true);
     dlg.addEventListener('close', () => { if (!done) dlg.showModal(); });
     const pad = dlg.querySelector('.vga-pad');
     const size = () => tell('height', { height: Math.ceil(pad.getBoundingClientRect().height) });

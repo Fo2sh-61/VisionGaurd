@@ -84,7 +84,10 @@ def test_the_green_link_buttons_keep_their_own_text_colour(app):
 
 
 def test_the_phone_app_from_the_website_offers_sign_up_too():
-    assert "openDialog('up')" in read("mobile", "pages/Reenter.tsx")
+    page = read("mobile", "pages/Reenter.tsx")
+    assert "openDialog('up')" in page
+    # A new account has no site yet: not the red "no site" fault.
+    assert "signingUp.current" in page and "t('signup.done')" in page
 
 
 SITE_ACCOUNT = ROOT / "website" / "account"

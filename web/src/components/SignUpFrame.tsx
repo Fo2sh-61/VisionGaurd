@@ -12,6 +12,8 @@ import { useTheme } from '@/app/ThemeContext';
 export function SignUpFrame({ onDone, onMissing }: { onDone: () => void; onMissing: () => void }) {
   const { t, language } = useLanguage();
   const { dark } = useTheme();
+  // Once: a new address would reload the frame and empty a half-filled form.
+  const [src] = useState(() => signUpFormUrl(language, dark));
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
   const [height, setHeight] = useState(420);
@@ -43,7 +45,7 @@ export function SignUpFrame({ onDone, onMissing }: { onDone: () => void; onMissi
       <iframe
         ref={frame}
         title={t('signup.title')}
-        src={signUpFormUrl(language, dark)}
+        src={src}
         style={{
           display: 'block', width: '100%', border: 0, background: 'transparent',
           colorScheme: dark ? 'dark' : 'light',
