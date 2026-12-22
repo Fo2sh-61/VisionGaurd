@@ -40,3 +40,9 @@ new password instead, which serves the same need: the person is back in at once.
 ## Constitution check *(mandatory)*
 
 - Audit before the change; nothing untrue on the page; the secret key stays on the owner's PC.
+
+## Changed 22 Dec 2026
+
+The owner types the password, for a new account and for a changed one; nothing is made or shown for him.
+This replaces every "made password" sentence above. Site and role save as soon as they are chosen.
+Only deleting asks first.
