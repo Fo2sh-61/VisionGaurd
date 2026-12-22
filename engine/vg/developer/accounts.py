@@ -363,7 +363,7 @@ class Accounts:
         """For good. The assignment and email ticks go with it (on delete cascade)."""
         user = self._user(user_id)
         if (user.get("app_metadata") or {}).get("vg_super") is True:
-            raise AccountsError("This account is an owner. Press Remove owner first, then delete it.",
+            raise AccountsError("This account has developer access. Take that away first, then delete it.",
                                 "conflict", 409)
         self._audit("delete-account", user_id, {"email": user.get("email")})
         self._call("DELETE", f"/auth/v1/admin/users/{user['id']}")

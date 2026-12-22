@@ -409,7 +409,7 @@ def test_delete_removes_the_account_and_its_site(fake, acc):
 
 def test_an_owner_cannot_be_deleted_by_mistake(fake, acc):
     acc.set_super(U2, True)
-    with pytest.raises(A.AccountsError, match="Remove owner first"):
+    with pytest.raises(A.AccountsError, match="developer access"):
         acc.delete(U2)
     acc.set_super(U2, False)
     acc.delete(U2)
@@ -482,7 +482,7 @@ def test_routes_list_assign_unassign_and_never_show_the_key(fake, console, caplo
     assert r.json()["state"] == "ok" and len(r.json()["accounts"]) == 2
     for path, body in [("assign", {"user_id": U1, "site_id": "s1", "role": "admin"}),
                        ("alert", {"user_id": U1, "site_id": "s1", "on": True}),
-                       ("super", {"user_id": U2, "on": True}),
+                       ("end-developer", {"user_id": U2}),
                        ("unassign", {"user_id": U1})]:
         r = console.post(f"/local/accounts/{path}", json=body, headers=HEADERS)
         assert r.status_code == 200, r.text
@@ -499,7 +499,7 @@ def test_routes_answer_problems_as_payload_or_plain_detail(fake, console, tmp_pa
     dup = console.post("/local/sites", json={"id": "s1", "name": "x"}, headers=HEADERS)
     assert dup.status_code == 409 and "already a site" in dup.json()["detail"]
     fake.fail = lambda m, p: p == "/rest/v1/audit"
-    bad = console.post("/local/accounts/super", json={"user_id": U1, "on": True}, headers=HEADERS)
+    bad = console.post("/local/accounts/end-developer", json={"user_id": U1}, headers=HEADERS)
     assert bad.status_code == 502 and "nothing was changed" in bad.json()["detail"]
     assert KEY not in bad.text
     assert console.post("/local/accounts/frobnicate", json={}, headers=HEADERS).status_code == 404
@@ -559,6 +559,18 @@ def test_the_window_rebuilds_a_page_older_than_its_source(tmp_path):
     assert not W.stale(page, tmp_path)
     os.utime(source, (page.stat().st_mtime + 5,) * 2)
     assert W.stale(page, tmp_path)
+
+
+def test_developer_access_can_be_taken_away_but_not_given(fake, console):
+    """22 Dec 2026: the roles are Manager and Teacher, and one developer. No "Make owner"."""
+    fake.users[U2]["app_metadata"] = {"vg_super": True}
+    assert console.post("/local/accounts/super", json={"user_id": U1, "on": True}, headers=HEADERS).status_code == 404
+    r = console.post("/local/accounts/end-developer", json={"user_id": U2, "on": True}, headers=HEADERS)
+    assert r.status_code == 200 and fake.users[U2]["app_metadata"]["vg_super"] is False
+    pages = Path(__file__).resolve().parents[2] / "web" / "src" / "devconsole"
+    shown = "".join(p.read_text(encoding="utf-8") for p in pages.rglob("*.tsx"))
+    for gone in ("Make owner", "OWNER", "'Admin'", ">Admin<", ">ADMIN<", ">IT<", "'IT'"):
+        assert gone not in shown, gone
 
 
 def test_routes_refuse_other_pages(console):

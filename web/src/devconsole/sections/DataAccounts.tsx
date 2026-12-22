@@ -37,7 +37,7 @@ export function DataAccounts({ boxId }: { boxId: string }) {
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <select aria-label="Account" value={who} onChange={(e) => { setWho(e.target.value); setOtp(null); }} style={selectStyle}>
               {(accounts.data ?? []).map((a) => (
-                <option key={a.id} value={a.id}>{a.name} ({a.role === 'admin' ? 'Admin' : 'IT'}){a.disabled ? ', disabled' : ''}</option>
+                <option key={a.id} value={a.id}>{a.name} ({a.role === 'admin' ? 'Manager' : 'Teacher'}){a.disabled ? ', disabled' : ''}</option>
               ))}
             </select>
             <button

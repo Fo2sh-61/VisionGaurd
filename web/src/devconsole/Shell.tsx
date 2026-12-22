@@ -16,7 +16,7 @@ type SectionId = 'plan' | 'machine' | 'version' | 'models' | 'data' | 'setup' | 
 /** The design's eight sections. `built: false` ones are listed so the shape is
  *  honest about what is coming, and cannot be opened (spec 032 build order). */
 const SECTIONS: { id: SectionId; label: string; lead: string; built: boolean }[] = [
-  { id: 'plan', label: 'Plan & features', lead: 'Plan, features per box and per camera, and what IT may see.', built: true },
+  { id: 'plan', label: 'Plan & features', lead: 'Plan, features per box and per camera, and what a Teacher may see.', built: true },
   { id: 'machine', label: 'Machine', lead: 'Live readings from this box, its log, and restarts.', built: true },
   { id: 'version', label: 'Version', lead: 'What is installed, updates and rolling back.', built: true },
   { id: 'models', label: 'Models & speed', lead: 'How each model runs, tuning, load per camera, and Ask.', built: true },

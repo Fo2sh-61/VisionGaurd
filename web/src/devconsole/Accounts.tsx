@@ -5,15 +5,15 @@ import { Confirm, Problem, Toast, useAction, whenText } from './ui';
 import { useLoad } from './useLoad';
 
 type Role = 'admin' | 'it';
-const ROLE_LABEL: Record<Role, string> = { admin: 'Admin', it: 'IT' };
+const ROLE_LABEL: Record<Role, string> = { admin: 'Manager', it: 'Teacher' };
 
 /** What the person will be able to do, said before the owner saves. */
 function assignSentence(who: string, site: SharedSite | undefined, role: Role): string {
   const where = site ? `${site.name} (${site.id})` : 'that site';
   const can =
     role === 'admin'
-      ? "Admin gets the site's full console, including its accounts."
-      : "IT gets the technical side of the site's console, as the Roles page lists it.";
+      ? "A Manager gets the site's full console, including its accounts."
+      : "A Teacher gets the pages of the site's console that the Roles page lists.";
   return `${who} will be able to sign in to ${where} as ${ROLE_LABEL[role]} from the website. ${can} It replaces any site they have now.`;
 }
 
@@ -213,8 +213,8 @@ function AddAccountCard({ sites, onChanged, waiting, onMade }: { sites: SharedSi
         <label className="dc-field">
           <span>Role</span>
           <select value={role} disabled={!siteId} onChange={(e) => setRole(e.target.value as Role)}>
-            <option value="admin">Admin</option>
-            <option value="it">IT</option>
+            <option value="admin">Manager</option>
+            <option value="it">Teacher</option>
           </select>
         </label>
       </div>
@@ -232,7 +232,7 @@ function AccountRow({ account, sites, onChanged, onDeleted, waiting, onMade }: {
   const [open, setOpen] = useState(false);
   const [siteId, setSiteId] = useState(account.assignment?.siteId ?? sites[0]?.id ?? '');
   const [role, setRole] = useState<Role>(account.assignment?.role ?? 'admin');
-  const [confirm, setConfirm] = useState<'assign' | 'remove' | 'owner' | 'password' | 'delete' | null>(null);
+  const [confirm, setConfirm] = useState<'assign' | 'remove' | 'developer' | 'password' | 'delete' | null>(null);
   const { busy, toast, run } = useAction();
 
   const who = account.name || account.email;
@@ -274,7 +274,7 @@ function AccountRow({ account, sites, onChanged, onDeleted, waiting, onMade }: {
           )}
         </span>
         <span className="dc-inline">
-          {account.isSuper && <span className="dc-chip dc-chip--dark">OWNER</span>}
+          {account.isSuper && <span className="dc-chip dc-chip--dark">DEVELOPER</span>}
           <button type="button" className="dc-btn dc-btn--small" aria-expanded={open} onClick={() => setOpen(!open)}>
             {open ? 'Close' : 'Manage'}
           </button>
@@ -298,8 +298,8 @@ function AccountRow({ account, sites, onChanged, onDeleted, waiting, onMade }: {
             <label className="dc-field">
               <span>Role</span>
               <select value={role} onChange={(e) => setRole(e.target.value as Role)}>
-                <option value="admin">Admin</option>
-                <option value="it">IT</option>
+                <option value="admin">Manager</option>
+                <option value="it">Teacher</option>
               </select>
             </label>
             <button
@@ -349,13 +349,15 @@ function AccountRow({ account, sites, onChanged, onDeleted, waiting, onMade }: {
                 Remove from site
               </button>
             )}
-            <button type="button" className="dc-btn dc-btn--small" disabled={busy !== null} onClick={() => setConfirm('owner')}>
-              {account.isSuper ? 'Remove owner' : 'Make owner'}
-            </button>
+            {account.isSuper && (
+              <button type="button" className="dc-btn dc-btn--small" disabled={busy !== null} onClick={() => setConfirm('developer')}>
+                Take developer access away
+              </button>
+            )}
             <button type="button" className="dc-btn dc-btn--small" disabled={busy !== null || waiting} onClick={() => setConfirm('password')}>
               New password
             </button>
-            <button type="button" className="dc-btn dc-btn--small dc-btn--danger" disabled={busy !== null || account.isSuper} title={account.isSuper ? 'Remove owner first' : undefined} onClick={() => setConfirm('delete')}>
+            <button type="button" className="dc-btn dc-btn--small dc-btn--danger" disabled={busy !== null || account.isSuper} title={account.isSuper ? 'Take developer access away first' : undefined} onClick={() => setConfirm('delete')}>
               Delete account
             </button>
           </div>
@@ -400,19 +402,13 @@ function AccountRow({ account, sites, onChanged, onDeleted, waiting, onMade }: {
               onConfirm={() => change('remove', () => local.unassign(account.id), `${who} was removed from the site.`)}
             />
           )}
-          {confirm === 'owner' && (
+          {confirm === 'developer' && (
             <Confirm
-              title={account.isSuper ? `Remove ${who} as owner?` : `Make ${who} an owner?`}
-              body={
-                account.isSuper
-                  ? 'They will stop seeing every site.'
-                  : 'An owner can open every site as Admin and see all of them. Only give this to yourself or someone you trust fully.'
-              }
-              action={account.isSuper ? 'Remove owner' : 'Make owner'}
+              title={`Take developer access from ${who}?`}
+              body="They will stop seeing every site."
+              action="Take it away"
               onCancel={() => setConfirm(null)}
-              onConfirm={() =>
-                change('owner', () => local.owner(account.id, !account.isSuper), account.isSuper ? `${who} is no longer an owner.` : `${who} is now an owner.`)
-              }
+              onConfirm={() => change('developer', () => local.endDeveloper(account.id), `${who} no longer has developer access.`)}
             />
           )}
           {toast && <Toast text={toast.text} bad={toast.bad} />}

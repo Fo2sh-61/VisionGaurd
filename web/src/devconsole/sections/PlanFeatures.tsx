@@ -29,7 +29,7 @@ function Segment<T extends string>({ label, value, options, onPick }: {
   );
 }
 
-/** Plan, features per box and per camera, and what IT may see. Nothing
+/** Plan, features per box and per camera, and what a Teacher may see. Nothing
  *  changes on the box until "Apply to this box". */
 export function PlanFeatures({ boxId }: { boxId: string }) {
   const api = box(boxId);
@@ -151,7 +151,7 @@ export function PlanFeatures({ boxId }: { boxId: string }) {
         <div className="dc-faint">Car plates on a camera also needs its gate and direction, set on the site's camera page.</div>
       </Section>
 
-      <Section title="Pages IT can see on this site" lead="Admin always sees everything. A page turned off here is refused to IT by the box." style={{ gap: 0 }}>
+      <Section title="Pages a Teacher can see on this site" lead="A Manager always sees everything. A page turned off here is refused to a Teacher by the box." style={{ gap: 0 }}>
         {view.itPages.map((p) => (
           <label key={p.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, padding: '11px 0', borderTop: '1px solid var(--dc-line)', cursor: 'pointer' }}>
             <span><span style={{ fontWeight: 600 }}>{p.label}</span> <span className="dc-faint">{p.note}</span></span>

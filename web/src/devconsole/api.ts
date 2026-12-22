@@ -73,7 +73,8 @@ export const local = {
   unassign: (userId: string) => call<unknown>('POST', '/local/accounts/unassign', { user_id: userId }),
   alert: (userId: string, siteId: string, on: boolean) =>
     call<unknown>('POST', '/local/accounts/alert', { user_id: userId, site_id: siteId, on }),
-  owner: (userId: string, on: boolean) => call<unknown>('POST', '/local/accounts/super', { user_id: userId, on }),
+  /** Developer access (every site) can be taken away here, never given. */
+  endDeveloper: (userId: string) => call<unknown>('POST', '/local/accounts/end-developer', { user_id: userId }),
   addAccount: (name: string, email: string, siteId: string, role: 'admin' | 'it') =>
     call<{ id: string; email: string; password: string; warning: string | null }>('POST', '/local/accounts/add', { name, email, site_id: siteId, role }),
   newPassword: (userId: string) =>

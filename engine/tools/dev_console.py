@@ -198,8 +198,8 @@ def create_app(boxes: C.Boxes | None = None, reach: C.Reach | None = None,
             work = lambda: shared.unassign(user)  # noqa: E731
         elif action == "alert":
             work = lambda: shared.alert(user, str(body.get("site_id") or ""), body.get("on") is True)  # noqa: E731
-        elif action == "super":
-            work = lambda: shared.set_super(user, body.get("on") is True)  # noqa: E731
+        elif action == "end-developer":  # taken away here, never given: there is one developer
+            work = lambda: shared.set_super(user, False)  # noqa: E731
         elif action == "add":
             work = lambda: shared.add(*(str(body.get(k) or "") for k in ("name", "email", "site_id", "role")))  # noqa: E731
         elif action == "new-password":
