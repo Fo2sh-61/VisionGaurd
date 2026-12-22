@@ -55,6 +55,8 @@ PUBLIC_PATHS: frozenset[str] = frozenset({
     # body is the only credential. It never takes a password, and the dev
     # sign-in does not apply to it.
     "/auth/website",
+    # Google / GitHub (spec 047): starts a trip to the website. Signs nobody in.
+    "/auth/website/start",
     # First-start setup (spec 038): whether the box still needs its first
     # administrator, and making that one account. The second refuses (409)
     # the moment any account exists, and never works through the relay.

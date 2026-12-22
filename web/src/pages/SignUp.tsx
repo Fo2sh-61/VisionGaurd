@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '@/app/LanguageContext';
 import { accountUrl } from '@/app/siteLinks';
 import { Logo } from '@/components/Logo';
+import { ProviderButtons } from '@/components/ProviderButtons';
 import { SignUpFrame } from '@/components/SignUpFrame';
 
 /** Sign up (spec 044), inside the app: the form is vision-guard.org's own, so
@@ -25,6 +26,7 @@ export function SignUp() {
         </div>
 
         {step === 'form' && <SignUpFrame onDone={done} onMissing={missing} />}
+        {step === 'form' && <ProviderButtons />}
 
         {step === 'missing' && (
           <>

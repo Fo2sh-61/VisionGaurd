@@ -36,6 +36,7 @@ from vg.auth import dev_signin  # DEV-SIGNIN: temporary, development only
 from vg.api import remote  # spec 020: is_remote()
 from vg.api import developer as developer_api  # spec 032: developer commands
 from vg.remote import box_mail  # spec 046: password emails through the website
+from vg.remote import box_signin  # spec 047: Google / GitHub from the sign-in page
 from vg.remote import channel as remote_channel  # spec 020: the site key
 from vg.remote import report as website_report  # spec 033: the website link
 from vg.remote import ticket as website_ticket
@@ -2691,6 +2692,7 @@ def create_app() -> FastAPI:
 
     app.state.signin_failures = _AddressFailures()
     app.state.box_mail = box_mail.BoxMail()          # the website's email sender (spec 046)
+    app.state.box_signin = box_signin.BoxSignin()    # Google / GitHub (spec 047)
     app.state.recovery_asks = _AddressFailures()     # reset codes asked for, per device (spec 043)
 
     # Added route by route rather than with include_router, which (FastAPI
@@ -2864,6 +2866,19 @@ def _website(request: Request) -> website_report.WebsiteLink:
             lambda: website_report.build_report(get_store(), getattr(app.state, "config", None)),
             cfg.website.report_every_s if cfg is not None else 60.0)
     return link
+
+
+def _can_use_website(request: Request) -> bool:
+    """Can Google / GitHub work on this page: the box is linked to the website's
+    accounts, and the page was opened at an address people can be sent back to."""
+    try:
+        link = _website(request).link()
+        if not remote.is_remote(request) and not request.app.state.box_signin.works_at(
+                request.headers.get("host", ""), ""):
+            return False
+    except Exception:  # noqa: BLE001 - rule 7: then the buttons are simply not offered
+        return False
+    return link is not None and link.kind == "vgs1"
 
 
 def _website_status(request: Request) -> S.WebsiteLinkStatus:
@@ -3258,7 +3273,7 @@ def _mount(app: FastAPI) -> None:
             return S.SetupState(needs_admin=False,
                                 reason="Accounts are not running. See System Health.")
         try:
-            return S.SetupState(needs_admin=store.count() == 0)
+            return S.SetupState(needs_admin=store.count() == 0, website_sign_in=_can_use_website(request))
         except Exception:  # noqa: BLE001 - degradation is payload, not a 5xx
             log.exception("setup state could not be read")
             return S.SetupState(needs_admin=False,
@@ -3317,6 +3332,21 @@ def _mount(app: FastAPI) -> None:
         return _issue_session(users, user, response,
                               lifetime_s=REMEMBER_HOURS * 3600 if body.remember else None,
                               user_agent=request.headers.get("user-agent"))
+
+    @app.post("/auth/website/start", tags=["auth"], summary="Leave for Google or GitHub")
+    async def website_start(request: Request, body: S.WebsiteStartRequest) -> dict:
+        """Before the sign-in page leaves for the website (spec 047).
+
+        Tells the website, with this box's secret, which address is really
+        this box's. Signs nobody in; the token that comes back is checked by
+        `/auth/website`. 200 either way: `reason` is null, or why not.
+        """
+        cfg = getattr(request.app.state, "config", None)
+        origin = (cfg.remote if cfg is not None else vgconfig.RemoteConfig()).app_origin
+        reason = await run_in_threadpool(
+            request.app.state.box_signin.start, _website(request).link(), body.id, body.back,
+            origin, _signin_address(request))
+        return {"reason": reason}
 
     @app.post("/auth/website", tags=["auth"], summary="Sign in with a ticket from the website")
     async def website_signin(request: Request, body: S.WebsiteTicketRequest,

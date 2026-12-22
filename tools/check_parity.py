@@ -157,6 +157,8 @@ PARITY_FILES = [
     "app/askWords.ts",
     "app/siteLinks.ts",
     "components/SignUpFrame.tsx",
+    "components/ProviderButtons.tsx",
+    "services/websiteSignIn.ts",
     "app/ToastContext.tsx",
     "app/useCameraBoard.ts",
     # Each camera's state and current reading, as the camera wall and the

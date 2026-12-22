@@ -1257,6 +1257,13 @@ class WebsiteLinkRequest(Wire):
     code: str = Field(max_length=4096)
 
 
+class WebsiteStartRequest(Wire):
+    """`POST /auth/website/start` (spec 047): this tab's own id, and the page to come back to."""
+
+    id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    back: str = Field(max_length=200)
+
+
 class WebsiteTicketRequest(Wire):
     #: A spec 033 ticket (`vgl1.` links) or a spec 035 access token (`vgs1.`
     #: links); the box picks the checker by the link it holds.
@@ -3034,6 +3041,8 @@ class SetupState(Wire):
 
     needs_admin: bool
     reason: str | None = None
+    #: Can Google / GitHub work here: this box is linked to the website (spec 047).
+    website_sign_in: bool = False
 
 
 class FirstAdminRequest(Wire):

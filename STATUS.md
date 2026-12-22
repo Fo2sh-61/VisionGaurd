@@ -2,6 +2,12 @@
 
 **Updated:** 24 Aug 2026 · **Commit:** `e9ba8dd` · Plan: `docs/PLAN.md` · Rules: `.specify/memory/constitution.md`
 
+## Google and GitHub inside the app (22 Dec 2026) - same branch, `specs/047-google-github-in-app`
+
+Built, not live. Sign in and Sign up offer both on a box linked to the website. Tried in a real
+browser with a stand-in for Google and Supabase; never with the real ones. Needs
+`005_box_signin.sql` in Supabase, the website published, and box engines updated.
+
 ## Forgot password that emails itself (22 Dec 2026) - branch `046-forgot-email`, `specs/046-forgot-email`
 
 **Built and walked with fake mail; not live.** Email, code, new password, on the console, the phone app and the website. A box with no Gmail of its own sends through one central sender (a Supabase function). Not done: the owner's one-time setup in Supabase (steps in the spec), so the SQL and the function have never run for real; publishing; updating the engines. Also fixed: refreshing a console page on a box could show raw text.

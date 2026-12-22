@@ -305,7 +305,7 @@ class TestPublicListIsTight:
         counts a wrong one like `/auth/reset` does.
         """
         assert auth_deps.PUBLIC_PATHS == frozenset({
-            "/healthz", "/auth/login", "/auth/website", "/setup", "/setup/first-admin",
+            "/healthz", "/auth/login", "/auth/website", "/auth/website/start", "/setup", "/setup/first-admin",
             "/auth/forgot", "/auth/reset", "/auth/reset/check",
         }), (
             "adding a public path is a security decision - if it is deliberate, "

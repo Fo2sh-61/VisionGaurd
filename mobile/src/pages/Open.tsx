@@ -7,6 +7,7 @@ import { Logo } from '@/components/Logo';
 import { Badge, Card, Empty } from '@/components/ui';
 import { ApiError } from '@/services/http';
 import { parseOpenHash, type OpenRequest } from '@/services/format';
+import { claimWebsiteSignIn } from '@/services/websiteSignIn';
 import { IdentityMismatch, hello, savePairing } from '@/services/relay';
 import { servedFromWebsite } from '@/services/websiteAccount';
 
@@ -18,6 +19,7 @@ import { servedFromWebsite } from '@/services/websiteAccount';
 type Step =
   | { state: 'opening' }
   | { state: 'bad-link' }
+  | { state: 'not-mine' }
   | { state: 'refused'; words: string }
   | { state: 'mismatch' }
   | { state: 'offline' }
@@ -62,8 +64,14 @@ export function Open() {
   const run = useCallback(async (open: OpenRequest) => {
     setStep({ state: 'opening' });
     try {
-      await hello(open.pairing);
-      savePairing(open.pairing);
+      if ('box' in open) {
+        // Only the sign-in this tab started: a link somebody sent would
+        // otherwise sign this screen in as them.
+        if (!claimWebsiteSignIn(open.box)) { setStep({ state: 'not-mine' }); return; }
+      } else {
+        await hello(open.pairing);
+        savePairing(open.pairing);
+      }
       const credential = 'token' in open ? { token: open.token } : { ticket: open.ticket };
       const refused = await signInWithWebsite(credential);
       if (refused !== null) {
@@ -90,7 +98,13 @@ export function Open() {
     void run(request);
   }, [request, run]);
 
-  const again = (
+  const fromHere = request !== null && 'box' in request;
+  const toSignIn = (
+    <button type="button" className="linkbtn" style={{ alignSelf: 'flex-start' }} onClick={() => navigate('/login', { replace: true })}>
+      {t('forgot.back')}
+    </button>
+  );
+  const again = fromHere ? toSignIn : (
     <div style={{ fontSize: 13.5 }}>{t('v2.open.back')}</div>
   );
 
@@ -130,6 +144,13 @@ export function Open() {
             </div>
           )}
 
+          {step.state === 'not-mine' && (
+            <div className="stack" role="alert">
+              <div style={{ fontSize: 14, fontWeight: 600 }}>{t('login.provider.expired')}</div>
+              {toSignIn}
+            </div>
+          )}
+
           {step.state === 'mismatch' && (
             <div className="stack" role="alert">
               <Badge tone="bad" glyph="✕">{t('v2.remote.mismatch')}</Badge>
@@ -140,7 +161,8 @@ export function Open() {
           {step.state === 'offline' && (
             <div className="stack" role="alert">
               <Badge tone="warn" glyph="!">{t('v2.open.offlineTitle')}</Badge>
-              <div style={{ fontSize: 13.5 }}>{t('v2.open.offlineBody')}</div>
+              <div style={{ fontSize: 13.5 }}>{t(fromHere ? 'forgot.offline' : 'v2.open.offlineBody')}</div>
+              {fromHere && toSignIn}
               {/* Spec 036: the installed app starts over, which asks the website
                   for the site's current address. */}
               {servedFromWebsite() && (

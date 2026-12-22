@@ -1533,6 +1533,8 @@ export interface AccountSessions {
 export interface SetupState {
   needsAdmin: boolean;
   reason: string | null;
+  /** Google / GitHub can work here (spec 047). Absent on an older engine. */
+  websiteSignIn?: boolean;
 }
 
 export interface LoginResult {

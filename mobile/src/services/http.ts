@@ -160,6 +160,15 @@ export function setUnauthorisedHandler(handler: Unauthorised | null): void {
   onUnauthorised = handler;
 }
 
+/** The engine said 401 to a call made with `sent`. Only when that is still our
+ *  session: the answer to a call from before a sign-in can arrive after it,
+ *  and would throw out the person who just came in. */
+function sessionRefused(sent: string | null): void {
+  if (currentToken() !== sent) return;
+  setSessionToken(null);
+  onUnauthorised?.();
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -350,8 +359,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
       // Forgot-password calls are public: a 401 there is an older engine that
       // does not know the path, not a session that ended.
       if (response.status === 401 && !/^\/auth\/(login|forgot|reset)/.test(path)) {
-        setSessionToken(null);
-        onUnauthorised?.();
+        sessionRefused(token);
       }
 
       // 5xx and 429 are worth retrying; a 404 or a validation error is not.
@@ -454,8 +462,7 @@ export async function download(
       /* a non-JSON error body is not worth failing over */
     }
     if (response.status === 401) {
-      setSessionToken(null);
-      onUnauthorised?.();
+      sessionRefused(token);
     }
     throw new ApiError(message, response.status, response.status >= 500);
   }
@@ -503,8 +510,7 @@ export async function getBytes(
     const response = await send(path, query, { method: 'GET', headers, signal: controller.signal });
     if (!response.ok) {
       if (response.status === 401) {
-        setSessionToken(null);
-        onUnauthorised?.();
+        sessionRefused(token);
       }
       throw new ApiError(`GET ${path} failed (${response.status})`, response.status,
         response.status >= 500 || response.status === 429);

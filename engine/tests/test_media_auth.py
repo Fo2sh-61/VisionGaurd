@@ -131,6 +131,6 @@ def test_the_public_paths_are_exactly_these_seven():
     # once any account exists and never works through the relay.
     # /auth/forgot and /auth/reset (spec 043): a code by email is the credential.
     assert auth_deps.PUBLIC_PATHS == frozenset({
-        "/healthz", "/auth/login", "/auth/website", "/setup", "/setup/first-admin",
+        "/healthz", "/auth/login", "/auth/website", "/auth/website/start", "/setup", "/setup/first-admin",
         "/auth/forgot", "/auth/reset", "/auth/reset/check"})
     assert auth_deps.PUBLIC_PREFIXES == ()

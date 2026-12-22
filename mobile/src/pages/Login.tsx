@@ -7,6 +7,7 @@ import { Logo } from '@/components/Logo';
 import { useSiteName } from '@/app/SiteContext';
 import { Field } from '@/components/ui';
 import { EmailInput } from '@/components/EmailInput';
+import { ProviderButtons } from '@/components/ProviderButtons';
 import { InstallCard, useInstallOffer } from '@/components/InstallCard';
 import { lastRememberChoice, rememberEmail, saveRememberChoice } from '@/app/recentEmails';
 
@@ -183,6 +184,8 @@ export function Login() {
           >
             {t(busy ? 'login.signingIn' : 'v2.nursery.signInButton')}
           </button>
+
+          <ProviderButtons />
 
         </form>
       </div>

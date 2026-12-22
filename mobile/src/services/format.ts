@@ -288,7 +288,9 @@ export function identifiedByFace(name: string | null | undefined): boolean {
  *  link, a one-time ticket. Exactly one of them. */
 export type OpenCredential = { ticket: string } | { token: string };
 
-export type OpenRequest = { pairing: Pairing } & OpenCredential;
+/** `box`: back from Google / GitHub to the page that started it (spec 047). No
+ *  site link: this app already talks to its box. */
+export type OpenRequest = ({ pairing: Pairing } & OpenCredential) | { box: string; token: string };
 
 /** `payload.signature`, both base64url (contracts/ticket.md). Shape only: the
  *  site is the one that decides whether it is good. */
@@ -314,6 +316,9 @@ export function parseOpenHash(hash: string): OpenRequest | null {
   if (TOKEN_SHAPE.test(token)) credential = { token };
   else if (!token && TICKET_SHAPE.test(ticket)) credential = { ticket };
   else return null;
+
+  const box = params.get('box') ?? '';
+  if (box) return 'token' in credential && /^[0-9a-f]{32}$/.test(box) ? { box, token: credential.token } : null;
 
   const raw = (params.get('link') ?? '').trim();
   const hashAt = raw.indexOf('#');

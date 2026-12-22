@@ -74,6 +74,8 @@ interface AuthValue {
   needsAdmin: boolean;
   /** Why accounts are not running, when the engine said so; else null. */
   setupReason: string | null;
+  /** This box is linked to the website, so Google / GitHub can work (spec 047). */
+  websiteSignIn: boolean;
   /** Create the first administrator and sign in as them. Throws the engine's
    *  own words when it refuses (weak password, already set up). */
   createFirstAdmin: (name: string, email: string, password: string, remember?: boolean) => Promise<void>;
@@ -92,6 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [checking, setChecking] = useState(true);
   const [needsAdmin, setNeedsAdmin] = useState(false);
   const [setupReason, setSetupReason] = useState<string | null>(null);
+  const [websiteSignIn, setWebsiteSignIn] = useState(false);
 
   // Ask the engine who we are. On a fresh load this is what turns the cookie
   // back into a session. Only a 401 means nobody is signed in. Anything else -
@@ -113,6 +116,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (mine !== attemptId.current) return null;
         setNeedsAdmin(setup.needsAdmin);
         setSetupReason(setup.reason ?? null);
+        setWebsiteSignIn(setup.websiteSignIn ?? false);
         if (setup.needsAdmin) {
           setAccount(null);
           setUnreachable(null);
@@ -216,11 +220,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       account, checking, unreachable, retryNow: attempt, signIn,
-      needsAdmin, setupReason, createFirstAdmin,
+      needsAdmin, setupReason, websiteSignIn, createFirstAdmin,
       signInWithWebsite: openWithWebsite, signOut,
     }),
     [account, checking, unreachable, attempt, signIn, needsAdmin, setupReason,
-      createFirstAdmin, openWithWebsite, signOut],
+      websiteSignIn, createFirstAdmin, openWithWebsite, signOut],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

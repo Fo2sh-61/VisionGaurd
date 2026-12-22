@@ -5,6 +5,7 @@ import { useAuth } from '@/app/AuthContext';
 import { useLanguage } from '@/app/LanguageContext';
 import { Logo } from '@/components/Logo';
 import { EmailInput } from '@/components/EmailInput';
+import { ProviderButtons } from '@/components/ProviderButtons';
 import { lastRememberChoice, rememberEmail, saveRememberChoice } from '@/app/recentEmails';
 import { useSiteName } from '@/app/SiteContext';
 
@@ -143,6 +144,8 @@ export function Login() {
         >
           {t(busy ? 'login.signingIn' : 'v2.nursery.signInButton')}
         </button>
+
+        <ProviderButtons />
 
       </form>
     </div>
