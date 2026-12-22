@@ -2,15 +2,18 @@
 
 **Updated:** 24 Aug 2026 · **Commit:** `e9ba8dd` · Plan: `docs/PLAN.md` · Rules: `.specify/memory/constitution.md`
 
-## Google and GitHub inside the app (22 Dec 2026) - same branch, `specs/047-google-github-in-app`
+## Google and GitHub inside the app (22 Dec 2026) - `specs/047-google-github-in-app`
 
-Built, not live. Sign in and Sign up offer both on a box linked to the website. Tried in a real
-browser with a stand-in for Google and Supabase; never with the real ones. Needs
-`005_box_signin.sql` in Supabase, the website published, and box engines updated.
+Live since 22 Dec 2026: website, console, phone app and the IBCC box, at `96f5b0b`. Sign in and
+Sign up offer both on a box linked to the website. Walked in a browser with a stand-in for Google
+and Supabase; from the real box it reaches the real Google page. A full real sign-in is not
+confirmed yet.
 
-## Forgot password that emails itself (22 Dec 2026) - branch `046-forgot-email`, `specs/046-forgot-email`
+## Forgot password that emails itself (22 Dec 2026) - `specs/046-forgot-email`
 
-**Built and walked with fake mail; not live.** Email, code, new password, on the console, the phone app and the website. A box with no Gmail of its own sends through one central sender (a Supabase function). Not done: the owner's one-time setup in Supabase (steps in the spec), so the SQL and the function have never run for real; publishing; updating the engines. Also fixed: refreshing a console page on a box could show raw text.
+Live since 22 Dec 2026, at `96f5b0b`. Email, code, new password, on the console, the phone app and
+the website. A box with no Gmail of its own sends through one central sender (a Supabase function,
+with the owner's Gmail). The first real email is not confirmed yet.
 
 ## Nursery console (spec 038) — slices 1–3, 15 Dec 2026
 
