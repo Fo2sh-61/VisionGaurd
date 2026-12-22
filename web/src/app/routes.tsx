@@ -5,6 +5,7 @@ import { needsSiteLink } from './useConnection';
 import { Login } from '@/pages/Login';
 import { Setup } from '@/pages/Setup';
 import { Forgot } from '@/pages/Forgot';
+import { SignUp } from '@/pages/SignUp';
 import { Pair } from '@/pages/Pair';
 import { Open } from '@/pages/Open';
 import { Home } from '@/pages/Home';
@@ -152,6 +153,15 @@ export function AppRoutes() {
           checking ? <SigningIn />
             : account ? <Navigate to="/" replace />
               : needsAdmin ? <Navigate to="/first-start" replace /> : <Forgot />
+        }
+      />
+      {/* Sign up (spec 044): says how, and leads to vision-guard.org. */}
+      <Route
+        path="/sign-up"
+        element={
+          checking ? <SigningIn />
+            : account ? <Navigate to="/" replace />
+              : needsAdmin ? <Navigate to="/first-start" replace /> : <SignUp />
         }
       />
       {/* First start only (spec 038): no account exists yet. Once one does,

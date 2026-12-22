@@ -1,5 +1,5 @@
 import { startPage } from '@/app/devicePrefs';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/AuthContext';
 import { useLanguage } from '@/app/LanguageContext';
@@ -14,12 +14,19 @@ export function Login() {
   const { t } = useLanguage();
   const navigate = useNavigate();
   // Empty, not prefilled: a real address and password were once typed into
-  // this file. There is no sign-up here; a Manager adds accounts.
+  // this file. No account is made here: Sign up leads to vision-guard.org.
   // Carried back from "Forgot password?": the typed email, and the news that
   // the password was changed (the page after a reset).
   const carried = useLocation().state as { email?: string; reset?: boolean } | null;
   const [email, setEmail] = useState(carried?.email ?? '');
   const [password, setPassword] = useState('');
+  // Said once: out of the page's history at once, so a reload does not say it
+  // again, and gone when the person signs in.
+  const [changed, setChanged] = useState(Boolean(carried?.reset));
+  useEffect(() => {
+    if (carried) navigate('/login', { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // "Remember me": 7 days instead of 12 hours. Starts as this device left it.
@@ -31,6 +38,7 @@ export function Login() {
     e.preventDefault();
     if (busy || !ready) return;
     setError(null);
+    setChanged(false);
 
     setBusy(true);
     try {
@@ -97,16 +105,16 @@ export function Login() {
             {t('login.rememberMe')}
           </label>
 
-        <button
-          type="button"
-          className="linkbtn"
-          style={{ alignSelf: 'flex-start' }}
-          onClick={() => navigate('/forgot-password', { state: { email } })}
-        >
-          {t('forgot.link')}
-        </button>
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '4px 16px' }}>
+          <button type="button" className="linkbtn" onClick={() => navigate('/forgot-password', { state: { email } })}>
+            {t('forgot.link')}
+          </button>
+          <button type="button" className="linkbtn" onClick={() => navigate('/sign-up')}>
+            {t('signup.link')}
+          </button>
+        </div>
 
-        {carried?.reset && (
+        {changed && (
           <div role="status" className="login__limited">
             {t('login.passwordChanged')}
           </div>

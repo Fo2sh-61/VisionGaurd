@@ -30,6 +30,8 @@ export function Forgot() {
   const carried = useLocation().state as { email?: string } | null;
   const [email, setEmail] = useState(carried?.email ?? '');
   const [step, setStep] = useState<'email' | 'code'>('email');
+  // False when the person came with a code they already have.
+  const [asked, setAsked] = useState(false);
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -77,6 +79,7 @@ export function Forgot() {
       setMinutes(answer.expiresMinutes ?? 10);
       setSeconds(answer.resendSeconds ?? 60);
       setCode('');
+      setAsked(true);
       setStep('code');
     } catch (caught) {
       setError(say(caught, false));
@@ -112,6 +115,20 @@ export function Forgot() {
     }
   }
 
+  /** The page was reloaded while they read the email: no new code needed. */
+  function haveCode() {
+    setError(null);
+    setAsked(false);
+    setStep('code');
+  }
+
+  function changeEmail() {
+    setError(null);
+    setCode('');
+    setSeconds(0);
+    setStep('email');
+  }
+
   const back = () => navigate('/login', { state: { email } });
 
   return (
@@ -140,7 +157,13 @@ export function Forgot() {
         ) : (
           <>
             <div role="status" style={{ fontSize: 13.5, color: 'var(--tx2)', lineHeight: 1.45 }}>
-              {t('forgot.onItsWay', { minutes })}
+              {asked ? t('forgot.onItsWay', { minutes }) : t('forgot.typeCode')}
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', fontSize: 13.5 }}>
+              <bdi dir="ltr" style={{ overflowWrap: 'anywhere' }}>{email.trim()}</bdi>
+              <button type="button" className="linkbtn" disabled={busy} onClick={changeEmail}>
+                {t('forgot.change')}
+              </button>
             </div>
             <label className="login__field">
               {t('forgot.code')}
@@ -178,13 +201,24 @@ export function Forgot() {
         )}
 
         {step === 'email' ? (
-          <button
-            type="submit"
-            className="login__submit login__submit--first"
-            disabled={busy || !email.trim()}
-          >
-            {t(busy ? 'forgot.sending' : 'forgot.send')}
-          </button>
+          <>
+            <button
+              type="submit"
+              className="login__submit login__submit--first"
+              disabled={busy || !email.trim()}
+            >
+              {t(busy ? 'forgot.sending' : 'forgot.send')}
+            </button>
+            <button
+              type="button"
+              className="linkbtn"
+              style={{ alignSelf: 'flex-start' }}
+              disabled={busy || !email.trim()}
+              onClick={haveCode}
+            >
+              {t('forgot.haveCode')}
+            </button>
+          </>
         ) : (
           <>
             <button

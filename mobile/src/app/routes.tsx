@@ -7,6 +7,7 @@ import { useLicence } from './LicenceContext';
 import { Login } from '@/pages/Login';
 import { Setup } from '@/pages/Setup';
 import { Forgot } from '@/pages/Forgot';
+import { SignUp } from '@/pages/SignUp';
 import { Reenter } from '@/pages/Reenter';
 import { servedFromWebsite } from '@/services/websiteAccount';
 import { Pair } from '@/pages/Pair';
@@ -193,6 +194,17 @@ export function AppRoutes() {
             : account ? <Navigate to="/" replace />
               : needsAdmin && !servedFromWebsite() ? <Navigate to="/first-start" replace />
                 : servedFromWebsite() ? <Reenter /> : <Forgot />
+        }
+      />
+      {/* Sign up (spec 044): says how, and leads to vision-guard.org. */}
+      <Route
+        path="/sign-up"
+        element={
+          checking
+            ? (unreachable !== null && servedFromWebsite() ? <Reenter /> : <SigningIn />)
+            : account ? <Navigate to="/" replace />
+              : needsAdmin && !servedFromWebsite() ? <Navigate to="/first-start" replace />
+                : servedFromWebsite() ? <Reenter /> : <SignUp />
         }
       />
       {/* First start only (spec 038): no account exists yet. Once one does,

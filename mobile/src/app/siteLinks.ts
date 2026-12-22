@@ -27,6 +27,16 @@ export function helpUrl(language: Language): string {
   return `${siteRoot(language)}/help.html`;
 }
 
+/** Where a person makes a website account, or signs in to one. */
+export function accountUrl(language: Language): string {
+  return `${SITE}/account/index.html${language === 'ar' ? '?lang=ar' : ''}`;
+}
+
+/** Where a person with a website account opens the site assigned to them. */
+export function consoleUrl(language: Language): string {
+  return `${SITE}/account/console.html${language === 'ar' ? '?lang=ar' : ''}`;
+}
+
 /** A serial read left to right inside Arabic text: hyphens that cannot break,
  *  the whole thing isolated. */
 export function isolateSerial(serial: string): string {
