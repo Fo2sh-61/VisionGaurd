@@ -58,8 +58,8 @@ from vg.api.store import (
 )
 from vg.identity.links import LinkError
 from vg.auth.passwords import WeakPassword
-from vg.auth.store import (REMEMBER_HOURS, EmailTaken, LastAdmin, SetupDone, WrongPassword,
-                           email_key)
+from vg.auth.store import (RECOVERY_GAP_S, RECOVERY_MINUTES, REMEMBER_HOURS, EmailTaken,
+                           LastAdmin, SetupDone, WrongPassword, email_key)
 
 log = logging.getLogger(__name__)
 
@@ -2686,6 +2686,7 @@ def create_app() -> FastAPI:
         )
 
     app.state.signin_failures = _AddressFailures()
+    app.state.recovery_asks = _AddressFailures()     # reset codes asked for, per device (spec 043)
 
     # Added route by route rather than with include_router, which (FastAPI
     # 0.141) leaves a path-less placeholder in app.routes that code walking
@@ -2882,6 +2883,17 @@ LOCAL_ACCOUNT = "This email already has a local account on this site. Ask the ow
 ROLE_NOT_CHANGED = "Your role on this site could not be changed. Ask the owner."
 
 
+def _website_account_ids(settings) -> set[str]:
+    """The ids of the accounts the website made (private setting `website_accounts`).
+
+    Raises when the list cannot be read. Each caller decides what that means:
+    `_website_account` leaves accounts alone, forgot-password sends no code.
+    """
+    import json
+
+    return set(json.loads(settings.get_private("website_accounts") or "[]"))
+
+
 def _website_account(users, audit, claims, role: str, found, where: str):
     """The local account a website token signs in as (spec 035).
 
@@ -2904,11 +2916,19 @@ def _website_account(users, audit, claims, role: str, found, where: str):
 
     def made() -> set[str]:
         try:
-            return set(json.loads(settings.get_private("website_accounts") or "[]"))
+            return _website_account_ids(settings)
         except Exception:  # noqa: BLE001 - unreadable = remembers none = leaves accounts alone
             return set()
 
     if found is None:
+        if settings is not None:
+            # An unreadable list must not be written back as if it were empty:
+            # every earlier website account would then pass for a local one, and
+            # forgot-password would hand it a box password (spec 043).
+            try:
+                _website_account_ids(settings)
+            except Exception:  # noqa: BLE001
+                raise website_jwt.Refused("the website account list could not be read") from None
         audit.log_access(claims.name, "account.created.website", claims.email, where)
         try:
             found = users.create_user(claims.email, claims.name, role, secrets.token_urlsafe(32))
@@ -3061,6 +3081,127 @@ def _mount(app: FastAPI) -> None:
             "detail": "This account is locked for now.",
             "lockedUntil": _site_instant(until).model_dump(mode="json", by_alias=True),
         })
+
+    @app.post("/auth/forgot", tags=["auth"], summary="Ask for a password reset code")
+    def forgot_password(request: Request, body: S.ForgotRequest, audit: StoreDep) -> dict:
+        """Public (spec 043). Email a 6-digit reset code, if this email has an account.
+
+        The answer is the same, in words and in time, for every email: an account
+        made on the box, a website account, a switched-off account, or none. The
+        look-up and the sending run on a background thread. A website account is
+        told by email that it signs in through vision-guard.org, and gets no code.
+        No Gmail sender on this box is an answer (`available: false`) given before
+        the email is looked at. One request a minute, three an hour and six a day for any
+        typed email, kept across restarts (429), and a blocked device gets 429.
+        The audit entry is written before anything is looked up; the code is
+        never logged.
+        """
+        from vg.alerts import providers
+        from vg.auth import recovery
+
+        users = getattr(request.app.state, "users", None)
+        if users is None:
+            raise HTTPException(
+                status_code=503, detail="Accounts are not running. See System Health.")
+        sender = providers.for_channel("email")
+        if sender is None:
+            return {"available": False, "reason": "no_email"}
+        email = body.email.strip()
+        if not _looks_like_an_email(email):
+            raise HTTPException(422, "Enter a valid email address.")
+        limits = _auth_config(request)
+        address = _signin_address(request)
+        asks = request.app.state.recovery_asks
+        if request.app.state.signin_failures.blocked(address) or asks.blocked(address):
+            raise HTTPException(
+                status_code=429,
+                detail="Too many attempts from this device. Wait a while, then try again.")
+        # Every ask counts, whatever email it names: one device cannot fill the
+        # table with made-up addresses or mail everybody in turn.
+        asks.fail(address, limits.address_attempts, timedelta(hours=1), timedelta(hours=1))
+        if not users.recovery_ask(email):
+            raise HTTPException(
+                status_code=429,
+                detail="Too many codes were asked for this email. Wait a while, then try again.")
+        where = remote.where_from(request)
+        key = email_key(email)
+        audit.log_access(key, "password.forgot", key, where)
+
+        def send() -> None:
+            try:
+                user = users.find_by_email(email)
+                if user is None or user.disabled:
+                    return
+                if user.id in _website_account_ids(getattr(get_store(), "site_settings", None)):
+                    message = recovery.website_message(user.language)
+                else:
+                    code = recovery.new_code()
+                    users.recovery_set_code(email, code)
+                    message = recovery.code_message(code, user.language)
+                result = sender.send(message, user.email)
+                if not result.ok:
+                    audit.log_access(key, "password.forgot.failed", key,
+                                     f"{where}: {result.reason} {result.provider_reason or ''}".strip())
+                    log.warning("reset email to %s was not sent (%s)", key, result.reason)
+            except Exception as exc:  # noqa: BLE001 - nobody is waiting; the log is the place
+                log.warning("password reset for %s failed: %s", key, type(exc).__name__)
+
+        run = getattr(request.app.state, "recovery_runner", None)
+        if run is not None:
+            run(send)
+        else:
+            threading.Thread(target=send, name="password-reset-mail", daemon=True).start()
+        return {"available": True, "expiresMinutes": RECOVERY_MINUTES,
+                "resendSeconds": RECOVERY_GAP_S}
+
+    @app.post("/auth/reset", tags=["auth"], summary="Set a new password with a reset code")
+    def reset_password(request: Request, body: S.ResetRequest, audit: StoreDep) -> dict:
+        """Public (spec 043). The emailed code and a new password.
+
+        The password rule is checked first (422) and spends nothing. A wrong,
+        used or expired code, an unknown or switched-off account, and a website
+        account are one and the same 400, counted against the device like a wrong
+        password at sign-in. The audit entry is written before the password
+        changes; the change ends every session of the account and lifts its
+        sign-in lock. The person is not signed in by this.
+        """
+        users = getattr(request.app.state, "users", None)
+        if users is None:
+            raise HTTPException(
+                status_code=503, detail="Accounts are not running. See System Health.")
+        limits = _auth_config(request)
+        address = _signin_address(request)
+        failures = request.app.state.signin_failures
+        if failures.blocked(address):
+            raise HTTPException(
+                status_code=429,
+                detail="Too many attempts from this device. "
+                       f"Wait {limits.lockout_min:g} minutes, then try again.")
+        where = remote.where_from(request)
+        key = email_key(body.email)
+
+        def allowed(user_id: str) -> bool:
+            try:        # unreadable list: fail closed, no password for a maybe-website account
+                return user_id not in _website_account_ids(
+                    getattr(get_store(), "site_settings", None))
+            except Exception:  # noqa: BLE001
+                log.warning("website accounts could not be read; reset refused")
+                return False
+
+        try:
+            found = users.reset_password(
+                body.email, body.code.strip(), body.password, allowed,
+                before=lambda: audit.log_access(key, "password.reset", key, where))
+        except WeakPassword as weak:
+            raise HTTPException(422, str(weak)) from weak
+        if found is None:
+            failures.fail(address, limits.address_attempts,
+                          timedelta(minutes=limits.lockout_window_min),
+                          timedelta(minutes=limits.lockout_min))
+            audit.log_access(key, "password.reset.refused", key, where)
+            raise HTTPException(
+                400, "That code is wrong or has expired. Ask for a new one.")
+        return {"ok": True}
 
     @app.get("/setup", response_model=S.SetupState, tags=["auth"], summary="Does this box need its first administrator")
     async def setup_state(request: Request) -> S.SetupState:

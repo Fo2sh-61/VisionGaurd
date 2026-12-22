@@ -54,6 +54,12 @@ def hash_password(password: str) -> str:
     return _hasher.hash(password)
 
 
+def hash_secret(secret: str) -> str:
+    """Hash something that is not a password and has no length rule: the
+    6-digit recovery code (spec 043). Same argon2, same cost."""
+    return _hasher.hash(secret)
+
+
 def verify_password(stored_hash: str | None, password: str) -> bool:
     """Is this the right password? Same cost whether the user exists or not.
 

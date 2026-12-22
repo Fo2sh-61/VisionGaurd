@@ -21,6 +21,7 @@ backup, and the backup goes somewhere else.
 
 from __future__ import annotations
 
+import json
 import logging
 import secrets
 import sqlite3
@@ -30,7 +31,7 @@ from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from pathlib import Path
 
-from vg.auth.passwords import hash_password, needs_rehash, verify_password
+from vg.auth.passwords import hash_password, hash_secret, needs_rehash, verify_password
 from vg.db import connect
 
 log = logging.getLogger(__name__)
@@ -86,11 +87,31 @@ CREATE TABLE IF NOT EXISTS signin_lock (
     locked_until     TEXT,
     last_address     TEXT
 );
+
+-- Forgot password (spec 043). One row per typed email, account or not, so the
+-- limits say nothing about which addresses are real. `asked` is the request
+-- times of the last day; the code is only its hash. Rows are swept.
+CREATE TABLE IF NOT EXISTS recovery_code (
+    email_key     TEXT PRIMARY KEY,
+    asked         TEXT NOT NULL,
+    last_asked_at TEXT NOT NULL,
+    code_hash     TEXT,
+    expires_at    TEXT,
+    tries         INTEGER NOT NULL DEFAULT 0
+);
 """
 
 #: A session's last-seen time is written at most this often (seconds), so an
 #: authenticated request costs a write once a minute, not every time.
 SEEN_EVERY_S = 60
+
+#: Forgot password (spec 043): how long a code lives, how many wrong tries it
+#: survives, and how often one address may ask.
+RECOVERY_MINUTES = 10
+RECOVERY_TRIES = 5
+RECOVERY_GAP_S = 60
+RECOVERY_PER_HOUR = 3
+RECOVERY_PER_DAY = 6       # each code allows 5 guesses, so this caps guessing over time
 
 #: The longest address RFC 5321 allows; a typed email is cut to it for the key.
 MAX_EMAIL_KEY = 254
@@ -650,6 +671,146 @@ class UserStore:
                                         (_now().isoformat(),))
             self._conn.commit()
             return cursor.rowcount
+
+    # -- forgot password (spec 043) -----------------------------------------
+
+    def find_by_email(self, email: str) -> User | None:
+        """The account with this address, disabled or not, or None."""
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT id, email, name, role, disabled, language FROM app_user"
+                " WHERE email = ? COLLATE NOCASE", (email.strip(),)).fetchone()
+        if row is None:
+            return None
+        return User(id=row["id"], email=row["email"], name=row["name"], role=row["role"],
+                    disabled=bool(row["disabled"]), language=row["language"])
+
+    def recovery_ask(self, email: str, now: datetime | None = None) -> bool:
+        """Count one request for a code; False when this address may not ask yet.
+
+        One a minute, three an hour and six a day, for any typed address whether or not an
+        account has it. Kept in the database, so a restart does not reset it.
+        """
+        now = now or _now()
+        key = email_key(email)
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                self._forget_expired_recovery(now)
+                row = self._conn.execute(
+                    "SELECT asked FROM recovery_code WHERE email_key = ?", (key,)).fetchone()
+                times = [t for t in (_parse_time(x) for x in json.loads(row["asked"]))
+                         if t is not None and t > now - timedelta(days=1)] if row else []
+                hour = [t for t in times if t > now - timedelta(hours=1)]
+                if (times and max(times) > now - timedelta(seconds=RECOVERY_GAP_S)) \
+                        or len(hour) >= RECOVERY_PER_HOUR or len(times) >= RECOVERY_PER_DAY:
+                    self._conn.rollback()
+                    return False
+                times.append(now)
+                self._conn.execute(
+                    "INSERT INTO recovery_code (email_key, asked, last_asked_at)"
+                    " VALUES (?, ?, ?) ON CONFLICT(email_key) DO UPDATE SET"
+                    " asked = excluded.asked, last_asked_at = excluded.last_asked_at",
+                    (key, json.dumps([t.isoformat() for t in times]), now.isoformat()))
+                self._conn.commit()
+            except BaseException:
+                self._conn.rollback()
+                raise
+        return True
+
+    def recovery_set_code(self, email: str, code: str, now: datetime | None = None) -> None:
+        """Keep `code` (as its hash) for this address, replacing any older one."""
+        now = now or _now()
+        code_hash = hash_secret(code)               # slow: outside the lock
+        with self._lock:
+            self._conn.execute(
+                "UPDATE recovery_code SET code_hash = ?, expires_at = ?, tries = 0"
+                " WHERE email_key = ?",
+                (code_hash, (now + timedelta(minutes=RECOVERY_MINUTES)).isoformat(),
+                 email_key(email)))
+            self._conn.commit()
+
+    def reset_password(self, email: str, code: str, new_password: str, allowed,
+                       before=None, now: datetime | None = None) -> User | None:
+        """Set a new password with a recovery code. None means no, without saying why.
+
+        `WeakPassword` is raised first and spends nothing. A wrong try is
+        reserved before the code is checked, so two simultaneous guesses cannot
+        both pass the limit of five; the code is used up in the same commit that
+        changes the password, so two simultaneous right answers cannot both
+        win. `allowed(user_id)` is asked at that last moment (not a website
+        account); `before` is the audit entry, run just before the write. Both use
+        other connections to this same file, so no transaction may be open here
+        while they run: the audit entry would wait for our own lock and be lost.
+        `_lock` is what keeps the check and the write together. The same commit ends every session of the account and lifts its sign-in lock.
+        """
+        new_hash = hash_password(new_password)
+        now = now or _now()
+        key = email_key(email)
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                self._forget_expired_recovery(now)
+                row = self._conn.execute(
+                    "SELECT code_hash, expires_at, tries FROM recovery_code"
+                    " WHERE email_key = ?", (key,)).fetchone()
+                stored = None
+                if (row is not None and row["code_hash"] and row["tries"] < RECOVERY_TRIES
+                        and (_parse_time(row["expires_at"]) or now) > now):
+                    stored = row["code_hash"]
+                    self._conn.execute(
+                        "UPDATE recovery_code SET tries = tries + 1 WHERE email_key = ?", (key,))
+                self._conn.commit()
+            except BaseException:
+                self._conn.rollback()
+                raise
+        # Always one argon2 check, so a row that is not there takes as long.
+        right = verify_password(stored, code if len(code) <= 64 else "")
+        if stored is None or not right:
+            return None
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT code_hash, expires_at FROM recovery_code WHERE email_key = ?",
+                (key,)).fetchone()
+            account = self._conn.execute(
+                "SELECT id, email, name, role, disabled, language FROM app_user"
+                " WHERE email = ? COLLATE NOCASE", (email.strip(),)).fetchone()
+            if (row is None or row["code_hash"] != stored
+                    or (_parse_time(row["expires_at"]) or now) <= now
+                    or account is None or account["disabled"]
+                    or not allowed(account["id"])):
+                return None
+            if before is not None:
+                before()
+            try:
+                self._conn.execute(
+                    "UPDATE app_user SET password_hash = ?, password_changed_at = ?"
+                    " WHERE id = ?", (new_hash, now.isoformat(), account["id"]))
+                self._conn.execute("DELETE FROM session WHERE user_id = ?", (account["id"],))
+                self._conn.execute("DELETE FROM signin_lock WHERE email_key = ?",
+                                   (email_key(account["email"]),))
+                self._conn.execute(
+                    "UPDATE recovery_code SET code_hash = NULL, expires_at = NULL, tries = 0"
+                    " WHERE email_key = ?", (key,))
+                self._conn.commit()
+            except BaseException:
+                self._conn.rollback()
+                raise
+        return User(id=account["id"], email=account["email"], name=account["name"],
+                    role=account["role"], language=account["language"])
+
+    def recovery_rows(self) -> list[str]:
+        """Every address the recovery table holds. For tests."""
+        with self._lock:
+            return [r["email_key"] for r in self._conn.execute(
+                "SELECT email_key FROM recovery_code ORDER BY email_key")]
+
+    def _forget_expired_recovery(self, now: datetime) -> None:
+        """Rows with no live code and no request in the last day. Caller holds the lock."""
+        self._conn.execute(
+            "DELETE FROM recovery_code WHERE last_asked_at <= ?"
+            " AND (code_hash IS NULL OR expires_at <= ?)",
+            ((now - timedelta(days=1)).isoformat(), now.isoformat()))
 
     # -- sign-in lockout (spec 020) -----------------------------------------
     #

@@ -43,6 +43,10 @@ NO_DATA = {
     "Login",       # a form; the sign-in call reports its own failure inline
 }
 
+# Forms that call the engine to act, not to load a list: they report failure
+# (the test above still checks that) but have no "nothing here" case.
+FORMS = {"Forgot"}
+
 # Pages that load several independent figures and report each failure on the
 # figure itself instead of one page-wide <LoadError>. Each must still carry
 # the i18n keys that say "unavailable" and "nothing here", so deleting those
@@ -144,7 +148,7 @@ class TestPagesReportFailure:
     @pytest.mark.parametrize("page", _pages(), ids=lambda p: p.stem)
     def test_a_page_that_loads_a_list_says_when_it_is_empty(self, page: Path):
         source = page.read_text(encoding="utf-8")
-        if page.stem in NO_DATA or page.stem in PER_FIGURE or not _fetches(source):
+        if page.stem in NO_DATA or page.stem in FORMS or page.stem in PER_FIGURE or not _fetches(source):
             return
 
         if page.stem in STATES_IN:

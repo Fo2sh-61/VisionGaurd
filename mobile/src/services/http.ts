@@ -347,7 +347,9 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
       // The session went away - expired, signed out elsewhere, or the
       // account was disabled. Handled in one place so every page does not
       // need its own "am I still signed in" branch.
-      if (response.status === 401 && !path.startsWith('/auth/login')) {
+      // Forgot-password calls are public: a 401 there is an older engine that
+      // does not know the path, not a session that ended.
+      if (response.status === 401 && !/^\/auth\/(login|forgot|reset)/.test(path)) {
         setSessionToken(null);
         onUnauthorised?.();
       }

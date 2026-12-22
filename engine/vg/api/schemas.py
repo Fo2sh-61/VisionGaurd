@@ -3045,6 +3045,20 @@ class FirstAdminRequest(Wire):
     remember: bool = False
 
 
+class ForgotRequest(Wire):
+    """`POST /auth/forgot` (spec 043): the email to send a reset code to."""
+
+    email: str
+
+
+class ResetRequest(Wire):
+    """`POST /auth/reset` (spec 043): the emailed code and the new password."""
+
+    email: str
+    code: str
+    password: str
+
+
 class Account(Wire):
     """The signed-in user, as the server sees them.
 

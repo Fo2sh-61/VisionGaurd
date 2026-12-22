@@ -44,6 +44,7 @@ COOKIE_NAME = "vg_session"
 #: nothing about the site.
 #:
 #: `/auth/login` is how a token is obtained, so requiring one is circular.
+#: So are `/auth/forgot` and `/auth/reset`, for somebody who cannot sign in.
 #:
 #: There is no open sign-up any more (spec 038): an account is made by a manager
 #: through `POST /users`, which is admin-only by path.
@@ -59,6 +60,11 @@ PUBLIC_PATHS: frozenset[str] = frozenset({
     # the moment any account exists, and never works through the relay.
     "/setup",
     "/setup/first-admin",
+    # Forgot password (spec 043): asking for a code, and using it. Neither
+    # signs anybody in. Both are counted and answered the same whether or not
+    # the account exists; the code, not a session, is the credential.
+    "/auth/forgot",
+    "/auth/reset",
 })
 
 #: Prefixes that are public. Kept separate from exact paths so a new route

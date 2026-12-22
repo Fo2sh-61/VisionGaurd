@@ -1845,6 +1845,16 @@ export async function createFirstAdmin(
   return toAccount(result.user);
 }
 
+/** Forgot password: ask for a 6-digit code by email. Public. The engine answers
+ *  the same whether or not the email has an account. A 401 is an older engine. */
+export const requestResetCode = (email: string) =>
+  post<W.ForgotResult>('/auth/forgot', { email });
+
+/** Forgot password: spend the code and set a new password. The person is not
+ *  signed in by this; they sign in with the new password. */
+export const resetPassword = (email: string, code: string, password: string) =>
+  post<{ ok: boolean }>('/auth/reset', { email, code, password });
+
 /** Opened from the website: trade its access token (spec 035) or a one-time
  *  ticket (spec 033) for a session on this site. Neither is logged or kept;
  *  it is sent once. The site answers 200 either way; a refusal carries the words

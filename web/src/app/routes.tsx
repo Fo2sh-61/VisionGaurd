@@ -4,6 +4,7 @@ import { useAuth } from './AuthContext';
 import { needsSiteLink } from './useConnection';
 import { Login } from '@/pages/Login';
 import { Setup } from '@/pages/Setup';
+import { Forgot } from '@/pages/Forgot';
 import { Pair } from '@/pages/Pair';
 import { Open } from '@/pages/Open';
 import { Home } from '@/pages/Home';
@@ -141,6 +142,16 @@ export function AppRoutes() {
           checking ? <SigningIn />
             : account ? <Navigate to="/" replace />
               : needsAdmin ? <Navigate to="/first-start" replace /> : <Login />
+        }
+      />
+      {/* Forgot password (spec 043): public, same gates as sign-in. Not
+          `/forgot`: the dev proxy would send a page address to the engine. */}
+      <Route
+        path="/forgot-password"
+        element={
+          checking ? <SigningIn />
+            : account ? <Navigate to="/" replace />
+              : needsAdmin ? <Navigate to="/first-start" replace /> : <Forgot />
         }
       />
       {/* First start only (spec 038): no account exists yet. Once one does,

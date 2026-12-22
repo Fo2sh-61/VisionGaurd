@@ -1541,6 +1541,15 @@ export interface LoginResult {
   user: Account;
 }
 
+/** `POST /auth/forgot`. The same answer whether or not the account exists;
+ *  `available: false` only says this box has no email sender. */
+export interface ForgotResult {
+  available: boolean;
+  reason?: string;
+  expiresMinutes?: number;
+  resendSeconds?: number;
+}
+
 /** One car through one gate, once.
  *
  *  `owner` is null when the plate is not on the register — the console shows

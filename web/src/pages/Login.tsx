@@ -1,6 +1,6 @@
 import { startPage } from '@/app/devicePrefs';
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/AuthContext';
 import { useLanguage } from '@/app/LanguageContext';
 import { Logo } from '@/components/Logo';
@@ -15,7 +15,10 @@ export function Login() {
   const navigate = useNavigate();
   // Empty, not prefilled: a real address and password were once typed into
   // this file. There is no sign-up here; a Manager adds accounts.
-  const [email, setEmail] = useState('');
+  // Carried back from "Forgot password?": the typed email, and the news that
+  // the password was changed (the page after a reset).
+  const carried = useLocation().state as { email?: string; reset?: boolean } | null;
+  const [email, setEmail] = useState(carried?.email ?? '');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -93,6 +96,21 @@ export function Login() {
             />
             {t('login.rememberMe')}
           </label>
+
+        <button
+          type="button"
+          className="linkbtn"
+          style={{ alignSelf: 'flex-start' }}
+          onClick={() => navigate('/forgot-password', { state: { email } })}
+        >
+          {t('forgot.link')}
+        </button>
+
+        {carried?.reset && (
+          <div role="status" className="login__limited">
+            {t('login.passwordChanged')}
+          </div>
+        )}
 
         {setupReason && (
           <div role="status" className="login__limited">
