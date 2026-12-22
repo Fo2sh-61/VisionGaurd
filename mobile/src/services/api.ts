@@ -1845,10 +1845,13 @@ export async function createFirstAdmin(
   return toAccount(result.user);
 }
 
-/** Forgot password: ask for a 6-digit code by email. Public. The engine answers
- *  the same whether or not the email has an account. A 401 is an older engine. */
+/** These wait for an email to leave, or for the website. */
+const MAIL_TIMEOUT_MS = 45_000;
+
+/** Forgot password: ask for a code by email. Public. Answers what really
+ *  happened: sent, or why not. A 401 is an older engine. */
 export const requestResetCode = (email: string) =>
-  post<W.ForgotResult>('/auth/forgot', { email });
+  post<W.ForgotResult>('/auth/forgot', { email }, undefined, MAIL_TIMEOUT_MS);
 
 /** Forgot password: is this the code? It is not spent. A wrong one is a 400. */
 export const checkResetCode = (email: string, code: string) =>
@@ -1857,7 +1860,7 @@ export const checkResetCode = (email: string, code: string) =>
 /** Forgot password: spend the code and set a new password. The person is not
  *  signed in by this; they sign in with the new password. */
 export const resetPassword = (email: string, code: string, password: string) =>
-  post<{ ok: boolean }>('/auth/reset', { email, code, password });
+  post<{ ok: boolean }>('/auth/reset', { email, code, password }, undefined, MAIL_TIMEOUT_MS);
 
 /** Opened from the website: trade its access token (spec 035) or a one-time
  *  ticket (spec 033) for a session on this site. Neither is logged or kept;

@@ -26,7 +26,8 @@ Each of 001 and 002 can be pasted again later; they replace rather than duplicat
 | `migrations/003_outages.sql` | **Slice 2 only. Do not paste for slice 1.** `check_outages()` plus the commented-out `pg_cron` line. |
 | `migrations/004_box_mail.sql` | Spec 046. Limits for password emails, used by the function below. Paste after 001 and 002. |
 | `migrations/005_box_signin.sql` | Spec 047. Google / GitHub from a box: which address a person may be sent back to. Paste after 001 and 002. |
-| `functions/box-mail/index.ts` | Spec 046. Edge Function that sends password emails for every box. Verify JWT **off**; secrets `GMAIL_USER`, `GMAIL_APP_PASSWORD`. |
+| `migrations/006_box_try.sql` | Spec 049. Limits for website passwords typed at a box, and `has_account` for "Forgot password?". Paste after 001 and 002. |
+| `functions/box-mail/index.ts` | Specs 046, 049. Edge Function that sends password emails for every box, and checks a website password typed at one. Verify JWT **off**; secrets `GMAIL_USER`, `GMAIL_APP_PASSWORD`. |
 | `verify.sql` | Read-only check: tables, row security, the single policy, function types, who may do what. |
 | `tests.sql` | Good and bad cases, run inside a transaction that ends in `rollback`. |
 

@@ -2,8 +2,7 @@
 
 `POST /auth/forgot` emails a 6-digit code and `POST /auth/reset` trades it for a
 new password. Mail goes through a fake SMTP (`providers._gmail_ssl`), so nothing
-leaves this machine, and the background thread is replaced by `recovery_runner`
-so a test can run it, or hold it, on purpose.
+leaves this machine.
 """
 
 from __future__ import annotations
@@ -102,7 +101,6 @@ def live(user_store, tmp_path):
 def app(user_store, live):
     application = app_module.create_app()
     application.state.users = user_store
-    application.state.recovery_runner = lambda work: work()
     return application
 
 
@@ -144,16 +142,17 @@ def test_asking_emails_a_code_and_says_the_same_always(client, sara, mailbox):
     assert "10 minutes" in mailbox.body() and "ignore" in mailbox.body()
 
 
-def test_an_unknown_email_gets_the_same_answer_and_no_mail(client, sara, mailbox):
-    known = ask(client).json()
-    unknown = ask(client, "nobody@x.com")
-    assert unknown.status_code == 200 and unknown.json() == known
-    assert len(mailbox.mails) == 1
+def test_an_unknown_email_is_told_so_and_gets_no_mail(client, sara, mailbox):
+    # The owner's choice (spec 049): plain answers, and nobody waits for a code that never comes.
+    answer = ask(client, "nobody@x.com")
+    assert answer.status_code == 200
+    assert answer.json() == {"available": False, "reason": "no_account"}
+    assert mailbox.mails == []
 
 
-def test_a_switched_off_account_is_as_if_it_had_none(client, sara, user_store, mailbox):
+def test_a_switched_off_account_is_told_so(client, sara, user_store, mailbox):
     user_store.set_disabled(sara.id, True)
-    assert ask(client).json()["available"] is True
+    assert ask(client).json() == {"available": False, "reason": "switched_off"}
     assert mailbox.mails == []
 
 
@@ -191,25 +190,6 @@ def test_settings_not_running_is_503_not_a_false_promise(client, live, sara, mai
     live.site_settings = None
     assert ask(client).status_code == 503
     assert mailbox.mails == []
-
-
-def test_the_answer_does_not_wait_for_the_mail(app, client, sara, mailbox):
-    held = []
-    app.state.recovery_runner = held.append
-    assert ask(client).status_code == 200
-    assert mailbox.mails == [] and len(held) == 1
-    held[0]()
-    assert len(mailbox.mails) == 1
-
-
-def test_the_default_runner_is_a_background_thread(app, client, sara, mailbox):
-    app.state.recovery_runner = None
-    assert ask(client).status_code == 200
-    for _ in range(100):
-        if mailbox.mails:
-            break
-        time.sleep(0.05)
-    assert len(mailbox.mails) == 1
 
 
 # --- the limits -------------------------------------------------------------
@@ -429,12 +409,11 @@ def web(live, user_store):
     return account
 
 
-def test_a_website_account_gets_the_same_answer_and_no_code(client, web, sara, mailbox):
-    assert ask(client, "web@x.com").json() == ask(client).json()
-    web_mail, own_mail = mailbox.mails
-    assert "vision-guard.org" in web_mail.get_payload(decode=True).decode()
-    assert not re.search(r"\b\d{6}\b", web_mail.get_payload(decode=True).decode())
-    assert re.search(r"\b\d{6}\b", own_mail.get_payload(decode=True).decode())
+def test_a_website_account_with_nobody_to_ask_is_an_honest_no(client, web, live, mailbox):
+    # This box is not linked to the website: nothing can be sent, and it says so.
+    assert ask(client, "web@x.com").json() == {"available": False, "reason": "not_sent"}
+    assert mailbox.mails == []
+    assert "website_not_linked" in audit(live, "password.forgot.failed")[0].detail
 
 
 def test_a_website_account_has_no_code_to_use(client, web, user_store, mailbox):
@@ -546,12 +525,11 @@ def test_an_unreadable_website_list_is_never_written_back_as_empty(live, user_st
     assert user_store.find_by_email("omar@x.com") is None
 
 
-def test_a_failed_send_is_audited_logged_and_still_answers_the_same(
+def test_a_failed_send_is_audited_logged_and_said(
         client, sara, live, mailbox, caplog):
     caplog.set_level(logging.DEBUG)
     mailbox.fail = True
-    r = ask(client)
-    assert r.json()["available"] is True
+    assert ask(client).json() == {"available": False, "reason": "not_sent"}
     [entry] = audit(live, "password.forgot.failed")
     assert "provider_refused" in entry.detail
     assert "reset email" in caplog.text
@@ -583,8 +561,8 @@ def test_both_paths_work_through_the_relay_with_the_same_answers(app, sara, live
     outside = Outside(app, ch.SiteKey.load_or_create(tmp_path / "site_key.pem"))
     known = outside.post("/auth/forgot", {"email": SARA})
     unknown = outside.post("/auth/forgot", {"email": "ghost@x.com"})
-    assert known == unknown == (200, {"available": True, "expiresMinutes": 10,
-                                      "resendSeconds": 60})
+    assert known == (200, {"available": True, "expiresMinutes": 10, "resendSeconds": 60})
+    assert unknown == (200, {"available": False, "reason": "no_account"})
     assert outside.post("/auth/reset", {"email": SARA, "code": "000000", "password": NEW})[0] == 400
     assert outside.post("/auth/reset", {"email": SARA, "code": mailbox.code(),
                                         "password": NEW}) == (200, {"ok": True})
@@ -655,12 +633,15 @@ class FakeSite:
 
     def __init__(self):
         self.calls, self.ready, self.status = [], True, 200
+        self.accounts, self.token = {"web@x.com"}, None         # who has a website account
 
     def __call__(self, link, body, timeout):
         self.calls.append(body)
         if body is None:
             return 200, {"ready": self.ready}
-        return self.status, {}
+        if body["kind"] == "signin":
+            return self.status, {"token": self.token}
+        return self.status, {"sent": body["kind"] == "code" or body["to"] in self.accounts}
 
     @property
     def sent(self):
@@ -692,15 +673,21 @@ def test_a_box_with_no_email_of_its_own_sends_through_the_website(client, sara, 
     assert login(client, NEW).status_code == 200
 
 
-def test_a_website_account_is_sent_to_the_website_and_no_code(client, web, site):
+def test_a_website_account_is_asked_of_the_website_and_no_code_is_made_here(client, web, site):
     assert ask(client, "web@x.com").json()["available"] is True
     [sent] = site.sent
-    assert sent["kind"] == "website" and "code" not in sent
+    assert sent["kind"] == "account" and "code" not in sent
 
 
-def test_an_unknown_email_gets_the_same_answer_and_nothing_is_sent(client, sara, site):
-    assert ask(client, "ghost@x.com").json() == ask(client).json()
-    assert len(site.sent) == 1
+def test_a_website_account_never_seen_on_this_box_gets_its_code(client, sara, site):
+    # The bug (22 Dec 2026): the box knew only its own accounts, moved on to the code step and
+    # nothing ever came.
+    assert ask(client, "web@x.com").json()["available"] is True
+    assert site.sent[-1]["kind"] == "account" and site.sent[-1]["to"] == "web@x.com"
+
+
+def test_an_email_nobody_has_is_told_so(client, sara, site):
+    assert ask(client, "ghost@x.com").json() == {"available": False, "reason": "no_account"}
 
 
 def test_the_box_says_so_when_the_website_cannot_send_either(client, sara, site):
@@ -713,7 +700,7 @@ def test_a_refused_email_is_in_the_audit_without_the_code_or_the_secret(
         client, sara, live, site, caplog):
     site.status = 429
     with caplog.at_level(logging.DEBUG):
-        assert ask(client).json()["available"] is True
+        assert ask(client).json() == {"available": False, "reason": "not_sent"}
     [entry] = audit(live, "password.forgot.failed")
     assert "website_refused 429" in entry.detail
     for hidden in (site.sent[0]["code"], "the-site-secret"):
@@ -752,7 +739,7 @@ def test_a_sender_that_hangs_up_is_an_answer_not_a_crash():
 
     link = Link(url="https://p.example", site="s", secret="x", key="k", kind="vgs1")
     assert BoxMail(call=broken).ready(link) is False
-    assert BoxMail(call=broken).send(link, SARA, "en", "123456") == "unreachable OSError"
+    assert BoxMail(call=broken).send(link, SARA, "en", "123456") == ("unreachable OSError", True)
 
 
 def test_the_secret_is_not_carried_through_a_redirect():
@@ -765,7 +752,7 @@ def test_the_secret_is_not_carried_through_a_redirect():
     site = FakeDirectory(status=302, location=other.url + "/")
     try:
         link = Link(url=site.url, site="s", secret="x", key="k", kind="vgs1")
-        assert BoxMail().send(link, SARA, "en", "123456") == "website_refused 302"
+        assert BoxMail().send(link, SARA, "en", "123456") == ("website_refused 302", True)
         assert site.requests[0][0] == PATH and other.requests == []
     finally:
         site.close(), other.close()
@@ -777,7 +764,7 @@ def test_the_websites_function_says_the_same_words_and_keeps_no_password():
     root = ENGINE_DIR.parent / "supabase"
     source = (root / "functions" / "box-mail" / "index.ts").read_text(encoding="utf-8")
     for language in ("en", "ar"):
-        for message in (recovery.code_message("123456", language), recovery.website_message(language)):
+        for message in (recovery.code_message("123456", language),):
             assert message.subject in source
             for line in message.body.splitlines():
                 if line and "123456" not in line and "10" not in line and "https" not in line:

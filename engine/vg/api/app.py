@@ -35,6 +35,7 @@ from vg.auth import deps as auth_deps
 from vg.auth import dev_signin  # DEV-SIGNIN: temporary, development only
 from vg.api import remote  # spec 020: is_remote()
 from vg.api import developer as developer_api  # spec 032: developer commands
+from vg.remote import box_account  # spec 049: website accounts, used at the box
 from vg.remote import box_mail  # spec 046: password emails through the website
 from vg.remote import box_signin  # spec 047: Google / GitHub from the sign-in page
 from vg.remote import channel as remote_channel  # spec 020: the site key
@@ -59,7 +60,7 @@ from vg.api.store import (
     TodayOnly,
 )
 from vg.identity.links import LinkError
-from vg.auth.passwords import WeakPassword
+from vg.auth.passwords import WeakPassword, hash_password
 from vg.auth.store import (RECOVERY_GAP_S, RECOVERY_MINUTES, REMEMBER_HOURS, EmailTaken,
                            LastAdmin, SetupDone, WrongPassword, email_key)
 
@@ -2693,6 +2694,7 @@ def create_app() -> FastAPI:
     app.state.signin_failures = _AddressFailures()
     app.state.box_mail = box_mail.BoxMail()          # the website's email sender (spec 046)
     app.state.box_signin = box_signin.BoxSignin()    # Google / GitHub (spec 047)
+    app.state.box_accounts = box_account.BoxAccounts()   # website passwords (spec 049)
     app.state.recovery_asks = _AddressFailures()     # reset codes asked for, per device (spec 043)
 
     # Added route by route rather than with include_router, which (FastAPI
@@ -2866,6 +2868,32 @@ def _website(request: Request) -> website_report.WebsiteLink:
             lambda: website_report.build_report(get_store(), getattr(app.state, "config", None)),
             cfg.website.report_every_s if cfg is not None else 60.0)
     return link
+
+
+def _website_person(request: Request, users, email: str) -> website_report.Link | None:
+    """The link to ask about this email's password, or None when it is not the website's to
+    answer: no link to its accounts, an account made on this box, or one switched off here.
+    An unreadable list means "made here": its password never leaves the box (spec 049)."""
+    link = _website(request).link()
+    if link is None or link.kind != "vgs1":
+        return None
+    try:
+        found = users.find_by_email(email)
+        if found is not None and (found.disabled or found.id not in _website_account_ids(
+                getattr(get_store(), "site_settings", None))):
+            return None
+    except Exception:  # noqa: BLE001
+        log.warning("website accounts could not be read; the website is not asked")
+        return None
+    return link
+
+
+def _website_problem(why: Exception) -> HTTPException:
+    if isinstance(why, box_account.TooMany):
+        return HTTPException(429, "Too many tries. Wait a while, then try again.")
+    log.warning("the website's accounts could not be asked (%s)", why)
+    return HTTPException(502, "Cannot reach vision-guard.org to check this account. "
+                              "Check the internet connection and try again.")
 
 
 def _can_use_website(request: Request) -> bool:
@@ -3106,6 +3134,24 @@ def _mount(app: FastAPI) -> None:
                                       lifetime_s=REMEMBER_HOURS * 3600 if body.remember else None,
                                       user_agent=request.headers.get("user-agent"))
 
+            # Not a password this box knows. An account made on the website has its
+            # password there (spec 049); the token it gives then goes through the
+            # same checks as Google and GitHub: signature, assignment, switched off.
+            person = _website_person(request, store, body.email) if body.password else None
+            if person is not None:
+                try:
+                    token = await run_in_threadpool(
+                        request.app.state.box_accounts.sign_in, person, body.email, body.password)
+                except (box_account.Unreachable, box_account.TooMany) as why:
+                    raise _website_problem(why) from None
+                if token is not None:
+                    answer = await _open_from_website(
+                        request, S.WebsiteTicketRequest(token=token), response, audit,
+                        lifetime_s=REMEMBER_HOURS * 3600 if body.remember else None)
+                    if isinstance(answer, dict):
+                        raise HTTPException(403, answer["refused"])
+                    return answer
+
             log.warning("failed sign-in for %r %s", body.email, where)
             failures.fail(address, limits.address_attempts, window, lock_for)
             audit.log_access(key, "signin.failed", key, where)
@@ -3126,18 +3172,18 @@ def _mount(app: FastAPI) -> None:
 
     @app.post("/auth/forgot", tags=["auth"], summary="Ask for a password reset code")
     def forgot_password(request: Request, body: S.ForgotRequest, audit: StoreDep) -> dict:
-        """Public (spec 043). Email a 6-digit reset code, if this email has an account.
+        """Public (specs 043, 046, 049). Email a reset code to the account with this email.
 
-        The answer is the same, in words and in time, for every email: an account
-        made on the box, a website account, a switched-off account, or none. The
-        look-up and the sending run on a background thread. A website account is
-        told by email that it signs in through vision-guard.org, and gets no code.
-        The box's own Gmail sends it when it has one, else the website's sender
-        (spec 046). Neither is an answer (`available: false`) given before the
-        email is looked at. One request a minute, three an hour and six a day for any
-        typed email, kept across restarts (429), and a blocked device gets 429.
-        The audit entry is written before anything is looked up; the code is
-        never logged.
+        The answer is what really happened, given once the email was taken or not:
+        `available: true`, or false with a `reason`: `no_email` (this box cannot send),
+        `no_account`, `switched_off`, `not_sent`. The owner chose plain answers over
+        hiding which emails have an account; the limits below are what slows guessing.
+        An account made on this box gets this box's code, from its own Gmail or
+        through the website's sender. Any other email is asked of the website, which
+        makes and emails the code for its own account. One request a minute, three an
+        hour and six a day for any typed email, kept across restarts (429), and a
+        blocked device gets 429. The audit entry is written before anything is looked
+        up; the code is never logged.
         """
         from vg.alerts import providers
         from vg.auth import recovery
@@ -3176,35 +3222,39 @@ def _mount(app: FastAPI) -> None:
         key = email_key(email)
         audit.log_access(key, "password.forgot", key, where)
 
-        def send() -> None:
-            try:
-                user = users.find_by_email(email)
-                if user is None or user.disabled:
-                    return
-                code = None
-                if user.id not in _website_account_ids(getattr(get_store(), "site_settings", None)):
-                    code = recovery.new_code()
-                    users.recovery_set_code(email, code)
+        def no(reason: str) -> dict:
+            return {"available": False, "reason": reason}
+
+        try:
+            user = users.find_by_email(email)
+            if user is not None and user.disabled:
+                return no("switched_off")
+            ours = user is not None and user.id not in _website_account_ids(
+                getattr(get_store(), "site_settings", None))
+            known = True
+            if ours:
+                code = recovery.new_code()
+                users.recovery_set_code(email, code)
                 if sender is None:
-                    problem = central.send(link, user.email, user.language, code)
+                    problem, known = central.send(link, user.email, user.language, code)
                 else:
-                    result = sender.send(recovery.code_message(code, user.language) if code
-                                         else recovery.website_message(user.language), user.email)
+                    result = sender.send(recovery.code_message(code, user.language), user.email)
                     problem = (None if result.ok else
                                f"{result.reason} {result.provider_reason or ''}".strip())
-                if problem:
-                    audit.log_access(key, "password.forgot.failed", key, f"{where}: {problem}")
-                    log.warning("reset email to %s was not sent (%s)", key, problem)
-            except Exception as exc:  # noqa: BLE001 - nobody is waiting; the log is the place
-                audit.log_access(key, "password.forgot.failed", key,
-                                 f"{where}: {type(exc).__name__}")
-                log.warning("password reset for %s failed: %s", key, type(exc).__name__)
-
-        run = getattr(request.app.state, "recovery_runner", None)
-        if run is not None:
-            run(send)
-        else:
-            threading.Thread(target=send, name="password-reset-mail", daemon=True).start()
+            elif _website_person(request, users, email) is not None:
+                problem, known = central.send(link, email, "en", None)
+            elif user is None:
+                known, problem = False, None
+            else:       # a website account on a box that can no longer ask the website
+                problem = "website_not_linked"
+        except Exception as exc:  # noqa: BLE001 - said on the page, and in the log
+            problem, known = type(exc).__name__, True
+        if problem:
+            audit.log_access(key, "password.forgot.failed", key, f"{where}: {problem}")
+            log.warning("reset email to %s was not sent (%s)", key, problem)
+            return no("not_sent")
+        if not known:
+            return no("no_account")
         return {"available": True, "expiresMinutes": RECOVERY_MINUTES,
                 "resendSeconds": RECOVERY_GAP_S}
 
@@ -3220,7 +3270,13 @@ def _mount(app: FastAPI) -> None:
             raise HTTPException(
                 status_code=503, detail="Accounts are not running. See System Health.")
         address = _reset_not_blocked(request)
-        if not users.recovery_check(body.email, body.code.strip()):
+        person = _website_person(request, users, body.email)
+        try:
+            right = (users.recovery_check(body.email, body.code.strip()) if person is None else
+                     request.app.state.box_accounts.check(person, body.email, body.code.strip()))
+        except (box_account.Unreachable, box_account.TooMany) as why:
+            raise _website_problem(why) from None
+        if not right:
             _reset_refused(request, audit, address, body.email)
         return {"ok": True}
 
@@ -3250,6 +3306,25 @@ def _mount(app: FastAPI) -> None:
             except Exception:  # noqa: BLE001
                 log.warning("website accounts could not be read; reset refused")
                 return False
+
+        person = _website_person(request, users, body.email)
+        if person is not None:
+            try:
+                hash_password(body.password)              # the box's own length rule
+                done = request.app.state.box_accounts.set_password(
+                    person, body.email, body.code.strip(), body.password,
+                    before=lambda: audit.log_access(key, "password.reset", key, where))
+            except WeakPassword as weak:
+                raise HTTPException(422, str(weak)) from weak
+            except (box_account.Unreachable, box_account.TooMany) as why:
+                raise _website_problem(why) from None
+            if not done:
+                _reset_refused(request, audit, address, body.email)
+            local = users.find_by_email(body.email)
+            if local is not None:
+                users.end_all_sessions(local.id)
+            users.clear_failures(body.email)
+            return {"ok": True}
 
         try:
             found = users.reset_password(
@@ -3351,6 +3426,11 @@ def _mount(app: FastAPI) -> None:
     @app.post("/auth/website", tags=["auth"], summary="Sign in with a ticket from the website")
     async def website_signin(request: Request, body: S.WebsiteTicketRequest,
                              response: Response, audit: StoreDep):
+        """See `_open_from_website`."""
+        return await _open_from_website(request, body, response, audit)
+
+    async def _open_from_website(request: Request, body: S.WebsiteTicketRequest,
+                                 response: Response, audit, lifetime_s: float | None = None):
         """Open this site from the website (spec 033, contracts/ticket.md).
 
         The directory signed "this email may open this site for 60 seconds";
@@ -3454,7 +3534,8 @@ def _mount(app: FastAPI) -> None:
             return refuse(website_ticket.DISABLED, "the account is switched off", email)
         audit.log_access(user.name, "signin.website", user.email, where)
         log.info("%s signed in from the website", user.email)
-        return _issue_session(users, user, response,
+        users.clear_failures(email)
+        return _issue_session(users, user, response, lifetime_s=lifetime_s,
                               user_agent=request.headers.get("user-agent"))
 
     @app.post("/auth/logout", tags=["auth"], summary="Sign out")

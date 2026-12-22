@@ -20,7 +20,7 @@ every box with nothing to set up there, and the usual three small forms.
 - **P46-FR-005** A box sends its site name and secret, one of two fixed emails, the address, the
   language and the six digits. Never its own words. Limits: 10 an hour and 30 a day for a site, 300 a
   day in all (`box_mail_allow`). The address is not kept.
-- **P46-FR-006** A website account gets no code from a box, only a link to change it on the website.
+- **P46-FR-006** Replaced by spec 049: a website account gets its code at the box too.
 
 ## One-time setup (owner, in the Supabase dashboard)
 

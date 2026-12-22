@@ -454,10 +454,12 @@
 
   let busy = false;
   // Forgot password, one small form at a time: the email, the code that arrives, a new password.
-  // Returns the next form, or '' when it is finished. The server says the same for every email.
+  // Returns the next form, or '' when it is finished. An email with no account is told so, here.
   async function forgotStep(again) {
     const email = ui.email.value.trim();
     if (ui.mode === 'forgot' || again) {
+      const known = await client.rpc('has_account', { p_email: email });     // null or an error: cannot say
+      if (known.data === false) throw Object.assign(new Error('no account'), { code: 'no_account' });
       const captchaToken = await botToken();
       if (!captchaToken) throw new Error('bot');
       const { error } = await client.auth.resetPasswordForEmail(email, { captchaToken });

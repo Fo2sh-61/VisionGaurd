@@ -12,18 +12,18 @@ import { ApiError } from '@/services/http';
  *  saves a round trip, and the code is not spent on a password it refuses. */
 const MIN_PASSWORD = 12;
 
-/** Six ASCII digits out of whatever was typed or pasted, Arabic-Indic and
- *  Persian digits included. */
+/** The ASCII digits out of whatever was typed or pasted, Arabic-Indic and
+ *  Persian digits included. A box's own code has 6, the website's 8. */
 const toCode = (text: string) =>
   text
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
     .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
     .replace(/\D/g, '')
-    .slice(0, 6);
+    .slice(0, 8);
 
 /** Forgot password (spec 043): the email, the code that arrives, a new password.
- *  One small form at a time. Public. Says "if this email has an account" and never "sent": the
- *  engine answers the same either way. */
+ *  One small form at a time. Public. Moves to the code only when an email was really sent;
+ *  anything else is said here, on the email (spec 049). */
 export function Forgot() {
   const siteName = useSiteName();
   const { t } = useLanguage();
@@ -58,6 +58,7 @@ export function Forgot() {
     if (caught.status === 401) return t('forgot.needsUpdate');
     if (caught.offline) return t('forgot.offline');
     if (caught.status === 429) return t('forgot.tooMany');
+    if (caught.status === 502) return t('forgot.noWebsite');
     if (caught.status === 503) return t('forgot.accountsOff');
     if (caught.status === 400) return t('forgot.badCode');
     if (caught.status === 422) {
@@ -72,7 +73,9 @@ export function Forgot() {
     try {
       const answer = await requestResetCode(email.trim());
       if (!answer.available) {
-        setError(t('forgot.noEmail'));
+        setError(t(answer.reason === 'no_account' ? 'forgot.noAccount'
+          : answer.reason === 'switched_off' ? 'forgot.switchedOff'
+          : answer.reason === 'not_sent' ? 'forgot.notSent' : 'forgot.noEmail'));
         return;
       }
       setMinutes(answer.expiresMinutes ?? 10);
@@ -129,7 +132,7 @@ export function Forgot() {
     if (step === 'email') {
       if (email.trim()) void ask();
     } else if (step === 'code') {
-      if (code.length === 6) void check();
+      if (code.length >= 6) void check();
     } else if (password) {
       void setNew();
     }
@@ -216,7 +219,7 @@ export function Forgot() {
                     dir="ltr"
                     inputMode="numeric"
                     autoComplete="one-time-code"
-                    maxLength={6}
+                    maxLength={8}
                     value={code}
                     onChange={(e) => setCode(toCode(e.target.value))}
                     style={{ letterSpacing: '0.3em', textAlign: 'center' }}
@@ -265,7 +268,7 @@ export function Forgot() {
             <button
               type="submit"
               className="btn btn--block"
-              disabled={busy || code.length !== 6}
+              disabled={busy || code.length < 6}
               style={{ marginTop: 18 }}
             >
               {t(busy ? 'forgot.checking' : 'forgot.next')}

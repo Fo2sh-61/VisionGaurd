@@ -35,7 +35,7 @@ def _call(link: Link, body: dict | None, timeout: float) -> tuple[int, dict]:
     opener = urllib.request.build_opener(_NoRedirect)
     try:
         with opener.open(request, timeout=timeout) as answer:
-            found = json.loads(answer.read(4096) or b"{}")
+            found = json.loads(answer.read(16384) or b"{}")
             return answer.status, found if isinstance(found, dict) else {}
     except urllib.error.HTTPError as exc:
         exc.close()
@@ -65,15 +65,18 @@ class BoxMail:
             self._seen = (link.url, ready, self._clock() + (READY_FOR_S if ready else NOT_READY_FOR_S))
             return ready
 
-    def send(self, link: Link, to: str, language: str, code: str | None) -> str | None:
-        """The reset code, or with no code the "change it on the website" email.
-        None when it was sent, else why not."""
+    def send(self, link: Link, to: str, language: str, code: str | None) -> tuple[str | None, bool]:
+        """The box's own reset code. With no code the website makes one for its own account
+        with this email (spec 049). Why it was not sent, or None; and whether the
+        website has such an account."""
         body = {"site": link.site, "secret": link.secret, "to": to, "language": language,
-                "kind": "code" if code else "website"}
+                "kind": "code" if code else "account"}
         if code:
             body["code"] = code
         try:
-            status, _ = self._call(link, body, SEND_TIMEOUT_S)
+            status, found = self._call(link, body, SEND_TIMEOUT_S)
         except (OSError, ValueError) as exc:
-            return f"unreachable {type(exc).__name__}"
-        return None if status == 200 else f"website_refused {status}"
+            return f"unreachable {type(exc).__name__}", True
+        if status != 200:
+            return f"website_refused {status}", True
+        return None, found.get("sent") is not False
