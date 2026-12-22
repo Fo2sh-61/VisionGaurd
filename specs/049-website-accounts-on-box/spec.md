@@ -1,6 +1,6 @@
 # 049: Website accounts work at the box, and plain answers
 
-**Status**: Built 22 Dec 2026. Needs `006_box_try.sql`, the new `box-mail`, a publish and box engines.
+**Status**: Live 22 Dec 2026 (7cf06b2).
 **Input**: Owner, after a code never came for an email the box did not know: "it should be honest in
 that and refuse to direct me anywhere (keep the minimum presses in your mind)".
 

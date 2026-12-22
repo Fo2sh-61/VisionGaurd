@@ -9,6 +9,8 @@ Sign up offer both on a box linked to the website. Walked in a browser with a st
 and Supabase; from the real box it reaches the real Google page. A full real sign-in is not
 confirmed yet.
 
+- **Website accounts at the box (spec 049): live 22 Dec 2026** (7cf06b2, Jetson and vision-guard.org). Forgot password sends the code for a website account too, says plainly when an email has no account, and the website password signs in at the box. Needs the internet. Checked live: made-up email refused, one real code accepted by Gmail. Not confirmed: a person finishing it with a real code.
+
 ## Forgot password that emails itself (22 Dec 2026) - `specs/046-forgot-email`
 
 Live since 22 Dec 2026, at `96f5b0b`. Email, code, new password, on the console, the phone app and
