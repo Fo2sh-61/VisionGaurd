@@ -74,6 +74,11 @@ export const local = {
   alert: (userId: string, siteId: string, on: boolean) =>
     call<unknown>('POST', '/local/accounts/alert', { user_id: userId, site_id: siteId, on }),
   owner: (userId: string, on: boolean) => call<unknown>('POST', '/local/accounts/super', { user_id: userId, on }),
+  addAccount: (name: string, email: string, siteId: string, role: 'admin' | 'it') =>
+    call<{ id: string; email: string; password: string; warning: string | null }>('POST', '/local/accounts/add', { name, email, site_id: siteId, role }),
+  newPassword: (userId: string) =>
+    call<{ id: string; email: string; password: string }>('POST', '/local/accounts/new-password', { user_id: userId }),
+  deleteAccount: (userId: string) => call<unknown>('POST', '/local/accounts/delete', { user_id: userId }),
   createSite: (id: string, name: string) =>
     call<{ id: string; name: string; linkCode: string }>('POST', '/local/sites', { id, name }),
 };

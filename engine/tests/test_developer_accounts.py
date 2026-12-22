@@ -96,12 +96,26 @@ class FakeSupabase:
             page, per = int(query["page"][0]), int(query["per_page"][0])
             rows = list(self.users.values())
             return 200, {"users": rows[(page - 1) * per: page * per]}
+        if path == "/auth/v1/admin/users" and method == "POST":
+            if any(u["email"] == body["email"] for u in self.users.values()):
+                return 422, {"msg": "A user with this email address has already been registered"}
+            uid = f"99999999-0000-0000-0000-{len(self.users):012d}"
+            self.users[uid] = {"id": uid, "app_metadata": {}, "created_at": "2026-12-22T00:00:00Z", **body}
+            return 200, {k: v for k, v in self.users[uid].items() if k != "password"}
         if path.startswith("/auth/v1/admin/users/"):
             user = self.users.get(path.rsplit("/", 1)[1])
             if user is None:
                 return 404, {"message": "User not found"}
             if method == "GET":
                 return 200, user
+            if method == "DELETE":
+                del self.users[user["id"]]
+                for table in ("assignment", "alert_recipient"):  # on delete cascade
+                    self.tables[table] = [r for r in self.tables[table] if r["user_id"] != user["id"]]
+                return 200, {}
+            if "password" in body:
+                user["password"] = body["password"]
+                return 200, {"id": user["id"]}
             meta = {k: v for k, v in body["app_metadata"].items() if v is not None}
             user["app_metadata"] = meta  # replace, like the worst case
             return 200, user
@@ -228,7 +242,8 @@ def test_when_the_audit_fails_nothing_else_is_done(fake, acc):
 
 @pytest.mark.parametrize("make", [
     lambda a: a.unassign(U1), lambda a: a.set_super(U1, True),
-    lambda a: a.create_site("s9", "Nine")])
+    lambda a: a.create_site("s9", "Nine"), lambda a: a.add("Cy", "cy@example.com", "s1", "admin"),
+    lambda a: a.new_password(U1), lambda a: a.delete(U1)])
 def test_every_kind_of_change_stops_when_audit_fails(fake, acc, make):
     fake.tables["assignment"].append({"user_id": U1, "site_id": "s1", "role": "it"})
     fake.fail = lambda m, p: p == "/rest/v1/audit"
@@ -236,6 +251,7 @@ def test_every_kind_of_change_stops_when_audit_fails(fake, acc, make):
         make(acc)
     assert [c for c in fake.calls if c[0] != "GET"] == [("POST", "/rest/v1/audit")]
     assert len(fake.tables["assignment"]) == 1 and len(fake.tables["site"]) == 2
+    assert set(fake.users) == {U1, U2} and "password" not in fake.users[U1]
 
 
 def test_one_site_per_person(fake, acc):
@@ -308,6 +324,96 @@ def test_create_site_refuses_duplicate_and_bad_id(fake, acc):
     with pytest.raises(A.AccountsError):
         acc.create_site("s5", "  ")
     assert fake.tables["audit"] == []
+
+
+# ---------------------------------------------------------------- add, new password, delete (045)
+
+def test_add_makes_a_ready_account_and_assigns_it(fake, acc):
+    made = acc.add(" Cy ", " CY@Example.com ", "s1", "admin")
+    user = fake.users[made["id"]]
+    assert user["email"] == made["email"] == "cy@example.com" and user["email_confirm"] is True
+    assert user["user_metadata"] == {"name": "Cy"} and user["password"] == made["password"]
+    assert made["warning"] is None
+    assert fake.tables["assignment"] == [{"user_id": made["id"], "site_id": "s1", "role": "admin"}]
+    assert _audit_actions(fake) == [("add-account", "cy@example.com"), ("assign", made["id"])]
+
+
+def test_add_without_a_site_assigns_nothing(fake, acc):
+    made = acc.add("Cy", "cy@example.com")
+    assert fake.tables["assignment"] == [] and fake.users[made["id"]]["app_metadata"] == {}
+
+
+def test_add_refuses_before_writing_anything(fake, acc):
+    for args, kind in [(("", "cy@example.com"), "invalid"), (("Cy", "cy"), "invalid"),
+                       (("Cy", "cy@example.com", "nope", "admin"), "invalid"),
+                       (("Cy", "cy@example.com", "s1", "owner"), "invalid"),
+                       (("Ana", "ANA@example.com"), "conflict")]:
+        with pytest.raises(A.AccountsError) as err:
+            acc.add(*args)
+        assert err.value.kind == kind
+    assert [c for c in fake.calls if c[0] != "GET"] == []
+
+
+def test_add_when_they_signed_up_a_moment_ago(fake, acc, monkeypatch):
+    monkeypatch.setattr(acc, "_users", lambda: [])
+    with pytest.raises(A.AccountsError, match="already an account"):
+        acc.add("Ana", "ana@example.com")
+
+
+def test_add_still_gives_the_password_when_the_site_step_fails(fake, acc):
+    fake.fail = lambda m, p: p == "/rest/v1/assignment" and m == "POST"
+    made = acc.add("Cy", "cy@example.com", "s1", "it")
+    assert made["password"] and "not assigned" in made["warning"] and KEY not in made["warning"]
+    assert made["id"] in fake.users
+
+
+def test_new_password_is_returned_once_and_kept_nowhere_else(fake, acc, caplog):
+    caplog.set_level(logging.DEBUG)
+    one, two = acc.new_password(U1), acc.new_password(U1)
+    assert one["password"] != two["password"] and fake.users[U1]["password"] == two["password"]
+    assert fake.users[U1]["app_metadata"]["keep"] == 1
+    kept = json.dumps(fake.tables) + json.dumps(acc.list_accounts()) + caplog.text
+    assert one["password"] not in kept and two["password"] not in kept
+    assert _audit_actions(fake) == [("new-password", U1)] * 2
+
+
+def test_a_password_never_comes_back_in_an_error(fake, acc, monkeypatch):
+    monkeypatch.setattr(A, "make_password", lambda: "Abcd-2345-efgh-JKMN")
+    real = fake.route
+    fake.route = lambda m, p, q, b: ((422, {"msg": f"bad {b['password']}"}) if isinstance(b, dict)
+                                     and "password" in b else real(m, p, q, b))
+    for go in (lambda: acc.new_password(U1), lambda: acc.add("Cy", "cy@example.com")):
+        with pytest.raises(A.AccountsError) as err:
+            go()
+        assert "Abcd-2345" not in str(err.value) and "[password]" in str(err.value)
+
+
+def test_made_passwords_are_long_and_mixed():
+    many = {A.make_password() for _ in range(300)}
+    assert len(many) == 300
+    for p in many:
+        assert len(p) == 19 and p.count("-") == 3 and not set(p) & set("0O1lIiLo")
+        assert any(c.islower() for c in p) and any(c.isupper() for c in p) and any(c.isdigit() for c in p)
+
+
+def test_delete_removes_the_account_and_its_site(fake, acc):
+    acc.assign(U1, "s1", "admin")
+    acc.alert(U1, "s1", True)
+    acc.delete(U1)
+    assert U1 not in fake.users and U2 in fake.users
+    assert fake.tables["assignment"] == [] and fake.tables["alert_recipient"] == []
+    assert _audit_actions(fake)[-1] == ("delete-account", U1)
+    with pytest.raises(A.AccountsError, match="does not exist"):
+        acc.delete(U1)
+
+
+def test_an_owner_cannot_be_deleted_by_mistake(fake, acc):
+    acc.set_super(U2, True)
+    with pytest.raises(A.AccountsError, match="Remove owner first"):
+        acc.delete(U2)
+    acc.set_super(U2, False)
+    acc.delete(U2)
+    assert U2 not in fake.users
 
 
 # ---------------------------------------------------------------- the key
@@ -410,6 +516,21 @@ def test_unreachable_is_payload_with_since(console, acc):
     again = console.get("/local/accounts", headers=HEADERS)
     assert first.status_code == 200 and first.json()["state"] == "unreachable"
     assert first.json()["since"] and first.json()["since"] == again.json()["since"]
+
+
+def test_routes_add_new_password_and_delete(fake, console):
+    made = console.post("/local/accounts/add", headers=HEADERS, json={
+        "name": "Cy", "email": "cy@example.com", "site_id": "s2", "role": "it"})
+    assert made.status_code == 200 and made.headers["cache-control"] == "no-store"
+    uid = made.json()["id"]
+    assert fake.tables["assignment"] == [{"user_id": uid, "site_id": "s2", "role": "it"}]
+    again = console.post("/local/accounts/new-password", json={"user_id": uid}, headers=HEADERS)
+    assert again.json()["password"] != made.json()["password"]
+    assert again.headers["cache-control"] == "no-store"
+    assert "password" not in console.get("/local/accounts", headers=HEADERS).text.lower()
+    assert console.post("/local/accounts/delete", json={"user_id": uid}).status_code == 403
+    assert console.post("/local/accounts/delete", json={"user_id": uid}, headers=HEADERS).status_code == 200
+    assert uid not in fake.users
 
 
 def test_routes_refuse_other_pages(console):

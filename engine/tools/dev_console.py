@@ -176,7 +176,8 @@ def create_app(boxes: C.Boxes | None = None, reach: C.Reach | None = None,
 
     def _change(work) -> Response:
         try:
-            return JSONResponse(work() or {"ok": True})
+            # no-store: some answers carry a new password, shown once
+            return JSONResponse(work() or {"ok": True}, headers={"cache-control": "no-store"})
         except A.AccountsError as exc:
             return _plain(exc.status, str(exc))
 
@@ -199,6 +200,12 @@ def create_app(boxes: C.Boxes | None = None, reach: C.Reach | None = None,
             work = lambda: shared.alert(user, str(body.get("site_id") or ""), body.get("on") is True)  # noqa: E731
         elif action == "super":
             work = lambda: shared.set_super(user, body.get("on") is True)  # noqa: E731
+        elif action == "add":
+            work = lambda: shared.add(*(str(body.get(k) or "") for k in ("name", "email", "site_id", "role")))  # noqa: E731
+        elif action == "new-password":
+            work = lambda: shared.new_password(user)  # noqa: E731
+        elif action == "delete":
+            work = lambda: shared.delete(user)  # noqa: E731
         else:
             return _plain(404, "There is no such change.")
         return await run_in_threadpool(_change, work)

@@ -11,6 +11,9 @@ so the second file is optional. The secret key is never logged, never returned
 by a route and never part of an error sentence: every text that leaves this
 module is scrubbed of it first.
 
+Passwords cannot be read back: Supabase keeps only a hash. What the owner gets
+instead is a NEW password, made here, returned once and kept nowhere (045).
+
 Every change writes an ``audit`` row FIRST. If that write fails, nothing else
 is done and the error says so.
 """
@@ -38,6 +41,7 @@ MAX_PAGES = 200  # 20,000 people; a runaway loop is a bug, not a feature
 
 KEY_ENV = "VG_SUPABASE_KEY_FILE"
 CONFIG_ENV = "VG_SUPABASE_CONFIG"
+EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 SITE_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 
 # (method, url, headers, body) -> (status, body). Raises OSError when nothing answers.
@@ -141,9 +145,10 @@ class Accounts:
 
     # ------------------------------------------------------------ transport
 
-    def _call(self, method: str, path: str, body: Any = None, extra: dict | None = None
-              ) -> Any:
-        """One call. Returns parsed JSON (or None). Raises AccountsError, never with the key."""
+    def _call(self, method: str, path: str, body: Any = None, extra: dict | None = None,
+              hide: str = "") -> Any:
+        """One call. Returns parsed JSON (or None). Raises AccountsError, never with the key
+        or with ``hide`` (a password on its way out) in it."""
         secret = self._secret()
         cfg = self.settings()
         url = cfg.url + path
@@ -159,7 +164,8 @@ class Accounts:
             return self._http(method, url, headers, payload)
 
         def scrub(text: str) -> str:
-            return text.replace(secret, "[key]")
+            text = text.replace(secret, "[key]")
+            return text.replace(hide, "[password]") if hide else text
 
         try:
             status, raw = send(bool(self._bearer))
@@ -310,6 +316,58 @@ class Accounts:
         self._audit("super-on" if on else "super-off", user_id, {"email": user.get("email")})
         self._set_claims(user, {"vg_super": bool(on)})
 
+    def add(self, name: str, email: str, site_id: str = "", role: str = "") -> dict:
+        """Make an account, and assign it when a site is given. The password is in
+        the answer and nowhere else. ``warning``: the account exists, but the site
+        could not be given."""
+        name, email, site_id = (name or "").strip(), (email or "").strip().lower(), (site_id or "").strip()
+        if not name:
+            raise AccountsError("Write the person's name.", "invalid", 400)
+        if not EMAIL.match(email):
+            raise AccountsError("That is not an email address.", "invalid", 400)
+        if site_id:
+            if role not in ROLES:
+                raise AccountsError("The role must be admin or it.", "invalid", 400)
+            self._require_site(site_id)
+        taken = AccountsError(f"There is already an account for {email}. "
+                              "To get them in, find it below and press New password.", "conflict", 409)
+        if any((u.get("email") or "").lower() == email for u in self._users()):
+            raise taken
+        password = make_password()
+        self._audit("add-account", email, {"site": site_id or None, "role": role if site_id else None})
+        try:
+            user = self._call("POST", "/auth/v1/admin/users", {
+                "email": email, "password": password,
+                "email_confirm": True,  # the owner vouches for it; no email is sent
+                "user_metadata": {"name": name}}, hide=password)
+        except AccountsError as exc:
+            if "(422)" in str(exc) and "already" in str(exc).lower():  # signed up meanwhile
+                raise taken from None
+            raise
+        warning = None
+        if site_id:
+            try:
+                self.assign(user["id"], site_id, role)
+            except AccountsError as exc:
+                warning = f"The account was made, but not assigned to the site. {exc}"
+        return {"id": user["id"], "email": email, "password": password, "warning": warning}
+
+    def new_password(self, user_id: str) -> dict:
+        user = self._user(user_id)
+        password = make_password()
+        self._audit("new-password", user_id, {"email": user.get("email")})
+        self._call("PUT", f"/auth/v1/admin/users/{user['id']}", {"password": password}, hide=password)
+        return {"id": user["id"], "email": user.get("email") or "", "password": password}
+
+    def delete(self, user_id: str) -> None:
+        """For good. The assignment and email ticks go with it (on delete cascade)."""
+        user = self._user(user_id)
+        if (user.get("app_metadata") or {}).get("vg_super") is True:
+            raise AccountsError("This account is an owner. Press Remove owner first, then delete it.",
+                                "conflict", 409)
+        self._audit("delete-account", user_id, {"email": user.get("email")})
+        self._call("DELETE", f"/auth/v1/admin/users/{user['id']}")
+
     def create_site(self, site_id: str, name: str) -> dict:
         site_id, name = (site_id or "").strip(), (name or "").strip()
         if not SITE_ID.match(site_id):
@@ -328,6 +386,16 @@ class Accounts:
         cfg = self.settings()
         code = link_code(cfg.url, cfg.publishable, site_id, secret)
         return {"id": site_id, "name": name, "linkCode": code}
+
+
+def make_password() -> str:
+    """Easy to read out: four groups of four, no look-alike letters. Always holds a
+    small letter, a capital, a digit and a symbol, whatever Supabase is set to ask for."""
+    alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789"
+    while True:
+        text = "".join(secrets.choice(alphabet) for _ in range(16))
+        if any(c.islower() for c in text) and any(c.isupper() for c in text) and any(c.isdigit() for c in text):
+            return "-".join(text[i:i + 4] for i in range(0, 16, 4))
 
 
 def link_code(url: str, publishable: str, site_id: str, secret: str) -> str:
