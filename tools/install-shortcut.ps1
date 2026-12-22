@@ -31,8 +31,8 @@ param(
     # The Jetson's shortcuts instead ("VisionGuard Jetson", and with -Mobile
     # "VisionGuard Jetson Mobile"), running `launch-jetson.ps1`.
     [switch]$Jetson,
-    # The developer console instead: "VisionGuard Developer", running
-    # `launch-dev-console.ps1`. Owner's PC only (spec 032).
+    # The developer console instead: "VisionGuard Developer", in its own window
+    # with no terminal (engine\tools\dev_console_window.py). Owner's PC only (spec 032).
     [switch]$Developer,
     # Where to put it. Defaults to the desktop of whoever runs this; nothing
     # is written anywhere else and no administrator rights are needed.
@@ -44,7 +44,7 @@ $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $Launcher = Join-Path $Root 'launch.ps1'
 if ($Developer) {
-    $Launcher = Join-Path $Root 'launch-dev-console.ps1'
+    $Launcher = Join-Path $Root 'engine\tools\dev_console_window.py'
     $Icon = Join-Path $Root 'assets\brand\2-console\dark\visionguard-console-dark.ico'
     $Link = Join-Path $Directory 'VisionGuard Developer.lnk'
     $Flags = ''
@@ -108,6 +108,18 @@ $shortcut.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.
 # start. -ExecutionPolicy Bypass because a fresh Windows refuses to run any
 # local .ps1 at all, and this one is in the repo the user already trusts.
 $shortcut.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$Launcher`"$Flags"
+
+if ($Developer) {
+    # pythonw: the same Python with no terminal window.
+    $Python = (Get-Command python -ErrorAction Stop).Source
+    $Windowless = Join-Path (Split-Path -Parent $Python) 'pythonw.exe'
+    if (-not (Test-Path $Windowless)) {
+        Write-Host "  [FAIL] missing $Windowless" -ForegroundColor Red
+        exit 1
+    }
+    $shortcut.TargetPath = $Windowless
+    $shortcut.Arguments = "`"$Launcher`""
+}
 
 # So relative paths inside the scripts resolve, and so `npm run dev` starts in
 # a folder that has the project in it.

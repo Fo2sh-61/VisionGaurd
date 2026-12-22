@@ -232,7 +232,8 @@ def create_app(boxes: C.Boxes | None = None, reach: C.Reach | None = None,
             return PlainTextResponse(
                 "The console page is not built yet. Run: cd web; npm run build:dev-console",
                 status_code=503)
-        return FileResponse(index)
+        # Never yesterday's page: it names the hashed assets.
+        return FileResponse(index, headers={"Cache-Control": "no-cache"})
 
     async def asset(request: Request) -> Response:
         root = (dist / "assets").resolve()

@@ -533,6 +533,34 @@ def test_routes_add_new_password_and_delete(fake, console):
     assert uid not in fake.users
 
 
+def test_the_browser_never_keeps_an_old_page(acc, tmp_path):
+    """22 Dec 2026: with no Cache-Control the browser kept showing the page from before an update."""
+    from vg.developer import client as C
+
+    (tmp_path / "dev-console.html").write_text("<p>new</p>")
+    app = _console_module().create_app(C.Boxes(tmp_path / "boxes.json"), None, dist=tmp_path,
+                                       key_file=tmp_path / "missing.pem", accounts=acc)
+    page = TestClient(app, base_url="http://127.0.0.1:8765").get("/")
+    assert page.status_code == 200 and page.headers["cache-control"] == "no-cache"
+
+
+def test_the_window_rebuilds_a_page_older_than_its_source(tmp_path):
+    import os
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+    import dev_console_window as W
+
+    (tmp_path / "src").mkdir()
+    source, page = tmp_path / "src" / "a.tsx", tmp_path / "page.html"
+    source.write_text("x")
+    assert W.stale(page, tmp_path)               # not built yet
+    page.write_text("x")
+    os.utime(source, (1000, 1000))
+    assert not W.stale(page, tmp_path)
+    os.utime(source, (page.stat().st_mtime + 5,) * 2)
+    assert W.stale(page, tmp_path)
+
+
 def test_routes_refuse_other_pages(console):
     assert console.get("/local/accounts").status_code == 403
     assert console.post("/local/sites", json={}).status_code == 403

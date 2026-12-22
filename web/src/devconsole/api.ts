@@ -34,7 +34,7 @@ export async function call<T>(method: string, path: string, body?: unknown): Pro
       cache: 'no-store',
     });
   } catch {
-    throw new ConsoleError('The console program on this PC is not running. Start it with launch-dev-console.ps1.', 0);
+    throw new ConsoleError('The console program on this PC is not running. Close this window and open VisionGuard Developer again.', 0);
   }
   const via = (response.headers.get('x-vg-via') as Via | null) ?? null;
   if (response.status === 204) return { data: undefined as T, via };
