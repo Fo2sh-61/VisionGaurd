@@ -3103,6 +3103,11 @@ def _mount(app: FastAPI) -> None:
         if users is None:
             raise HTTPException(
                 status_code=503, detail="Accounts are not running. See System Health.")
+        if getattr(get_store(), "site_settings", None) is None:
+            # Without it nobody can say which accounts the website made, so no
+            # code would ever be sent. Say so instead of "it is on its way".
+            raise HTTPException(
+                status_code=503, detail="Settings are not running. See System Health.")
         sender = providers.for_channel("email")
         if sender is None:
             return {"available": False, "reason": "no_email"}
@@ -3144,6 +3149,8 @@ def _mount(app: FastAPI) -> None:
                                      f"{where}: {result.reason} {result.provider_reason or ''}".strip())
                     log.warning("reset email to %s was not sent (%s)", key, result.reason)
             except Exception as exc:  # noqa: BLE001 - nobody is waiting; the log is the place
+                audit.log_access(key, "password.forgot.failed", key,
+                                 f"{where}: {type(exc).__name__}")
                 log.warning("password reset for %s failed: %s", key, type(exc).__name__)
 
         run = getattr(request.app.state, "recovery_runner", None)

@@ -12,7 +12,7 @@ Request `{ "email": "a@b.c" }`
 | 200 | `{ "available": false, "reason": "no_email" }` | This box has no email sender. Decided BEFORE looking at the email |
 | 422 | detail | Not an email address |
 | 429 | detail | Asked again within a minute, 3 already this hour or 6 today (counted per typed email, account or not), or this device is blocked |
-| 503 | detail | Accounts are not running |
+| 503 | detail | Accounts, or the box's settings, are not running |
 
 The email leaves on a background thread, so the answer takes the same time either way.
 

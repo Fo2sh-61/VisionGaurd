@@ -796,8 +796,10 @@ class TestOtherFeaturesSendNothing:
         # (spec 032) - one message to the sender's own address, on request.
         # vg/api/insights.py: only the pure `report_ready` gate (spec 038 slice 5),
         # so the report endpoint and the notice sender agree on "final".
+        # vg/auth/recovery.py: only the `Message` type for the reset-code email
+        # (spec 043); the API sends it.
         allowed = {"vg/api/live.py", "vg/api/app.py", "vg/api/store.py", "vg/api/developer.py",
-                   "vg/api/insights.py"}
+                   "vg/api/insights.py", "vg/auth/recovery.py"}
         offenders = []
         for path in sorted(root.rglob("*.py")):
             rel = path.relative_to(root.parent).as_posix()

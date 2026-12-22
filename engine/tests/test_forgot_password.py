@@ -186,6 +186,13 @@ def test_accounts_not_running_is_503(app, mailbox):
     assert reset(TestClient(app), "123456").status_code == 503
 
 
+def test_settings_not_running_is_503_not_a_false_promise(client, live, sara, mailbox):
+    live.site_settings.close_db()
+    live.site_settings = None
+    assert ask(client).status_code == 503
+    assert mailbox.mails == []
+
+
 def test_the_answer_does_not_wait_for_the_mail(app, client, sara, mailbox):
     held = []
     app.state.recovery_runner = held.append
@@ -453,15 +460,20 @@ def test_an_account_switched_off_since_is_refused(client, sara, user_store, mail
 
 
 def test_an_unreadable_website_list_sends_no_code_and_resets_nothing(
-        client, sara, live, user_store, mailbox):
+        client, sara, live, user_store, mailbox, monkeypatch):
     ask(client)                                                   # a code exists
-    live.site_settings = None
+
+    def unreadable(key):
+        raise OSError("unreadable")
+
+    monkeypatch.setattr(live.site_settings, "get_private", unreadable)
     assert reset(client, mailbox.code()).status_code == 400
     user_store._conn.execute("DELETE FROM recovery_code")
     user_store._conn.commit()
     mailbox.mails.clear()
     assert ask(client, SARA).status_code == 200
     assert mailbox.mails == []
+    assert audit(live, "password.forgot.failed")
     assert reset(client, "123456").status_code == 400
 
 

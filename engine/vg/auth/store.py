@@ -742,7 +742,8 @@ class UserStore:
         account); `before` is the audit entry, run just before the write. Both use
         other connections to this same file, so no transaction may be open here
         while they run: the audit entry would wait for our own lock and be lost.
-        `_lock` is what keeps the check and the write together. The same commit ends every session of the account and lifts its sign-in lock.
+        `_lock` is what keeps the check and the write together. The
+        same commit ends every session of the account and lifts its sign-in lock.
         """
         new_hash = hash_password(new_password)
         now = now or _now()
