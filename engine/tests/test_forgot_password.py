@@ -770,6 +770,8 @@ def test_the_websites_function_says_the_same_words_and_keeps_no_password():
                 if line and "123456" not in line and "10" not in line and "https" not in line:
                     assert line in source, line
     assert "Deno.env.get('GMAIL_APP_PASSWORD')" in source
+    # Codes from a plain Gmail account landed in spam (22 Dec 2026): our own domain comes first.
+    assert "Deno.env.get('RESEND_API_KEY')" in source and "no-reply@vision-guard.org" in source
     assert "port: 465" in source                        # 25 and 587 are closed to functions
     sql = (root / "migrations" / "004_box_mail.sql").read_text(encoding="utf-8")
     assert "vg_check_secret(p_site, p_secret)" in sql and "enable row level security" in sql

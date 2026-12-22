@@ -8,12 +8,15 @@
 // The words are written here: a box cannot send words of its own, so a stolen box secret is no use
 // for spam. `box_mail_allow` / `box_try_allow` check the secret and the limits first.
 //
-// Secrets, set in the dashboard and never in this file: GMAIL_USER, GMAIL_APP_PASSWORD.
+// Secrets, set in the dashboard and never in this file: RESEND_API_KEY sends from our own domain,
+// so codes stay out of spam (add it only once Resend shows the domain as verified). Without it,
+// GMAIL_USER and GMAIL_APP_PASSWORD send from that Gmail account.
 // "Verify JWT" must be OFF: the site secret is the credential.
-// GET answers {"ready": true} once both secrets are set.
+// GET answers {"ready": true} once there is something to send with.
 import nodemailer from 'npm:nodemailer@6.9.16';
 
 const MINUTES = 10;
+const OUR_ADDRESS = 'no-reply@vision-guard.org';
 
 const answer = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -46,8 +49,9 @@ function words(kind: string, language: string, code: string) {
 }
 
 Deno.serve(async (request: Request) => {
-  const user = Deno.env.get('GMAIL_USER') ?? '';
-  const pass = (Deno.env.get('GMAIL_APP_PASSWORD') ?? '').replace(/\s+/g, '');
+  const own = (Deno.env.get('RESEND_API_KEY') ?? '').trim();
+  const user = own ? 'resend' : Deno.env.get('GMAIL_USER') ?? '';
+  const pass = own || (Deno.env.get('GMAIL_APP_PASSWORD') ?? '').replace(/\s+/g, '');
   const ready = !!user && !!pass;
   if (request.method === 'GET') return answer(200, { ready });
   if (request.method !== 'POST') return answer(405, { message: 'POST only.' });
@@ -100,10 +104,10 @@ Deno.serve(async (request: Request) => {
   try {
     // 465: Supabase does not let a function reach ports 25 and 587.
     const post = nodemailer.createTransport({
-      host: 'smtp.gmail.com', port: 465, secure: true, auth: { user, pass },
+      host: own ? 'smtp.resend.com' : 'smtp.gmail.com', port: 465, secure: true, auth: { user, pass },
       connectionTimeout: 10000, socketTimeout: 15000,
     });
-    await post.sendMail({ from: { name: 'VisionGuard', address: user }, to, ...words(kind, text('language'), send) });
+    await post.sendMail({ from: { name: 'VisionGuard', address: own ? OUR_ADDRESS : user }, to, ...words(kind, text('language'), send) });
     return answer(200, { sent: true });
   } catch (problem) {
     // The kind of failure only: no address and no code in the log.
