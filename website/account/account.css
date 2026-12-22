@@ -51,6 +51,10 @@
 .vga-bot{display:none}
 .vga-bot--on{display:block;margin:0 0 16px}
 
+.vga-link{display:block;margin:-4px 0 16px;border:0;background:none;padding:4px 0;color:#33705b;font:600 14px 'Rubik',system-ui,sans-serif;cursor:pointer}
+.vga-link[hidden],.vga-tabs[hidden],.vga-prov[hidden],.vga-or[hidden],.vga-terms[hidden]{display:none}
+.vga-link:focus-visible{outline:2px solid #5cae91;outline-offset:2px}
+.vga-go + .vga-link{margin:14px auto 0}
 .vga-msg{margin:0 0 14px;font-size:15px;line-height:1.45}
 .vga-msg:empty{display:none}
 .vga-msg--err{padding:11px 14px;border-radius:10px;background:#fdf1ef;color:#8a1f17;border-inline-start:3px solid #d9534f}

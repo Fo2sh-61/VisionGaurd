@@ -24,6 +24,8 @@ Each of 001 and 002 can be pasted again later; they replace rather than duplicat
 | `migrations/001_tables.sql` | Tables `site`, `assignment`, `alert_recipient`, `site_status`, `outage`, `audit`. Row security on for all. The only thing a signed-in person can read directly is their own `assignment` row. `anon` gets nothing. The owner's secret key and the SQL editor bypass row security. |
 | `migrations/002_functions.sql` | The four functions of `specs/035-unified-accounts-supabase/contracts/supabase.md`, and the 5-minute rule (online / offline / never) in one view. |
 | `migrations/003_outages.sql` | **Slice 2 only. Do not paste for slice 1.** `check_outages()` plus the commented-out `pg_cron` line. |
+| `migrations/004_box_mail.sql` | Spec 046. Limits for password emails, used by the function below. Paste after 001 and 002. |
+| `functions/box-mail/index.ts` | Spec 046. Edge Function that sends password emails for every box. Verify JWT **off**; secrets `GMAIL_USER`, `GMAIL_APP_PASSWORD`. |
 | `verify.sql` | Read-only check: tables, row security, the single policy, function types, who may do what. |
 | `tests.sql` | Good and bad cases, run inside a transaction that ends in `rollback`. |
 

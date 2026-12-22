@@ -620,6 +620,17 @@ class TestConsole:
         assert response.status_code == 200
         assert "id=root" in response.text
 
+    @pytest.mark.parametrize("mode", [{}, {"Sec-Fetch-Mode": "same-origin"}])
+    def test_every_kind_of_reload_gets_the_page(self, console_app, mode):
+        """22 Dec 2026: a refresh showed {"detail": "Sign in to use this."}. On
+        http://192.168.x.x browsers leave Sec-Fetch-Mode out; through the page's
+        service worker it is "same-origin"."""
+        client = TestClient(console_app)
+        page = client.get("/forgot-password", headers={"Accept": NAVIGATE["Accept"], **mode})
+        assert page.status_code == 200 and "id=root" in page.text
+        for accept in ("*/*", "application/json", "image/avif,image/webp,*/*;q=0.8"):
+            assert client.get("/cameras", headers={"Accept": accept}).status_code == 401
+
     def test_the_api_is_still_closed(self, console_app):
         """A fetch is not a navigation: same path, same refusal as ever."""
         assert TestClient(console_app).get("/cameras").status_code == 401

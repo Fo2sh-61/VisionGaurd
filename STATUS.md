@@ -2,6 +2,10 @@
 
 **Updated:** 24 Aug 2026 · **Commit:** `e9ba8dd` · Plan: `docs/PLAN.md` · Rules: `.specify/memory/constitution.md`
 
+## Forgot password that emails itself (22 Dec 2026) - branch `046-forgot-email`, `specs/046-forgot-email`
+
+**Built and walked with fake mail; not live.** Email, code, new password, on the console, the phone app and the website. A box with no Gmail of its own sends through one central sender (a Supabase function). Not done: the owner's one-time setup in Supabase (steps in the spec), so the SQL and the function have never run for real; publishing; updating the engines. Also fixed: refreshing a console page on a box could show raw text.
+
 ## Nursery console (spec 038) — slices 1–3, 15 Dec 2026
 
 VisionGuard is a **nursery-only** product from here on. Slices 1, 2 and 3 are on branch `038-nursery-console`, not on `main` or the Jetson yet.

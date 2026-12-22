@@ -65,6 +65,7 @@ PUBLIC_PATHS: frozenset[str] = frozenset({
     # the account exists; the code, not a session, is the credential.
     "/auth/forgot",
     "/auth/reset",
+    "/auth/reset/check",
 })
 
 #: Prefixes that are public. Kept separate from exact paths so a new route

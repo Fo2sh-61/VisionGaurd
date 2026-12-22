@@ -1850,6 +1850,10 @@ export async function createFirstAdmin(
 export const requestResetCode = (email: string) =>
   post<W.ForgotResult>('/auth/forgot', { email });
 
+/** Forgot password: is this the code? It is not spent. A wrong one is a 400. */
+export const checkResetCode = (email: string, code: string) =>
+  post<{ ok: boolean }>('/auth/reset/check', { email, code });
+
 /** Forgot password: spend the code and set a new password. The person is not
  *  signed in by this; they sign in with the new password. */
 export const resetPassword = (email: string, code: string, password: string) =>

@@ -11,6 +11,9 @@ import secrets
 from vg.alerts.catalogue import Message
 from vg.auth.store import RECOVERY_MINUTES
 
+#: Opens "Forgot password?" on the website's own sign-in form.
+WEBSITE_RESET = "https://vision-guard.org/account/?forgot=1"
+
 
 def new_code() -> str:
     return f"{secrets.randbelow(1_000_000):06d}"
@@ -33,17 +36,17 @@ def code_message(code: str, language: str) -> Message:
 
 
 def website_message(language: str) -> Message:
-    """For an account the website made: no code, and where to sign in instead."""
+    """For an account the website made: no code, and where to change its password."""
     if language == "ar":
         return Message(
-            subject="تسجيل الدخول إلى VisionGuard",
-            body=("هذا الحساب يسجل الدخول عبر vision-guard.org وليست له كلمة مرور "
-                  "منفصلة على هذا الجهاز.\n"
+            subject="تغيير كلمة مرور VisionGuard",
+            body=("كلمة مرور هذا الحساب محفوظة على vision-guard.org. غيّرها من هنا:\n"
+                  f"{WEBSITE_RESET}&lang=ar\n\n"
                   "إذا لم تطلب ذلك، تجاهل هذه الرسالة."),
             language="ar")
     return Message(
-        subject="Signing in to VisionGuard",
-        body=("This account signs in through vision-guard.org and has no separate "
-              "password on this box.\n"
+        subject="Change your VisionGuard password",
+        body=("This account's password is kept on vision-guard.org. Change it here:\n"
+              f"{WEBSITE_RESET}\n\n"
               "If you did not ask for this, ignore this email."),
         language="en")

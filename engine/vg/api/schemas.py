@@ -3051,6 +3051,13 @@ class ForgotRequest(Wire):
     email: str
 
 
+class ResetCheckRequest(Wire):
+    """`POST /auth/reset/check` (spec 043): is this the emailed code."""
+
+    email: str
+    code: str
+
+
 class ResetRequest(Wire):
     """`POST /auth/reset` (spec 043): the emailed code and the new password."""
 

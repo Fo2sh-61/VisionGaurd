@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NoReturn
 from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
@@ -35,6 +35,7 @@ from vg.auth import deps as auth_deps
 from vg.auth import dev_signin  # DEV-SIGNIN: temporary, development only
 from vg.api import remote  # spec 020: is_remote()
 from vg.api import developer as developer_api  # spec 032: developer commands
+from vg.remote import box_mail  # spec 046: password emails through the website
 from vg.remote import channel as remote_channel  # spec 020: the site key
 from vg.remote import report as website_report  # spec 033: the website link
 from vg.remote import ticket as website_ticket
@@ -2559,8 +2560,11 @@ def _serve_console(app: FastAPI, folder: Path | None) -> None:
         found = asset(path)
         if found is not None:
             return FileResponse(found)
-        navigating = (request.headers.get("sec-fetch-mode") == "navigate"
-                      and "text/html" in request.headers.get("accept", ""))
+        # Only a navigation asks for text/html; the apps' own calls and pictures
+        # do not. Sec-Fetch-Mode cannot tell: it is missing on a plain http LAN
+        # address, and says "same-origin" once the page's service worker passes
+        # the navigation on.
+        navigating = "text/html" in request.headers.get("accept", "")
         if navigating and not path.startswith(_ENGINE_PAGES):
             return page()
         return await call_next(request)
@@ -2686,6 +2690,7 @@ def create_app() -> FastAPI:
         )
 
     app.state.signin_failures = _AddressFailures()
+    app.state.box_mail = box_mail.BoxMail()          # the website's email sender (spec 046)
     app.state.recovery_asks = _AddressFailures()     # reset codes asked for, per device (spec 043)
 
     # Added route by route rather than with include_router, which (FastAPI
@@ -2823,6 +2828,28 @@ def _remote_health(request: Request) -> S.RemoteHealth:
         bytes_today=budget.today() if budget is not None else 0,
         budget_bytes=budget_bytes,
     )
+
+
+def _reset_not_blocked(request: Request) -> str:
+    """The device's address, or 429 when it has guessed too often."""
+    address = _signin_address(request)
+    if request.app.state.signin_failures.blocked(address):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many attempts from this device. "
+                   f"Wait {_auth_config(request).lockout_min:g} minutes, then try again.")
+    return address
+
+
+def _reset_refused(request: Request, audit, address: str, email: str) -> NoReturn:
+    """One answer for every refused reset code, counted like a wrong password."""
+    limits = _auth_config(request)
+    request.app.state.signin_failures.fail(
+        address, limits.address_attempts, timedelta(minutes=limits.lockout_window_min),
+        timedelta(minutes=limits.lockout_min))
+    key = email_key(email)
+    audit.log_access(key, "password.reset.refused", key, remote.where_from(request))
+    raise HTTPException(400, "That code is wrong or has expired. Ask for a new one.")
 
 
 def _website(request: Request) -> website_report.WebsiteLink:
@@ -3090,8 +3117,9 @@ def _mount(app: FastAPI) -> None:
         made on the box, a website account, a switched-off account, or none. The
         look-up and the sending run on a background thread. A website account is
         told by email that it signs in through vision-guard.org, and gets no code.
-        No Gmail sender on this box is an answer (`available: false`) given before
-        the email is looked at. One request a minute, three an hour and six a day for any
+        The box's own Gmail sends it when it has one, else the website's sender
+        (spec 046). Neither is an answer (`available: false`) given before the
+        email is looked at. One request a minute, three an hour and six a day for any
         typed email, kept across restarts (429), and a blocked device gets 429.
         The audit entry is written before anything is looked up; the code is
         never logged.
@@ -3109,7 +3137,8 @@ def _mount(app: FastAPI) -> None:
             raise HTTPException(
                 status_code=503, detail="Settings are not running. See System Health.")
         sender = providers.for_channel("email")
-        if sender is None:
+        central, link = request.app.state.box_mail, _website(request).link()
+        if sender is None and not central.ready(link):
             return {"available": False, "reason": "no_email"}
         email = body.email.strip()
         if not _looks_like_an_email(email):
@@ -3137,17 +3166,20 @@ def _mount(app: FastAPI) -> None:
                 user = users.find_by_email(email)
                 if user is None or user.disabled:
                     return
-                if user.id in _website_account_ids(getattr(get_store(), "site_settings", None)):
-                    message = recovery.website_message(user.language)
-                else:
+                code = None
+                if user.id not in _website_account_ids(getattr(get_store(), "site_settings", None)):
                     code = recovery.new_code()
                     users.recovery_set_code(email, code)
-                    message = recovery.code_message(code, user.language)
-                result = sender.send(message, user.email)
-                if not result.ok:
-                    audit.log_access(key, "password.forgot.failed", key,
-                                     f"{where}: {result.reason} {result.provider_reason or ''}".strip())
-                    log.warning("reset email to %s was not sent (%s)", key, result.reason)
+                if sender is None:
+                    problem = central.send(link, user.email, user.language, code)
+                else:
+                    result = sender.send(recovery.code_message(code, user.language) if code
+                                         else recovery.website_message(user.language), user.email)
+                    problem = (None if result.ok else
+                               f"{result.reason} {result.provider_reason or ''}".strip())
+                if problem:
+                    audit.log_access(key, "password.forgot.failed", key, f"{where}: {problem}")
+                    log.warning("reset email to %s was not sent (%s)", key, problem)
             except Exception as exc:  # noqa: BLE001 - nobody is waiting; the log is the place
                 audit.log_access(key, "password.forgot.failed", key,
                                  f"{where}: {type(exc).__name__}")
@@ -3160,6 +3192,22 @@ def _mount(app: FastAPI) -> None:
             threading.Thread(target=send, name="password-reset-mail", daemon=True).start()
         return {"available": True, "expiresMinutes": RECOVERY_MINUTES,
                 "resendSeconds": RECOVERY_GAP_S}
+
+    @app.post("/auth/reset/check", tags=["auth"], summary="Is this the emailed reset code")
+    def check_reset_code(request: Request, body: S.ResetCheckRequest, audit: StoreDep) -> dict:
+        """Public (spec 046). The code step, before a new password is asked for.
+
+        A right code is not spent. A wrong one is counted exactly like a wrong
+        one at `/auth/reset`: against the code's tries and against the device.
+        """
+        users = getattr(request.app.state, "users", None)
+        if users is None:
+            raise HTTPException(
+                status_code=503, detail="Accounts are not running. See System Health.")
+        address = _reset_not_blocked(request)
+        if not users.recovery_check(body.email, body.code.strip()):
+            _reset_refused(request, audit, address, body.email)
+        return {"ok": True}
 
     @app.post("/auth/reset", tags=["auth"], summary="Set a new password with a reset code")
     def reset_password(request: Request, body: S.ResetRequest, audit: StoreDep) -> dict:
@@ -3176,14 +3224,7 @@ def _mount(app: FastAPI) -> None:
         if users is None:
             raise HTTPException(
                 status_code=503, detail="Accounts are not running. See System Health.")
-        limits = _auth_config(request)
-        address = _signin_address(request)
-        failures = request.app.state.signin_failures
-        if failures.blocked(address):
-            raise HTTPException(
-                status_code=429,
-                detail="Too many attempts from this device. "
-                       f"Wait {limits.lockout_min:g} minutes, then try again.")
+        address = _reset_not_blocked(request)
         where = remote.where_from(request)
         key = email_key(body.email)
 
@@ -3202,12 +3243,7 @@ def _mount(app: FastAPI) -> None:
         except WeakPassword as weak:
             raise HTTPException(422, str(weak)) from weak
         if found is None:
-            failures.fail(address, limits.address_attempts,
-                          timedelta(minutes=limits.lockout_window_min),
-                          timedelta(minutes=limits.lockout_min))
-            audit.log_access(key, "password.reset.refused", key, where)
-            raise HTTPException(
-                400, "That code is wrong or has expired. Ask for a new one.")
+            _reset_refused(request, audit, address, body.email)
         return {"ok": True}
 
     @app.get("/setup", response_model=S.SetupState, tags=["auth"], summary="Does this box need its first administrator")

@@ -598,8 +598,191 @@ def test_the_dev_sign_in_changes_nothing_here(app, sara, mailbox):
     assert reset(local, mailbox.code()).status_code == 200
 
 
-def test_exactly_two_new_public_paths(client):
-    assert {"/auth/forgot", "/auth/reset"} <= auth_deps.PUBLIC_PATHS
-    for path in ("/auth/forgot/x", "/auth/reset/x", "/auth/forgot-me", "/auth/resets"):
+def test_only_the_three_paths_are_public(client):
+    assert {"/auth/forgot", "/auth/reset", "/auth/reset/check"} <= auth_deps.PUBLIC_PATHS
+    for path in ("/auth/forgot/x", "/auth/reset/x", "/auth/forgot-me", "/auth/resets",
+                 "/auth/reset/check/x"):
         assert not auth_deps.is_public(path)
         assert client.post(path, json={}).status_code == 401
+
+
+# -- the code step (spec 046) ------------------------------------------------
+
+def check(client, code, address=SARA):
+    return client.post("/auth/reset/check", json={"email": address, "code": code})
+
+
+def wrong(code):
+    return "000000" if code != "000000" else "111111"
+
+
+def test_a_right_code_is_not_spent_by_checking_it(client, sara, mailbox):
+    ask(client)
+    for _ in range(RECOVERY_TRIES + 2):                 # a right answer costs no try
+        assert check(client, mailbox.code()).json() == {"ok": True}
+    assert login(client, PASSWORD).status_code == 200   # nothing has changed yet
+    assert reset(client, mailbox.code()).status_code == 200
+    assert check(client, mailbox.code()).status_code == 400
+
+
+def test_wrong_codes_at_the_check_use_up_the_code_and_are_audited(
+        user_store, sara, live, client, mailbox):
+    ask(client)
+    code = mailbox.code()
+    for _ in range(RECOVERY_TRIES):
+        assert user_store.recovery_check(SARA, wrong(code)) is False
+    assert user_store.recovery_check(SARA, code) is False
+    refused = check(client, code)
+    assert refused.status_code == 400
+    assert refused.json() == reset(client, code).json()
+    assert len(audit(live, "password.reset.refused")) == 2
+
+
+def test_the_check_counts_against_the_device_and_says_nothing_about_accounts(client, sara):
+    unknown = check(client, "123456", "ghost@x.com")
+    assert unknown.json() == check(client, "123456").json()
+    for _ in range(50):
+        last = check(client, "123456").status_code
+        if last == 429:
+            break
+    assert last == 429 and reset(client, "123456").status_code == 429
+
+
+# -- the website's sender (spec 046) -----------------------------------------
+
+class FakeSite:
+    """The `box-mail` function, as this box calls it."""
+
+    def __init__(self):
+        self.calls, self.ready, self.status = [], True, 200
+
+    def __call__(self, link, body, timeout):
+        self.calls.append(body)
+        if body is None:
+            return 200, {"ready": self.ready}
+        return self.status, {}
+
+    @property
+    def sent(self):
+        return [c for c in self.calls if c]
+
+
+@pytest.fixture
+def site(app, monkeypatch):
+    from types import SimpleNamespace
+
+    from vg.remote import box_mail
+    from vg.remote.report import Link
+
+    monkeypatch.delenv("GMAIL_USER", raising=False)
+    monkeypatch.delenv("GMAIL_APP_PASSWORD", raising=False)
+    fake = FakeSite()
+    link = Link(url="https://p.example", site="s1", secret="the-site-secret", key="pk", kind="vgs1")
+    app.state.website = SimpleNamespace(link=lambda: link, stop=lambda: None)
+    app.state.box_mail = box_mail.BoxMail(call=fake)
+    return fake
+
+
+def test_a_box_with_no_email_of_its_own_sends_through_the_website(client, sara, site):
+    assert ask(client).json()["available"] is True
+    [sent] = site.sent
+    assert (sent["to"], sent["kind"], sent["site"]) == (SARA, "code", "s1")
+    assert check(client, sent["code"]).status_code == 200
+    assert reset(client, sent["code"]).status_code == 200
+    assert login(client, NEW).status_code == 200
+
+
+def test_a_website_account_is_sent_to_the_website_and_no_code(client, web, site):
+    assert ask(client, "web@x.com").json()["available"] is True
+    [sent] = site.sent
+    assert sent["kind"] == "website" and "code" not in sent
+
+
+def test_an_unknown_email_gets_the_same_answer_and_nothing_is_sent(client, sara, site):
+    assert ask(client, "ghost@x.com").json() == ask(client).json()
+    assert len(site.sent) == 1
+
+
+def test_the_box_says_so_when_the_website_cannot_send_either(client, sara, site):
+    site.ready = False
+    assert ask(client).json() == {"available": False, "reason": "no_email"}
+    assert site.sent == []
+
+
+def test_a_refused_email_is_in_the_audit_without_the_code_or_the_secret(
+        client, sara, live, site, caplog):
+    site.status = 429
+    with caplog.at_level(logging.DEBUG):
+        assert ask(client).json()["available"] is True
+    [entry] = audit(live, "password.forgot.failed")
+    assert "website_refused 429" in entry.detail
+    for hidden in (site.sent[0]["code"], "the-site-secret"):
+        assert hidden not in entry.detail and hidden not in caplog.text
+
+
+def test_the_boxs_own_email_is_used_first(client, sara, app, site, mailbox):
+    assert ask(client).json()["available"] is True
+    assert len(mailbox.mails) == 1 and site.calls == []
+
+
+def test_ready_is_remembered_and_only_for_a_supabase_link():
+    from vg.remote.box_mail import BoxMail
+    from vg.remote.report import Link
+
+    now, fake = [0.0], FakeSite()
+    mail = BoxMail(call=fake, clock=lambda: now[0])
+    link = Link(url="https://p.example", site="s", secret="x", key="k", kind="vgs1")
+    assert mail.ready(link) and mail.ready(link) and len(fake.calls) == 1
+    fake.ready = False
+    now[0] = 601
+    assert not mail.ready(link) and len(fake.calls) == 2
+    fake.ready = True
+    now[0] = 662                                        # "it cannot" is asked again sooner
+    assert mail.ready(link)
+    assert not mail.ready(None)
+    assert not mail.ready(Link(url="https://p.example", site="s", secret="x", key="k"))
+
+
+def test_a_sender_that_hangs_up_is_an_answer_not_a_crash():
+    from vg.remote.box_mail import BoxMail
+    from vg.remote.report import Link
+
+    def broken(link, body, timeout):
+        raise OSError("no network")
+
+    link = Link(url="https://p.example", site="s", secret="x", key="k", kind="vgs1")
+    assert BoxMail(call=broken).ready(link) is False
+    assert BoxMail(call=broken).send(link, SARA, "en", "123456") == "unreachable OSError"
+
+
+def test_the_secret_is_not_carried_through_a_redirect():
+    from website_support import FakeDirectory
+
+    from vg.remote.box_mail import PATH, BoxMail
+    from vg.remote.report import Link
+
+    other = FakeDirectory()
+    site = FakeDirectory(status=302, location=other.url + "/")
+    try:
+        link = Link(url=site.url, site="s", secret="x", key="k", kind="vgs1")
+        assert BoxMail().send(link, SARA, "en", "123456") == "website_refused 302"
+        assert site.requests[0][0] == PATH and other.requests == []
+    finally:
+        site.close(), other.close()
+
+
+def test_the_websites_function_says_the_same_words_and_keeps_no_password():
+    from vg.auth import recovery
+
+    root = ENGINE_DIR.parent / "supabase"
+    source = (root / "functions" / "box-mail" / "index.ts").read_text(encoding="utf-8")
+    for language in ("en", "ar"):
+        for message in (recovery.code_message("123456", language), recovery.website_message(language)):
+            assert message.subject in source
+            for line in message.body.splitlines():
+                if line and "123456" not in line and "10" not in line and "https" not in line:
+                    assert line in source, line
+    assert "Deno.env.get('GMAIL_APP_PASSWORD')" in source
+    assert "port: 465" in source                        # 25 and 587 are closed to functions
+    sql = (root / "migrations" / "004_box_mail.sql").read_text(encoding="utf-8")
+    assert "vg_check_secret(p_site, p_secret)" in sql and "enable row level security" in sql

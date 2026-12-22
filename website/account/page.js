@@ -34,5 +34,7 @@
     box.append(el('a', { href: A.siteHome(), class: 'vga-btn2' }, t('backToSite')));
   }
   A.onChange(render);
-  A.init().then(render);
+  // The link in the box's email: straight to "Forgot password?".
+  const forgot = new URLSearchParams(location.search).has('forgot');
+  A.init().then(() => { render(); if (forgot) A.openDialog('forgot'); });
 })();

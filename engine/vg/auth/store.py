@@ -748,26 +748,8 @@ class UserStore:
         new_hash = hash_password(new_password)
         now = now or _now()
         key = email_key(email)
-        with self._lock:
-            self._conn.execute("BEGIN IMMEDIATE")
-            try:
-                self._forget_expired_recovery(now)
-                row = self._conn.execute(
-                    "SELECT code_hash, expires_at, tries FROM recovery_code"
-                    " WHERE email_key = ?", (key,)).fetchone()
-                stored = None
-                if (row is not None and row["code_hash"] and row["tries"] < RECOVERY_TRIES
-                        and (_parse_time(row["expires_at"]) or now) > now):
-                    stored = row["code_hash"]
-                    self._conn.execute(
-                        "UPDATE recovery_code SET tries = tries + 1 WHERE email_key = ?", (key,))
-                self._conn.commit()
-            except BaseException:
-                self._conn.rollback()
-                raise
-        # Always one argon2 check, so a row that is not there takes as long.
-        right = verify_password(stored, code if len(code) <= 64 else "")
-        if stored is None or not right:
+        stored = self._recovery_try(key, code, now)
+        if stored is None:
             return None
         with self._lock:
             row = self._conn.execute(
@@ -799,6 +781,43 @@ class UserStore:
                 raise
         return User(id=account["id"], email=account["email"], name=account["name"],
                     role=account["role"], language=account["language"])
+
+    def _recovery_try(self, key: str, code: str, now: datetime) -> str | None:
+        """The live code's hash when `code` is it, else None. The try is counted
+        before the slow check, so simultaneous guesses cannot slip past the limit."""
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                self._forget_expired_recovery(now)
+                row = self._conn.execute(
+                    "SELECT code_hash, expires_at, tries FROM recovery_code"
+                    " WHERE email_key = ?", (key,)).fetchone()
+                stored = None
+                if (row is not None and row["code_hash"] and row["tries"] < RECOVERY_TRIES
+                        and (_parse_time(row["expires_at"]) or now) > now):
+                    stored = row["code_hash"]
+                    self._conn.execute(
+                        "UPDATE recovery_code SET tries = tries + 1 WHERE email_key = ?", (key,))
+                self._conn.commit()
+            except BaseException:
+                self._conn.rollback()
+                raise
+        # Always one argon2 check, so a row that is not there takes as long.
+        right = verify_password(stored, code if len(code) <= 64 else "")
+        return stored if stored is not None and right else None
+
+    def recovery_check(self, email: str, code: str, now: datetime | None = None) -> bool:
+        """Is this the live code? It stays usable, and a right answer costs no try."""
+        key = email_key(email)
+        stored = self._recovery_try(key, code, now or _now())
+        if stored is None:
+            return False
+        with self._lock:
+            self._conn.execute(
+                "UPDATE recovery_code SET tries = MAX(tries - 1, 0)"
+                " WHERE email_key = ? AND code_hash = ?", (key, stored))
+            self._conn.commit()
+        return True
 
     def recovery_rows(self) -> list[str]:
         """Every address the recovery table holds. For tests."""

@@ -308,6 +308,8 @@
       w.append(i);
       return [w, i];
     };
+    const [codeW, codeI] = field('vga-code', t('code'), 'text', 'one-time-code');
+    codeI.setAttribute('dir', 'ltr'); codeI.setAttribute('inputmode', 'numeric'); codeI.setAttribute('maxlength', '10');
     const [nameW, nameI] = field('vga-name', t('name'), 'text', 'name');
     const [mailW, mailI] = field('vga-email', t('email'), 'email', 'email');
     const [passW, passI] = field('vga-pass', t('password'), 'password', 'current-password');
@@ -328,15 +330,22 @@
     passBox.append(show);
     passW.append(passBox);
 
-    ui.nameW = nameW; ui.name = nameI; ui.email = mailI; ui.pass = passI;
+    ui.tabs = tabs; ui.prov = prov; ui.or = or;
+    ui.nameW = nameW; ui.name = nameI; ui.mailW = mailW; ui.email = mailI; ui.passW = passW; ui.pass = passI;
+    ui.codeW = codeW; ui.code = codeI;
+    // Under the password: "Forgot password?". Under the code: "Send another code". Else hidden.
+    ui.link = el('button', { type: 'button', class: 'vga-link' });
+    ui.link.addEventListener('click', () => ui.mode === 'code' ? submit(true) : setMode('forgot'));
+    ui.back = el('button', { type: 'button', class: 'vga-link' }, t('backToSignIn'));
+    ui.back.addEventListener('click', () => { if (!busy) setMode('in'); });
     ui.bot = el('div', { class: 'vga-bot' });
     ui.msg = el('p', { class: 'vga-msg', role: 'alert' });
     ui.go = el('button', { type: 'submit', class: 'vga-go' });
-    form.append(nameW, mailW, passW, ui.bot, ui.msg, ui.go);
+    form.append(nameW, mailW, codeW, passW, ui.link, ui.bot, ui.msg, ui.go, ui.back);
 
     // "By continuing, you agree to our Terms and Privacy Policy", as every big sign-in page says.
     // The links open in a new tab, so the half-filled form is not lost.
-    const terms = el('p', { class: 'vga-fine vga-terms' });
+    const terms = ui.terms = el('p', { class: 'vga-fine vga-terms' });
     const page = (file, key) => el('a', { href: siteHome() + file, target: '_blank', rel: 'noopener' }, t(key));
     t('agree').split(/(\{terms\}|\{privacy\})/).forEach((part) => {
       if (part === '{terms}') terms.append(page('terms.html', 'termsLink'));
@@ -348,6 +357,8 @@
     d.append(pad);
     close.addEventListener('click', () => d.close());
     d.addEventListener('click', e => { if (e.target === d) d.close(); });
+    // The right code signs in. Leaving before the new password is saved must not stay signed in.
+    d.addEventListener('close', () => { if (ui.mode === 'fresh') { setMode('in'); signOut(); } });
     form.addEventListener('submit', e => { e.preventDefault(); submit(); });
     document.body.append(d);
     return d;
@@ -401,15 +412,33 @@
   function setMode(mode) {
     ui.mode = mode;
     const up = mode === 'up';
-    ui.title.textContent = up ? t('dlgUpTitle') : t('dlgInTitle');
-    ui.sub.textContent = up ? t('dlgUpSub') : t('dlgInSub');
-    ui.go.textContent = up ? t('createAccount') : t('signIn');
+    const [title, sub, go] = {
+      in: ['dlgInTitle', 'dlgInSub', 'signIn'],
+      up: ['dlgUpTitle', 'dlgUpSub', 'createAccount'],
+      forgot: ['forgotTitle', 'forgotSub', 'sendCode'],
+      code: ['codeTitle', 'codeSub', 'next'],
+      fresh: ['freshTitle', 'freshSub', 'savePassword'],
+    }[mode];
+    ui.title.textContent = t(title);
+    ui.sub.textContent = t(sub, { email: ui.email.value.trim() });
+    ui.go.textContent = t(go);
+    const signing = up || mode === 'in';
+    [ui.tabs, ui.prov, ui.or, ui.terms].forEach(n => { n.hidden = !signing; });
+    ui.mailW.hidden = !signing && mode !== 'forgot';
+    ui.codeW.hidden = mode !== 'code';
+    ui.passW.hidden = !signing && mode !== 'fresh';
+    ui.link.hidden = embedded || (mode !== 'in' && mode !== 'code');   // the app has its own
+    ui.link.textContent = t(mode === 'code' ? 'sendAgain' : 'forgotLink');
+    ui.back.hidden = mode !== 'forgot' && mode !== 'code';
+    ui.code.value = '';
+    if (!signing) ui.pass.value = '';
     ui.tabIn.setAttribute('aria-selected', String(!up));
     ui.tabUp.setAttribute('aria-selected', String(up));
     ui.nameW.hidden = !up;
     ui.name.required = up;
-    ui.pass.setAttribute('autocomplete', up ? 'new-password' : 'current-password');
+    ui.pass.setAttribute('autocomplete', up || mode === 'fresh' ? 'new-password' : 'current-password');
     say('');
+    if (dlg && dlg.open) (mode === 'code' ? ui.code : mode === 'fresh' ? ui.pass : up ? ui.name : ui.email).focus();
   }
 
   function plain(error) {
@@ -424,8 +453,53 @@
   }
 
   let busy = false;
-  async function submit() {
+  // Forgot password, one small form at a time: the email, the code that arrives, a new password.
+  // Returns the next form, or '' when it is finished. The server says the same for every email.
+  async function forgotStep(again) {
+    const email = ui.email.value.trim();
+    if (ui.mode === 'forgot' || again) {
+      const captchaToken = await botToken();
+      if (!captchaToken) throw new Error('bot');
+      const { error } = await client.auth.resetPasswordForEmail(email, { captchaToken });
+      if (error) throw error;
+      return 'code';
+    }
+    if (ui.mode === 'code') {
+      const { error } = await client.auth.verifyOtp({ email, token: ui.code.value.replace(/\D/g, ''), type: 'recovery' });
+      if (error) throw error;
+      return 'fresh';
+    }
+    const { error } = await client.auth.updateUser({ password: ui.pass.value });
+    if (error) throw error;
+    return '';
+  }
+  async function forgotSubmit(again) {
+    if (ui.mode === 'forgot' && !ui.email.value.trim()) return say(t('needEmail'), 'err');
+    if (ui.mode === 'code' && !again && ui.code.value.replace(/\D/g, '').length < 6) return say(t('needCode'), 'err');
+    if (ui.mode === 'fresh' && !ui.pass.value) return say(t('needPassword'), 'err');
+    busy = true;
+    const label = ui.go.textContent;
+    ui.go.disabled = ui.link.disabled = true; ui.go.textContent = t('working'); say('');
+    let next = null, problem = '';
+    try {
+      await init();
+      next = await forgotStep(again);
+    } catch (e) {
+      problem = e.message === 'bot' ? t('botFailed') : plain(e);
+    }
+    busy = false;
+    ui.go.disabled = ui.link.disabled = false; ui.go.textContent = label;
+    if (ui.mode === 'forgot' || again) freshBot();
+    if (problem) return say(problem, 'err');
+    if (next) { setMode(next); if (again) say(t('sentAgain')); return; }
+    setMode('in');
+    dlg.close();            // the code signed them in: they are where they were going
+    refresh();
+  }
+
+  async function submit(again) {
     if (busy) return;
+    if (ui.mode !== 'in' && ui.mode !== 'up') return forgotSubmit(again === true);
     const up = ui.mode === 'up';
     const name = ui.name.value.trim(), email = ui.email.value.trim(), password = ui.pass.value;
     if (up && !name) return say(t('needName'), 'err');

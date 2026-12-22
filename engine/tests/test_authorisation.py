@@ -288,7 +288,7 @@ class TestPublicListIsTight:
     """The allowlist is the whole attack surface. It should be hard to widen."""
 
     def test_only_the_agreed_paths_are_public(self):
-        """Seven, and each one was argued for.
+        """Eight, and each one was argued for.
 
         `/healthz` a load balancer cannot authenticate. `/auth/login` is how
         a token is obtained. Open sign-up (`/auth/register`) was closed in
@@ -301,10 +301,12 @@ class TestPublicListIsTight:
         `/auth/forgot` and `/auth/reset` (spec 043) are for somebody who cannot
         sign in: a code by email is the credential, both answer the same for
         every email, and neither signs anybody in (`test_forgot_password.py`).
+        `/auth/reset/check` (spec 046) only says whether the code is right, and
+        counts a wrong one like `/auth/reset` does.
         """
         assert auth_deps.PUBLIC_PATHS == frozenset({
             "/healthz", "/auth/login", "/auth/website", "/setup", "/setup/first-admin",
-            "/auth/forgot", "/auth/reset",
+            "/auth/forgot", "/auth/reset", "/auth/reset/check",
         }), (
             "adding a public path is a security decision - if it is deliberate, "
             "update this test and say why in the commit"

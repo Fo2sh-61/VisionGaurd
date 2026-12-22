@@ -5,7 +5,7 @@ import { Logo } from '@/components/Logo';
 import { Field } from '@/components/ui';
 import { EmailInput } from '@/components/EmailInput';
 import { useSiteName } from '@/app/SiteContext';
-import { requestResetCode, resetPassword } from '@/services/api';
+import { checkResetCode, requestResetCode, resetPassword } from '@/services/api';
 import { ApiError } from '@/services/http';
 
 /** The shortest password the engine accepts. The engine decides; this only
@@ -21,18 +21,16 @@ const toCode = (text: string) =>
     .replace(/\D/g, '')
     .slice(0, 6);
 
-/** Forgot password (spec 043): ask for a code by email, then spend it on a new
- *  password. Public. Says "if this email has an account" and never "sent": the
+/** Forgot password (spec 043): the email, the code that arrives, a new password.
+ *  One small form at a time. Public. Says "if this email has an account" and never "sent": the
  *  engine answers the same either way. */
 export function Forgot() {
   const siteName = useSiteName();
   const { t } = useLanguage();
   const navigate = useNavigate();
-  const carried = useLocation().state as { email?: string } | null;
+  const carried = useLocation().state as { email?: string; asked?: boolean } | null;
   const [email, setEmail] = useState(carried?.email ?? '');
-  const [step, setStep] = useState<'email' | 'code'>('email');
-  // False when the person came with a code they already have.
-  const [asked, setAsked] = useState(false);
+  const [step, setStep] = useState<'email' | 'code' | 'password'>(carried?.asked && carried.email ? 'code' : 'email');
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -80,8 +78,22 @@ export function Forgot() {
       setMinutes(answer.expiresMinutes ?? 10);
       setSeconds(answer.resendSeconds ?? 60);
       setCode('');
-      setAsked(true);
       setStep('code');
+      // Kept with this page's address, so a refresh while they read the email comes back to the code.
+      navigate('.', { replace: true, state: { email: email.trim(), asked: true } });
+    } catch (caught) {
+      setError(say(caught, false));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function check() {
+    setError(null);
+    setBusy(true);
+    try {
+      await checkResetCode(email.trim(), code);
+      setStep('password');
     } catch (caught) {
       setError(say(caught, false));
     } finally {
@@ -100,6 +112,11 @@ export function Forgot() {
       await resetPassword(email.trim(), code, password);
       navigate('/login', { replace: true, state: { email: email.trim(), reset: true } });
     } catch (caught) {
+      // The code ran out while they were choosing: back to the code, where another can be sent.
+      if (caught instanceof ApiError && caught.status === 400) {
+        setCode('');
+        setStep('code');
+      }
       setError(say(caught, true));
     } finally {
       setBusy(false);
@@ -111,16 +128,11 @@ export function Forgot() {
     if (busy) return;
     if (step === 'email') {
       if (email.trim()) void ask();
-    } else if (code.length === 6 && password) {
+    } else if (step === 'code') {
+      if (code.length === 6) void check();
+    } else if (password) {
       void setNew();
     }
-  }
-
-  /** The page was reloaded while they read the email: no new code needed. */
-  function haveCode() {
-    setError(null);
-    setAsked(false);
-    setStep('code');
   }
 
   function changeEmail() {
@@ -128,6 +140,7 @@ export function Forgot() {
     setCode('');
     setSeconds(0);
     setStep('email');
+    navigate('.', { replace: true, state: { email: email.trim() } });
   }
 
   const back = () => navigate('/login', { state: { email } });
@@ -185,14 +198,17 @@ export function Forgot() {
             ) : (
               <>
                 <div role="status" style={{ fontSize: 14, color: 'var(--tx2)', lineHeight: 1.45 }}>
-                  {asked ? t('forgot.onItsWay', { minutes }) : t('forgot.typeCode')}
+                  {step === 'code' ? t('forgot.onItsWay', { minutes }) : t('forgot.choose')}
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', fontSize: 13.5 }}>
                   <bdi dir="ltr" style={{ overflowWrap: 'anywhere' }}>{email.trim()}</bdi>
-                  <button type="button" className="linkbtn" disabled={busy} onClick={changeEmail}>
-                    {t('forgot.change')}
-                  </button>
+                  {step === 'code' && (
+                    <button type="button" className="linkbtn" disabled={busy} onClick={changeEmail}>
+                      {t('forgot.change')}
+                    </button>
+                  )}
                 </div>
+                {step === 'code' ? (
                 <Field label={t('forgot.code')}>
                   <input
                     ref={codeRef}
@@ -206,8 +222,11 @@ export function Forgot() {
                     style={{ letterSpacing: '0.3em', textAlign: 'center' }}
                   />
                 </Field>
+                ) : (
+                <>
                 <Field label={t('forgot.newPassword')}>
                   <input
+                    autoFocus
                     className="input"
                     type="password"
                     autoComplete="new-password"
@@ -219,6 +238,8 @@ export function Forgot() {
                 <div id="forgot-rule" style={{ fontSize: 12.5, color: 'var(--tx3)' }}>
                   {t('forgot.passwordHint', { min: MIN_PASSWORD })}
                 </div>
+                </>
+                )}
               </>
             )}
           </div>
@@ -229,36 +250,26 @@ export function Forgot() {
             </div>
           )}
 
-          {step === 'email' ? (
+          {step === 'email' && (
+            <button
+              type="submit"
+              className="btn btn--block"
+              disabled={busy || !email.trim()}
+              style={{ marginTop: 18 }}
+            >
+              {t(busy ? 'forgot.sending' : 'forgot.send')}
+            </button>
+          )}
+          {step === 'code' && (
             <>
-              <button
-                type="submit"
-                className="btn btn--block"
-                disabled={busy || !email.trim()}
-                style={{ marginTop: 18 }}
-              >
-                {t(busy ? 'forgot.sending' : 'forgot.send')}
-              </button>
-              <button
-                type="button"
-                className="linkbtn"
-                style={{ marginTop: 8 }}
-                disabled={busy || !email.trim()}
-                onClick={haveCode}
-              >
-                {t('forgot.haveCode')}
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="submit"
-                className="btn btn--block"
-                disabled={busy || code.length !== 6 || !password}
-                style={{ marginTop: 18 }}
-              >
-                {t(busy ? 'forgot.setting' : 'forgot.set')}
-              </button>
+            <button
+              type="submit"
+              className="btn btn--block"
+              disabled={busy || code.length !== 6}
+              style={{ marginTop: 18 }}
+            >
+              {t(busy ? 'forgot.checking' : 'forgot.next')}
+            </button>
               <button
                 type="button"
                 className="linkbtn"
@@ -272,6 +283,16 @@ export function Forgot() {
                 {t('forgot.nothingArrived')}
               </div>
             </>
+          )}
+          {step === 'password' && (
+            <button
+              type="submit"
+              className="btn btn--block"
+              disabled={busy || !password}
+              style={{ marginTop: 18 }}
+            >
+              {t(busy ? 'forgot.setting' : 'forgot.set')}
+            </button>
           )}
 
           <button type="button" className="linkbtn" style={{ marginTop: 8 }} onClick={back}>

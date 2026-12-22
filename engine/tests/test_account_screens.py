@@ -107,3 +107,27 @@ def test_the_form_keeps_no_sign_in_and_tells_the_page_nothing_personal():
     sent = re.findall(r"tell\('(\w+)'", embed)
     assert sorted(set(sent)) == ["done", "height", "ready"]
     assert ".email" not in embed and "token" not in embed
+
+
+@pytest.mark.parametrize("app", APPS)
+def test_forgot_password_is_three_small_steps_and_no_extra_link(app):
+    """22 Dec 2026: "I already have a code" confused the owner. Email, code, new password."""
+    page, words = read(app, "pages/Forgot.tsx"), read(app, "i18n/v2/nursery.ts")
+    assert "haveCode" not in page + words
+    assert "'email' | 'code' | 'password'" in page and "checkResetCode(email.trim(), code)" in page
+
+
+def test_the_website_has_forgot_password_too():
+    account = ROOT / "website" / "account"
+    script = (account / "account.js").read_text(encoding="utf-8")
+    english, arabic = (account / "words.js").read_text(encoding="utf-8").split("\n  ar: {", 1)
+    assert "resetPasswordForEmail(email, { captchaToken })" in script
+    assert "type: 'recovery'" in script and "updateUser({ password: ui.pass.value })" in script
+    # Leaving at the new password step signs out; the sign-up form inside the app has no reset.
+    assert "if (ui.mode === 'fresh') { setMode('in'); signOut(); }" in script
+    assert "ui.link.hidden = embedded ||" in script
+    assert "openDialog('forgot')" in (account / "page.js").read_text(encoding="utf-8")
+    for key in ("forgotLink", "forgotTitle", "forgotSub", "sendCode", "codeTitle", "codeSub", "next",
+                "sendAgain", "sentAgain", "freshTitle", "freshSub", "savePassword", "backToSignIn",
+                "needCode", "err_otp_expired", "err_same_password"):
+        assert f"    {key}: " in english and f"    {key}: " in arabic, key
