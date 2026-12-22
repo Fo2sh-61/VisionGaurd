@@ -201,9 +201,9 @@ def create_app(boxes: C.Boxes | None = None, reach: C.Reach | None = None,
         elif action == "end-developer":  # taken away here, never given: there is one developer
             work = lambda: shared.set_super(user, False)  # noqa: E731
         elif action == "add":
-            work = lambda: shared.add(*(str(body.get(k) or "") for k in ("name", "email", "site_id", "role")))  # noqa: E731
+            work = lambda: shared.add(*(str(body.get(k) or "") for k in ("name", "email", "password", "site_id", "role")))  # noqa: E731
         elif action == "new-password":
-            work = lambda: shared.new_password(user)  # noqa: E731
+            work = lambda: shared.new_password(user, str(body.get("password") or ""))  # noqa: E731
         elif action == "delete":
             work = lambda: shared.delete(user)  # noqa: E731
         else:

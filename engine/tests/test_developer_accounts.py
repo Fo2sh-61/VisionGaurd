@@ -23,6 +23,7 @@ from vg.developer import accounts as A
 
 KEY = "sb_secret_TESTKEY_0123456789abcdef"
 HEADERS = {"X-VG-Console": "1"}
+PASS = "Typed-by-him-1"
 U1 = "11111111-1111-1111-1111-111111111111"
 U2 = "22222222-2222-2222-2222-222222222222"
 
@@ -242,8 +243,8 @@ def test_when_the_audit_fails_nothing_else_is_done(fake, acc):
 
 @pytest.mark.parametrize("make", [
     lambda a: a.unassign(U1), lambda a: a.set_super(U1, True),
-    lambda a: a.create_site("s9", "Nine"), lambda a: a.add("Cy", "cy@example.com", "s1", "admin"),
-    lambda a: a.new_password(U1), lambda a: a.delete(U1)])
+    lambda a: a.create_site("s9", "Nine"), lambda a: a.add("Cy", "cy@example.com", PASS, "s1", "admin"),
+    lambda a: a.new_password(U1, PASS), lambda a: a.delete(U1)])
 def test_every_kind_of_change_stops_when_audit_fails(fake, acc, make):
     fake.tables["assignment"].append({"user_id": U1, "site_id": "s1", "role": "it"})
     fake.fail = lambda m, p: p == "/rest/v1/audit"
@@ -329,25 +330,26 @@ def test_create_site_refuses_duplicate_and_bad_id(fake, acc):
 # ---------------------------------------------------------------- add, new password, delete (045)
 
 def test_add_makes_a_ready_account_and_assigns_it(fake, acc):
-    made = acc.add(" Cy ", " CY@Example.com ", "s1", "admin")
+    made = acc.add(" Cy ", " CY@Example.com ", PASS, "s1", "admin")
     user = fake.users[made["id"]]
     assert user["email"] == made["email"] == "cy@example.com" and user["email_confirm"] is True
-    assert user["user_metadata"] == {"name": "Cy"} and user["password"] == made["password"]
+    assert user["user_metadata"] == {"name": "Cy"} and user["password"] == PASS
     assert made["warning"] is None
     assert fake.tables["assignment"] == [{"user_id": made["id"], "site_id": "s1", "role": "admin"}]
     assert _audit_actions(fake) == [("add-account", "cy@example.com"), ("assign", made["id"])]
 
 
 def test_add_without_a_site_assigns_nothing(fake, acc):
-    made = acc.add("Cy", "cy@example.com")
+    made = acc.add("Cy", "cy@example.com", PASS)
     assert fake.tables["assignment"] == [] and fake.users[made["id"]]["app_metadata"] == {}
 
 
 def test_add_refuses_before_writing_anything(fake, acc):
-    for args, kind in [(("", "cy@example.com"), "invalid"), (("Cy", "cy"), "invalid"),
-                       (("Cy", "cy@example.com", "nope", "admin"), "invalid"),
-                       (("Cy", "cy@example.com", "s1", "owner"), "invalid"),
-                       (("Ana", "ANA@example.com"), "conflict")]:
+    for args, kind in [(("", "cy@example.com", PASS), "invalid"), (("Cy", "cy", PASS), "invalid"),
+                       (("Cy", "cy@example.com", "short"), "invalid"),
+                       (("Cy", "cy@example.com", PASS, "nope", "admin"), "invalid"),
+                       (("Cy", "cy@example.com", PASS, "s1", "owner"), "invalid"),
+                       (("Ana", "ANA@example.com", PASS), "conflict")]:
         with pytest.raises(A.AccountsError) as err:
             acc.add(*args)
         assert err.value.kind == kind
@@ -357,43 +359,43 @@ def test_add_refuses_before_writing_anything(fake, acc):
 def test_add_when_they_signed_up_a_moment_ago(fake, acc, monkeypatch):
     monkeypatch.setattr(acc, "_users", lambda: [])
     with pytest.raises(A.AccountsError, match="already an account"):
-        acc.add("Ana", "ana@example.com")
+        acc.add("Ana", "ana@example.com", PASS)
 
 
-def test_add_still_gives_the_password_when_the_site_step_fails(fake, acc):
+def test_add_says_so_when_only_the_site_step_fails(fake, acc):
     fake.fail = lambda m, p: p == "/rest/v1/assignment" and m == "POST"
-    made = acc.add("Cy", "cy@example.com", "s1", "it")
-    assert made["password"] and "not assigned" in made["warning"] and KEY not in made["warning"]
+    made = acc.add("Cy", "cy@example.com", PASS, "s1", "it")
+    assert "not assigned" in made["warning"] and KEY not in made["warning"]
     assert made["id"] in fake.users
 
 
-def test_new_password_is_returned_once_and_kept_nowhere_else(fake, acc, caplog):
+def test_the_typed_password_is_set_exactly_and_kept_nowhere(fake, acc, caplog):
+    """22 Dec 2026: the owner types it; it used to be made for them."""
     caplog.set_level(logging.DEBUG)
-    one, two = acc.new_password(U1), acc.new_password(U1)
-    assert one["password"] != two["password"] and fake.users[U1]["password"] == two["password"]
-    assert fake.users[U1]["app_metadata"]["keep"] == 1
-    kept = json.dumps(fake.tables) + json.dumps(acc.list_accounts()) + caplog.text
-    assert one["password"] not in kept and two["password"] not in kept
-    assert _audit_actions(fake) == [("new-password", U1)] * 2
+    typed = " two words 12 "
+    assert acc.new_password(U1, typed) is None
+    assert fake.users[U1]["password"] == typed and fake.users[U1]["app_metadata"]["keep"] == 1
+    made = acc.add("Cy", "cy@example.com", PASS)
+    kept = json.dumps(fake.tables) + json.dumps(acc.list_accounts()) + json.dumps(made) + caplog.text
+    assert typed not in kept and PASS not in kept
+    assert _audit_actions(fake) == [("new-password", U1), ("add-account", "cy@example.com")]
 
 
-def test_a_password_never_comes_back_in_an_error(fake, acc, monkeypatch):
-    monkeypatch.setattr(A, "make_password", lambda: "Abcd-2345-efgh-JKMN")
+@pytest.mark.parametrize("bad", ["", "seven77"])
+def test_a_short_password_changes_nothing(fake, acc, bad):
+    with pytest.raises(A.AccountsError, match="at least 8"):
+        acc.new_password(U1, bad)
+    assert [c for c in fake.calls if c[0] != "GET"] == []
+
+
+def test_a_password_never_comes_back_in_an_error(fake, acc):
     real = fake.route
     fake.route = lambda m, p, q, b: ((422, {"msg": f"bad {b['password']}"}) if isinstance(b, dict)
                                      and "password" in b else real(m, p, q, b))
-    for go in (lambda: acc.new_password(U1), lambda: acc.add("Cy", "cy@example.com")):
+    for go in (lambda: acc.new_password(U1, PASS), lambda: acc.add("Cy", "cy@example.com", PASS)):
         with pytest.raises(A.AccountsError) as err:
             go()
-        assert "Abcd-2345" not in str(err.value) and "[password]" in str(err.value)
-
-
-def test_made_passwords_are_long_and_mixed():
-    many = {A.make_password() for _ in range(300)}
-    assert len(many) == 300
-    for p in many:
-        assert len(p) == 19 and p.count("-") == 3 and not set(p) & set("0O1lIiLo")
-        assert any(c.islower() for c in p) and any(c.isupper() for c in p) and any(c.isdigit() for c in p)
+        assert PASS not in str(err.value) and "[password]" in str(err.value)
 
 
 def test_delete_removes_the_account_and_its_site(fake, acc):
@@ -520,12 +522,13 @@ def test_unreachable_is_payload_with_since(console, acc):
 
 def test_routes_add_new_password_and_delete(fake, console):
     made = console.post("/local/accounts/add", headers=HEADERS, json={
-        "name": "Cy", "email": "cy@example.com", "site_id": "s2", "role": "it"})
+        "name": "Cy", "email": "cy@example.com", "password": PASS, "site_id": "s2", "role": "it"})
     assert made.status_code == 200 and made.headers["cache-control"] == "no-store"
     uid = made.json()["id"]
     assert fake.tables["assignment"] == [{"user_id": uid, "site_id": "s2", "role": "it"}]
-    again = console.post("/local/accounts/new-password", json={"user_id": uid}, headers=HEADERS)
-    assert again.json()["password"] != made.json()["password"]
+    again = console.post("/local/accounts/new-password", json={"user_id": uid, "password": "Another-one-1"}, headers=HEADERS)
+    assert again.status_code == 200 and fake.users[uid]["password"] == "Another-one-1"
+    assert "Another-one-1" not in again.text and PASS not in made.text
     assert again.headers["cache-control"] == "no-store"
     assert "password" not in console.get("/local/accounts", headers=HEADERS).text.lower()
     assert console.post("/local/accounts/delete", json={"user_id": uid}).status_code == 403

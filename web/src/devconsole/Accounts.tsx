@@ -7,24 +7,12 @@ import { useLoad } from './useLoad';
 type Role = 'admin' | 'it';
 const ROLE_LABEL: Record<Role, string> = { admin: 'Manager', it: 'Teacher' };
 
-/** What the person will be able to do, said before the owner saves. */
-function assignSentence(who: string, site: SharedSite | undefined, role: Role): string {
-  const where = site ? `${site.name} (${site.id})` : 'that site';
-  const can =
-    role === 'admin'
-      ? "A Manager gets the site's full console, including its accounts."
-      : "A Teacher gets the pages of the site's console that the Roles page lists.";
-  return `${who} will be able to sign in to ${where} as ${ROLE_LABEL[role]} from the website. ${can} It replaces any site they have now.`;
-}
-
 /** Everyone who signed up, and which site (if any) each one belongs to.
  *  Owner's PC only: the secret key is read by the console program, never by this page. */
 export function Accounts({ onBack }: { onBack: () => void }) {
   const view = useLoad(() => local.accounts(), []);
   const [search, setSearch] = useState('');
   const [deleted, setDeleted] = useState('');
-  // Kept here, not in a card or a row: a search or a failed reload takes those off the page.
-  const [made, setMade] = useState<MadePassword | null>(null);
   const data = view.data;
   const sites = data?.sites ?? [];
   const accounts = data?.accounts ?? [];
@@ -47,9 +35,6 @@ export function Accounts({ onBack }: { onBack: () => void }) {
           All boxes
         </button>
       </div>
-
-      {made?.warning && <Problem text={made.warning} />}
-      {made && <PasswordNote email={made.email} password={made.password} onClose={() => setMade(null)} />}
 
       {view.error && <Problem text={view.error} />}
       {view.loading && !data && <div className="dc-muted">Loading...</div>}
@@ -104,11 +89,9 @@ export function Accounts({ onBack }: { onBack: () => void }) {
 
       {data && data.state === 'ok' && (
         <>
-          <SitesCard sites={sites} onChanged={view.reload} />
-          <AddAccountCard sites={sites} onChanged={view.reload} waiting={made !== null} onMade={setMade} />
           <div className="dc-card">
             <h2>People ({accounts.length})</h2>
-            <input
+            {accounts.length > 5 && <input
               className="dc-search"
               type="search"
               placeholder="Search by name or email"
@@ -118,78 +101,53 @@ export function Accounts({ onBack }: { onBack: () => void }) {
                 setSearch(e.target.value);
                 setDeleted('');
               }}
-            />
+            />}
             {deleted && <Toast text={deleted} />}
             {accounts.length === 0 && <div className="dc-muted">No accounts yet.</div>}
             {accounts.length > 0 && shown.length === 0 && <div className="dc-muted">No one matches that search.</div>}
             <div>
               {shown.map((a) => (
-                <AccountRow key={a.id} account={a} sites={sites} onChanged={view.reload} onDeleted={setDeleted} waiting={made !== null} onMade={setMade} />
+                <AccountRow key={a.id} account={a} sites={sites} onChanged={view.reload} onDeleted={setDeleted} />
               ))}
             </div>
           </div>
+          <AddAccountCard sites={sites} onChanged={view.reload} />
+          <SitesCard sites={sites} onChanged={view.reload} />
         </>
       )}
     </div>
   );
 }
 
-interface MadePassword {
-  email: string;
-  password: string;
-  warning?: string | null;
-}
-
-/** A password the owner has to pass on. It is on this page only, until it is closed. */
-function PasswordNote({ email, password, onClose }: { email: string; password: string; onClose: () => void }) {
-  const [copied, setCopied] = useState(false);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(password);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  }
-  return (
-    <div className="dc-note" role="status" style={{ position: 'sticky', top: 8, zIndex: 5, boxShadow: '0 14px 36px rgba(20,30,25,.16)' }}>
-      <b>Password for {email}.</b> It will not be shown again. Give it to the person now.
-      <div className="dc-mono" style={{ fontSize: 18, letterSpacing: '.06em', color: 'var(--dc-ink)', margin: '8px 0', userSelect: 'all' }}>{password}</div>
-      <div className="dc-inline">
-        <button type="button" className="dc-btn dc-btn--small" onClick={() => void copy()}>
-          {copied ? 'Copied' : 'Copy'}
-        </button>
-        <button type="button" className="dc-btn dc-btn--small" onClick={onClose}>
-          I have saved it
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function AddAccountCard({ sites, onChanged, waiting, onMade }: { sites: SharedSite[]; onChanged: () => void; waiting: boolean; onMade: (made: MadePassword) => void }) {
+function AddAccountCard({ sites, onChanged }: { sites: SharedSite[]; onChanged: () => void }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [siteId, setSiteId] = useState('');
+  const [password, setPassword] = useState('');
+  const [siteId, setSiteId] = useState(sites.length === 1 ? sites[0].id : '');
   const [role, setRole] = useState<Role>('admin');
   const { busy, toast, run } = useAction();
 
   function add() {
     void run('add', async () => {
-      try {
-        onMade((await local.addAccount(name.trim(), email.trim(), siteId, role)).data);
-        setName('');
-        setEmail('');
-      } finally {
-        onChanged();
-      }
+      const made = (await local.addAccount(name.trim(), email.trim(), password, siteId, role)).data;
+      setName('');
+      setEmail('');
+      setPassword('');
+      onChanged();
+      if (made.warning) throw new Error(made.warning);
+      return `${made.email} can sign in now.`;
     });
   }
 
   return (
-    <div className="dc-card">
+    <form
+      className="dc-card"
+      onSubmit={(e) => {
+        e.preventDefault();
+        add();
+      }}
+    >
       <h2>Add an account</h2>
-      <div className="dc-muted">You get a password to give to the person. No email is sent.</div>
       <div className="dc-grid2">
         <label className="dc-field">
           <span>Name</span>
@@ -200,221 +158,162 @@ function AddAccountCard({ sites, onChanged, waiting, onMade }: { sites: SharedSi
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" />
         </label>
         <label className="dc-field">
+          <span>Password</span>
+          <input value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" autoComplete="off" spellCheck={false} />
+        </label>
+        <label className="dc-field">
           <span>Site</span>
-          <select value={siteId} onChange={(e) => setSiteId(e.target.value)}>
-            <option value="">No site yet</option>
-            {sites.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name} ({s.id})
-              </option>
-            ))}
-          </select>
+          <SiteSelect sites={sites} value={siteId} onChange={setSiteId} />
         </label>
         <label className="dc-field">
           <span>Role</span>
-          <select value={role} disabled={!siteId} onChange={(e) => setRole(e.target.value as Role)}>
-            <option value="admin">Manager</option>
-            <option value="it">Teacher</option>
-          </select>
+          <RoleSelect value={role} disabled={!siteId} onChange={setRole} />
         </label>
       </div>
       <div>
-        <button type="button" className="dc-btn dc-btn--primary" disabled={busy !== null || waiting || !name.trim() || !email.trim()} onClick={add}>
+        <button type="submit" className="dc-btn dc-btn--primary" disabled={busy !== null || !name.trim() || !email.trim() || password.length < 8}>
           {busy ? 'Adding...' : 'Add account'}
         </button>
       </div>
-      {toast?.bad && <Problem text={toast.text} />}
-    </div>
+      {toast && <Toast text={toast.text} bad={toast.bad} />}
+    </form>
   );
 }
 
-function AccountRow({ account, sites, onChanged, onDeleted, waiting, onMade }: { account: SharedAccount; sites: SharedSite[]; onChanged: () => void; onDeleted: (said: string) => void; waiting: boolean; onMade: (made: MadePassword) => void }) {
-  const [open, setOpen] = useState(false);
-  const [siteId, setSiteId] = useState(account.assignment?.siteId ?? sites[0]?.id ?? '');
-  const [role, setRole] = useState<Role>(account.assignment?.role ?? 'admin');
-  const [confirm, setConfirm] = useState<'assign' | 'remove' | 'developer' | 'password' | 'delete' | null>(null);
+function SiteSelect({ sites, value, disabled, label, onChange }: { sites: SharedSite[]; value: string; disabled?: boolean; label?: string; onChange: (id: string) => void }) {
+  return (
+    <select value={value} disabled={disabled} aria-label={label} onChange={(e) => onChange(e.target.value)}>
+      <option value="">No site</option>
+      {value && !sites.some((s) => s.id === value) && <option value={value}>{value}</option>}
+      {sites.map((s) => (
+        <option key={s.id} value={s.id}>
+          {s.name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function RoleSelect({ value, disabled, label, onChange }: { value: Role; disabled?: boolean; label?: string; onChange: (role: Role) => void }) {
+  return (
+    <select value={value} disabled={disabled} aria-label={label} onChange={(e) => onChange(e.target.value as Role)}>
+      <option value="admin">Manager</option>
+      <option value="it">Teacher</option>
+    </select>
+  );
+}
+
+/** Everything about one person, in place: a choice saves itself, a password saves on Enter. */
+function AccountRow({ account, sites, onChanged, onDeleted }: { account: SharedAccount; sites: SharedSite[]; onChanged: () => void; onDeleted: (said: string) => void }) {
+  const [password, setPassword] = useState('');
+  const [deleting, setDeleting] = useState(false);
   const { busy, toast, run } = useAction();
 
   const who = account.name || account.email;
   const given = account.assignment;
-  const site = sites.find((s) => s.id === siteId);
-  const givenSite = sites.find((s) => s.id === given?.siteId);
+  const role: Role = given?.role ?? 'admin';
+  const nameOf = (id: string) => sites.find((s) => s.id === id)?.name ?? id;
 
-  function change(label: string, work: () => Promise<unknown>, said: string) {
-    setConfirm(null);
-    void run(label, async () => {
-      await work();
-      onChanged();
+  function change(work: () => Promise<unknown>, said: string) {
+    void run('change', async () => {
+      try {
+        await work();
+      } finally {
+        onChanged(); // also after a failure: show what is really saved
+      }
       return said;
     });
+  }
+
+  function place(siteId: string, next: Role) {
+    if (siteId) change(() => local.assign(account.id, siteId, next), `Saved: ${ROLE_LABEL[next]} on ${nameOf(siteId)}.`);
+    else change(() => local.unassign(account.id), 'Saved: no site.');
   }
 
   return (
     <div className="dc-acc-row">
       <div className="dc-acc-head">
         <span className="dc-avatar" aria-hidden="true">{(who[0] ?? '?').toUpperCase()}</span>
-        <span style={{ minWidth: 0 }}>
-          <b>{who}</b>
+        <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+          <b>{who}</b> {account.isSuper && <span className="dc-chip dc-chip--dark">DEVELOPER</span>}
           <br />
           <span className="dc-faint">{account.name ? account.email : ''}</span>
         </span>
         <span className="dc-faint">
-          Signed up {whenText(account.createdAt) || 'unknown'}
-          <br />
           {account.lastSignInAt ? `Last sign-in ${whenText(account.lastSignInAt)}` : 'Never signed in'}
         </span>
-        <span>
-          {given ? (
-            <>
-              {givenSite ? givenSite.name : given.siteId} · <b>{ROLE_LABEL[given.role]}</b>
-              {given.alert && <div className="dc-faint">Gets offline emails</div>}
-            </>
-          ) : (
-            <span className="dc-muted">Not assigned</span>
-          )}
-        </span>
-        <span className="dc-inline">
-          {account.isSuper && <span className="dc-chip dc-chip--dark">DEVELOPER</span>}
-          <button type="button" className="dc-btn dc-btn--small" aria-expanded={open} onClick={() => setOpen(!open)}>
-            {open ? 'Close' : 'Manage'}
-          </button>
-        </span>
+        <button
+          type="button"
+          className="dc-btn dc-btn--small dc-btn--danger"
+          disabled={busy !== null || account.isSuper}
+          title={account.isSuper ? 'Take developer access away first' : undefined}
+          onClick={() => setDeleting(true)}
+        >
+          Delete
+        </button>
       </div>
 
-      {open && (
-        <div className="dc-acc-panel">
-          <div className="dc-inline">
-            <label className="dc-field">
-              <span>Site</span>
-              <select value={siteId} onChange={(e) => setSiteId(e.target.value)} disabled={sites.length === 0}>
-                {sites.length === 0 && <option value="">No sites yet</option>}
-                {sites.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} ({s.id})
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="dc-field">
-              <span>Role</span>
-              <select value={role} onChange={(e) => setRole(e.target.value as Role)}>
-                <option value="admin">Manager</option>
-                <option value="it">Teacher</option>
-              </select>
-            </label>
-            <button
-              type="button"
-              className="dc-btn dc-btn--primary"
-              style={{ alignSelf: 'flex-end' }}
-              disabled={!siteId || busy !== null}
-              onClick={() => setConfirm('assign')}
-            >
-              Assign
-            </button>
-          </div>
+      <div className="dc-acc-edit">
+        <SiteSelect label={`Site of ${who}`} sites={sites} value={given?.siteId ?? ''} disabled={busy !== null} onChange={(id) => place(id, role)} />
+        <RoleSelect label={`Role of ${who}`} value={role} disabled={busy !== null || !given} onChange={(next) => given && place(given.siteId, next)} />
+        <form
+          className="dc-acc-pass"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run('password', async () => {
+              await local.newPassword(account.id, password);
+              setPassword('');
+              return `The password of ${account.email} was changed.`;
+            });
+          }}
+        >
+          <input value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Type a new password" aria-label={`New password for ${who}`} autoComplete="off" spellCheck={false} />
+          <button type="submit" className="dc-btn dc-btn--small" disabled={busy !== null || password.length < 8} title={password.length < 8 ? 'At least 8 characters' : undefined}>
+            Save password
+          </button>
+        </form>
+      </div>
 
-          {confirm === 'assign' && (
-            <Confirm
-              title={`Assign ${who}?`}
-              body={assignSentence(who, site, role)}
-              action="Save"
-              onCancel={() => setConfirm(null)}
-              onConfirm={() =>
-                change('assign', () => local.assign(account.id, siteId, role), `${who} is now ${ROLE_LABEL[role]} on ${site?.name ?? siteId}.`)
-              }
-            />
-          )}
-
+      {(given || account.isSuper) && (
+        <div className="dc-inline">
           {given && (
-            <label className="dc-inline">
+            <label className="dc-inline dc-faint">
               <input
                 type="checkbox"
                 checked={given.alert}
                 disabled={busy !== null}
                 onChange={(e) =>
-                  change(
-                    'alert',
-                    () => local.alert(account.id, given.siteId, e.target.checked),
-                    e.target.checked ? `${who} will get offline emails for this site.` : `${who} will not get offline emails.`,
-                  )
+                  change(() => local.alert(account.id, given.siteId, e.target.checked), e.target.checked ? 'Saved: gets an email when the site is offline.' : 'Saved: no offline emails.')
                 }
               />
-              <span>Gets offline emails for this site</span>
+              <span>Email them when the site is offline</span>
             </label>
           )}
-
-          <div className="dc-inline">
-            {given && (
-              <button type="button" className="dc-btn dc-btn--small dc-btn--danger" disabled={busy !== null} onClick={() => setConfirm('remove')}>
-                Remove from site
-              </button>
-            )}
-            {account.isSuper && (
-              <button type="button" className="dc-btn dc-btn--small" disabled={busy !== null} onClick={() => setConfirm('developer')}>
-                Take developer access away
-              </button>
-            )}
-            <button type="button" className="dc-btn dc-btn--small" disabled={busy !== null || waiting} onClick={() => setConfirm('password')}>
-              New password
+          {account.isSuper && (
+            <button type="button" className="dc-btn dc-btn--small" disabled={busy !== null} onClick={() => change(() => local.endDeveloper(account.id), 'Developer access was taken away.')}>
+              Take developer access away
             </button>
-            <button type="button" className="dc-btn dc-btn--small dc-btn--danger" disabled={busy !== null || account.isSuper} title={account.isSuper ? 'Take developer access away first' : undefined} onClick={() => setConfirm('delete')}>
-              Delete account
-            </button>
-          </div>
-
-          {confirm === 'password' && (
-            <Confirm
-              title={`Make a new password for ${who}?`}
-              body="They can no longer sign in with the old one. You see the new one once, to give to them. A console they already have open stays open."
-              action="Make password"
-              onCancel={() => setConfirm(null)}
-              onConfirm={() => {
-                setConfirm(null);
-                void run('password', async () => {
-                  onMade((await local.newPassword(account.id)).data);
-                });
-              }}
-            />
           )}
-          {confirm === 'delete' && (
-            <Confirm
-              title={`Delete ${account.email} for good?`}
-              body="This cannot be undone. They can no longer sign in on the website. If they signed in before, a box can still let them in for up to 1 hour. To stop that now, turn off their account in that box's own Accounts page."
-              action="Delete"
-              onCancel={() => setConfirm(null)}
-              onConfirm={() => {
-                setConfirm(null);
-                void run('delete', async () => {
-                  await local.deleteAccount(account.id);
-                  onDeleted(`${account.email} was deleted.`);
-                  onChanged();
-                });
-              }}
-            />
-          )}
-
-          {confirm === 'remove' && (
-            <Confirm
-              title={`Remove ${who} from the site?`}
-              body="They will no longer be able to open the site from the website, and their offline emails stop."
-              action="Remove"
-              onCancel={() => setConfirm(null)}
-              onConfirm={() => change('remove', () => local.unassign(account.id), `${who} was removed from the site.`)}
-            />
-          )}
-          {confirm === 'developer' && (
-            <Confirm
-              title={`Take developer access from ${who}?`}
-              body="They will stop seeing every site."
-              action="Take it away"
-              onCancel={() => setConfirm(null)}
-              onConfirm={() => change('developer', () => local.endDeveloper(account.id), `${who} no longer has developer access.`)}
-            />
-          )}
-          {toast && <Toast text={toast.text} bad={toast.bad} />}
         </div>
       )}
-      {!open && toast && <Toast text={toast.text} bad={toast.bad} />}
+
+      {deleting && (
+        <Confirm
+          title={`Delete ${account.email} for good?`}
+          body="This cannot be undone. If they signed in before, a box can still let them in for up to 1 hour."
+          action="Delete"
+          onCancel={() => setDeleting(false)}
+          onConfirm={() => {
+            setDeleting(false);
+            void run('delete', async () => {
+              await local.deleteAccount(account.id);
+              onDeleted(`${account.email} was deleted.`);
+              onChanged();
+            });
+          }}
+        />
+      )}
+      {toast && <Toast text={toast.text} bad={toast.bad} />}
     </div>
   );
 }

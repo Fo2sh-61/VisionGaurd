@@ -11,8 +11,8 @@ so the second file is optional. The secret key is never logged, never returned
 by a route and never part of an error sentence: every text that leaves this
 module is scrubbed of it first.
 
-Passwords cannot be read back: Supabase keeps only a hash. What the owner gets
-instead is a NEW password, made here, returned once and kept nowhere (045).
+Passwords cannot be read back: Supabase keeps only a hash. The owner types a
+new one instead; it is sent to Supabase and is in no answer, log or audit row (045).
 
 Every change writes an ``audit`` row FIRST. If that write fails, nothing else
 is done and the error says so.
@@ -316,24 +316,23 @@ class Accounts:
         self._audit("super-on" if on else "super-off", user_id, {"email": user.get("email")})
         self._set_claims(user, {"vg_super": bool(on)})
 
-    def add(self, name: str, email: str, site_id: str = "", role: str = "") -> dict:
-        """Make an account, and assign it when a site is given. The password is in
-        the answer and nowhere else. ``warning``: the account exists, but the site
+    def add(self, name: str, email: str, password: str, site_id: str = "", role: str = "") -> dict:
+        """Make an account, and assign it when a site is given. ``warning``: the account exists, but the site
         could not be given."""
         name, email, site_id = (name or "").strip(), (email or "").strip().lower(), (site_id or "").strip()
         if not name:
             raise AccountsError("Write the person's name.", "invalid", 400)
         if not EMAIL.match(email):
             raise AccountsError("That is not an email address.", "invalid", 400)
+        password = _password(password)
         if site_id:
             if role not in ROLES:
                 raise AccountsError("The role must be admin or it.", "invalid", 400)
             self._require_site(site_id)
         taken = AccountsError(f"There is already an account for {email}. "
-                              "To get them in, find it below and press New password.", "conflict", 409)
+                              "To get them in, find it above and type a new password.", "conflict", 409)
         if any((u.get("email") or "").lower() == email for u in self._users()):
             raise taken
-        password = make_password()
         self._audit("add-account", email, {"site": site_id or None, "role": role if site_id else None})
         try:
             user = self._call("POST", "/auth/v1/admin/users", {
@@ -350,14 +349,13 @@ class Accounts:
                 self.assign(user["id"], site_id, role)
             except AccountsError as exc:
                 warning = f"The account was made, but not assigned to the site. {exc}"
-        return {"id": user["id"], "email": email, "password": password, "warning": warning}
+        return {"id": user["id"], "email": email, "warning": warning}
 
-    def new_password(self, user_id: str) -> dict:
+    def new_password(self, user_id: str, password: str) -> None:
+        password = _password(password)
         user = self._user(user_id)
-        password = make_password()
         self._audit("new-password", user_id, {"email": user.get("email")})
         self._call("PUT", f"/auth/v1/admin/users/{user['id']}", {"password": password}, hide=password)
-        return {"id": user["id"], "email": user.get("email") or "", "password": password}
 
     def delete(self, user_id: str) -> None:
         """For good. The assignment and email ticks go with it (on delete cascade)."""
@@ -388,14 +386,11 @@ class Accounts:
         return {"id": site_id, "name": name, "linkCode": code}
 
 
-def make_password() -> str:
-    """Easy to read out: four groups of four, no look-alike letters. Always holds a
-    small letter, a capital, a digit and a symbol, whatever Supabase is set to ask for."""
-    alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789"
-    while True:
-        text = "".join(secrets.choice(alphabet) for _ in range(16))
-        if any(c.islower() for c in text) and any(c.isupper() for c in text) and any(c.isdigit() for c in text):
-            return "-".join(text[i:i + 4] for i in range(0, 16, 4))
+def _password(text: str) -> str:
+    """As typed, spaces included. Supabase may ask for more and says so itself."""
+    if len(text or "") < 8:
+        raise AccountsError("Write a password of at least 8 characters.", "invalid", 400)
+    return text
 
 
 def link_code(url: str, publishable: str, site_id: str, secret: str) -> str:
