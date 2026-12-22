@@ -200,3 +200,36 @@ class TestTheParts:
         site = Site()
         assert not BoxAccounts(call=site.service).check(LINK, ALI, "12345678&x")
         assert site.calls == []
+
+    def test_wrong_codes_are_limited_for_one_email_whatever_device_asks(self):
+        now, site = [0.0], Site()
+        accounts = BoxAccounts(call=site.service, function=site.function, clock=lambda: now[0])
+        for n in range(5):
+            assert not accounts.check(LINK, ALI, f"0000000{n}")
+        with pytest.raises(TooMany):
+            accounts.check(LINK, ALI.upper(), "12345678")
+        assert len(site.calls) == 5
+        now[0] = HOLD_S + 1
+        assert accounts.check(LINK, ALI, "12345678")
+
+    def test_a_password_the_website_refuses_is_said_truly(self, client, site):
+        site.put = (422, {"error_code": "weak_password"})
+        assert check(client).status_code == 200
+        answer = reset(client)
+        assert answer.status_code == 422 and "different" in answer.json()["detail"]
+
+    def test_a_connection_that_breaks_half_way_is_not_a_crash(self):
+        import http.client
+
+        def broken(*args):
+            raise http.client.IncompleteRead(b"")
+        accounts = BoxAccounts(call=broken, function=broken)
+        with pytest.raises(Unreachable):
+            accounts.sign_in(LINK, ALI, "x")
+        with pytest.raises(Unreachable):
+            accounts.check(LINK, ALI, "12345678")
+
+    def test_a_password_longer_than_any_account_has_is_just_wrong(self):
+        site = Site()
+        assert BoxAccounts(function=site.function).sign_in(LINK, ALI, "س" * 400) is None
+        assert site.asked == []

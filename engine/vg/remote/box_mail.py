@@ -7,6 +7,7 @@ there, never here. Outbound only, and nothing here raises: an answer is a reason
 
 from __future__ import annotations
 
+import http.client
 import json
 import logging
 import threading
@@ -28,7 +29,7 @@ READY_FOR_S, NOT_READY_FOR_S = 600.0, 60.0
 def _call(link: Link, body: dict | None, timeout: float) -> tuple[int, dict]:
     request = urllib.request.Request(
         link.url + PATH, method="GET" if body is None else "POST",
-        data=None if body is None else json.dumps(body).encode("utf-8"),
+        data=None if body is None else json.dumps(body, ensure_ascii=False).encode("utf-8"),
         headers={"apikey": link.key, "Content-Type": "application/json",
                  "User-Agent": "VisionGuard box mail"})
     # No redirects: one would carry the secret to another address.
@@ -59,7 +60,7 @@ class BoxMail:
             try:
                 status, found = self._call(link, None, READY_TIMEOUT_S)
                 ready = status == 200 and found.get("ready") is True
-            except (OSError, ValueError) as exc:
+            except (OSError, ValueError, http.client.HTTPException) as exc:
                 log.warning("the website's email sender did not answer (%s)", type(exc).__name__)
                 ready = False
             self._seen = (link.url, ready, self._clock() + (READY_FOR_S if ready else NOT_READY_FOR_S))
@@ -75,7 +76,7 @@ class BoxMail:
             body["code"] = code
         try:
             status, found = self._call(link, body, SEND_TIMEOUT_S)
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, http.client.HTTPException) as exc:
             return f"unreachable {type(exc).__name__}", True
         if status != 200:
             return f"website_refused {status}", True

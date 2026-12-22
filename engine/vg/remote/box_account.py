@@ -13,12 +13,15 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import http.client
 import json
 import threading
 import time
 import urllib.error
 import urllib.request
 
+from vg.auth.passwords import WeakPassword
+from vg.auth.store import email_key
 from vg.remote import box_mail
 from vg.remote.report import Link, _NoRedirect
 
@@ -26,6 +29,10 @@ TIMEOUT_S = 12.0
 HOLD_S = 600.0
 #: More people than this resetting at once on one box is not people.
 MAX_HELD = 50
+#: Wrong codes for one email in ten minutes, from any device.
+MAX_WRONG = 5
+#: A call that broke half way is no answer either (HTTPException is not an OSError).
+NO_ANSWER = (OSError, ValueError, http.client.HTTPException)
 
 
 class Unreachable(Exception):
@@ -67,15 +74,18 @@ class BoxAccounts:
     def __init__(self, call=_accounts, function=box_mail._call, clock=time.monotonic) -> None:
         self._call, self._function, self._clock = call, function, clock
         self._lock = threading.Lock()
+        self._wrong: dict[str, list[float]] = {}            # email -> when
         self._held: dict[bytes, tuple[str, float]] = {}     # proof -> access token, until
 
     def sign_in(self, link: Link, email: str, password: str) -> str | None:
         """An access token when this is the account's password, else None."""
+        if len(email) > 254 or len(password.encode("utf-8", "replace")) > 512:
+            return None                 # longer than any account has: wrong, not "no answer"
         try:
             status, found = self._function(
                 link, {"site": link.site, "secret": link.secret, "kind": "signin",
                        "to": email.strip(), "password": password}, TIMEOUT_S)
-        except (OSError, ValueError) as exc:
+        except NO_ANSWER as exc:
             raise Unreachable(type(exc).__name__) from None
         if status == 429:
             raise TooMany
@@ -100,6 +110,8 @@ class BoxAccounts:
             if status in (401, 403):
                 self._forget(link, email, code)
                 return False
+            if status == 422:           # too common, or too long for the website
+                raise WeakPassword("That password cannot be used. Choose a different one.")
             raise Unreachable(f"answered {status}")
         self._forget(link, email, code)
         try:        # signed out everywhere, as a reset on the box does
@@ -120,6 +132,15 @@ class BoxAccounts:
                 raise TooMany
         if not (code.isascii() and code.isdigit() and 6 <= len(code) <= 10):
             return None
+        # Counted before it is asked, so many devices at once cannot pass the limit.
+        key = email_key(email)
+        with self._lock:
+            self._wrong = {k: kept for k, v in self._wrong.items()
+                           if (kept := [t for t in v if t > now - HOLD_S])}
+            tries = self._wrong.setdefault(key, [])
+            if len(tries) >= MAX_WRONG:
+                raise TooMany
+            tries.append(now)
         status, found = self._ask(link, "POST", "/verify",
                                   {"type": "recovery", "email": email.strip(), "token": code})
         if status >= 500:
@@ -128,6 +149,7 @@ class BoxAccounts:
         if status != 200 or not isinstance(token, str) or not token:
             return None
         with self._lock:
+            self._wrong.pop(key, None)
             self._held[proof] = (token, self._clock() + HOLD_S)
         return token
 
@@ -139,7 +161,7 @@ class BoxAccounts:
              token: str | None = None) -> tuple[int, dict]:
         try:
             status, found = self._call(link, method, path, body, token)
-        except (OSError, ValueError) as exc:
+        except NO_ANSWER as exc:
             raise Unreachable(type(exc).__name__) from None
         if status == 429:
             raise TooMany
